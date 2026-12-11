@@ -1,0 +1,21 @@
+{
+  "name": "@prime/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic plate-appearance baseball simulation engine.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "bench": "tsx bench/bench.ts"
+  }
+}

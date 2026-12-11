@@ -1,0 +1,5 @@
+{
+  "$comment": "Seasons replayed by the validation harness. 'quick' runs in CI on every push; 'full' runs nightly and before engine releases. Shared by the ETL (which packs these seasons) and the harness.",
+  "quick": [1927, 1968, 2019],
+  "full": [1894, 1908, 1912, 1927, 1930, 1950, 1968, 1987, 2000, 2019, 2023, 2025]
+}

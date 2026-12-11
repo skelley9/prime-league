@@ -1,0 +1,175 @@
+"""Prime Value v0: runs above replacement per 162 team games.
+
+This is the analytic first pass. Phase 1 replaces the batting/pitching run
+values with engine-measured marginal runs (insert the card into an average
+team and measure the run differential), keeping the same structure.
+Full definition: docs/VALUE_METRIC.md.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .contexts import OUTCOMES
+
+POS_ADJ_162 = {"C": 12.5, "1B": -12.5, "2B": 2.5, "3B": 2.5, "SS": 7.5, "LF": -7.5, "CF": 2.5, "RF": -7.5, "OF": -2.5, "DH": -17.5}
+REPL_RUNS_PER_600PA_MODERN = 20.0
+MODERN_R_PER_PA = 0.118
+MODERN_R_PER_G = 4.5
+# Small-sample regression for draft cards: weight on the player's own rates is
+# min(1, n / FULL)^0.5, the rest is league average. Full seasons are untouched.
+# The same regressed rates are what the sim plays, so price matches performance.
+BAT_FULL_PA = 500.0
+PIT_FULL_BF = 650.0
+# Workload caps when scaling a season to 162 team games.
+CAP_PA_162 = 750.0
+CAP_IPOUTS_162 = 350.0 * 3
+MIN_SCHED_G = 40.0
+SP_REPL_RA_MULT = 1.277  # pythag RA ratio for a .380 team
+RP_REPL_RA_MULT = 1.062  # pythag RA ratio for a .470 team
+
+
+def linear_weights(ctx: pd.DataFrame, bat_tot: pd.DataFrame) -> pd.DataFrame:
+    """Per league-season custom linear weights from a calibrated BaseRuns.
+
+    BaseRuns: R = A*B/(B+C) + D with
+      A = H + BB + HBP - HR, B = m*(1.4 TB - 0.6 H - 3 HR + 0.1 (BB+HBP)),
+      C = AB - H + SF, D = HR.
+    m is solved so BaseRuns reproduces the league's actual runs; the weights
+    are the partial derivatives of R with respect to each event.
+    """
+    rows = []
+    for r in bat_tot.itertuples(index=False):
+        H = r.H1 + r.H2 + r.H3 + r.HR
+        TB = r.H1 + 2 * r.H2 + 3 * r.H3 + 4 * r.HR
+        A = H + r.BB + r.HBP - r.HR
+        Braw = 1.4 * TB - 0.6 * H - 3 * r.HR + 0.1 * (r.BB + r.HBP)
+        C = r.OUTS
+        X = r.R - r.HR
+        if X <= 0 or A - X <= 0 or Braw <= 0:
+            continue
+        B = X * C / (A - X)
+        m = B / Braw
+        S = B + C
+        dA = A * C / S**2  # dR/dB multiplier
+        base_a = B / S
+        dC = -A * B / S**2
+        lw = {
+            "1B": base_a + dA * 0.8 * m,
+            "2B": base_a + dA * 2.2 * m,
+            "3B": base_a + dA * 3.6 * m,
+            "HR": 1.0 + dA * 2.0 * m,
+            "BB": base_a + dA * 0.1 * m,
+            "HBP": base_a + dA * 0.1 * m,
+            "K": dC,
+            "OUT": dC,
+        }
+        rows.append({"year": r.year, "lg": r.lg, "bsr_m": m, **{f"lw_{o}": lw[o] for o in OUTCOMES}})
+    return pd.DataFrame(rows)
+
+
+def batting_totals(cards: pd.DataFrame, ctx: pd.DataFrame) -> pd.DataFrame:
+    """League totals for BaseRuns from the context (rates * PA) and actual runs."""
+    t = ctx[["year", "lg", "pa", "r_per_pa"] + [f"r_{o}" for o in OUTCOMES]].copy()
+    out = pd.DataFrame({
+        "year": t.year, "lg": t.lg,
+        "H1": t.r_1B * t.pa, "H2": t["r_2B"] * t.pa, "H3": t["r_3B"] * t.pa, "HR": t.r_HR * t.pa,
+        "BB": t.r_BB * t.pa, "HBP": t.r_HBP * t.pa, "OUTS": (t.r_K + t.r_OUT) * t.pa,
+        "R": t.r_per_pa * t.pa,
+    })
+    return out
+
+
+def primary_positions(apps: pd.DataFrame) -> pd.DataFrame:
+    cols = {"G_c": "C", "G_1b": "1B", "G_2b": "2B", "G_3b": "3B", "G_ss": "SS", "G_lf": "LF", "G_cf": "CF", "G_rf": "RF", "G_dh": "DH", "G_p": "P"}
+    a = apps.groupby(["playerID", "yearID"])[list(cols) + ["G_of", "G_all", "G_defense"]].sum().reset_index()
+    # Where LF/CF/RF split is unknown, credit generic OF.
+    split = a[["G_lf", "G_cf", "G_rf"]].sum(axis=1)
+    a["G_ofx"] = (a["G_of"] - split).clip(lower=0)
+    a = a.rename(columns=cols)
+    a = a.rename(columns={"G_ofx": "OF"})
+    poscols = list(cols.values()) + ["OF"]
+    a["pos"] = a[poscols].idxmax(axis=1)
+    return a[["playerID", "yearID", "G_all"] + poscols + ["pos"]]
+
+
+def sample_weight(n: pd.Series, full: float) -> pd.Series:
+    return (n / full).clip(lower=0, upper=1) ** 0.5
+
+
+def scale_162(volume: pd.Series, sched_g: pd.Series, cap: float) -> pd.Series:
+    """Factor taking a season's volume to a 162-game season, capped at a workload."""
+    by_sched = 162 / sched_g.fillna(154).clip(lower=MIN_SCHED_G)
+    by_cap = cap / volume.clip(lower=1)
+    return np.minimum(by_sched, by_cap)
+
+
+def batter_value(cards: pd.DataFrame, ctx: pd.DataFrame, lw: pd.DataFrame, pos: pd.DataFrame, sched: pd.DataFrame) -> pd.DataFrame:
+    c = cards.merge(lw, left_on=["yearID", "lgID"], right_on=["year", "lg"], how="left")
+    c = c.merge(ctx[["year", "lg", "r_per_pa", "r_per_g"]], on=["year", "lg"], how="left")
+    c = c.merge(pos, on=["playerID", "yearID"], how="left")
+    c = c.merge(sched, on=["yearID", "lgID"], how="left")
+    w = sample_weight(c["PAr"], BAT_FULL_PA)
+    c["card_weight"] = w
+    raa_raw = np.zeros(len(c))
+    for o in OUTCOMES:
+        c[f"card_{o}"] = w * c[f"rate_{o}"] + (1 - w) * c[f"base_{o}"]
+        raa_raw += c[f"lw_{o}"].fillna(0) * (c[f"x_{o}"] - c[f"b_{o}"])
+    # Card RAA = raw RAA shrunk by the same weight (linear in the rates).
+    c["bat_raa"] = raa_raw
+    c["card_raa"] = raa_raw * w
+    env = (c["r_per_pa"] / MODERN_R_PER_PA).fillna(1.0)
+    c["br_runs"] = (0.2 * c["SB"] - 0.4 * c["CS_est"]) * env
+    # Positional adjustment by share of games at each position, per 650 PA.
+    poscols = [p for p in POS_ADJ_162 if p in c]
+    g_tot = c[poscols].fillna(0).sum(axis=1).replace(0, np.nan)
+    adj = sum(POS_ADJ_162[p] * c[p].fillna(0) for p in poscols) / g_tot
+    c["pos_runs"] = adj.fillna(0) * c["PAr"] / 650 * (c["r_per_g"].fillna(MODERN_R_PER_G) / MODERN_R_PER_G)
+    c["repl_runs"] = REPL_RUNS_PER_600PA_MODERN * c["PAr"] / 600 * env
+    c["bat_rar"] = c["bat_raa"] + c["br_runs"] + c["pos_runs"] + c["repl_runs"]
+    card_rar = c["card_raa"] + c["br_runs"] * w + c["pos_runs"] + c["repl_runs"]
+    c["scale162"] = scale_162(c["PAr"], c["sched_g"], CAP_PA_162)
+    c["bat_rar162"] = card_rar * c["scale162"]
+    return c
+
+
+def pitcher_value(pc: pd.DataFrame, ctx: pd.DataFrame, sched: pd.DataFrame, pit_raw: pd.DataFrame) -> pd.DataFrame:
+    c = pc.merge(ctx[["year", "lg", "r_per_g", "p_K", "p_BB", "p_HBP", "p_HR", "bf_per_out"]], left_on=["yearID", "lgID"], right_on=["year", "lg"], how="left")
+    c = c.merge(sched, on=["yearID", "lgID"], how="left")
+    # League RA9 and FIP constant per league-season from raw pitching.
+    lg = pit_raw.groupby(["yearID", "lgID"]).agg(R=("R", "sum"), IPouts=("IPouts", "sum"), HR=("HR", "sum"), BB=("BB", "sum"), HBP=("HBP", "sum"), SO=("SO", "sum")).reset_index()
+    lg["lgRA9"] = lg["R"] / lg["IPouts"].clip(lower=1) * 27
+    lg["fip_raw"] = (13 * lg["HR"] + 3 * (lg["BB"] + lg["HBP"].fillna(0)) - 2 * lg["SO"]) / (lg["IPouts"].clip(lower=1) / 3)
+    lg["fip_c"] = lg["lgRA9"] - lg["fip_raw"]
+    c = c.merge(lg[["yearID", "lgID", "lgRA9", "fip_c"]], on=["yearID", "lgID"], how="left")
+    ip = (c["IPouts"] / 3).clip(lower=1 / 3)
+    ra9 = c["R"] / c["pf_R"].clip(lower=0.5) ** 0.5 / ip * 9
+    fip = (13 * c["x_HR"] + 3 * (c["x_BB"] + c["x_HBP"]) - 2 * c["x_K"]) / ip + c["fip_c"]
+    c["ra9_neutral"] = ra9
+    c["fip"] = fip
+    est = 0.5 * ra9 + 0.5 * fip
+    w = sample_weight(c["BF"], PIT_FULL_BF)
+    c["card_weight"] = w
+    for o in OUTCOMES:
+        c[f"card_{o}"] = w * c[f"rate_{o}"] + (1 - w) * c[f"base_{o}"]
+    est_reg = c["lgRA9"] + (est - c["lgRA9"]) * w
+    sp_share = (c["GS"] / c["G"].clip(lower=1)).clip(0, 1)
+    repl = c["lgRA9"] * (sp_share * SP_REPL_RA_MULT + (1 - sp_share) * RP_REPL_RA_MULT)
+    c["pit_rar"] = (repl - est) * ip / 9
+    c["pit_rar_reg"] = (repl - est_reg) * ip / 9
+    c["scale162"] = scale_162(c["IPouts"], c["sched_g"], CAP_IPOUTS_162)
+    c["pit_rar162"] = c["pit_rar_reg"] * c["scale162"]
+    return c
+
+
+def runs_per_win(r_per_g: pd.Series) -> pd.Series:
+    """Tango's rule of thumb: RPW = 0.75 * (runs per game, both teams) + 3."""
+    return 0.75 * (2 * r_per_g) + 3
+
+
+def salary_from_value(war162: pd.Series) -> pd.Series:
+    """$M from Prime WAR per 162. Convex so stars carry a premium; floor $0.5M.
+    v0 curve; recalibrated in Phase 2 against an auto-draft optimizer so that
+    no cap strategy dominates (see docs/VALUE_METRIC.md)."""
+    x = war162.clip(lower=0)
+    return (0.5 + 3.0 * x + 0.30 * x**2).round(2)

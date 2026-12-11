@@ -1,0 +1,30 @@
+"""Command line entry point: python3 -m etl.prime_etl.cli <command>."""
+from __future__ import annotations
+
+import argparse
+
+from . import sources
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="prime_etl")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    f = sub.add_parser("fetch", help="download sources and verify checksums")
+    f.add_argument("--update-lock", action="store_true")
+    f.add_argument("--force", action="store_true")
+    b = sub.add_parser("build", help="build the versioned dataset from raw sources")
+    b.add_argument("--out", default=None)
+    a = sub.add_parser("all", help="fetch + build")
+    a.add_argument("--update-lock", action="store_true")
+    args = ap.parse_args()
+
+    if args.cmd in ("fetch", "all"):
+        sources.fetch(update_lock=getattr(args, "update_lock", False), force=getattr(args, "force", False))
+    if args.cmd in ("build", "all"):
+        from .build import build
+
+        build(out=getattr(args, "out", None))
+
+
+if __name__ == "__main__":
+    main()
