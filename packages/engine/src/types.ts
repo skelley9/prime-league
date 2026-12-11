@@ -119,6 +119,15 @@ export interface EngineConfig {
   home: Rates;
   /** Fatigue: log-scale boost to batter outcomes per batter faced over stamina. */
   fatiguePerBF: number;
+  /**
+   * Form layer (log-scale SDs): a pitcher's good or bad day (per appearance), a
+   * hitter's daily form (per game), and a game-day environment shared by both
+   * teams (wind, weather, umpire). Calibrated so game-level run distributions
+   * match real seasons; 0 disables.
+   */
+  formPitcherSd: number;
+  formBatterSd: number;
+  formDaySd: number;
   /** Clamp for any single talent ratio. */
   ratioMin: number;
   ratioMax: number;

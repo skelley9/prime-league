@@ -26,6 +26,9 @@ export const DEFAULT_CONFIG: EngineConfig = {
   platoon: [-0.1, 0.12, 0.0, 0.04, 0.06, 0.06, 0.15, 0.0],
   home: [-0.015, 0.03, 0.0, 0.01, 0.015, 0.02, 0.02, 0.0],
   fatiguePerBF: 0.012,
+  formPitcherSd: 0.07,
+  formBatterSd: 0.03,
+  formDaySd: 0.02,
   ratioMin: 0.05,
   ratioMax: 20,
 };
@@ -49,6 +52,8 @@ export interface PaModifiers {
   homeSign: number;
   /** Batters faced beyond the pitcher's stamina (0 if fresh). */
   overStamina: number;
+  /** Net form shift favoring the batter (log scale): batter form - pitcher form + day. */
+  form?: number;
 }
 
 /**
@@ -75,7 +80,8 @@ export function paProbabilities(
     const hand = mods.batterHand;
     platoonSign = (adv - TYPICAL_ADV_SHARE[hand]) * PLATOON_SCALE[hand];
   }
-  const fatigue = mods.overStamina > 0 ? mods.overStamina * cfg.fatiguePerBF : 0;
+  // Fatigue and form both move non-out outcomes up and strikeouts down (batter-favoring when positive).
+  const fatigue = (mods.overStamina > 0 ? mods.overStamina * cfg.fatiguePerBF : 0) + (mods.form ?? 0);
   const half = 0.5 * mods.homeSign;
 
   let sum = 0;
@@ -98,7 +104,7 @@ export function paProbabilities(
     if (mods.park) wi *= mods.park[i]!;
     let logAdj = platoonSign * cfg.platoon[i]! + half * cfg.home[i]!;
     // Fatigue helps the batter on everything but outs and strikeouts.
-    if (fatigue > 0) logAdj += i === 0 ? -fatigue : i === 7 ? 0 : fatigue;
+    if (fatigue !== 0) logAdj += i === 0 ? -fatigue : i === 7 ? 0 : fatigue;
     if (logAdj !== 0) wi *= Math.exp(logAdj);
     out[i] = wi;
     sum += wi;

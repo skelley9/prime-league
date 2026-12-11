@@ -30,6 +30,10 @@ export interface ReplayResult {
   batters: Record<string, BatAgg>;
   pitchers: Record<string, PitAgg>;
   homeWins: number;
+  /** Histogram of runs per team-game (index = runs, last bucket = 20+), summed over reps. */
+  runsHist: number[];
+  /** Histogram of final margins (index = |margin|, last bucket = 15+), summed over reps. */
+  marginHist: number[];
   ms: number;
 }
 
@@ -161,6 +165,8 @@ export function replaySeason(pack: SeasonPack, opts: ReplayOptions): ReplayResul
   const games = pack.games.filter((g) => preps.has(g.v) && preps.has(g.h));
   let real = 0;
   let homeWins = 0;
+  const runsHist = new Array(21).fill(0);
+  const marginHist = new Array(16).fill(0);
   const extraRunner = pack.year >= 2020;
 
   for (let rep = 0; rep < opts.reps; rep++) {
@@ -200,6 +206,9 @@ export function replaySeason(pack: SeasonPack, opts: ReplayOptions): ReplayResul
       });
       const ta = teams[g.v]!;
       const th = teams[g.h]!;
+      runsHist[Math.min(20, res.away.runs)]++;
+      runsHist[Math.min(20, res.home.runs)]++;
+      marginHist[Math.min(15, Math.abs(res.away.runs - res.home.runs))]++;
       ta.G++; th.G++;
       ta.RS += res.away.runs; ta.RA += res.home.runs;
       th.RS += res.home.runs; th.RA += res.away.runs;
@@ -218,7 +227,7 @@ export function replaySeason(pack: SeasonPack, opts: ReplayOptions): ReplayResul
       }
     }
   }
-  return { year: pack.year, reps: opts.reps, games: games.length, gamesWithRealLineups: real, teams, batters, pitchers, homeWins: homeWins / (opts.reps * Math.max(1, games.length)), ms: performance.now() - t0 };
+  return { year: pack.year, reps: opts.reps, games: games.length, gamesWithRealLineups: real, teams, batters, pitchers, homeWins: homeWins / (opts.reps * Math.max(1, games.length)), runsHist, marginHist, ms: performance.now() - t0 };
 }
 
 function gameRules(g: PackGame, extraRunner: boolean) {

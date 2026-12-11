@@ -83,7 +83,10 @@ async function main() {
         ` | K ${L.kErrPct.toFixed(1)}% BB ${L.bbErrPct.toFixed(1)}% HR ${L.hrErrPct.toFixed(1)}%` +
         ` | team RS/RA RMSE ${m.team.rsRmse162.toFixed(0)}/${m.team.raRmse162.toFixed(0)}` +
         ` | OBP/SLG MAE ${m.batters.obpMae.toFixed(3)}/${m.batters.slgMae.toFixed(3)} | ERA MAE ${m.pitchers.eraMae.toFixed(2)}` +
-        ` | SB ${L.sbRatio.toFixed(2)} SH ${L.shRatio.toFixed(2)} GIDP ${L.gidpRatio?.toFixed(2) ?? "n/a"} homeW ${L.homeWinPctSim.toFixed(3)}`,
+        ` | SB ${L.sbRatio.toFixed(2)} SH ${L.shRatio.toFixed(2)} GIDP ${L.gidpRatio?.toFixed(2) ?? "n/a"} homeW ${L.homeWinPctSim.toFixed(3)}` +
+        `\n      dist: runs SD ${m.dist.runsSdSim.toFixed(2)} vs ${m.dist.runsSdReal.toFixed(2)} | shutout ${(m.dist.shutoutSim * 100).toFixed(1)}% vs ${(m.dist.shutoutReal * 100).toFixed(1)}%` +
+        ` | 10+ ${(m.dist.tenPlusSim * 100).toFixed(1)}% vs ${(m.dist.tenPlusReal * 100).toFixed(1)}% | 1-run ${(m.dist.oneRunSim * 100).toFixed(1)}% vs ${(m.dist.oneRunReal * 100).toFixed(1)}%` +
+        ` | 5+ margin ${(m.dist.blowout5Sim * 100).toFixed(1)}% vs ${(m.dist.blowout5Real * 100).toFixed(1)}%`,
     );
   }
 

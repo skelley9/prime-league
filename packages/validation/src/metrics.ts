@@ -20,6 +20,14 @@ export interface SeasonMetrics {
   team: { rsRmse162: number; raRmse162: number; rsBias162: number; wpctRmse: number; rsCorr: number };
   batters: { n: number; obpMae: number; slgMae: number; obpBias: number; slgBias: number };
   pitchers: { n: number; eraMae: number; ra9Mae: number; eraBias: number; ra9Bias: number };
+  dist: {
+    runsSdReal: number; runsSdSim: number; runsSdErrPct: number;
+    shutoutReal: number; shutoutSim: number;
+    tenPlusReal: number; tenPlusSim: number;
+    oneRunReal: number; oneRunSim: number;
+    blowout5Real: number; blowout5Sim: number;
+    shutoutErrPts: number; oneRunErrPts: number;
+  };
   worstTeams: { team: string; rsReal162: number; rsSim162: number; raReal162: number; raSim162: number }[];
   ms: number;
 }
@@ -126,7 +134,40 @@ export function computeMetrics(pack: SeasonPack, sim: ReplayResult, homeWins?: n
     eraE += Math.abs(eraS - eraR) * w; raE += Math.abs(ra9S - ra9R) * w; eraB += (eraS - eraR) * w; raB += (ra9S - ra9R) * w; pw += w; pn++;
   }
 
+  // Game-level distributions: real games vs simulated games.
+  const gameRuns: number[] = [];
+  const realMargins: number[] = [];
+  for (const g of pack.games) {
+    if (!pack.teams[g.v] || !pack.teams[g.h]) continue;
+    gameRuns.push(g.vs, g.hs);
+    realMargins.push(Math.abs(g.vs - g.hs));
+  }
+  const histStats = (h: number[]) => {
+    const n = h.reduce((a, b) => a + b, 0);
+    let m = 0, m2 = 0;
+    h.forEach((c, r) => { m += c * r; m2 += c * r * r; });
+    m /= n;
+    return { n, sd: Math.sqrt(m2 / n - m * m) };
+  };
+  const arrSd = (a: number[]) => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); };
+  const share = (a: number[], f: (x: number) => boolean) => a.filter(f).length / a.length;
+  const rh = sim.runsHist, mh = sim.marginHist;
+  const hs = histStats(rh);
+  const mn = mh.reduce((a, b) => a + b, 0);
+  const runsSdReal = arrSd(gameRuns);
+  const dist = {
+    runsSdReal, runsSdSim: hs.sd, runsSdErrPct: pct(hs.sd, runsSdReal),
+    shutoutReal: share(gameRuns, (x) => x === 0), shutoutSim: rh[0]! / hs.n,
+    tenPlusReal: share(gameRuns, (x) => x >= 10), tenPlusSim: rh.slice(10).reduce((a, b) => a + b, 0) / hs.n,
+    oneRunReal: share(realMargins, (x) => x === 1), oneRunSim: mh[1]! / mn,
+    blowout5Real: share(realMargins, (x) => x >= 5), blowout5Sim: mh.slice(5).reduce((a, b) => a + b, 0) / mn,
+    shutoutErrPts: 0, oneRunErrPts: 0,
+  };
+  dist.shutoutErrPts = (dist.shutoutSim - dist.shutoutReal) * 100;
+  dist.oneRunErrPts = (dist.oneRunSim - dist.oneRunReal) * 100;
+
   return {
+    dist,
     year: pack.year,
     games,
     realLineupShare: sim.gamesWithRealLineups / Math.max(1, games),

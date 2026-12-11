@@ -92,6 +92,8 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     pos = value.primary_positions(apps)
     bval = value.batter_value(bcards, ctx, lw, pos, sched)
     pval = value.pitcher_value(pcards, ctx, sched, pit)
+    bval = value.batter_ratings(bval)
+    pval = value.pitcher_ratings(pval)
     _log("value computed", t0)
 
     # Person-season combined value and salary.
@@ -119,6 +121,7 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     ps = ps.sort_values(["playerID", "prime_value"], ascending=[True, False])
     ps["prime"] = ~ps.duplicated("playerID")
     ps["two_way"] = two_way
+    ps["rt_overall"] = value.overall_rating(ps["prime_value"], ps["prime"])
     _log(f"player seasons: {len(ps)} (prime cards: {int(ps.prime.sum())})", t0)
 
     # People crosswalk via Chadwick.
@@ -148,12 +151,12 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     bat_cols = ["playerID", "yearID", "teams", "lgs", "lgID", "G", "PA", "PAr", "AB", "H", "R", "RBI", "SB", "CS", "CS_est",
                 "GIDP", "SH", "SF", "IBB"] + [f"n_{o}" for o in OUTCOMES] + [f"rate_{o}" for o in OUTCOMES] + \
                [f"base_{o}" for o in OUTCOMES] + [f"card_{o}" for o in OUTCOMES] + ["card_weight", "scale162", "speed",
-                "sb_att_rate", "sb_success", "bat_raa", "card_raa", "br_runs", "pos_runs", "repl_runs", "bat_rar", "bat_rar162", "pos"]
+                "sb_att_rate", "sb_success", "bat_raa", "card_raa", "br_runs", "pos_runs", "repl_runs", "bat_rar", "bat_rar162", "pos", "rt_contact", "rt_power", "rt_eye", "rt_avoid_k", "rt_speed"]
     w(bval[bat_cols], "batting_seasons.csv")
     pit_cols = ["playerID", "yearID", "teams", "lgs", "lgID", "G", "GS", "CG", "SV", "GF", "W", "L", "IPouts", "BF", "H", "R",
                 "ER", "HR", "BB", "SO", "HBP"] + [f"rate_{o}" for o in OUTCOMES] + [f"base_{o}" for o in OUTCOMES] + \
                [f"card_{o}" for o in OUTCOMES] + ["card_weight", "scale162", "start_outs", "relief_outs", "ra9_neutral", "fip",
-                "pit_rar", "pit_rar162"]
+                "pit_rar", "pit_rar162", "rt_stuff", "rt_control", "rt_hr_avoid", "rt_contact_mgmt", "rt_stamina"]
     w(pval[pit_cols], "pitching_seasons.csv")
     w(ps, "player_seasons.csv")
     _log("tables written", t0)

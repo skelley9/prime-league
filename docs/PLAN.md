@@ -1,5 +1,7 @@
 # Phased plan
 
+Product principles and their measurable targets: [PRODUCT.md](PRODUCT.md).
+
 Each phase lists deliverables, the tests that prove them, and the acceptance
 criteria that close it. "Validation" means the harness in
 `packages/validation` (see [VALIDATION.md](VALIDATION.md)); every engine change
@@ -19,6 +21,9 @@ runs it, and CI fails on regressions against the committed baseline.
 - [x] Engine v0: seeded RNG, weighted odds-ratio PA model, era blend, park/platoon/home/fatigue terms, baserunning, steals, bunts, errors, DPs, hooks, bullpen roles, box score and play-by-play.
 - [x] Validation harness: replays real seasons game by game with real lineups and starters; reports league, team and player error vs targets; baselines committed; CI regression gate.
 - [x] CI: typecheck, unit tests, benchmark, ETL build + integrity check, validation gate, nightly full suite.
+- [x] Form layer (slight randomness) calibrated to real game-level variance; game-distribution metrics in the harness.
+- [x] 20-80 ratings for every card (tools + Overall).
+- [ ] Design direction prototype with real data (owner review).
 - [ ] Negro Leagues replay packs (Retrosheet Negro Leagues CSVs) and a synthetic-schedule replay mode for seasons without game logs.
 - [ ] ETL unit tests on synthetic fixtures (contexts, park factor method, imputation).
 
@@ -56,7 +61,10 @@ runs it, and CI fails on regressions against the committed baseline.
 - Player search: filter by any stat, era, position, handedness, salary, PA/IP, era-adjusted OBP/SLG, value per $1M, runs saved per $1M; saved searches; side-by-side compare; draft queue with auto-draft.
 - Roster validation with fixes (duplicates, positions, PA/IP shortfalls: "this rotation needs 1,350 IP; you have 1,210").
 - Ballpark catalog (every park, dimensions, factors by outcome and hand) and custom park builder.
-- Salary curve calibration against an auto-draft optimizer.
+- **Design system**: tokens, type scale, table and chart components, scoreboard and pixel accents, motion rules; reviewed against the design checklist in PRODUCT.md.
+- **CPU GMs** with distinct draft strategies and difficulty levels.
+- **Balance harness** (headless): thousands of CPU-drafted leagues across strategies, parks and eras, full seasons simulated; reports strategy spread, must-own players, title-winner diversity, era balance and park impact against the targets in PRODUCT.md. Runs nightly; salary and usage-cap changes must pass it.
+- Salary curve and per-card pricing calibrated by the balance harness.
 
 **Tests**: DB constraint tests (duplicate person rejected); search performance (p95 < 150 ms over all 117k player-seasons with 5 filters); draft state machine tests (snake order, auction bidding, cap math); optimizer test (no cap strategy beats a balanced field by more than 3 games per 162 on average); Playwright mobile smoke tests; accessibility checks.
 
@@ -70,6 +78,9 @@ runs it, and CI fails on regressions against the committed baseline.
 - Scheduler (balanced schedules for any team count and length), job queue (pg-boss on Postgres) running sims on a cadence, idempotent and replayable from seeds.
 - Manager AI driven by user settings: lineup vs L/R, rotation, bullpen roles, hook, pitch limits, bunt, steal, hit-and-run, closer usage; fatigue tied to real PA/162 and IP/162.
 - Box scores, play-by-play, standings, league leaders, team and player stat pages, playoffs (configurable formats), league history and record book.
+- Advanced stats for players, teams and GMs (WAR, WPA, leverage, park-neutral lines, splits); GM career stats and rankings.
+- Visualizations: standings race, playoff odds (Monte Carlo rest-of-season), win probability and WPA per game, run expectancy, spray charts (engine emits hit zones), team fingerprints, salary-vs-value frontier.
+- Awards each season: MVP, Cy Young, Reliever, Newcomer, Silver Slugger, Gold Glove, All-League teams, Playoff and Series MVP, Comeback, Manager of the Year (wins over projection), GM of the Year (wins added per payroll), triple crowns, Iron Man, Bargain of the Year. Records, milestones, Hall of Fame for user GMs and teams.
 
 **Tests**: schedule generator invariants; job idempotency (re-running a day changes nothing); replay test (re-simulating a stored game seed reproduces the box score exactly); usage caps enforced over a season.
 

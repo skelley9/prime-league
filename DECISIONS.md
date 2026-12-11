@@ -9,6 +9,11 @@ would make us revisit it.
 - **D-002 Negro Leagues statistics are first-class.** They follow SABR's major-league designations as carried in the Lahman 2025 release (Seamheads data). Small samples get the same regression rules as everyone (see D-030), not a separate discount.
 - **D-003 Historical team names appear only as historical facts** (replays, validation, player history). User teams get user-chosen names; no logos, no photos.
 
+## Product direction (owner brief, round 2)
+
+- **D-004 Principles become measurable requirements** ([docs/PRODUCT.md](docs/PRODUCT.md)): realism (validation harness), slight randomness (calibrated form layer), no meta (balance harness with explicit targets), parks matter but bounded, 20-80 ratings, awards including Manager and GM of the Year.
+- **D-005 Visual language: vintage baseball x classic video game, executed with modern precision.** Pixel type only for scoreboard-like accents; tables and body in highly legible type. The direction is prototyped with real data for owner review before Phase 2 builds on it.
+
 ## Data
 
 - **D-010 Lahman 2025 release via SABR's official Box share** (stats 1871-2025, Negro Leagues included). The GitHub "baseballdatabank" mirror is stale and unreachable from our build environment.
@@ -35,6 +40,8 @@ would make us revisit it.
 - **D-035 Phase 0 calibration constants (to be replaced by Phase 1 fits):** DP on ground ball with a force 0.48 (scaled by league GIDP/PA), steal attempts per PA = sbAtt / 1.1, bunt rate = team SH/PA / 0.12, 60% of fielding errors put the batter on base. These came from the first harness runs (SB, SH and GIDP volumes moved from 0.6-0.7x to 0.9-1.0x of real).
 - **D-036 Fatigue applies only beyond stamina.** Real stat lines already include normal in-game fatigue; tested with fatigue disabled (no change in run bias), so it is not the source of the Phase 0 run excess.
 
+- **D-037 Form layer (slight randomness), calibrated to real game-level variance.** Log-scale SDs: pitcher day 0.07 (per appearance), hitter form 0.03 (per game), game-day environment 0.02 (shared). Without it the sim was slightly too consistent (2019 runs-per-team-game SD 3.26 vs 3.32 real, shutouts 5.2% vs 5.5%); with it, 3.35 vs 3.32 and 5.4% vs 5.5%. Deadball-era under-dispersion (1908 SD 2.6 vs 2.8) is not a form effect (error clustering, Phase 1). Cost: pitcher ERA MAE +0.03 on the full suite. Commissioners can scale it within bounds.
+
 ## Value and salary
 
 - **D-040 Prime Value v0 = wins above replacement per 162 team games**, from park-neutral custom linear weights (calibrated BaseRuns derivatives per league-season), positional adjustment by games share, baserunning, replacement at 20 runs/600 PA (era scaled); pitchers from a 50/50 blend of park-neutral RA9 and FIP vs a replacement RA9 (1.277x league for starters, 1.062x for relievers). Runs to wins with RPW = 0.75 x (both teams' R/G) + 3. Details: [docs/VALUE_METRIC.md](docs/VALUE_METRIC.md).
@@ -43,9 +50,13 @@ would make us revisit it.
 - **D-043 Salary v0 curve:** `$M = 0.5 + 3.0 x WAR + 0.30 x WAR^2` (convex: stars carry a premium). Recalibrated in Phase 2 with an auto-draft optimizer so no cap strategy dominates.
 - **D-044 Prime season = max Prime Value across a person's seasons**, counting pitchers' hitting only for two-way seasons (300+ PA and 50+ IP).
 
+- **D-045 Ratings on the 20-80 scouting scale**, era-relative tools from the regressed card, absolute Stamina, Overall linear in Prime Value with 80 anchored at the top 0.1% of Prime cards ([docs/RATINGS.md](docs/RATINGS.md)).
+- **D-046 Salary curve is owned by the balance harness.** The v0 curve stands until the harness (Phase 2) can test "no meta"; pricing changes must pass its targets.
+
 ## Validation
 
 - **D-050 Replay with real lineups.** Each season replays game by game with real schedule, parks, DH usage, starting lineups and starting pitchers; the engine decides the rest. This isolates engine error from playing-time allocation. Pre-1901 game logs mostly lack lineups; those seasons use synthesized lineups (flagged in reports).
+- **D-052 Game-distribution metrics** (runs SD, shutouts, one-run games, blowouts) are tracked as diagnostics, and the form layer is tuned against them.
 - **D-051 Two suites.** `quick` (1927, 1968, 2019; 20 replays) gates every push; `full` (12 seasons, 1894-2025; 10 replays) runs nightly. Baselines live in `validation/baselines/`; CI fails if a gated metric worsens past its tolerance. Targets in `validation/targets.json` become hard gates (`--enforce-targets`) at the end of Phase 1.
 
 ## Stack

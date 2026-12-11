@@ -143,6 +143,9 @@ class GameSim {
   private inning = 1;
   private top = true;
   private dpBase: number;
+  /** Per-game form draws (log scale), keyed by player id; day factor shared by both teams. */
+  private form = new Map<string, number>();
+  private dayForm = 0;
 
   constructor(private input: GameInput) {
     this.rng = new Rng(input.seed);
@@ -153,7 +156,18 @@ class GameSim {
     this.pbp = input.recordPlayByPlay ? [] : null;
     const g = this.ctx.gidpPerPA;
     this.dpBase = g && g > 0 ? Math.min(0.7, Math.max(0.2, (RUNNING.dpOnGbWithForce * g) / 0.0205)) : RUNNING.dpOnGbWithForce;
+    this.dayForm = this.cfg.formDaySd > 0 ? this.cfg.formDaySd * this.rng.gaussish() : 0;
     this.teams = [this.initTeam(input.away), this.initTeam(input.home)];
+  }
+
+  private formOf(id: string, sd: number): number {
+    if (sd <= 0) return 0;
+    let f = this.form.get(id);
+    if (f === undefined) {
+      f = sd * this.rng.gaussish();
+      this.form.set(id, f);
+    }
+    return f;
   }
 
   private initTeam(t: TeamInput): TeamState {
@@ -390,7 +404,8 @@ class GameSim {
     const homeSign = this.top ? -1 : 1;
     const bHand = batter.bats === "B" ? "B" : batter.bats;
     const pHand = ps.card.throws === "L" ? "L" : "R";
-    paProbabilities(bc, pc, this.ctx, { park: this.park, batterHand: bHand, pitcherHand: pHand, homeSign, overStamina: Math.max(0, pl.BF - ps.stamina) }, this.cfg, this.probs);
+    const form = this.formOf(batter.id, this.cfg.formBatterSd) - this.formOf(`p:${ps.card.id}`, this.cfg.formPitcherSd) + this.dayForm;
+    paProbabilities(bc, pc, this.ctx, { park: this.park, batterHand: bHand, pitcherHand: pHand, homeSign, overStamina: Math.max(0, pl.BF - ps.stamina), form }, this.cfg, this.probs);
     const o = this.rng.pick(this.probs, 1);
     this.advanceBatter(bat);
     line.PA++;

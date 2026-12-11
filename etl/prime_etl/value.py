@@ -173,3 +173,58 @@ def salary_from_value(war162: pd.Series) -> pd.Series:
     no cap strategy dominates (see docs/VALUE_METRIC.md)."""
     x = war162.clip(lower=0)
     return (0.5 + 3.0 * x + 0.30 * x**2).round(2)
+
+
+# ---------------------------------------------------------------------------
+# Ratings: 20-80 scouting scale (50 = league average, 10 points = 1 SD among
+# regulars across all eras). Computed from the same regressed card rates the
+# sim plays, relative to the player's own league, so a rating means "how much
+# better than his league", and the sim's era blend governs how that carries
+# into another era. Full definitions: docs/RATINGS.md.
+# ---------------------------------------------------------------------------
+
+def _scale(x: pd.Series, qualified: pd.Series) -> pd.Series:
+    sd = float(x[qualified].std())
+    mu = float(x[qualified].mean())
+    return (50 + 10 * (x - mu) / (sd if sd > 0 else 1)).clip(20, 80).round().astype("Int64")
+
+
+def _lr(num: pd.Series, den: pd.Series) -> pd.Series:
+    return np.log(num.clip(lower=1e-6) / den.clip(lower=1e-6))
+
+
+def batter_ratings(c: pd.DataFrame) -> pd.DataFrame:
+    q = c["PAr"] >= 300
+    card = {o: c[f"card_{o}"] for o in OUTCOMES}
+    base = {o: c[f"base_{o}"] for o in OUTCOMES}
+    hits_bip = lambda r: (r["1B"] + r["2B"] + r["3B"]) / (r["1B"] + r["2B"] + r["3B"] + r["OUT"])  # noqa: E731
+    contact_pa = lambda r: 1 - r["K"] - r["BB"] - r["HBP"]  # noqa: E731
+    xb = lambda r: (r["2B"] + 2 * r["3B"] + 3 * r["HR"]) / contact_pa(r)  # noqa: E731
+    c["rt_contact"] = _scale(_lr(hits_bip(card), hits_bip(base)), q)
+    c["rt_power"] = _scale(_lr(xb(card), xb(base)), q)
+    c["rt_eye"] = _scale(_lr(card["BB"] + card["HBP"], base["BB"] + base["HBP"]), q)
+    c["rt_avoid_k"] = _scale(-_lr(card["K"], base["K"]), q)
+    c["rt_speed"] = _scale(c["speed"], q)
+    return c
+
+
+def pitcher_ratings(c: pd.DataFrame) -> pd.DataFrame:
+    q = c["BF"] >= 400
+    card = {o: c[f"card_{o}"] for o in OUTCOMES}
+    base = {o: c[f"base_{o}"] for o in OUTCOMES}
+    hits_bip = lambda r: (r["1B"] + r["2B"] + r["3B"]) / (r["1B"] + r["2B"] + r["3B"] + r["OUT"])  # noqa: E731
+    c["rt_stuff"] = _scale(_lr(card["K"], base["K"]), q)
+    c["rt_control"] = _scale(-_lr(card["BB"] + card["HBP"], base["BB"] + base["HBP"]), q)
+    c["rt_hr_avoid"] = _scale(-_lr(card["HR"], base["HR"]), q)
+    c["rt_contact_mgmt"] = _scale(-_lr(hits_bip(card), hits_bip(base)), q)
+    # Stamina is absolute (workload is what the sim enforces): 20 = 1 inning, 80 = 9 innings per outing.
+    outs = c["start_outs"].fillna(c["relief_outs"]).fillna(3)
+    c["rt_stamina"] = (20 + 60 * (outs - 3) / 24).clip(20, 80).round().astype("Int64")
+    return c
+
+
+def overall_rating(war162: pd.Series, prime: pd.Series) -> pd.Series:
+    """Overall on the 20-80 scale: 50 = a 2-WAR/162 regular; 80 = the top 0.1% of
+    Prime cards (about two dozen all-time seasons); linear in WAR between."""
+    top = float(war162[prime].quantile(0.999))
+    return (50 + 30 * (war162 - 2) / (top - 2)).clip(20, 80).round().astype("Int64")
