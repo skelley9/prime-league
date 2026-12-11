@@ -52,6 +52,7 @@ would make us revisit it.
 
 - **D-045 Ratings on the 20-80 scouting scale**, era-relative tools from the regressed card, absolute Stamina, Overall linear in Prime Value with 80 anchored at the top 0.1% of Prime cards ([docs/RATINGS.md](docs/RATINGS.md)).
 - **D-046 Salary curve is owned by the balance harness.** The v0 curve stands until the harness (Phase 2) can test "no meta"; pricing changes must pass its targets.
+- **D-047 Known v0 imbalance: the elite tier is era-skewed.** Among the 291 Prime cards rated 70+ OVR, the 1880s are 4.2x over-represented relative to their share of the pool (1870s 3.6x, 1890s 2.6x, 1920s 1.6x) and 2000-2025 are at 0.16-0.23x: 16 elite cards out of 6,514 since 2000. 12 of 16 decades fall outside the 1.25x band. Causes: 19th-century workhorse pitchers and short Negro Leagues schedules scaled to 162 games. This is a pool-level proxy for the PRODUCT.md title-share target, and it is the first thing the Phase 2 balance work must fix (volume caps by era, regression by schedule length, pricing calibrated on sim win impact). Separately, 9,260 low-sample cards pile up at 44 OVR because heavily regressed cards land near 0 WAR; Overall needs a floor rule or a PA/IP qualifier for display.
 
 ## Validation
 
@@ -63,3 +64,7 @@ would make us revisit it.
 
 - **D-060 pnpm workspaces, TypeScript strict, Vitest, tsx.** The engine is consumed from source in-repo through a custom export condition (`@prime/source`), and from `dist` elsewhere.
 - **D-061 Proposed for Phase 2:** Next.js (App Router) for the web app; Postgres with Drizzle ORM (typed, SQL-first, light migrations); pg-boss for scheduled sims, so Postgres is the only infrastructure dependency (no Redis); Auth.js and payments stubbed.
+
+## Design
+
+- **D-070 Visual direction "Scorecard & Scoreboard".** Scorecard paper ground (#F3EEE2) and pencil ink (#1B1D1A) for reading; hand-operated scoreboard green (#1E3B2F) with bulb amber (#F2B53A) for live moments (draft clock, line scores, OVR badges); seam red (#B3362B) reserved for problems, always with a label. Type: Big Shoulders Display (display), Silkscreen (pixel labels only), IBM Plex Sans Condensed (reading and tables), IBM Plex Mono (figures), VT323 (scoreboard numerals). 20-80 grades use an orange-gray-blue diverging tint centered on 50. Hard 2px borders and offset shadows, no blur, glow or gradients. Details in [docs/DESIGN.md](docs/DESIGN.md); pending owner review.

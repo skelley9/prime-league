@@ -23,7 +23,7 @@ runs it, and CI fails on regressions against the committed baseline.
 - [x] CI: typecheck, unit tests, benchmark, ETL build + integrity check, validation gate, nightly full suite.
 - [x] Form layer (slight randomness) calibrated to real game-level variance; game-distribution metrics in the harness.
 - [x] 20-80 ratings for every card (tools + Overall).
-- [ ] Design direction prototype with real data (owner review).
+- [x] Design direction prototype with real data: style sheet, phone player card, draft board, era-balance monitor ([DESIGN.md](DESIGN.md)); awaiting owner review.
 - [ ] Negro Leagues replay packs (Retrosheet Negro Leagues CSVs) and a synthetic-schedule replay mode for seasons without game logs.
 - [ ] ETL unit tests on synthetic fixtures (contexts, park factor method, imputation).
 
