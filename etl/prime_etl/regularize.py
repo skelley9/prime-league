@@ -45,18 +45,40 @@ def _decade(y: pd.Series) -> pd.Series:
     return (y // 10 * 10).astype(int)
 
 
+PER_PA = ("K", "BB", "HBP")
+PER_BIP = ("1B", "2B", "3B")
+
+
+def conditional(df: pd.DataFrame, n_col: str, prefix: str = "rate") -> dict[str, tuple[pd.Series, pd.Series]]:
+    """Rates in the chain the talent actually lives in: K, BB, HBP per PA; HR per
+    contact (PA minus K, BB, HBP); 1B, 2B, 3B per ball in play (contact minus HR).
+    Returns {outcome: (rate, trials)}. Shrinking per-PA hit rates directly would
+    hand a high-strikeout pitcher too many hits on the balls that are put in play."""
+    n = df[n_col].clip(lower=0)
+    contact = (1 - df[f"{prefix}_K"] - df[f"{prefix}_BB"] - df[f"{prefix}_HBP"]).clip(lower=0.05)
+    bip = (contact - df[f"{prefix}_HR"]).clip(lower=0.04)
+    out = {o: (df[f"{prefix}_{o}"], n) for o in PER_PA}
+    out["HR"] = (df[f"{prefix}_HR"] / contact, n * contact)
+    for o in PER_BIP:
+        out[o] = (df[f"{prefix}_{o}"] / bip, n * bip)
+    return out
+
+
 def talent_spread(df: pd.DataFrame, n_col: str, k_missing_col: str | None = None) -> pd.DataFrame:
-    """True-talent variance of relative deviation (rate/base - 1) per (lgID, decade, outcome).
+    """True-talent variance of relative deviation (rate/base - 1) per (lgID, decade, outcome),
+    on the conditional chain (see `conditional`).
 
     Method of moments: var_true = mean(d^2) - mean((1 - p) / (p n)), blended toward
     the decade, then all-time, with pseudo-counts so thin groups stay stable."""
     d = df[df[n_col] >= MIN_N_SPREAD].copy()
     d["dec"] = _decade(d["yearID"])
+    obs, lg = conditional(d, n_col, "rate"), conditional(d, n_col, "base")
     rows = []
     for o in TALENT:
-        p = d[f"base_{o}"].clip(lower=1e-5)
-        dev = d[f"rate_{o}"] / p - 1
-        noise = (1 - p) / (p * d[n_col])
+        p = lg[o][0].clip(lower=1e-5)
+        r, trials = obs[o]
+        dev = r / p - 1
+        noise = (1 - p) / (p * trials.clip(lower=1))
         ok = p > 1e-4
         if o == "K" and k_missing_col and k_missing_col in d:
             ok &= ~d[k_missing_col].astype(bool)
@@ -137,6 +159,10 @@ def _neighbor_prior(df: pd.DataFrame, n_col: str, dev_cols: list[str]) -> pd.Dat
     return df[["playerID", "yearID"]].merge(agg, left_on=["playerID", "yearID"], right_index=True, how="left").fillna(0)
 
 
+def dcol_name(o: str) -> str:
+    return f"_d_{o}"
+
+
 def _lookup_scale(df: pd.DataFrame, scale: pd.DataFrame) -> pd.Series:
     s = scale.set_index(["lgID", "dec"])["scale"]
     key = pd.MultiIndex.from_arrays([df["lgID"], _decade(df["yearID"])])
@@ -150,12 +176,11 @@ def true_talent_cards(df: pd.DataFrame, n_col: str, spread: pd.DataFrame, scale_
     """Adds card_<o> (regularized, era-normalized rates), rel_<o> (reliability),
     k_<o> (stabilization PA/BF) and era_scale."""
     c = df.copy()
-    n = c[n_col].clip(lower=0)
+    obs, lg = conditional(c, n_col, "rate"), conditional(c, n_col, "base")
     devs = []
     for o in TALENT:
-        p = c[f"base_{o}"].clip(lower=1e-5)
         dcol = f"_d_{o}"
-        c[dcol] = c[f"rate_{o}"] / p - 1
+        c[dcol] = obs[o][0] / lg[o][0].clip(lower=1e-5) - 1
         if o == "K" and k_missing_col and k_missing_col in c:
             # Imputed strikeouts carry no player information.
             c.loc[c[k_missing_col].astype(bool), dcol] = 0.0
@@ -163,21 +188,34 @@ def true_talent_cards(df: pd.DataFrame, n_col: str, spread: pd.DataFrame, scale_
     nbr = _neighbor_prior(c, n_col, devs)
     scale = _lookup_scale(c, scale_tab)
     c["era_scale"] = scale
+    M = nbr["M"].to_numpy()
+    cond = {}
     for o in TALENT:
-        p = c[f"base_{o}"].clip(lower=1e-5)
+        p = lg[o][0].clip(lower=1e-5)
+        trials = obs[o][1]
         v = _lookup(c, spread, o, "v", 0.05)
         k = (1 - p) / (p * v.clip(lower=1e-4))
-        M = nbr["M"].to_numpy()
         d_other = np.where(M > 0, nbr[f"S__d_{o}"].to_numpy() / np.maximum(M, 1e-9), 0.0)
-        prior = d_other * M / (M + k)
-        d = c[f"_d_{o}"]
-        shrunk = (n * d + k * prior) / (n + k)
+        # Neighbor seasons carry M PA; convert to this outcome's trials by the same share.
+        share = (trials / c[n_col].clip(lower=1)).to_numpy()
+        Mo = M * share
+        prior = d_other * Mo / (Mo + k)
+        shrunk = (trials * c[dcol_name(o)] + k * prior) / (trials + k)
         c[f"k_{o}"] = k
-        c[f"rel_{o}"] = n / (n + k)
-        c[f"card_{o}"] = p * (1 + scale * shrunk).clip(lower=0.05)
-    talent_sum = sum(c[f"card_{o}"] for o in TALENT)
-    c["card_OUT"] = (1 - talent_sum).clip(lower=0.25)
-    tot = talent_sum + c["card_OUT"]
+        c[f"rel_{o}"] = trials / (trials + k)
+        cond[o] = p * (1 + scale * shrunk).clip(lower=0.05)
+    # Rebuild per-PA rates from the chain.
+    for o in PER_PA:
+        c[f"card_{o}"] = cond[o]
+    contact = (1 - cond["K"] - cond["BB"] - cond["HBP"]).clip(lower=0.3)
+    c["card_HR"] = contact * cond["HR"].clip(upper=0.35)
+    bip = contact - c["card_HR"]
+    hits = cond["1B"] + cond["2B"] + cond["3B"]
+    squeeze = np.minimum(1.0, 0.6 / hits.clip(lower=1e-6))
+    for o in PER_BIP:
+        c[f"card_{o}"] = bip * cond[o] * squeeze
+    c["card_OUT"] = bip * (1 - hits * squeeze)
+    tot = sum(c[f"card_{o}"] for o in OUTCOMES)
     for o in OUTCOMES:
         c[f"card_{o}"] = c[f"card_{o}"] / tot
     c["card_weight"] = sum(c[f"rel_{o}"] for o in TALENT) / len(TALENT)

@@ -8,6 +8,9 @@ Outputs (CSV unless noted):
   batting_seasons.csv     person-season batting cards + value
   pitching_seasons.csv    person-season pitching cards + value
   player_seasons.csv      combined person-season value, salary, prime flag
+  prime_pool.json         engine-ready draft pool (one true-talent card per person)
+  talent_spread.csv       per league-decade outcome talent variance (regularization)
+  era_scale.csv           per league-decade talent-spread factor
   packs/<year>.json       validation replay packs (suite seasons)
   manifest.json           version, source checksums, row counts, attribution
   ATTRIBUTION.txt         required notices (CC BY-SA 3.0, Retrosheet, ODC-BY)
@@ -46,6 +49,49 @@ def code_fingerprint() -> str:
 
 def dataset_version() -> str:
     return f"pl{DATASET_SCHEMA_VERSION}-lahman2025-{sources.sources_fingerprint()}-{code_fingerprint()}"
+
+
+def _r6(x: float) -> float:
+    return float(f"{x:.6g}")
+
+
+def prime_pool(ps: pd.DataFrame, bval: pd.DataFrame, pval: pd.DataFrame, ppl: pd.DataFrame) -> dict:
+    """Engine-ready draft pool: one true-talent card per person (the Prime season)."""
+    pr = ps[ps["prime"]].merge(ppl[["playerID", "nameFirst", "nameLast", "bats", "throws"]], on="playerID", how="left")
+    b = bval.drop_duplicates(["playerID", "yearID"]).set_index(["playerID", "yearID"])
+    p = pval.drop_duplicates(["playerID", "yearID"]).set_index(["playerID", "yearID"])
+    cards = []
+    for r in pr.itertuples(index=False):
+        key = (r.playerID, r.yearID)
+        c = {
+            "id": f"{r.playerID}-{r.yearID}", "person": r.playerID, "year": int(r.yearID),
+            "name": f"{r.nameFirst} {r.nameLast}".strip(), "bats": r.bats if isinstance(r.bats, str) else "R",
+            "throws": r.throws if isinstance(r.throws, str) else "R", "pos": r.pos, "lg": r.lgID,
+            "war": _r6(r.prime_value), "salary": _r6(r.salary_m),
+            "ovr": None if pd.isna(r.rt_overall) else int(r.rt_overall), "twoWay": bool(r.two_way),
+        }
+        if key in b.index and b.loc[key, "PAr"] > 0:
+            x = b.loc[key]
+            c["team"] = x["teams"]
+            c["pa"] = int(x["PA"])
+            c["bat"] = {
+                "rates": [_r6(x[f"card_{o}"]) for o in OUTCOMES], "base": [_r6(x[f"base_{o}"]) for o in OUTCOMES],
+                "speed": _r6(x["speed"]), "sbAtt": _r6(x["sb_att_rate"]), "sbSucc": _r6(x["sb_success"]),
+                "ratings": {k: (None if pd.isna(x[f"rt_{k}"]) else int(x[f"rt_{k}"])) for k in ["contact", "power", "eye", "avoid_k", "speed"]},
+            }
+        if key in p.index and p.loc[key, "IPouts"] > 0:
+            x = p.loc[key]
+            c.setdefault("team", x["teams"])
+            c["ip"] = _r6(x["IPouts"] / 3)
+            c["pit"] = {
+                "rates": [_r6(x[f"card_{o}"]) for o in OUTCOMES], "base": [_r6(x[f"base_{o}"]) for o in OUTCOMES],
+                "startOuts": None if pd.isna(x["start_outs"]) else _r6(x["start_outs"]),
+                "reliefOuts": None if pd.isna(x["relief_outs"]) else _r6(x["relief_outs"]),
+                "bfPerOut": _r6(x["bf_per_out"]) if not pd.isna(x["bf_per_out"]) else 1.4,
+                "ratings": {k: (None if pd.isna(x[f"rt_{k}"]) else int(x[f"rt_{k}"])) for k in ["stuff", "control", "hr_avoid", "contact_mgmt", "stamina"]},
+            }
+        cards.append(c)
+    return {"outcomes": OUTCOMES, "cards": cards}
 
 
 def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
@@ -173,6 +219,8 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
                 "pit_rar", "pit_rar162", "rt_stuff", "rt_control", "rt_hr_avoid", "rt_contact_mgmt", "rt_stamina"]
     w(pval[pit_cols], "pitching_seasons.csv")
     w(ps, "player_seasons.csv")
+    pool = prime_pool(ps, bval, pval, ppl)
+    (out_dir / "prime_pool.json").write_text(json.dumps(pool, separators=(",", ":")))
     _log("tables written", t0)
 
     suites = json.loads((REPO / "validation" / "suites.json").read_text())

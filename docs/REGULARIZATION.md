@@ -9,8 +9,18 @@ comparable. Both are estimated from the data, not tuned by hand. Code:
 ## 1. Over years: sample-size regularization
 
 A 280-PA season is a noisier read of a player than a 700-PA season, and some
-stats settle faster than others. For each outcome the card keeps the share
-`n / (n + k)` of the player's own deviation from league average:
+stats settle faster than others. Each rate is regularized where the talent
+actually lives:
+
+- K, BB and HBP per plate appearance;
+- HR per contact (PA minus K, BB and HBP);
+- 1B, 2B and 3B per ball in play (contact minus HR).
+
+Per-PA rates are rebuilt from that chain. Shrinking per-PA hit rates directly
+would give a high-strikeout reliever too many hits on the few balls put in play.
+
+For each rate the card keeps the share `n / (n + k)` of the player's own
+deviation from league average, where `n` counts that rate's trials:
 
 - `k = (1 - p) / (p * v)`, where `p` is the league rate and `v` is the
   true-talent variance of that outcome's relative deviation in that league and
@@ -24,9 +34,10 @@ stats settle faster than others. For each outcome the card keeps the share
   A great hitter's short season shrinks toward his own great level; a
   one-year fluke shrinks toward average.
 
-Typical reliability at 600 PA for a modern hitter: K 0.91, BB 0.83, HR 0.75,
-HBP 0.69, 1B 0.69, 3B 0.53, 2B 0.27. Strikeouts tell you who a hitter is almost
-at once; doubles take years.
+Typical reliability for a modern hitter with about 600 PA: K 0.92, BB 0.85,
+HR per contact 0.84, HBP 0.73, and hits per ball in play 0.44 to 0.57.
+Strikeouts tell you who a hitter is almost at once; batting average on balls in
+play takes years.
 
 Imputed values (strikeouts missing in some early and Negro Leagues seasons)
 carry no player information and are treated as league average.
@@ -44,10 +55,10 @@ shows weighted RMSE of relative deviation from league; lower is better.
 | K | 0.359 | 0.240 | **0.220** | 0.223 |
 | BB | 0.394 | 0.296 | 0.275 | **0.269** |
 | HBP | 0.912 | 0.967 | 0.868 | **0.782** |
-| 1B | 0.174 | 0.174 | 0.156 | **0.143** |
-| 2B | 0.295 | 0.364 | 0.327 | **0.275** |
+| 1B | 0.174 | 0.174 | 0.156 | **0.147** |
+| 2B | 0.295 | 0.364 | 0.327 | **0.276** |
 | 3B | 0.820 | 0.985 | 0.870 | **0.748** |
-| HR | 0.838 | 0.691 | 0.645 | **0.603** |
+| HR | 0.838 | 0.691 | 0.645 | **0.606** |
 
 v1 beats the raw season on every outcome and beats the v0 single weight on six
 of seven. On strikeouts it shrinks slightly too little, which is a candidate

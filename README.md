@@ -38,7 +38,7 @@ pnpm validate -- --suite full --reps 10
 
 ## Where things stand
 
-**Dataset** (`pl1-lahman2025-75eb073d28bb-2222b14f`): 116,951 person-seasons
+**Dataset** (`pl1-lahman2025-75eb073d28bb-0eced6f6`): 116,951 person-seasons
 (98k batting, 53k pitching), 23,668 Prime cards, 381 league-season contexts,
 2,805 park-season factor sets, 12 replay packs.
 

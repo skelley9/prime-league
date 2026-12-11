@@ -52,7 +52,7 @@ it against an auto-draft optimizer so that no cap strategy dominates.
 
 ## Sanity anchors (v1 build)
 
-Bonds 2001 12.3, Ruth 1919 11.1 (two-way; 1921 10.1), Bullet Rogan 1922 13.6
-(two-way), Josh Gibson 1937 13.1, Ted Williams 1942 9.5, Ty Cobb 1915 9.5,
-Aaron Judge 2024 10.2, Greg Maddux 1994 8.9, Pedro Martinez 2000 8.0,
-Walter Johnson 1913 7.8, Bob Gibson 1968 7.5, Mike Trout 2018 8.1.
+Bonds 2001 12.4, Ruth 1919 11.4 (two-way; 1921 10.4), Bullet Rogan 1922 13.7
+(two-way), Josh Gibson 1937 13.0, Ted Williams 1946 9.2, Ty Cobb 1915 9.1,
+Aaron Judge 2024 9.8, Greg Maddux 1994 8.5, Pedro Martinez 1999 8.4,
+Walter Johnson 1913 7.8, Bob Gibson 1968 7.5, Mike Trout 2015 7.7.
