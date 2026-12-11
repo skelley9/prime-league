@@ -26,28 +26,42 @@ REGRESS_K = {
 
 
 def _game_side_counts(gl: pd.DataFrame, side: str) -> pd.DataFrame:
-    z = lambda c: gl[f"{side}_{c}"].fillna(0)  # noqa: E731
+    """Per-game counts for one team; NaN where the source did not record the stat."""
+    c = lambda k: gl[f"{side}_{k}"]  # noqa: E731
+    z = lambda k: gl[f"{side}_{k}"].fillna(0)  # noqa: E731
     out = pd.DataFrame(index=gl.index)
-    out["PA"] = z("AB") + z("BB") + z("HBP") + z("SF")
-    out["K"] = z("SO")
-    out["BB"] = z("BB")
-    out["HBP"] = z("HBP")
-    out["2B"] = z("2B")
-    out["3B"] = z("3B")
-    out["HR"] = z("HR")
-    out["1B"] = z("H") - z("2B") - z("3B") - z("HR")
-    out["OUT"] = z("AB") - z("H") - z("SO") + z("SF")
-    out["R"] = gl["vis_score" if side == "v" else "home_score"].fillna(0)
-    # Games with no box data (all zeros) carry no information.
-    out.loc[out["PA"] <= 0, :] = 0
+    out["PA"] = c("AB") + z("BB") + z("HBP") + z("SF")
+    out["K"] = c("SO")
+    out["BB"] = c("BB")
+    out["HBP"] = c("HBP")
+    out["2B"] = c("2B")
+    out["3B"] = c("3B")
+    out["HR"] = c("HR")
+    out["1B"] = c("H") - c("2B") - c("3B") - c("HR")
+    out["OUT"] = c("AB") - c("H") - c("SO") + z("SF")
+    out["R"] = gl["vis_score" if side == "v" else "home_score"].astype(float)
     return out
+
+
+def _masked_totals(v: pd.DataFrame, h: pd.DataFrame) -> pd.DataFrame:
+    """Sum both teams; for each outcome keep a PA denominator only from games where it was recorded."""
+    pa = v["PA"] + h["PA"]
+    ok_game = pa.notna() & (pa > 0)
+    tot = pd.DataFrame(index=v.index)
+    tot["PA"] = pa.where(ok_game, 0)
+    for o in PF_OUTCOMES:
+        val = v[o] + h[o]
+        valid = ok_game & val.notna()
+        tot[o] = val.where(valid, 0)
+        tot[f"PA_{o}"] = pa.where(valid, 0)
+    return tot
 
 
 def park_factors(gl: pd.DataFrame, iterations: int = 6) -> pd.DataFrame:
     gl = gl.copy()
     v = _game_side_counts(gl, "v")
     h = _game_side_counts(gl, "h")
-    tot = v + h
+    tot = _masked_totals(v, h)
     tot["year"] = gl["year"].values
     tot["park"] = gl["park"].values
     tot["home"] = gl["home"].values
@@ -63,7 +77,7 @@ def park_factors(gl: pd.DataFrame, iterations: int = 6) -> pd.DataFrame:
         host = host[host["share"] >= 0.10]
         parks = sorted(g["park"].unique())
         pf = {p: {o: 1.0 for o in PF_OUTCOMES} for p in parks}
-        park_sum = g.groupby("park")[["PA"] + PF_OUTCOMES].sum()
+        park_sum = g.groupby("park")[["PA"] + PF_OUTCOMES + [f"PA_{o}" for o in PF_OUTCOMES]].sum()
 
         # Precompute, per park, its home clubs' road totals and road-park PA weights.
         road: dict[str, tuple[pd.Series, pd.Series]] = {}
@@ -74,7 +88,7 @@ def park_factors(gl: pd.DataFrame, iterations: int = 6) -> pd.DataFrame:
             rg = g[((g["home"].isin(clubs)) | (g["vis"].isin(clubs))) & (g["park"] != p)]
             if len(rg) == 0:
                 continue
-            road[p] = (rg[["PA"] + PF_OUTCOMES].sum(), rg.groupby("park")["PA"].sum())
+            road[p] = (rg[["PA"] + PF_OUTCOMES + [f"PA_{o}" for o in PF_OUTCOMES]].sum(), rg.groupby("park")["PA"].sum())
         pa_w = park_sum["PA"]
 
         for _ in range(iterations):
@@ -87,8 +101,11 @@ def park_factors(gl: pd.DataFrame, iterations: int = 6) -> pd.DataFrame:
                 rs, w = road[p]
                 row = {}
                 for o in PF_OUTCOMES:
-                    num = ps[o] / ps["PA"]
-                    den = rs[o] / rs["PA"] if rs["PA"] > 0 else 0
+                    if ps[f"PA_{o}"] <= 0 or rs[f"PA_{o}"] <= 0:
+                        row[o] = 1.0
+                        continue
+                    num = ps[o] / ps[f"PA_{o}"]
+                    den = rs[o] / rs[f"PA_{o}"]
                     if num <= 0 or den <= 0:
                         row[o] = 1.0
                         continue

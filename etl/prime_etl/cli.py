@@ -14,7 +14,8 @@ def main() -> None:
     f.add_argument("--force", action="store_true")
     b = sub.add_parser("build", help="build the versioned dataset from raw sources")
     b.add_argument("--out", default=None)
-    a = sub.add_parser("all", help="fetch + build")
+    sub.add_parser("check", help="integrity checks on the latest build")
+    a = sub.add_parser("all", help="fetch + build + check")
     a.add_argument("--update-lock", action="store_true")
     args = ap.parse_args()
 
@@ -24,6 +25,10 @@ def main() -> None:
         from .build import build
 
         build(out=getattr(args, "out", None))
+    if args.cmd in ("check", "all"):
+        from .check import check
+
+        raise SystemExit(check())
 
 
 if __name__ == "__main__":

@@ -1,0 +1,54 @@
+# Decisions log
+
+Newest first within each area. Each entry: what we decided, why, and what
+would make us revisit it.
+
+## Product assumptions (made instead of asking; revisit any time)
+
+- **D-001 No blocking questions in Phase 0.** Proceeded on defaults: card modes Prime / Any season / Career average; default league environment is a single chosen season (commissioner picks) with "all-time neutral" as an option; monetization cosmetic or flat subscription only.
+- **D-002 Negro Leagues statistics are first-class.** They follow SABR's major-league designations as carried in the Lahman 2025 release (Seamheads data). Small samples get the same regression rules as everyone (see D-030), not a separate discount.
+- **D-003 Historical team names appear only as historical facts** (replays, validation, player history). User teams get user-chosen names; no logos, no photos.
+
+## Data
+
+- **D-010 Lahman 2025 release via SABR's official Box share** (stats 1871-2025, Negro Leagues included). The GitHub "baseballdatabank" mirror is stale and unreachable from our build environment.
+- **D-011 Retrosheet game logs for Phase 0** (schedules, parks, starting lineups and pitchers, per-game team totals). Per-season CSVs with parsed play-by-play (`plays.csv`) arrive in Phase 1 for splits and baserunning fits. Retrosheet encodes "not recorded" as -1; the loader converts to missing.
+- **D-012 Every source is checksum-locked** in `etl/sources.lock.json`; a changed upstream fails the build until the lock is reviewed and updated. Exception: the Chadwick register only offers a moving `master` URL here, so it is a *floating* source (warning, not failure). It feeds only the ID crosswalk, never stats or the sim, and the actual hashes are recorded per build. Revisit: pin to a commit URL once we can resolve a SHA.
+- **D-013 Dataset version = schema + source fingerprint + ETL code fingerprint**, e.g. `pl1-lahman2025-75eb073d28bb-c11a08ba`. Leagues will pin to a dataset version.
+- **D-014 Derived database is CC BY-SA 3.0** (share-alike with Lahman). `ATTRIBUTION.txt` ships inside every build; the Retrosheet notice is embedded in every replay pack and report.
+- **D-015 Missing source fields are imputed at the league rate, never treated as zero.** Example: batter strikeouts were not recorded in the NL 1897-1909 / AL 1901-1912; those batters get the league K share of their non-hit outs, so their K talent reads as average.
+- **D-016 Run environment from player data, not team rows.** Lahman Negro Leagues team rows count league games only while player lines cover all games; team-games are estimated as outs pitched / 26.6.
+
+## Park factors
+
+- **D-020 Park-season factors by outcome** (K, BB, HBP, 1B, 2B, 3B, HR, OUT, R), from home vs road per-PA rates of the clubs that host there, iterated to correct for the road-park mix, normalized to a league mean of 1, smoothed over +-1 season in the same park (center weighted 2x), then regressed: `PF = 1 + (PF_raw - 1) * n / (n + k)` with k from 4,000 PA (HR) to 50,000 PA (HBP). Details: [docs/PARK_FACTORS.md](docs/PARK_FACTORS.md).
+- **D-021 Handedness park factors deferred to Phase 1** (need play-by-play). L/R columns exist and currently equal the overall factor (`hand_source = "none"`).
+- **D-022 Player cards are park-neutralized at a 50% home share** (`rate / PF^0.5`), then the game's park is applied in odds space.
+
+## Engine
+
+- **D-030 Weighted multinomial odds ratio.** `w_i = L_i * B_i^bb_i * P_i^bp_i * park_i * exp(platoon + home + fatigue)`, normalized. Default pitcher weights: 1.0 for K, BB, HBP, HR, OUT; 0.7 for 1B and 2B; 0.5 for 3B (DIPS: pitchers control balls in play only partly). Batter weights 1.0. Phase 1 fits these against validation once defense is separated.
+- **D-031 Era blend default w = 0.8 era-adjusted / 0.2 raw.** Fully relative (w = 1) is the sabermetric standard but makes, say, a 1908 slugger's relative HR dominance translate 1:1 into modern HR totals; fully raw keeps 1890s .370 hitters dominant in any context. 0.8 keeps cross-era comparisons mostly fair while letting stat lines "feel" like the player. Configurable per league; the Phase 1 cross-era fairness test decides whether 0.8 stays.
+- **D-032 TypeScript engine, no Rust/WASM.** Benchmark: ~12-14k full games/s single-threaded in Node 22. A 162-game, 30-team season (2,430 games) runs in ~0.2 s. Revisit only if Phase 3 job throughput needs >10x.
+- **D-033 Deterministic RNG: sfc32 seeded by cyrb128 of a string seed** (32-bit integer ops only, identical on every JS engine). Game seed = league seed + game id; the stream is pinned by a snapshot test.
+- **D-034 Platoon and home effects are applied relative to what a card already contains** (a righty's line already reflects ~72% same-side pitchers), so cards stay unbiased on average.
+- **D-035 Phase 0 calibration constants (to be replaced by Phase 1 fits):** DP on ground ball with a force 0.48 (scaled by league GIDP/PA), steal attempts per PA = sbAtt / 1.1, bunt rate = team SH/PA / 0.12, 60% of fielding errors put the batter on base. These came from the first harness runs (SB, SH and GIDP volumes moved from 0.6-0.7x to 0.9-1.0x of real).
+- **D-036 Fatigue applies only beyond stamina.** Real stat lines already include normal in-game fatigue; tested with fatigue disabled (no change in run bias), so it is not the source of the Phase 0 run excess.
+
+## Value and salary
+
+- **D-040 Prime Value v0 = wins above replacement per 162 team games**, from park-neutral custom linear weights (calibrated BaseRuns derivatives per league-season), positional adjustment by games share, baserunning, replacement at 20 runs/600 PA (era scaled); pitchers from a 50/50 blend of park-neutral RA9 and FIP vs a replacement RA9 (1.277x league for starters, 1.062x for relievers). Runs to wins with RPW = 0.75 x (both teams' R/G) + 3. Details: [docs/VALUE_METRIC.md](docs/VALUE_METRIC.md).
+- **D-041 Price what the sim plays.** Draft cards regress small samples toward league average with weight `min(1, n/full)^0.5` (full = 500 PA / 650 BF). The same regressed rates drive both the sim and the value, so a 305-PA hot streak is neither underpriced nor overpowered.
+- **D-042 Workload caps when scaling to 162 games:** 750 PA and 350 IP. Prevents 1880s 600-IP seasons from scaling to impossible workloads.
+- **D-043 Salary v0 curve:** `$M = 0.5 + 3.0 x WAR + 0.30 x WAR^2` (convex: stars carry a premium). Recalibrated in Phase 2 with an auto-draft optimizer so no cap strategy dominates.
+- **D-044 Prime season = max Prime Value across a person's seasons**, counting pitchers' hitting only for two-way seasons (300+ PA and 50+ IP).
+
+## Validation
+
+- **D-050 Replay with real lineups.** Each season replays game by game with real schedule, parks, DH usage, starting lineups and starting pitchers; the engine decides the rest. This isolates engine error from playing-time allocation. Pre-1901 game logs mostly lack lineups; those seasons use synthesized lineups (flagged in reports).
+- **D-051 Two suites.** `quick` (1927, 1968, 2019; 20 replays) gates every push; `full` (12 seasons, 1894-2025; 10 replays) runs nightly. Baselines live in `validation/baselines/`; CI fails if a gated metric worsens past its tolerance. Targets in `validation/targets.json` become hard gates (`--enforce-targets`) at the end of Phase 1.
+
+## Stack
+
+- **D-060 pnpm workspaces, TypeScript strict, Vitest, tsx.** The engine is consumed from source in-repo through a custom export condition (`@prime/source`), and from `dist` elsewhere.
+- **D-061 Proposed for Phase 2:** Next.js (App Router) for the web app; Postgres with Drizzle ORM (typed, SQL-first, light migrations); pg-boss for scheduled sims, so Postgres is the only infrastructure dependency (no Redis); Auth.js and payments stubbed.

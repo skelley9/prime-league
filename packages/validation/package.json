@@ -5,10 +5,10 @@
   "description": "Replays real historical seasons through the engine and reports error vs reality.",
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
-    "validate": "tsx src/cli.ts"
+    "validate": "tsx --conditions=@prime/source src/cli.ts"
   },
   "dependencies": {
     "@prime/engine": "workspace:*"

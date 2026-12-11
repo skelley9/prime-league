@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import zipfile
 
+import numpy as np
 import pandas as pd
 
 from .sources import CHADWICK_SHARDS, raw_path
@@ -125,4 +126,7 @@ def gamelogs(years: list[int] | None = None) -> pd.DataFrame:
         num += [f"{side}_{c}" for c in GL_TEAM_OFF + GL_TEAM_PIT + GL_TEAM_DEF]
     for c in num:
         df[c] = pd.to_numeric(df[c], errors="coerce")
+        # Retrosheet encodes "not recorded" as -1.
+        if c not in ("game_num",):
+            df.loc[df[c] < 0, c] = np.nan
     return df

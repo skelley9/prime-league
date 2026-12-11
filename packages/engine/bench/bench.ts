@@ -1,7 +1,7 @@
 import { simulateGame } from "../src/index.js";
 import { avgTeam, CTX_2019 } from "../test/helpers.js";
 
-const n = Number(process.argv[2] ?? 20000);
+const n = Number(process.argv.slice(2).find((a) => /^\d+$/.test(a)) ?? 20000);
 const t0 = performance.now();
 let runs = 0, pa = 0, hr = 0, k = 0, bb = 0, sb = 0, cs = 0, gidp = 0, sf = 0, h = 0, ab = 0, home = 0, cg = 0, pitchers = 0, extra = 0;
 for (let g = 0; g < n; g++) {

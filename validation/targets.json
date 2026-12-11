@@ -1,0 +1,20 @@
+{
+  "$comment": "Error bands for the validation harness. 'max' bounds |value| (or value within [min,max] for ratios). Phase 0 reports these; Phase 1 must meet every 'gate' metric on the full suite. Regression gate: CI fails if a gated metric worsens vs the committed baseline by more than 'tolerance'.",
+  "metrics": [
+    { "path": "league.rpgErrPct", "label": "League R/G error %", "max": 3.0, "tolerance": 1.0, "gate": true },
+    { "path": "league.kErrPct", "label": "League K% error %", "max": 3.0, "tolerance": 1.0, "gate": true },
+    { "path": "league.bbErrPct", "label": "League BB% error %", "max": 3.0, "tolerance": 1.0, "gate": true },
+    { "path": "league.hrErrPct", "label": "League HR% error %", "max": 5.0, "tolerance": 1.5, "gate": true },
+    { "path": "team.rsRmse162", "label": "Team RS RMSE per 162", "max": 30, "tolerance": 4, "gate": true },
+    { "path": "team.raRmse162", "label": "Team RA RMSE per 162", "max": 30, "tolerance": 4, "gate": true },
+    { "path": "team.wpctRmse", "label": "Team W% RMSE", "max": 0.035, "tolerance": 0.005, "gate": false },
+    { "path": "batters.obpMae", "label": "Batter OBP MAE (300+ PA)", "max": 0.012, "tolerance": 0.002, "gate": true },
+    { "path": "batters.slgMae", "label": "Batter SLG MAE (300+ PA)", "max": 0.022, "tolerance": 0.003, "gate": true },
+    { "path": "pitchers.eraMae", "label": "Pitcher ERA MAE (100+ IP)", "max": 0.45, "tolerance": 0.06, "gate": true },
+    { "path": "pitchers.ra9Mae", "label": "Pitcher RA9 MAE (100+ IP)", "max": 0.45, "tolerance": 0.06, "gate": true },
+    { "path": "league.sbRatio", "label": "SB sim/real", "min": 0.85, "max": 1.15, "tolerance": 0.05, "gate": false },
+    { "path": "league.shRatio", "label": "SH sim/real", "min": 0.8, "max": 1.2, "tolerance": 0.05, "gate": false },
+    { "path": "league.gidpRatio", "label": "GIDP sim/real", "min": 0.85, "max": 1.15, "tolerance": 0.05, "gate": false },
+    { "path": "league.homeWinPctSim", "label": "Home W% (sim)", "min": 0.52, "max": 0.56, "tolerance": 0.01, "gate": false }
+  ]
+}

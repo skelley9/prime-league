@@ -37,7 +37,7 @@ export const RUNNING = {
   gbShare: 0.47,
   fbShare: 0.39, // includes pop-ups; remainder is line drives
   popupShareOfFb: 0.25,
-  dpOnGbWithForce: 0.33,
+  dpOnGbWithForce: 0.48,
   fcInsteadOfBatterOut: 0.3,
   r2AdvancesOnGb: 0.55,
   r3ScoresOnGbInfieldBack: 0.5,
@@ -46,7 +46,7 @@ export const RUNNING = {
   lineDriveDoubleOff: 0.04,
   speedLogit: 0.35,
   // Steal attempt per PA = sbAtt / this (runner stays ~this many PAs on first).
-  stealPaDivisor: 1.7,
+  stealPaDivisor: 1.1,
   stealThirdShare: 0.12,
   // Sacrifice bunt outcomes.
   buntSuccess: 0.72,
@@ -152,7 +152,7 @@ class GameSim {
     this.park = input.park?.pf ?? null;
     this.pbp = input.recordPlayByPlay ? [] : null;
     const g = this.ctx.gidpPerPA;
-    this.dpBase = g && g > 0 ? Math.min(0.5, Math.max(0.15, (RUNNING.dpOnGbWithForce * g) / 0.0205)) : RUNNING.dpOnGbWithForce;
+    this.dpBase = g && g > 0 ? Math.min(0.7, Math.max(0.2, (RUNNING.dpOnGbWithForce * g) / 0.0205)) : RUNNING.dpOnGbWithForce;
     this.teams = [this.initTeam(input.away), this.initTeam(input.home)];
   }
 

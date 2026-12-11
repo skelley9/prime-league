@@ -33,8 +33,19 @@ def _log(msg: str, t0: float) -> None:
     print(f"[{time.time() - t0:6.1f}s] {msg}", file=sys.stderr)
 
 
+def code_fingerprint() -> str:
+    """Hash of the ETL source: a code change yields a new dataset version."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for f in sorted(Path(__file__).parent.glob("*.py")):
+        h.update(f.name.encode())
+        h.update(f.read_bytes())
+    return h.hexdigest()[:8]
+
+
 def dataset_version() -> str:
-    return f"pl{DATASET_SCHEMA_VERSION}-lahman2025-{sources.sources_fingerprint()}"
+    return f"pl{DATASET_SCHEMA_VERSION}-lahman2025-{sources.sources_fingerprint()}-{code_fingerprint()}"
 
 
 def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:

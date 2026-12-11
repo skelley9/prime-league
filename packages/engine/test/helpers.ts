@@ -1,9 +1,13 @@
 import type { BullpenEntry, LeagueContext, PlayerCard, TeamInput } from "../src/index.js";
 
+const RAW_2019 = [0.230259, 0.085115, 0.01, 0.139489, 0.044, 0.0045, 0.037396, 0.449241];
+const SUM_2019 = RAW_2019.reduce((a, b) => a + b, 0);
+const RATES_2019 = RAW_2019.map((x) => x / SUM_2019);
+
 /** 2019 AL-like context (from the ETL build) used for engine sanity tests. */
 export const CTX_2019: LeagueContext = {
-  rates: [0.230259, 0.085115, 0.01, 0.139489, 0.044, 0.0045, 0.037396, 0.449241],
-  pitRates: [0.230259, 0.085115, 0.01, 0.139489, 0.044, 0.0045, 0.037396, 0.449241],
+  rates: RATES_2019,
+  pitRates: RATES_2019,
   roePerBipOut: 0.021,
   wpPbBkPerPA: 0.0105,
   sbPerPA: 0.0135,
@@ -12,12 +16,6 @@ export const CTX_2019: LeagueContext = {
   reliefOutsPerApp: 3.1,
   bfPerOut: 1.42,
 };
-// Normalize so it sums to 1.
-{
-  const s = CTX_2019.rates.reduce((a, b) => a + b, 0);
-  (CTX_2019 as { rates: number[] }).rates = CTX_2019.rates.map((x) => x / s);
-  (CTX_2019 as { pitRates: number[] }).pitRates = CTX_2019.rates;
-}
 
 export function avgPlayer(id: string, ctx: LeagueContext, opts: Partial<PlayerCard> = {}): PlayerCard {
   return {

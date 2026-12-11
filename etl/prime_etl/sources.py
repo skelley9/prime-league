@@ -45,6 +45,9 @@ class SourceFile:
     name: str  # file name under data/raw/<source>/
     url: str
     license: str
+    # Floating sources track a moving upstream (no pinnable URL). A changed hash is
+    # a warning, not an error; the actual hash is recorded in the build manifest.
+    floating: bool = False
 
 
 def all_sources() -> list[SourceFile]:
@@ -74,6 +77,7 @@ def all_sources() -> list[SourceFile]:
                 shard,
                 f"https://raw.githubusercontent.com/chadwickbureau/register/master/data/{shard}",
                 "ODC-BY 1.0",
+                floating=True,
             )
         )
     return files
@@ -115,6 +119,7 @@ def fetch(update_lock: bool = False, force: bool = False) -> None:
     lock = load_lock()
     locked = lock.setdefault("files", {})
     changed: list[str] = []
+    actual: dict[str, dict] = {}
     for sf in all_sources():
         key = f"{sf.source}/{sf.name}"
         dest = RAW_DIR / sf.source / sf.name
@@ -125,6 +130,10 @@ def fetch(update_lock: bool = False, force: bool = False) -> None:
         entry = {"sha256": digest, "bytes": dest.stat().st_size, "url": sf.url, "license": sf.license}
         prev = locked.get(key)
         if prev is None or prev["sha256"] != digest:
+            if sf.floating and prev is not None and not update_lock:
+                print(f"warning: floating source {key} changed upstream (ID crosswalk only)", file=sys.stderr)
+                actual[key] = entry
+                continue
             if update_lock:
                 locked[key] = entry
                 changed.append(key)
@@ -133,6 +142,8 @@ def fetch(update_lock: bool = False, force: bool = False) -> None:
                     f"checksum mismatch for {key}: lock={prev and prev['sha256']} got={digest}.\n"
                     "Upstream changed. Review, then run: python3 -m etl.prime_etl.cli fetch --update-lock"
                 )
+    if actual:
+        (RAW_DIR / "floating.json").write_text(json.dumps(actual, indent=2))
     if update_lock:
         lock["updated"] = time.strftime("%Y-%m-%d")
         LOCK_PATH.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n")
