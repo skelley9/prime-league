@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import DATASET_SCHEMA_VERSION, cards, contexts, load, packs, parks, sources, value
+from . import DATASET_SCHEMA_VERSION, cards, contexts, load, packs, parks, regularize, sources, value
 from .contexts import OUTCOMES
 
 REPO = sources.REPO_ROOT
@@ -83,15 +83,27 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     pcards, pstints = cards.build_pitcher_cards(pit, ctx, pfl)
     _log(f"cards: {len(bcards)} batting, {len(pcards)} pitching person-seasons", t0)
 
+    # True-talent cards: real rates regularized over years (per-outcome shrinkage
+    # toward the player's neighboring seasons) and eras (talent-spread scaling).
+    lw = value.linear_weights(ctx, value.batting_totals(bcards, ctx))
+    spread_b = regularize.talent_spread(bcards, "PAr", "K_missing")
+    spread_p = regularize.talent_spread(pcards, "BFr")
+    scale_b = regularize.era_scale(bcards, "PAr", lw, ctx)
+    scale_p = regularize.era_scale(pcards, "BFr", lw, ctx)
+    bcards = regularize.true_talent_cards(bcards, "PAr", spread_b, scale_b, "K_missing")
+    pcards = regularize.true_talent_cards(pcards, "BFr", spread_p, scale_p)
+    spread = pd.concat([spread_b.assign(side="bat"), spread_p.assign(side="pit")], ignore_index=True)
+    era = pd.concat([scale_b.assign(side="bat"), scale_p.assign(side="pit")], ignore_index=True)
+    _log("true-talent cards", t0)
+
     # Value.
     # Schedule length per league-season from innings pitched (outs / 26.6 per team-game);
     # Negro Leagues team rows count league games only, player lines cover all games.
     tg = pit.groupby(["yearID", "lgID", "teamID"])["IPouts"].sum() / 26.6
     sched = tg.groupby(["yearID", "lgID"]).median().rename("sched_g").reset_index()
-    lw = value.linear_weights(ctx, value.batting_totals(bcards, ctx))
     pos = value.primary_positions(apps)
     bval = value.batter_value(bcards, ctx, lw, pos, sched)
-    pval = value.pitcher_value(pcards, ctx, sched, pit)
+    pval = value.pitcher_value(pcards, ctx, sched, pit, lw)
     bval = value.batter_ratings(bval)
     pval = value.pitcher_ratings(pval)
     _log("value computed", t0)
@@ -148,14 +160,16 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     w(pf, "park_factors.csv")
     w(catalog, "parks.csv")
     w(lw, "linear_weights.csv")
+    w(spread, "talent_spread.csv")
+    w(era, "era_scale.csv")
     bat_cols = ["playerID", "yearID", "teams", "lgs", "lgID", "G", "PA", "PAr", "AB", "H", "R", "RBI", "SB", "CS", "CS_est",
                 "GIDP", "SH", "SF", "IBB"] + [f"n_{o}" for o in OUTCOMES] + [f"rate_{o}" for o in OUTCOMES] + \
-               [f"base_{o}" for o in OUTCOMES] + [f"card_{o}" for o in OUTCOMES] + ["card_weight", "scale162", "speed",
+               [f"base_{o}" for o in OUTCOMES] + [f"card_{o}" for o in OUTCOMES] + [f"rel_{o}" for o in regularize.TALENT] + ["era_scale"] + ["card_weight", "scale162", "speed",
                 "sb_att_rate", "sb_success", "bat_raa", "card_raa", "br_runs", "pos_runs", "repl_runs", "bat_rar", "bat_rar162", "pos", "rt_contact", "rt_power", "rt_eye", "rt_avoid_k", "rt_speed"]
     w(bval[bat_cols], "batting_seasons.csv")
     pit_cols = ["playerID", "yearID", "teams", "lgs", "lgID", "G", "GS", "CG", "SV", "GF", "W", "L", "IPouts", "BF", "H", "R",
                 "ER", "HR", "BB", "SO", "HBP"] + [f"rate_{o}" for o in OUTCOMES] + [f"base_{o}" for o in OUTCOMES] + \
-               [f"card_{o}" for o in OUTCOMES] + ["card_weight", "scale162", "start_outs", "relief_outs", "ra9_neutral", "fip",
+               [f"card_{o}" for o in OUTCOMES] + [f"rel_{o}" for o in regularize.TALENT] + ["era_scale"] + ["card_weight", "scale162", "start_outs", "relief_outs", "ra9_neutral", "fip", "ra9_card",
                 "pit_rar", "pit_rar162", "rt_stuff", "rt_control", "rt_hr_avoid", "rt_contact_mgmt", "rt_stamina"]
     w(pval[pit_cols], "pitching_seasons.csv")
     w(ps, "player_seasons.csv")
@@ -175,7 +189,7 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
         "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "sources": sources.load_lock()["files"],
         "rows": {
-            "people": len(ppl), "league_contexts": len(ctx), "park_factors": len(pf), "batting_seasons": len(bval),
+            "people": len(ppl), "talent_spread": len(spread), "era_scale": len(era), "league_contexts": len(ctx), "park_factors": len(pf), "batting_seasons": len(bval),
             "pitching_seasons": len(pval), "player_seasons": len(ps),
         },
         "packs": years,

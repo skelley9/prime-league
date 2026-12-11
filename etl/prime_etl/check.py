@@ -63,6 +63,14 @@ def check(build: Path | None = None) -> int:
         y = pr.loc[pid, "yearID"] if pid in pr.index else None
         ok = y in years if isinstance(years, tuple) else y == years
         expect(ok, f"prime season sanity: {pid} -> {y}")
+    # Regularization keeps legends real and modern stars competitive (D-047, D-049).
+    pv = pr["prime_value"]
+    for pid, floor in {"bondsba01": 10, "ruthba01": 9.5, "willite01": 8.5, "judgeaa01": 9, "maddugr01": 7.5}.items():
+        expect(pid in pv.index and pv[pid] >= floor, f"true-talent sanity: {pid} prime value {pv.get(pid)} < {floor}")
+    top = pr.sort_values("prime_value", ascending=False).head(25)
+    expect((top.yearID >= 1990).sum() >= 3, "fewer than 3 post-1990 seasons among the top 25 Prime cards")
+    es = pd.read_csv(d / "era_scale.csv")
+    expect(es.scale.between(0.5, 1.1).all(), "era scale outside 0.5..1.1")
 
     for f in sorted((d / "packs").glob("*.json")):
         pk = json.loads(f.read_text())

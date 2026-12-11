@@ -23,10 +23,13 @@ BAT_FULL_PA = 500.0
 PIT_FULL_BF = 650.0
 # Workload caps when scaling a season to 162 team games.
 CAP_PA_162 = 750.0
-CAP_IPOUTS_162 = 350.0 * 3
+CAP_IPOUTS_162 = 260.0 * 3  # D-048: about a modern-era workhorse, so iron-man eras do not double up
 MIN_SCHED_G = 40.0
 SP_REPL_RA_MULT = 1.277  # pythag RA ratio for a .380 team
 RP_REPL_RA_MULT = 1.062  # pythag RA ratio for a .470 team
+# Actual RA9 (defense, sequencing, luck included) needs about this many batters
+# faced to be half signal.
+RA9_STABILIZE_BF = 400.0
 
 
 def linear_weights(ctx: pd.DataFrame, bat_tot: pd.DataFrame) -> pd.DataFrame:
@@ -109,15 +112,17 @@ def batter_value(cards: pd.DataFrame, ctx: pd.DataFrame, lw: pd.DataFrame, pos: 
     c = c.merge(ctx[["year", "lg", "r_per_pa", "r_per_g"]], on=["year", "lg"], how="left")
     c = c.merge(pos, on=["playerID", "yearID"], how="left")
     c = c.merge(sched, on=["yearID", "lgID"], how="left")
-    w = sample_weight(c["PAr"], BAT_FULL_PA)
-    c["card_weight"] = w
+    # card_<o> comes from regularize.true_talent_cards (real rates, regularized
+    # over years and eras); bat_raa is the raw season, card_raa what the sim plays.
+    w = c["card_weight"]
     raa_raw = np.zeros(len(c))
+    raa_card = np.zeros(len(c))
     for o in OUTCOMES:
-        c[f"card_{o}"] = w * c[f"rate_{o}"] + (1 - w) * c[f"base_{o}"]
-        raa_raw += c[f"lw_{o}"].fillna(0) * (c[f"x_{o}"] - c[f"b_{o}"])
-    # Card RAA = raw RAA shrunk by the same weight (linear in the rates).
+        lw_o = c[f"lw_{o}"].fillna(0)
+        raa_raw += lw_o * (c[f"x_{o}"] - c[f"b_{o}"])
+        raa_card += lw_o * (c[f"card_{o}"] - c[f"base_{o}"]) * c["PAr"]
     c["bat_raa"] = raa_raw
-    c["card_raa"] = raa_raw * w
+    c["card_raa"] = raa_card
     env = (c["r_per_pa"] / MODERN_R_PER_PA).fillna(1.0)
     c["br_runs"] = (0.2 * c["SB"] - 0.4 * c["CS_est"]) * env
     # Positional adjustment by share of games at each position, per 650 PA.
@@ -133,9 +138,10 @@ def batter_value(cards: pd.DataFrame, ctx: pd.DataFrame, lw: pd.DataFrame, pos: 
     return c
 
 
-def pitcher_value(pc: pd.DataFrame, ctx: pd.DataFrame, sched: pd.DataFrame, pit_raw: pd.DataFrame) -> pd.DataFrame:
+def pitcher_value(pc: pd.DataFrame, ctx: pd.DataFrame, sched: pd.DataFrame, pit_raw: pd.DataFrame, lw: pd.DataFrame) -> pd.DataFrame:
     c = pc.merge(ctx[["year", "lg", "r_per_g", "p_K", "p_BB", "p_HBP", "p_HR", "bf_per_out"]], left_on=["yearID", "lgID"], right_on=["year", "lg"], how="left")
     c = c.merge(sched, on=["yearID", "lgID"], how="left")
+    c = c.merge(lw.rename(columns={"year": "yearID", "lg": "lgID"}), on=["yearID", "lgID"], how="left")
     # League RA9 and FIP constant per league-season from raw pitching.
     lg = pit_raw.groupby(["yearID", "lgID"]).agg(R=("R", "sum"), IPouts=("IPouts", "sum"), HR=("HR", "sum"), BB=("BB", "sum"), HBP=("HBP", "sum"), SO=("SO", "sum")).reset_index()
     lg["lgRA9"] = lg["R"] / lg["IPouts"].clip(lower=1) * 27
@@ -148,11 +154,15 @@ def pitcher_value(pc: pd.DataFrame, ctx: pd.DataFrame, sched: pd.DataFrame, pit_
     c["ra9_neutral"] = ra9
     c["fip"] = fip
     est = 0.5 * ra9 + 0.5 * fip
-    w = sample_weight(c["BF"], PIT_FULL_BF)
-    c["card_weight"] = w
-    for o in OUTCOMES:
-        c[f"card_{o}"] = w * c[f"rate_{o}"] + (1 - w) * c[f"base_{o}"]
-    est_reg = c["lgRA9"] + (est - c["lgRA9"]) * w
+    # Regularized estimate: half from the true-talent card's component runs
+    # (what the sim plays), half from actual RA9 shrunk by its own reliability
+    # and scaled by the era's talent spread.
+    comp = sum(c[f"lw_{o}"].fillna(0) * (c[f"card_{o}"] - c[f"base_{o}"]) for o in OUTCOMES)
+    ra9_comp = c["lgRA9"] + comp * c["BFr"] / ip * 9
+    era_s = c["era_scale"]
+    ra9_reg = c["lgRA9"] + (ra9 - c["lgRA9"]) * c["BF"] / (c["BF"] + RA9_STABILIZE_BF) * era_s
+    est_reg = 0.5 * ra9_comp + 0.5 * ra9_reg
+    c["ra9_card"] = est_reg
     sp_share = (c["GS"] / c["G"].clip(lower=1)).clip(0, 1)
     repl = c["lgRA9"] * (sp_share * SP_REPL_RA_MULT + (1 - sp_share) * RP_REPL_RA_MULT)
     c["pit_rar"] = (repl - est) * ip / 9

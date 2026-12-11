@@ -28,12 +28,17 @@ x 1.062 for relievers (a .470 team), mixed by GS/G.
 
 ## Making seasons comparable
 
-- **Small samples:** draft cards blend the player's rates with league average,
-  weight `min(1, n/full)^0.5`, full = 500 PA or 650 BF. Full seasons are
-  unchanged; a 300-PA season keeps 77%. The sim plays these same rates, so
-  price always matches performance.
-- **Schedule length:** scaled to 162 team games, capped at 750 PA or 350 IP,
-  with schedule length estimated from outs pitched (minimum 40 games).
+- **True-talent cards (v1):** real park-neutral season rates, regularized over
+  years and eras. Each outcome is shrunk by its own reliability n/(n+k), with k
+  estimated from that league-decade's true-talent spread, toward the player's
+  own neighboring seasons; then each card's edge over its league is rescaled by
+  the era's spread of talent (lambda 0.5). See [REGULARIZATION.md](REGULARIZATION.md).
+  The sim plays these same rates, so price always matches performance.
+- **Pitchers:** half from the card's component runs, half from actual park-neutral
+  RA9 shrunk with 400 BF to half-signal and scaled by the era factor.
+- **Schedule length:** scaled to 162 team games, capped at 750 PA or 260 IP
+  (about a modern workhorse; D-048), with schedule length estimated from outs
+  pitched (minimum 40 games).
 - **Run environment:** runs to wins with RPW = 0.75 x (runs per game, both teams) + 3.
 
 Two-way seasons (300+ PA and 50+ IP) count both sides; otherwise pitchers'
@@ -45,8 +50,9 @@ hitting is ignored. The Prime season is the person's maximum Prime Value.
 Value / salary. The convex curve makes stars cost a premium; Phase 2 calibrates
 it against an auto-draft optimizer so that no cap strategy dominates.
 
-## Sanity anchors (v0 build)
+## Sanity anchors (v1 build)
 
-Bonds 2001 13.1, Ruth 1919 12.9 (two-way), Bullet Rogan 1922 17.3 (two-way),
-Josh Gibson 1943 14.8, Pedro Martinez 1999 10.1, Bob Gibson 1968 10.0,
-Walter Johnson 1913 11.9, Aaron Judge 2024 10.8, Mike Trout 2018 8.2.
+Bonds 2001 12.3, Ruth 1919 11.1 (two-way; 1921 10.1), Bullet Rogan 1922 13.6
+(two-way), Josh Gibson 1937 13.1, Ted Williams 1942 9.5, Ty Cobb 1915 9.5,
+Aaron Judge 2024 10.2, Greg Maddux 1994 8.9, Pedro Martinez 2000 8.0,
+Walter Johnson 1913 7.8, Bob Gibson 1968 7.5, Mike Trout 2018 8.1.

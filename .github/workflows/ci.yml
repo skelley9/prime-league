@@ -47,6 +47,8 @@ jobs:
         with:
           path: data/raw
           key: raw-${{ hashFiles('etl/sources.lock.json') }}
+      - name: ETL unit tests
+        run: python3 -m unittest discover etl/tests
       - name: Fetch, build and check dataset
         run: python3 -m etl.prime_etl.cli all
       - uses: pnpm/action-setup@v4

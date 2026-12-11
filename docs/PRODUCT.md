@@ -38,7 +38,9 @@ Targets (all over 2,000+ simulated league-seasons):
 - **Diversity:** the set of cards appearing on title winners spans at least
   60% of all draftable regulars; no card appears on more than 3% of title winners.
 - **Era balance:** in all-era leagues, no era's players are over-represented on
-  title winners by more than 1.25x their share of the player pool.
+  title winners by more than 1.25x their share of the player pool. (The pool
+  itself is not evenly distributed: see D-047. The fix for a meta is price,
+  not erasing history.)
 
 Levers when a target fails: price (salary curve and per-card market feedback
 from draft frequency), usage caps (PA/162 and IP/162), regression of small

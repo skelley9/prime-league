@@ -5,7 +5,7 @@ average, each 10 points is one standard deviation among regulars** (300+ PA or
 400+ BF, all eras), clipped to 20-80. Read it like a scout: 60 is plus, 70 is
 plus-plus, 80 is elite.
 
-Ratings come from the same regressed card rates the sim plays (see
+Ratings come from the same true-talent card rates the sim plays (real stats regularized over years and eras, [REGULARIZATION.md](REGULARIZATION.md)) (see
 [VALUE_METRIC.md](VALUE_METRIC.md)), measured **against the player's own
 league**. A 70 Power in 1915 and a 70 Power in 2001 are equally dominant
 relative to their leagues; the league's era-blend setting decides how that
