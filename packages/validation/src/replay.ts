@@ -45,7 +45,7 @@ export interface ReplayOptions {
   buntEligibleShare?: number;
 }
 
-function ctxFor(lg: PackLeague): LeagueContext {
+export function ctxFor(lg: PackLeague): LeagueContext {
   return {
     rates: lg.rates,
     pitRates: lg.pitRates,

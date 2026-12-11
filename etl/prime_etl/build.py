@@ -51,8 +51,14 @@ def dataset_version() -> str:
     return f"pl{DATASET_SCHEMA_VERSION}-lahman2025-{sources.sources_fingerprint()}-{code_fingerprint()}"
 
 
-def _r6(x: float) -> float:
-    return float(f"{x:.6g}")
+def _r6(x: float) -> float | None:
+    x = float(x)
+    return None if not np.isfinite(x) else float(f"{x:.6g}")
+
+
+def _name(first, last) -> str:
+    parts = [str(v) for v in (first, last) if isinstance(v, str) and v.strip()]
+    return " ".join(parts)
 
 
 def prime_pool(ps: pd.DataFrame, bval: pd.DataFrame, pval: pd.DataFrame, ppl: pd.DataFrame) -> dict:
@@ -65,7 +71,7 @@ def prime_pool(ps: pd.DataFrame, bval: pd.DataFrame, pval: pd.DataFrame, ppl: pd
         key = (r.playerID, r.yearID)
         c = {
             "id": f"{r.playerID}-{r.yearID}", "person": r.playerID, "year": int(r.yearID),
-            "name": f"{r.nameFirst} {r.nameLast}".strip(), "bats": r.bats if isinstance(r.bats, str) else "R",
+            "name": _name(r.nameFirst, r.nameLast), "bats": r.bats if isinstance(r.bats, str) else "R",
             "throws": r.throws if isinstance(r.throws, str) else "R", "pos": r.pos, "lg": r.lgID,
             "war": _r6(r.prime_value), "salary": _r6(r.salary_m),
             "ovr": None if pd.isna(r.rt_overall) else int(r.rt_overall), "twoWay": bool(r.two_way),
@@ -76,7 +82,7 @@ def prime_pool(ps: pd.DataFrame, bval: pd.DataFrame, pval: pd.DataFrame, ppl: pd
             c["pa"] = int(x["PA"])
             c["bat"] = {
                 "rates": [_r6(x[f"card_{o}"]) for o in OUTCOMES], "base": [_r6(x[f"base_{o}"]) for o in OUTCOMES],
-                "speed": _r6(x["speed"]), "sbAtt": _r6(x["sb_att_rate"]), "sbSucc": _r6(x["sb_success"]),
+                "speed": _r6(x["speed"]) or 0.0, "sbAtt": _r6(x["sb_att_rate"]) or 0.0, "sbSucc": _r6(x["sb_success"]) or 0.68,
                 "ratings": {k: (None if pd.isna(x[f"rt_{k}"]) else int(x[f"rt_{k}"])) for k in ["contact", "power", "eye", "avoid_k", "speed"]},
             }
         if key in p.index and p.loc[key, "IPouts"] > 0:
@@ -91,7 +97,27 @@ def prime_pool(ps: pd.DataFrame, bval: pd.DataFrame, pval: pd.DataFrame, ppl: pd
                 "ratings": {k: (None if pd.isna(x[f"rt_{k}"]) else int(x[f"rt_{k}"])) for k in ["stuff", "control", "hr_avoid", "contact_mgmt", "stamina"]},
             }
         cards.append(c)
-    return {"outcomes": OUTCOMES, "cards": cards}
+    bad = [c["id"] for c in cards if not _finite_card(c)]
+    if bad:
+        print(f"prime pool: dropping {len(bad)} cards with missing rates, e.g. {bad[:3]}", file=sys.stderr)
+    return {"outcomes": OUTCOMES, "cards": [_clean(c) for c in cards if c["id"] not in set(bad)]}
+
+
+def _clean(v):
+    if isinstance(v, dict):
+        return {k: _clean(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_clean(x) for x in v]
+    if isinstance(v, float) and not np.isfinite(v):
+        return None
+    return v
+
+
+def _finite_card(c: dict) -> bool:
+    for side in ("bat", "pit"):
+        if side in c and any(v is None for v in c[side]["rates"] + c[side]["base"]):
+            return False
+    return c["war"] is not None and c["salary"] is not None
 
 
 def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
@@ -220,7 +246,7 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     w(pval[pit_cols], "pitching_seasons.csv")
     w(ps, "player_seasons.csv")
     pool = prime_pool(ps, bval, pval, ppl)
-    (out_dir / "prime_pool.json").write_text(json.dumps(pool, separators=(",", ":")))
+    (out_dir / "prime_pool.json").write_text(json.dumps(pool, separators=(",", ":"), allow_nan=False))
     _log("tables written", t0)
 
     suites = json.loads((REPO / "validation" / "suites.json").read_text())

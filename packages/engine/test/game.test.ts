@@ -50,3 +50,22 @@ describe("simulateGame", () => {
     expect(homeWins / n).toBeLessThan(0.6);
   });
 });
+
+describe("play-by-play state", () => {
+  it("records the base-out state before each event", () => {
+    let hrs = 0;
+    for (let i = 0; i < 40; i++) {
+      const res = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, seed: `pbp-state-${i}`, recordPlayByPlay: true });
+      expect(Number.isInteger(res.home.pitching[0]!.pitches)).toBe(true);
+      for (const e of res.pbp ?? []) {
+        expect(e.outsBefore).toBeLessThan(3);
+        if (e.event === "HR") {
+          hrs++;
+          const onBase = [1, 2, 4].filter((m) => (e.basesBefore & m) !== 0).length;
+          expect(e.runs).toBe(onBase + 1);
+        }
+      }
+    }
+    expect(hrs).toBeGreaterThan(0);
+  });
+});

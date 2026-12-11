@@ -333,6 +333,7 @@ class GameSim {
   }
 
   private stealAttempt(bat: TeamState, fld: TeamState, from: number, succ: number): void {
+    this.mark();
     const r = this.bases[from]!;
     const line = this.batLine(bat, r.id);
     const ok = this.rng.chance(succ);
@@ -348,6 +349,7 @@ class GameSim {
   }
 
   private sacBunt(bat: TeamState, fld: TeamState, batter: PlayerCard): void {
+    this.mark();
     const line = this.batLine(bat, batter.id);
     const pl = fld.pitcher.line;
     const u = this.rng.next();
@@ -394,6 +396,7 @@ class GameSim {
   }
 
   private plateAppearance(bat: TeamState, fld: TeamState): void {
+    this.mark();
     const idx = bat.next;
     const batter = bat.lineup[idx]!;
     const bc = battingCard(batter, this.ctx);
@@ -691,6 +694,7 @@ class GameSim {
   }
 
   private advanceAll(bat: TeamState, fld: TeamState, ev: string, _earned: boolean): void {
+    this.mark();
     const scored = this.moveRunners([0, 1, 1, 1], bat, fld, false, null);
     this.log(bat, fld, "", ev, scored.length, scored);
   }
@@ -751,6 +755,7 @@ class GameSim {
     fld.pitcher = nps;
     if (fld.pitcherSlot >= 0) fld.lineup[fld.pitcherSlot] = next;
     this.batLine(fld, next.id);
+    this.mark();
     this.log(fieldIdx === 0 ? this.teams[1] : this.teams[0], fld, next.id, "SUB:P", 0);
   }
 
@@ -780,14 +785,21 @@ class GameSim {
     return pickRole(["MR", "LR", "SU"]) ?? pickRole(["CL"]);
   }
 
+  /** Snapshot of the base-out state before the event being resolved (for play-by-play). */
+  private pre = { outs: 0, bases: 0 };
+
+  private mark(): void {
+    const b = this.bases;
+    this.pre = { outs: this.outs, bases: (b[0] ? 1 : 0) | (b[1] ? 2 : 0) | (b[2] ? 4 : 0) };
+  }
+
   private log(bat: TeamState, fld: TeamState, batterId: string, event: string, runs: number, scored?: Runner[]): void {
     if (!this.pbp) return;
-    const b = this.bases;
     this.pbp.push({
       inning: this.inning,
       top: this.top,
-      outsBefore: this.outs,
-      basesBefore: (b[0] ? 1 : 0) | (b[1] ? 2 : 0) | (b[2] ? 4 : 0),
+      outsBefore: this.pre.outs,
+      basesBefore: this.pre.bases,
       batter: batterId,
       pitcher: fld.pitcher.card.id,
       event,
@@ -821,6 +833,7 @@ class GameSim {
         sv = finisher.card.id;
       }
     }
+    for (const t of this.teams) for (const pl of t.box.pitching) pl.pitches = Math.round(pl.pitches);
     const result: GameResult = {
       away: away.box,
       home: home.box,
