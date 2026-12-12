@@ -51,7 +51,8 @@ The answer has three parts. Each fixes a different half of the problem.
    also charges for the rest of that job. A 25-man roster has no free
    replacement waiting: the missing time goes to a bench bat or a tired arm
    playing past his own budget. That charge is `SHORTFALL` wins per full
-   season of a job (hitters 1.0, starters 1.0, relievers 0.7). So a 30-PA card
+   season of a job (hitters 2, starters 3, relievers 1.5; see the calibration
+   below). So a 30-PA card
    with an MVP-level rate is priced near the minimum, as a pinch hitter. An
    everyday regular keeps his full price.
 
@@ -134,8 +135,23 @@ every two series. Home games differ by at most one between clubs.
   prints wins by auto-fill style, past-budget events per game, and how well
   priced value predicts wins.
 
-Before this work, auto-filled clubs started 3-PA cards for 700 PA. Now, on the
-real pool at Standard settings (12 clubs, 162 games, cap 1.25, fatigue on), a
-manager plays someone past budget about once every three team-games. Almost
-all of those come from deliberately thin rosters (Stars and Scrubs, Ace
-Rotation). Every club meets the minimums.
+## Calibration of the shortfall charge
+
+`bench/style-check.ts`, 6 seeded seasons per setting, 12 auto-filled clubs in 12
+styles, real pool, Standard rules (162 games, cap 1.25, fatigue on):
+
+| Shortfall (bat / starter / reliever) | Past-budget plays per team-game | Spread of wins by style (RMS) |
+|---|---:|---:|
+| 0 / 0 / 0 (availability only) | 0.84 | 7.5 |
+| 1 / 1 / 0.7 | 0.40 | 6.3 |
+| 1.5 / 2 / 1 | 0.40 | 5.5 |
+| **2 / 3 / 1.5 (chosen)** | **0.31** | **5.3** |
+
+Before this work, auto-filled clubs started 3-PA cards for 700 PA. Now every
+club meets the minimums, and the remaining past-budget plays come almost all
+from deliberately thin rosters (Stars and Scrubs, Ace Rotation).
+
+**Open item.** Across those seasons a priced win buys about half a real win
+(slope 0.43-0.72). The value model spreads clubs further apart than the
+season sim does. That is a calibration of sim value (D-085) for usage leagues,
+next on the balance list.

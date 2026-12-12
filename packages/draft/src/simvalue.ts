@@ -244,9 +244,12 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
 
 /**
  * Wins a club loses over a full season of a job its card can't play (D-094):
- * the time goes to a bench bat or a tired arm past his own budget.
+ * the time goes to a bench bat or a tired arm past his own budget. Set by
+ * `packages/season/bench/style-check.ts` (6 seeded seasons x 12 auto-filled
+ * clubs per setting): against 1/1/0.7 it cut past-budget plays from 0.40 to
+ * 0.31 per team-game and the spread of wins by style from 6.3 to 5.3.
  */
-export const SHORTFALL = { bat: 1.0, starter: 1.0, reliever: 0.7 };
+export const SHORTFALL = { bat: 2, starter: 3, reliever: 1.5 };
 
 function positionShare(c: Card): Partial<Record<Pos, number>> {
   const field = Object.entries(c.posG).filter(([k]) => k !== "P") as [Pos, number][];

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Park builder</title>
+<meta name="claude:search" content="An interactive ballpark builder for a historical baseball sim league. Drag fences and walls, set elevation, weather, wind, roof, turf and foul ground, and watch a top-down field redraw with home-run hot and cold zones, a scoreboard of park factors held to real history, plain-English effects, and the real ballparks your design plays most like. Like a stadium creator in a baseball video game, on a vintage scorecard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=Silkscreen&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--paper:light-dark(#F3EEE2,#161a17);--paper2:light-dark(#E9E2D0,#20261f);--input:light-dark(#FBF8F1,#1b201c);
+--rule:light-dark(#CFC5AE,#3a4136);--ink:light-dark(#1B1D1A,#ECE6D6);--ink2:light-dark(#4A4A42,#c4bfb0);--ink3:light-dark(#6B675A,#a29d8d);
+--board:#1E3B2F;--chalk:#EDE6D3;--amber:#F2B53A;--seam:light-dark(#B3362B,#e2604f);--above:light-dark(#1F4E8C,#7fa8e0);--below:light-dark(#C8692F,#e39a6b);--shadow:light-dark(#1B1D1A,#000)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 "IBM Plex Sans Condensed",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--board);color:var(--chalk);border-bottom:2px solid var(--shadow);padding:14px max(4vw,16px)}
+header .row{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between}
+h1{font:900 clamp(32px,5vw,48px)/1.05 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase;margin:0;letter-spacing:.01em}
+.px{font-family:Silkscreen,monospace;text-transform:uppercase;letter-spacing:.04em;font-size:13px}
+header .px{color:var(--amber)}
+main{max-width:1240px;margin:0 auto;padding:18px max(4vw,16px) 40px;display:grid;gap:18px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--input);border:2px solid var(--ink);box-shadow:5px 5px 0 var(--shadow);padding:14px}
+.field{position:relative;padding:0;background:#2b2a27;overflow:hidden;display:flex;align-items:center;min-height:320px}
+.field>div:first-child{width:100%}
+.field svg{display:block;width:100%;height:auto;max-height:78vh}
+.field .bar{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
+.field .bar>*{pointer-events:auto}
+.name{font:800 22px/1.1 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase;color:var(--chalk);text-shadow:2px 2px 0 #000}
+.wind{width:58px;height:58px;border:2px solid #000;border-radius:50%;background:rgba(30,59,47,.9);display:grid;place-items:center;color:var(--chalk)}
+.wind svg{width:40px;height:40px}
+.legend{position:absolute;left:10px;bottom:10px;color:var(--chalk);font:13px "IBM Plex Sans Condensed",sans-serif;background:rgba(27,29,26,.8);padding:4px 8px;border:1px solid #000}
+.legend i{display:inline-block;width:10px;height:10px;margin:0 4px 0 8px;vertical-align:-1px}
+.board{background:var(--board);color:var(--chalk);border:2px solid #000;box-shadow:5px 5px 0 var(--shadow);padding:12px 14px}
+.board h2,.card h2{margin:0 0 8px;font:900 24px/1.05 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase}
+.fx{display:grid;grid-template-columns:5.2em 4.2em minmax(0,1fr);gap:4px 10px;align-items:center}
+.fx .k{font-family:Silkscreen,monospace;font-size:13px;text-transform:uppercase}
+.fx .v{font:30px/1 VT323,monospace;color:var(--amber);text-align:right}
+.fx .v.held{color:#ff9a7a}
+.track{position:relative;height:14px;background:#163126;border:1px solid #000}
+.track .one{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--chalk);opacity:.6}
+.track .dot{position:absolute;top:1px;width:10px;height:10px;margin-left:-5px;background:var(--amber);border:1px solid #000}
+.scale{display:flex;justify-content:space-between;font-size:13px;color:#c9c2ad;margin:2px 0 0 calc(9.4em + 20px)}
+.like{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.like li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:baseline;border-top:1px dashed #4c6a5c;padding-top:6px}
+.like b{font-weight:600}
+.like span{font:24px/1 VT323,monospace;color:var(--amber)}
+.like small{display:block;color:#c9c2ad;font-size:13px}
+.effects{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.effects li{border-left:4px solid var(--ink);padding:2px 0 2px 10px}
+.effects li.held{border-color:var(--seam)}
+.effects b{display:block;font-weight:600}
+.controls{grid-column:1/-1;display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+button,.seg label{font:600 15px "IBM Plex Sans Condensed",sans-serif;min-height:44px;padding:8px 12px;background:var(--paper);color:var(--ink);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shadow);cursor:pointer}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--shadow)}
+button[aria-pressed=true]{background:var(--board);color:var(--chalk)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--above);outline-offset:2px}
+.seg{display:flex;gap:0}
+.seg label{flex:1;justify-content:center;padding:8px 6px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label{box-shadow:none;margin-right:-2px;display:inline-flex;align-items:center}
+.seg input:checked+label{background:var(--board);color:var(--chalk)}
+.seg input:focus-visible+label{outline:3px solid var(--above);outline-offset:2px;position:relative;z-index:1}
+.ctl.two{grid-template-columns:7.5em minmax(0,1fr)}
+.ctl{display:grid;grid-template-columns:7.5em minmax(0,1fr) 6.5em;gap:6px 10px;align-items:center;margin:6px 0}
+.ctl label{font-weight:500}
+.ctl output{font:15px "IBM Plex Mono",monospace;text-align:right}
+input[type=range]{width:100%;height:44px;accent-color:var(--board);background:transparent}
+input[type=text]{font:16px "IBM Plex Sans Condensed",sans-serif;min-height:44px;padding:8px 10px;width:100%;background:var(--paper);color:var(--ink);border:2px solid var(--ink)}
+.fences{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.6em minmax(0,.7fr) 2.8em;gap:2px 8px;align-items:center}
+.fences .h{font-family:Silkscreen,monospace;font-size:13px;text-transform:uppercase;color:var(--ink3)}
+.fences output{font:15px "IBM Plex Mono",monospace;text-align:right}
+.check{display:flex;align-items:center;gap:10px;min-height:44px}
+.check input{width:22px;height:22px;accent-color:var(--board)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.note{color:var(--ink3);font-size:14px;margin:8px 0 0}
+.status{min-height:1.5em;font-size:14px;color:var(--ink2)}
+@media(prefers-reduced-motion:no-preference){.track .dot{transition:left .25s}}
+</style>
+</head>
+<body>
+<header><div class="row"><h1>Park builder</h1><span class="px">Draw it. Play it. Held to history.</span></div></header>
+<main>
+  <section class="card field" aria-label="Your ballpark">
+    <div id="svg"></div>
+    <div class="bar"><span class="name" id="pname">Neutral Grounds</span><div class="wind" id="wind" title="Prevailing wind"></div></div>
+    <div class="legend" id="legend">Home runs <i style="background:#c2412d"></i>more <i style="background:#2f5d8a"></i>fewer</div>
+  </section>
+
+  <section class="board" aria-label="How it plays">
+    <h2>How it plays</h2>
+    <div class="fx" id="fx"></div>
+    <div class="scale"><span>History's low</span><span>Neutral</span><span>History's high</span></div>
+    <h2 style="margin-top:16px">Plays most like</h2>
+    <ul class="like" id="like"></ul>
+  </section>
+
+  <div class="controls">
+    <section class="card" aria-labelledby="h-start">
+      <h2 id="h-start">Start from</h2>
+      <div class="chips" id="arch"></div>
+      <div class="ctl two"><label for="name">Park name</label><input type="text" id="name" maxlength="40" autocomplete="off"></div>
+      <div class="tools">
+        <button type="button" id="undo">Undo</button><button type="button" id="redo">Redo</button>
+        <button type="button" id="heat" aria-pressed="true">Home-run zones</button>
+        <button type="button" id="copy">Copy park</button>
+      </div>
+      <p class="status" id="status" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="h-fence">
+      <h2 id="h-fence">Fences and walls</h2>
+      <div class="fences" id="fences"></div>
+      <p class="note">Every foot of wall over 8 ft plays like 1.2 ft of distance. The fence is drawn as a smooth curve through the five points, and home runs are counted along it exactly as drawn.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-air">
+      <h2 id="h-air">Air and weather</h2>
+      <div id="air"></div>
+      <div class="ctl two"><span>Roof</span><div class="seg" id="roof"></div></div>
+      <label class="check"><input type="checkbox" id="humidor"> Humidor (store balls at steady humidity)</label>
+    </section>
+
+    <section class="card" aria-labelledby="h-ground">
+      <h2 id="h-ground">The ground</h2>
+      <div class="ctl two"><span>Surface</span><div class="seg" id="surface"></div></div>
+      <div class="ctl two"><span>Infield</span><div class="seg" id="infield"></div></div>
+      <div class="ctl two"><span>Batter's eye</span><div class="seg" id="backdrop"></div></div>
+      <div id="ground"></div>
+    </section>
+
+    <section class="card" aria-labelledby="h-why" style="grid-column:1/-1">
+      <h2 id="h-why">Why it plays that way</h2>
+      <ul class="effects" id="effects"></ul>
+    </section>
+  </div>
+</main>
+<script>/*PARKS*/</script>
+<script>const CATALOG=/*CATALOG*/;</script>
+<script>
+{
+const P = Parks, $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const KEY = "pl-park-builder-v1";
+const SECT = [["lf", "LF line", "fenceLine"], ["lcf", "Left-center", "fenceAlley"], ["cf", "Center", "fenceCenter"], ["rcf", "Right-center", "fenceAlley"], ["rf", "RF line", "fenceLine"]];
+const AIR = [
+  ["altitude", "Elevation", 0, 7500, 10, (v) => `${v.toLocaleString("en-US")} ft`],
+  ["temp", "Temperature", 45, 100, 1, (v) => `${v} F`],
+  ["humidity", "Humidity", 10, 95, 1, (v) => `${v}%`],
+  ["windMph", "Wind", 0, 20, 1, (v) => `${v} mph`],
+  ["windToward", "Blowing to", -180, 180, 5, (v) => windName(v)],
+];
+const GROUND = [["foul", "Foul ground", 0, 1, 0.05, (v) => ["tiny", "small", "average", "big", "vast"][Math.min(4, Math.round(v * 4))]], ["quirk", "Odd corners", 0, 1, 0.05, (v) => v < 0.15 ? "none" : v < 0.5 ? "some" : v < 0.8 ? "lots" : "a maze"]];
+const SEGS = { roof: [["open", "Open air"], ["retractable", "Retractable"], ["dome", "Dome"]], surface: [["grass", "Grass"], ["turf", "Turf"]], infield: [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], backdrop: [["poor", "Poor"], ["average", "Average"], ["great", "Clean"]] };
+const ROWS = [["R", "Runs"], ["HR", "Homers"], ["HR_L", "HR lefty"], ["HR_R", "HR righty"], ["2B", "Doubles"], ["3B", "Triples"], ["1B", "Singles"], ["K", "Strikeouts"], ["BB", "Walks"]];
+const RANGE = (k) => P.REAL_RANGE[k.startsWith("HR") ? "HR" : k];
+
+function windName(d) {
+  if (Math.abs(d) <= 10) return "out to CF";
+  if (Math.abs(d) >= 170) return "in from CF";
+  const side = d < 0 ? "LF" : "RF";
+  return Math.abs(d) <= 60 ? `out to ${side}` : Math.abs(d) < 120 ? `across to ${side}` : `in from ${d < 0 ? "RF" : "LF"}`;
+}
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+let spec, arch = "neutral", heat = true, past = [], future = [];
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (s && s.spec && s.spec.fence) { spec = { ...clone(P.NEUTRAL), ...s.spec }; arch = s.arch || ""; heat = s.heat !== false; return; }
+  } catch (e) { /* storage unavailable: start fresh */ }
+  spec = clone(P.ARCHETYPES.find((a) => a.id === "monster").spec); arch = "monster";
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ spec, arch, heat })); } catch (e) { /* ignore */ } }
+
+function commit(change) {
+  past.push(clone(spec)); if (past.length > 100) past.shift(); future = [];
+  change(spec); render(); save();
+}
+
+// --- controls ---
+$("arch").innerHTML = P.ARCHETYPES.map((a) => `<button type="button" data-a="${a.id}" title="${esc(a.pitch)}">${esc(a.name)}</button>`).join("");
+$("fences").innerHTML = `<span class="h">Spot</span><span class="h">Distance</span><span></span><span class="h">Wall</span><span></span>` + SECT.map(([k, label, lim]) => {
+  const [lo, hi] = P.LIMITS[lim];
+  return `<label for="f-${k}">${label}</label><input type="range" id="f-${k}" min="${lo}" max="${hi}" step="1"><output id="fo-${k}" for="f-${k}"></output>`
+    + `<input type="range" id="w-${k}" min="3" max="50" step="1" aria-label="${label} wall height"><output id="wo-${k}" for="w-${k}"></output>`;
+}).join("");
+const slider = ([k, label, lo, hi, step]) => `<div class="ctl"><label for="c-${k}">${label}</label><input type="range" id="c-${k}" min="${lo}" max="${hi}" step="${step}"><output id="co-${k}" for="c-${k}"></output></div>`;
+$("air").innerHTML = AIR.map(slider).join("");
+$("ground").innerHTML = GROUND.map(slider).join("");
+for (const [g, opts] of Object.entries(SEGS)) $(g).innerHTML = opts.map(([v, l]) => `<input type="radio" name="${g}" id="${g}-${v}" value="${v}"><label for="${g}-${v}">${l}</label>`).join("");
+
+const get = (k) => k === "windMph" ? spec.wind.mph : k === "windToward" ? spec.wind.toward : spec[k];
+const set = (s, k, v) => { if (k === "windMph") s.wind.mph = v; else if (k === "windToward") s.wind.toward = v; else s[k] = v; };
+
+// One undo step per drag: snapshot on the first input, commit on change.
+let dragging = null;
+document.addEventListener("input", (e) => {
+  const t = e.target, id = t.id;
+  if (!id || t.type === "radio") return;
+  if (id === "name") return;
+  if (!dragging) { past.push(clone(spec)); if (past.length > 100) past.shift(); future = []; dragging = id; }
+  const v = Number(t.value);
+  if (id.startsWith("f-")) spec.fence[id.slice(2)] = v;
+  else if (id.startsWith("w-")) spec.wall[id.slice(2)] = v;
+  else if (id.startsWith("c-")) set(spec, id.slice(2), v);
+  arch = ""; render();
+});
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.type === "radio") { commit((s) => { s[t.name] = t.value; }); arch = ""; return; }
+  if (t.id === "humidor") { commit((s) => { s.humidor = t.checked; }); arch = ""; return; }
+  if (t.id === "name") { const v = t.value.trim() || "My park"; commit((s) => { s.name = v; }); return; }
+  if (dragging) { dragging = null; save(); }
+});
+$("arch").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const a = P.ARCHETYPES.find((x) => x.id === b.dataset.a);
+  commit((s) => Object.assign(s, clone(a.spec))); arch = a.id; render(); save();
+  say(`${a.name}: ${a.pitch}`);
+});
+$("undo").addEventListener("click", () => { if (!past.length) return; future.push(clone(spec)); spec = past.pop(); arch = ""; render(); save(); });
+$("redo").addEventListener("click", () => { if (!future.length) return; past.push(clone(spec)); spec = future.pop(); arch = ""; render(); save(); });
+$("heat").addEventListener("click", () => { heat = !heat; render(); save(); });
+$("copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(JSON.stringify(spec, null, 2)); say("Park copied. Paste it into your league's park builder."); }
+  catch (e) { say("Copying isn't allowed here."); }
+});
+let sayT;
+function say(msg) { $("status").textContent = msg; clearTimeout(sayT); sayT = setTimeout(() => { $("status").textContent = ""; }, 6000); }
+
+// --- render ---
+function render() {
+  const f = P.parkFactors(spec);
+  $("svg").innerHTML = P.fieldSvg(spec, { heat, width: 900 });
+  $("pname").textContent = spec.name;
+  $("legend").style.display = heat ? "" : "none";
+  $("heat").setAttribute("aria-pressed", String(heat));
+  $("undo").disabled = !past.length; $("redo").disabled = !future.length;
+  for (const b of $("arch").children) b.setAttribute("aria-pressed", String(b.dataset.a === arch));
+  if (document.activeElement !== $("name")) $("name").value = spec.name;
+  for (const [k] of SECT) {
+    $(`f-${k}`).value = spec.fence[k]; $(`fo-${k}`).textContent = `${spec.fence[k]}'`;
+    $(`w-${k}`).value = spec.wall[k]; $(`wo-${k}`).textContent = `${spec.wall[k]}'`;
+  }
+  for (const [k, , , , , fmt] of [...AIR, ...GROUND]) { $(`c-${k}`).value = get(k); $(`co-${k}`).textContent = fmt(get(k)); }
+  for (const g of Object.keys(SEGS)) { const r = $(`${g}-${spec[g]}`); if (r) r.checked = true; }
+  $("humidor").checked = !!spec.humidor;
+  const dome = spec.roof === "dome";
+  for (const k of ["temp", "humidity", "windMph", "windToward"]) $(`c-${k}`).disabled = dome;
+  $("infield").querySelectorAll("input").forEach((i) => { i.disabled = spec.surface === "turf"; });
+
+  // Wind arrow: up = out to center.
+  const w = dome ? 0 : spec.wind.mph * (spec.roof === "retractable" ? 0.5 : 1);
+  $("wind").innerHTML = w < 0.5 ? `<span class="px" style="font-size:11px">Calm</span>`
+    : `<svg viewBox="-20 -20 40 40" role="img" aria-label="Wind ${Math.round(w)} mph ${windName(spec.wind.toward)}"><g transform="rotate(${spec.wind.toward})"><path d="M0 -15L7 -4H2.5V14H-2.5V-4H-7Z" fill="#F2B53A" stroke="#000" stroke-width="1"/></g></svg>`;
+
+  // Scoreboard.
+  const held = new Set(f.clamped.map((c) => c.factor));
+  $("fx").innerHTML = ROWS.map(([k, label]) => {
+    const v = f.named[k], [lo, hi] = RANGE(k);
+    const pos = (x) => (Math.log(x / lo) / Math.log(hi / lo)) * 100;
+    const isHeld = held.has(k) || (k.startsWith("HR") && held.has("HR"));
+    return `<span class="k">${label}</span><span class="v${isHeld ? " held" : ""}">${v.toFixed(2)}</span>`
+      + `<div class="track" role="img" aria-label="${label} ${v.toFixed(2)}, real parks range ${lo} to ${hi}"><span class="one" style="left:${pos(1).toFixed(1)}%"></span><span class="dot" style="left:${Math.min(100, Math.max(0, pos(v))).toFixed(1)}%"></span></div>`;
+  }).join("");
+
+  // Plays most like.
+  const cat = CATALOG.map(([name, city, league, from, to, R, HR, d, t, s, K, BB, key]) => ({ name, city, league, from, to, key, games: 0, f: { R, HR, "2B": d, "3B": t, "1B": s, K, BB } }));
+  $("like").innerHTML = P.playsLike(f, cat, 3).map(({ park, likeness }) => {
+    const span = park.from === park.to ? `${park.from}` : `${park.from}-${String(park.to).slice(2)}`;
+    return `<li><div><b>${esc(park.name)}</b><small>${esc(park.city)} ${span}${park.league === "nel" ? ", Negro Leagues" : ""}</small></div><span title="Likeness out of 100">${likeness}</span></li>`;
+  }).join("");
+
+  $("effects").innerHTML = f.effects.length
+    ? f.effects.map((e) => `<li class="${e.label.startsWith("Held") ? "held" : ""}"><b>${esc(e.label)}</b>${esc(e.detail)}</li>`).join("")
+    : `<li><b>Neutral in every way</b>Every factor is 1.00. Start changing things.</li>`;
+}
+
+load(); render();
+}
+</script>
+</body>
+</html>

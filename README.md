@@ -18,6 +18,7 @@ Phase 2. See [docs/PLAN.md](docs/PLAN.md).
 | `packages/validation` | Season replay harness and error report |
 | `packages/draft` | Card search ("1986 red sox"), roster auto-fill with styles, lineup builder, playing-time rules |
 | `packages/league` | League settings, presets, validation, create/invite/join |
+| `packages/parks` | Ballpark builder: shape, air and surface to engine factors; SVG field; "plays most like" |
 | `packages/season` | Season simulator: schedule, depth charts, daily manager, rest, playing-time budgets, standings |
 | `validation/` | Suites, targets, committed baselines |
 | `docs/` | Plan, engine, value metric, park factors, validation |
@@ -81,6 +82,13 @@ budget from its real workload. A 30-PA hot streak is a regularized card that
 can start about nine games. A 900-PA season plays every day and no more.
 Prices charge for the time a card can't play. Stamina/fatigue and the
 playing-time cap are separate league switches. See [docs/SEASON.md](docs/SEASON.md).
+
+**Ballpark builder** (`packages/parks`): draw a park (fences and walls at five
+points, elevation, weather, wind, roof, humidor, turf, foul ground, odd
+corners, batter's eye) and get the factors the engine plays, explained in
+plain English and held inside what real parks have produced. It names the
+real park-seasons yours plays most like. Eleven original archetypes, from the
+Bandbox to the Cathedral. See [docs/PARK_BUILDER.md](docs/PARK_BUILDER.md).
 
 **Balance harness v1** (`pnpm balance:styles`): 19 auto-filled clubs, one per
 style, play a round robin under one cap. Over 82,080 games it showed the

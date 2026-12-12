@@ -1,0 +1,105 @@
+# Build your own ballpark (D-095)
+
+`packages/parks` turns a park you can draw into the outcome factors the engine
+plays with. It also draws the field as SVG and names the real park-seasons it
+plays most like.
+
+```ts
+import { ARCHETYPES, parkFactors, fieldSvg, playsLike, leagueFactors } from "@prime/parks";
+import { loadParkCatalog } from "@prime/parks/node";
+
+const f = parkFactors(spec);   // pf / pfL / pfR in engine order, runs, named factors, plain-English effects
+fieldSvg(spec, { heat: true }); // top-down field, sectors shaded by home runs
+playsLike(f, loadParkCatalog()); // nearest real park-decades, with a 0-100 likeness
+leagueFactors(f, { limit: "mild", strength: 1 }); // what the league actually plays
+```
+
+## What you can build
+
+| Control | Range | What it does |
+|---|---|---|
+| Fence at 5 points (lines, alleys, center) | lines 250-380, alleys 300-470, center 330-510 ft | A smooth fence through the five points. Homers are computed slice by slice along the fence exactly as drawn. |
+| Wall height at the same 5 points | 3-50 ft | Each foot over 8 ft plays like 1.2 ft of distance. Balls a tall wall keeps in become doubles off it. |
+| Elevation | 0-7,500 ft | Thinner air: about 27 ft more carry at 5,200 ft. Breaking balls flatten (fewer strikeouts). Outfielders play deep (more bloops fall). |
+| Temperature, humidity | 45-100 F, 10-95% | Warm, humid air is thinner: about 2.4 ft of carry per 10 F. |
+| Prevailing wind | 0-20 mph, any direction | About 2 ft per mph along its path. Out to left helps righties; in from center hurts everyone. |
+| Roof | open / retractable / dome | A dome is 72 F with still air; a retractable roof splits the difference. |
+| Humidor | on/off | Takes back 1.5 ft plus 20% of any extra carry. |
+| Surface | grass / turf | Turf: singles +2%, doubles +5%, triples +12%. |
+| Infield | slow / normal / fast | Singles -2% / 0 / +2% (grass only). |
+| Foul territory | 0-1 | Big foul ground catches pops: fewer hits and strikeouts. |
+| Corners and caroms | 0-1 | Odd angles: triples up to +30%. |
+| Batter's eye | poor / average / great | Strikeouts +4% / 0 / -3%. |
+
+Every result comes with plain-English effects, for example "Left-center: 379
+ft, 37 ft wall. Plays like 416 ft (the wall is worth +35 ft): homers there
+-85%." The app shows these next to the controls before you save.
+
+## Held to history
+
+Each factor is held inside the 1st-99th percentile of real major-league
+park-seasons:
+
+| R | HR | 2B | 3B | 1B | K | BB |
+|---|---|---|---|---|---|---|
+| 0.87-1.20 | 0.41-1.91 | 0.80-1.24 | 0.56-1.66 | 0.95-1.08 | 0.87-1.12 | 0.95-1.05 |
+
+If runs would still go past that range, every effect is toned down together,
+in log space, until the park scores exactly at the edge. So the factors the
+engine plays always agree with the run factor shown. The league's "Mild" limit
+halves every effect. The park-strength dial scales them all.
+
+## How it was set
+
+There is no public dimension dataset we can use for calibration, so the
+constants come from ball-flight physics with known sizes:
+- carry from air density (altitude, temperature, humidity);
+- about 3 ft per mph for a steady wind (we use 2 for "prevailing");
+- a fly-ball distance tail wide enough that moving a fence 10 ft changes that
+  sector's homers by about 20-25%, as real fence moves did.
+
+The model was then checked against our own real factors:
+
+| Shape (approximate real dimensions) | Model | Real |
+|---|---|---|
+| Coors-like, humidor era | R 1.20, HR 1.15, 3B 1.56, K 0.88 | R 1.18-1.19, HR 1.13-1.17, 3B 1.37-1.72, K 0.90-0.91 |
+| Fenway-like (37-ft wall at 310) | R 0.94, HR 0.79 (righties 0.69), 2B 1.10 | R 1.02, HR 0.90-0.96, 2B 1.13-1.22 |
+| Oakland-like (cool, damp, vast foul ground) | R 0.94, HR 0.86 | about 0.92-0.95 |
+
+The archetypes play like real parks: Mile High Yard plays like Coors Field in
+the 2020s (likeness 72), and the Turf Dome like Target Field and Exhibition
+Stadium.
+
+**Known limits.**
+- Five fence points can't draw every real shape. A Polo Grounds-style
+  horseshoe, whose short porches ran a long way out from the poles, needs its
+  alley points set short to play like the real thing.
+- Pre-humidor Coors (HR 1.5-1.7) plays higher than the model's 1.32 for the
+  same shape. We don't model the dry ball separately.
+
+## Archetypes
+
+All are original parks; "plays most like" names the real ones.
+
+| Park | How it plays |
+|---|---|
+| Neutral Grounds | 1.00 everything |
+| The Bandbox | HR 1.51, R 1.20 |
+| The Cathedral | HR 0.65, R 0.87 |
+| Mile High Yard | R 1.20, 3B 1.46, K 0.90 |
+| The Green Wall | 2B 1.10, righties' HR 0.71, lefties' 0.87 |
+| The Horseshoe | 2B 0.89, HR 0.97 |
+| Triples Alley | 3B 1.45, HR 0.57 |
+| The Turf Dome | R 1.04, 3B 1.11, K 0.96 |
+| The Wind Tunnel | righties' HR 1.47, lefties' 1.30 |
+| Lakefront Park | HR 0.70, R 0.88 |
+| The Sandlot | HR 1.61, K 1.07 |
+
+## The builder page
+
+`design/park-builder/` holds an interactive builder. It runs this exact model,
+bundled in, with the real-park catalog from the current data build. Build it
+with `npx tsx design/park-builder/build.ts` (writes `index.html` beside it). It
+has archetypes, fence and wall sliders, air, weather and wind, roof, ground,
+undo and redo, a home-run zone overlay, a scoreboard of factors against
+history's range, "plays most like", and the plain-English effects.

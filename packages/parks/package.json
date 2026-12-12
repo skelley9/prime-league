@@ -1,0 +1,26 @@
+{
+  "name": "@prime/parks",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Build-your-own ballpark: a park's shape, air and surface to the outcome factors the engine plays with; the field drawn as SVG; the real parks it plays like.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@prime/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "@prime/source": "./src/node.ts",
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}

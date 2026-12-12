@@ -35,6 +35,8 @@ importers:
         specifier: workspace:*
         version: link:../engine
 
+  packages/parks: {}
+
   packages/season:
     dependencies:
       '@prime/draft':
