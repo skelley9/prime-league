@@ -31,6 +31,38 @@ describe("settings schema", () => {
     expect(changedFrom(s, "standard")).toEqual([]);
   });
 
+  it("Standard: no draft clock, no deadline, and rivals may share a player (D-096)", () => {
+    const s = fromPreset("standard", "x");
+    expect([s.draft.type, s.draft.openHours, s.draft.lockDate, s.draft.pickClock]).toEqual(["open", 0, "", 0]);
+    expect(s.pool.duplicates).toBe("perClub");
+    const text = consequences(s).join(" ");
+    expect(text).toContain("until the season starts");
+    expect(text).toContain("can't carry him twice");
+    // No preset runs a timed snake.
+    for (const p of PRESETS) {
+      const ps = fromPreset(p.id, "x");
+      if (ps.draft.type === "snake") expect(ps.draft.pickClock, p.id).toBe(0);
+    }
+    // One-club-per-player is a league option, and Peak uses it.
+    expect(fromPreset("peak", "x").pool.duplicates).toBe("perLeague");
+    // A bad lock date is caught and fixed.
+    let bad = setPath(s, "draft.lockDate", "next tuesday");
+    const issue = validate(bad).find((i) => i.path === "draft.lockDate")!;
+    expect(issue.level).toBe("error");
+    bad = applyFix(bad, issue.fix!);
+    expect(isValid(bad)).toBe(true);
+    expect(consequences(setPath(s, "draft.lockDate", "2027-04-01")).join(" ")).toContain("until 2027-04-01");
+  });
+
+  it("pool depth only binds when each player goes to one club", () => {
+    let s = fromPreset("standard", "x");
+    s = setPath(s, "basics.teams", 32);
+    s = setPath(s, "pool.minCareerGames", 2900);
+    expect(validate(s).some((i) => i.path === "pool.minCareerGames" && i.level === "error")).toBe(false);
+    s = setPath(s, "pool.duplicates", "perLeague");
+    expect(validate(s).some((i) => i.path === "pool.minCareerGames" && i.level === "error")).toBe(true);
+  });
+
   it("Standard is the default league and the first preset; every preset is valid", () => {
     expect(PRESETS[0]!.id).toBe("standard");
     expect(changedFrom(DEFAULTS, "standard")).toEqual([]);

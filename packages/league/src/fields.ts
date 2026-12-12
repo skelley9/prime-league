@@ -83,7 +83,7 @@ export const FIELDS: Field[] = [
   {
     path: "pool.mode", label: "Card type", help: "What a drafted player is.", kind: "choice",
     choices: [
-      { value: "season", label: "Any season", help: "Every season of every player is its own card. Draft 1927 Ruth or 1935 Ruth, never both." },
+      { value: "season", label: "Any season", help: "Every season of every player is its own card: 1927 Ruth and 1935 Ruth are different cards." },
       { value: "prime", label: "Peak season", help: "Each player once, as his most valuable season." },
       { value: "career", label: "Career average", help: "Each player's whole career, averaged into one card." },
     ],
@@ -97,7 +97,14 @@ export const FIELDS: Field[] = [
   { path: "pool.minCareerGames", label: "Career games at least", help: "Counted at a 162-game pace so short schedules count fully. 0 is everyone (23,882 people).", kind: "int", min: 0, max: 3000, unit: "games" },
   { path: "pool.minSeasonAb", label: "Season at-bats at least", help: "A hitter's season qualifies with this many at-bats (or the innings below).", kind: "int", min: 0, max: 600, more: true },
   { path: "pool.minSeasonIp", label: "Season innings at least", help: "A pitcher's season qualifies with this many innings.", kind: "int", min: 0, max: 300, more: true },
-  bool("pool.uniquePeople", "One club per person", "A real player can be on only one club in the league, in any of his seasons.", true),
+  {
+    path: "pool.duplicates", label: "Same player on two clubs", help: "Whether rival clubs can draft the same real player.", kind: "choice",
+    choices: [
+      { value: "perClub", label: "Yes, once per club", help: "You and a rival can both take 1927 Ruth; you can't carry two Ruths." },
+      { value: "perLeague", label: "No, one club each", help: "Once a player is drafted, in any season, he's gone for everyone." },
+      { value: "allowed", label: "Anything goes", help: "A club may even carry two seasons of one player." },
+    ],
+  },
   { path: "pool.excluded", label: "Removed players", help: "People taken out of this league's pool.", kind: "list", more: true },
 
   // Money
@@ -139,12 +146,12 @@ export const FIELDS: Field[] = [
     path: "draft.type", label: "Draft type", help: "How clubs are built.", kind: "choice",
     choices: [
       { value: "snake", label: "Snake", help: "Take turns; the order reverses each round. The classic." },
-      { value: "open", label: "Open draft", help: "Everyone builds at once, first come first served, until the deadline." },
+      { value: "open", label: "Open draft", help: "Build at your own pace: add, drop and swap players as often as you like until rosters lock." },
       { value: "auction", label: "Auction", help: "Bid on players with your cap as your budget." },
       { value: "auto", label: "Instant", help: "Every club auto-drafts in its chosen style. Play today." },
     ],
   },
-  { path: "draft.pickClock", label: "Pick clock", help: "Seconds per pick. 0 lets the draft run slow over days.", kind: "int", min: 0, max: 86400, unit: "s" },
+  { path: "draft.pickClock", label: "Pick clock", help: "Snake and auction: seconds per pick. 0 = no clock; the next manager is notified and picks when ready.", kind: "int", min: 0, max: 86400, unit: "s" },
   bool("draft.overnightPause", "Pause overnight", "The clock stops from 11 pm to 8 am in the league's time zone.", true),
   bool("draft.autoPickOnTimeout", "Auto-pick when time runs out", "Takes the top of your queue, then fills in your club's style. Nobody holds up the room."),
   {
@@ -156,7 +163,8 @@ export const FIELDS: Field[] = [
     ],
   },
   { path: "draft.minRaise", label: "Minimum raise", help: "Auction: the smallest bid increase.", kind: "money", min: 0.1, max: 5, step: 0.1, unit: "$M", more: true },
-  { path: "draft.openHours", label: "Open draft length", help: "Open draft: hours from opening to the deadline.", kind: "int", min: 1, max: 336, unit: "h", more: true },
+  { path: "draft.openHours", label: "Open draft deadline", help: "Open draft: hours until rosters lock. 0 = no deadline; you keep changing your club until the season starts.", kind: "int", min: 0, max: 336, unit: "h", more: true },
+  { path: "draft.lockDate", label: "Roster lock date", help: "Open draft: the commissioner's lock date. Blank locks rosters when the season starts.", kind: "text", more: true },
 
   // Season
   { path: "season.games", label: "Games", help: "Per club. 162 is a full season; 40 finishes in two weeks.", kind: "int", min: 10, max: 162 },
@@ -213,6 +221,7 @@ export const FIELDS: Field[] = [
     choices: [
       { value: "realRange", label: "Within real history", help: "No factor beyond the most extreme real park." },
       { value: "mild", label: "Mild", help: "Half that range." },
+      { value: "off", label: "No limits", help: "Build anything physics allows: a 250-foot porch, a mile-high bandbox." },
     ],
   },
 

@@ -14,6 +14,7 @@ import { runSeason, table, type SeasonClub } from "../src/index.js";
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] ? argv[i + 1]! : d; };
+const dupes = arg("dupes", "perClub");
 const seeds = Number(arg("seeds", "6"));
 const cap = Number(arg("cap", "1.25"));
 const games = 162;
@@ -39,7 +40,7 @@ for (const [bat, starter, reliever] of configs) {
       const style = STYLES[i % STYLES.length]!;
       const fill = autoFill({ pool, teams: loaded.teams, styles: [{ id: style.id }], seed: `${s}:${i}`, taken,
         rules: { ...DEFAULT_RULES, salaryCurve: curve, minPa: 4800, minOuts: 3600, usage } });
-      for (const p of fill.picks) taken.add(p.card.person);
+      if (dupes === "perLeague") for (const p of fill.picks) taken.add(p.card.person);
       const id = `${style.id}#${i}`;
       clubs.push({ id, name: style.name, roster: fill.picks.map((p) => p.card) });
       value.set(id, fill.picks.filter((p) => p.slot.group !== "bench").reduce((t, p) => t + p.wins, 0));

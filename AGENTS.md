@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-095 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-096 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -91,8 +91,8 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   sim-value salaries (D-085/D-088).
 - **Engine.** Validated on 12 seasons from 1894 to 2025. Known misses: team
   RS/RA RMSE (42/38 vs a target of 30), ERA MAE, home field.
-- **League settings.** Standard is the default (D-091/D-092): open draft with a
-  72-hour deadline, 4,800 PA / 1,200 IP real minimums, playing-time cap 1.25.
+- **League settings.** Standard is the default (D-091/D-092): open draft with
+  no clock or deadline (rosters lock at the season start), rivals may share a player but a club can't carry one twice (D-096), 4,800 PA / 1,200 IP real minimums, playing-time cap 1.25.
 - **Season sim and stamina (D-094).** Fatigue on/off; per-card playing-time
   budgets; priced shortfall; CPU fill meets the minimums. Open item: a priced
   win buys about 0.5 real wins in the season sim (`docs/SEASON.md`).

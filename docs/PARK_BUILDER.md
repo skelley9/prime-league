@@ -49,6 +49,14 @@ in log space, until the park scores exactly at the edge. So the factors the
 engine plays always agree with the run factor shown. The league's "Mild" limit
 halves every effect. The park-strength dial scales them all.
 
+**Limits off (D-096).** `parks.customParkLimit` is a league option: "Within
+real history" (default), "Mild" or "No limits". With no limits the builder
+widens its sliders (`LIMITS_OFF`: 200-ft lines, 80-ft walls, 11,000 ft of
+elevation, 35-mph wind) and `parkFactors(spec, { limit: "off" })` skips the
+history clamps. Each factor still stops at `SANE_RANGE` (0.25x-4x), and the
+engine renormalizes its outcome weights, so every rate stays a valid
+probability; a test plays the most extreme factors through the engine.
+
 ## How it was set
 
 There is no public dimension dataset we can use for calibration, so the

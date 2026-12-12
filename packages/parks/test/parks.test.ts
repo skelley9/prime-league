@@ -116,6 +116,25 @@ describe("ballpark builder (D-095)", () => {
     for (const x of leagueFactors(f, { strength: 0 }).pf) expect(x).toBeCloseTo(1, 12);
   });
 
+  it("limits off (D-096): past history, never past sanity", () => {
+    const wild = P({ fence: { lf: 220, lcf: 260, cf: 280, rcf: 260, rf: 220 }, wall: { lf: 2, lcf: 2, cf: 2, rcf: 2, rf: 2 }, altitude: 10000, temp: 110, humidity: 90, wind: { mph: 30, toward: 0 } });
+    const held = parkFactors(wild);
+    const free = parkFactors(wild, { limit: "off" });
+    expect(held.pf[6]).toBeLessThanOrEqual(REAL_RANGE.HR[1] + 1e-9);
+    expect(held.runs).toBeLessThanOrEqual(REAL_RANGE.R[1] + 1e-9);
+    expect(free.pf[6]!).toBeGreaterThan(REAL_RANGE.HR[1]);
+    expect(free.runs).toBeGreaterThan(REAL_RANGE.R[1]);
+    for (const x of [...free.pf, ...free.pfL, ...free.pfR]) {
+      expect(Number.isFinite(x)).toBe(true);
+      expect(x).toBeGreaterThanOrEqual(0.25 - 1e-9);
+      expect(x).toBeLessThanOrEqual(4 + 1e-9);
+    }
+    expect(free.effects.some((e) => e.label.startsWith("Held to history"))).toBe(false);
+    expect(leagueFactors(free, { limit: "off" }).runs).toBeCloseTo(free.runs, 9);
+    // A neutral park is the same either way.
+    expect(parkFactors(NEUTRAL, { limit: "off" }).runs).toBeCloseTo(1, 9);
+  });
+
   it("air density: thinner up high and in heat", () => {
     expect(airDensity(5200, 72, 50)).toBeLessThan(airDensity(0, 72, 50) * 0.85);
     expect(airDensity(0, 95, 50)).toBeLessThan(airDensity(0, 55, 50));

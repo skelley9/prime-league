@@ -89,6 +89,22 @@ export const LIMITS = {
   altitude: [0, 7500], temp: [45, 100], humidity: [10, 95], wind: [0, 20],
 } as const;
 
+/** What can be built with the league's limits off (D-096): past any real park, still a ballfield. */
+export const LIMITS_OFF = {
+  fenceLine: [200, 460], fenceAlley: [240, 540], fenceCenter: [260, 620], wall: [0, 80],
+  altitude: [-300, 11000], temp: [30, 115], humidity: [0, 100], wind: [0, 35],
+} as const;
+
+/** How a league holds custom parks: inside real history, half of it, or not at all. */
+export type ParkLimit = "realRange" | "mild" | "off";
+
+/**
+ * With limits off, factors still stop at these sane bounds (D-096): the
+ * engine renormalizes its weights, so any positive factor is a valid
+ * probability, but past 4x or under 1/4 a park stops being baseball.
+ */
+export const SANE_RANGE: [number, number] = [0.25, 4];
+
 /** Real range of each factor: 1st and 99th percentile of major-league park-seasons with 60+ games. */
 export const REAL_RANGE: Record<"R" | "HR" | "2B" | "3B" | "1B" | "K" | "BB", [number, number]> = {
   R: [0.871, 1.202], HR: [0.41, 1.913], "2B": [0.803, 1.235], "3B": [0.564, 1.659],
@@ -315,7 +331,8 @@ export function runFactor(pf: number[]): number {
   return runsPerOut(w.map((x) => x / s)) / runsPerOut(BASE_RATES);
 }
 
-export function parkFactors(p: ParkSpec): ParkFactors {
+export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): ParkFactors {
+  const off = opts.limit === "off";
   const c = carry(p);
   const sectors = sectorHomers(p, c);
   const sl = slices(p, c);
@@ -355,7 +372,7 @@ export function parkFactors(p: ParkSpec): ParkFactors {
   const hold = (v: number[], note: boolean) => {
     const out = v.slice();
     for (const [name, i] of IDX) {
-      const [lo, hi] = REAL_RANGE[name];
+      const [lo, hi] = off ? SANE_RANGE : REAL_RANGE[name];
       const held = Math.min(Math.max(out[i]!, lo), hi);
       if (note && Math.abs(held - out[i]!) > 1e-9) clamped.push({ factor: name, raw: out[i]!, held });
       out[i] = held;
@@ -370,7 +387,7 @@ export function parkFactors(p: ParkSpec): ParkFactors {
   // space) until the park scores exactly at the edge of the real range.
   let runs = runFactor(pf);
   const [rlo, rhi] = REAL_RANGE.R;
-  if (runs < rlo || runs > rhi) {
+  if (!off && (runs < rlo || runs > rhi)) {
     const target = runs > rhi ? rhi : rlo;
     let lo = 0, hi = 1;
     for (let it = 0; it < 50; it++) {
@@ -410,7 +427,9 @@ export function parkFactors(p: ParkSpec): ParkFactors {
   for (const x of clamped)
     effects.push(x.factor === "R"
       ? { label: "Held to history: runs", detail: `This design would score ${pct(x.raw)} runs; no real park has gone past ${pct(x.held)}, so all its effects are toned down until it scores that.` }
-      : { label: `Held to history: ${x.factor}`, detail: `This design would play ${pct(x.raw)} on ${x.factor}; no real park has gone past ${pct(x.held)}, so it plays at that.` });
+      : off
+        ? { label: `Held to sanity: ${x.factor}`, detail: `This design would play ${pct(x.raw)} on ${x.factor}; even with no limits a park stops at ${pct(x.held)}.` }
+        : { label: `Held to history: ${x.factor}`, detail: `This design would play ${pct(x.raw)} on ${x.factor}; no real park has gone past ${pct(x.held)}, so it plays at that.` });
 
   const named = {
     R: runs, HR: pf[6]!, "2B": pf[4]!, "3B": pf[5]!, "1B": pf[3]!, K: pf[0]!, BB: pf[1]!, HR_L: pfL[6]!, HR_R: pfR[6]!,
@@ -432,7 +451,7 @@ export function scaled(pf: number[], strength: number): number[] {
  * The factors a league plays a park with: its custom-park limit ("mild" halves
  * every effect, in log space) and its park-strength dial.
  */
-export function leagueFactors(f: ParkFactors, opts: { limit?: "realRange" | "mild"; strength?: number } = {}): { pf: number[]; pfL: number[]; pfR: number[]; runs: number } {
+export function leagueFactors(f: ParkFactors, opts: { limit?: ParkLimit; strength?: number } = {}): { pf: number[]; pfL: number[]; pfR: number[]; runs: number } {
   const k = (opts.limit === "mild" ? 0.5 : 1) * (opts.strength ?? 1);
   const pf = scaled(f.pf, k);
   return { pf, pfL: scaled(f.pfL, k), pfR: scaled(f.pfR, k), runs: runFactor(pf) };

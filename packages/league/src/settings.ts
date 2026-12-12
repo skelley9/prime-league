@@ -16,6 +16,14 @@ export type TradeReview = "none" | "commissioner" | "vote";
 export type TiebreakRule = "game163" | "headToHead" | "runDiff";
 export type Environment = "neutral" | "season";
 export type HomePark = "choose" | "random" | "neutral";
+/**
+ * Who may hold the same real person (D-096). perClub: one season of a person
+ * per club, but rival clubs may take the same player, even the same season
+ * (the WhatIfSports way, and Standard's). perLeague: a person is on one club
+ * only. allowed: a club may even carry two seasons of one person.
+ */
+export type Duplicates = "perClub" | "perLeague" | "allowed";
+export type ParkLimit = "realRange" | "mild" | "off";
 
 export interface LeagueSettings {
   /** Who and how many. */
@@ -50,8 +58,8 @@ export interface LeagueSettings {
     /** A season counts if the player had this many at-bats or this many innings. */
     minSeasonAb: number;
     minSeasonIp: number;
-    /** A person may be on only one club. */
-    uniquePeople: boolean;
+    /** Who may hold the same real person (D-096). */
+    duplicates: Duplicates;
     /** Specific people taken out of the pool. */
     excluded: string[];
   };
@@ -99,8 +107,10 @@ export interface LeagueSettings {
     order: "random" | "commissioner" | "reverseStandings";
     /** Auction: starting budget is the cap; minimum raise in $M. */
     minRaise: number;
-    /** Open draft: hours until the deadline after it opens. */
+    /** Open draft: hours until the deadline after it opens; 0 = no deadline, rosters lock when the season starts (D-096). */
     openHours: number;
+    /** Open draft: a commissioner's lock date (ISO, league time zone); "" = the season start. */
+    lockDate: string;
   };
   /** The season. */
   season: {
@@ -148,8 +158,8 @@ export interface LeagueSettings {
   parks: {
     home: HomePark;
     customParks: boolean;
-    /** Factors of a custom park are clamped to the range of real parks. */
-    customParkLimit: "realRange" | "mild";
+    /** realRange: a custom park's factors stay inside real history; mild: half that; off: anything physics allows (D-096). */
+    customParkLimit: ParkLimit;
   };
   /** Moves during the season. */
   moves: {
@@ -198,11 +208,11 @@ export const DEFAULTS: LeagueSettings = {
   basics: { name: "", teams: 12, humanSeats: 12, visibility: "link", autoApprove: true, cpuFill: true, cpuDifficulty: "pro", coManagers: true, divisions: 2 },
   pool: {
     mode: "season", yearFrom: 1871, yearTo: 2025, includeMlb: true, include19th: true, includeFederal: true, includeNegroLeagues: true,
-    minCareerGames: 0, minSeasonAb: 50, minSeasonIp: 25, uniquePeople: true, excluded: [],
+    minCareerGames: 0, minSeasonAb: 50, minSeasonIp: 25, duplicates: "perClub", excluded: [],
   },
   economy: { cap: 200, capType: "hard", luxuryTax: 0, floor: 0, minSalary: 0.5, scale: "sim", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true },
   roster: { active: 25, minPositionPlayers: 12, minPitchers: 6, coverPositions: true, minRealPa: 4800, minRealIp: 1200, rotation: 5, reserve: 0 },
-  draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 72 },
+  draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "" },
   season: { games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },
   playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "game163" },
   rules: { dh: true, extraInningsRunner: false, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true },

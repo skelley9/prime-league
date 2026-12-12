@@ -57,6 +57,15 @@ describe("paProbabilities", () => {
     const p = paProbabilities(avgBat, avgPit, CTX_2019, { ...neutral, park: pf }, DEFAULT_CONFIG);
     expect(p[HR]! / CTX_2019.rates[HR]!).toBeGreaterThan(1.25);
   });
+
+  it("extreme parks (custom-park limits off, D-096) still give valid probabilities", () => {
+    for (const pf of [[0.25, 4, 1, 4, 4, 4, 4, 1], [4, 0.25, 1, 0.25, 0.25, 0.25, 0.25, 1], [1, 1, 1, 1, 1, 1, 4, 0.25]]) {
+      const big = { ...avgBat, rates: norm([0.1, 0.15, 0.01, 0.2, 0.08, 0.02, 0.09, 0.35]) };
+      const p = paProbabilities(big, avgPit, CTX_2019, { ...neutral, park: pf, batterHand: "L" }, DEFAULT_CONFIG);
+      expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+      for (const x of p) expect(x >= 0 && x <= 1 && Number.isFinite(x)).toBe(true);
+    }
+  });
 });
 
 function norm(a: number[]): number[] {

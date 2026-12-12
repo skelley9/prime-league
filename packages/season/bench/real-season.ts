@@ -3,7 +3,7 @@
  * cap and fatigue as the league sets them. Prints scoring, playing-time spread
  * and how often the manager had to break a rule.
  *
- *   pnpm --filter @prime/season bench -- [--mode season|prime] [--clubs 12] [--games 162] [--cap 1.1] [--fatigue on] [--seed 1] [--minpa 4800] [--minip 1200]
+ *   pnpm --filter @prime/season bench -- [--mode season|prime] [--clubs 12] [--games 162] [--cap 1.1] [--fatigue on] [--seed 1] [--minpa 4800] [--minip 1200] [--dupes perClub|perLeague]
  */
 import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, type Card } from "@prime/draft";
 import { loadPool } from "@prime/draft/node";
@@ -21,6 +21,8 @@ const fatigue = arg("fatigue", "on") === "on";
 const seed = arg("seed", "1");
 const minPa = Number(arg("minpa", "4800"));
 const minIp = Number(arg("minip", "1200"));
+// perClub (Standard, D-096): rival clubs may share a player; perLeague: one club each.
+const dupes = arg("dupes", "perClub");
 
 const loaded = loadPool(mode);
 if (!loaded) throw new Error("No data build found. Run: pnpm etl");
@@ -40,7 +42,7 @@ for (let i = 0; i < nClubs; i++) {
   const fill = autoFill({ pool, teams: loaded.teams, styles: [{ id: style.id }], seed: `${seed}:${i}`, taken,
     rules: { ...DEFAULT_RULES, salaryCurve: [0.5, 3.6, 0.03], minPa, minOuts: minIp * 3, usage: { cap, games, rotation: 5 } } });
   for (const n of fill.notes.filter((n) => n.startsWith("Couldn't"))) console.log(`  ${style.id}: ${n}`);
-  for (const p of fill.picks) taken.add(p.card.person);
+  if (dupes === "perLeague") for (const p of fill.picks) taken.add(p.card.person);
   clubs.push({ id: style.id.slice(0, 4).toUpperCase() + i, name: style.name, roster: fill.picks.map((p) => p.card) });
 }
 const t0 = Date.now();

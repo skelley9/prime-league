@@ -111,10 +111,12 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
   if (s.pool.includeFederal && (s.pool.yearTo < 1914 || s.pool.yearFrom > 1915)) info("pool.includeFederal", "The Federal League played in 1914 and 1915, outside these years.");
   const pool = stats?.cards ?? estimatePool(s);
   const need = s.basics.teams * (s.roster.active + s.roster.reserve);
-  if (s.pool.uniquePeople && need > pool * 0.85) {
+  // With duplicates allowed across clubs, the pool only has to fill one club.
+  const shared = s.pool.duplicates === "perLeague";
+  if (shared && need > pool * 0.85) {
     err("pool.minCareerGames", `${s.basics.teams} clubs need ${need} players, and the pool has about ${pool.toLocaleString("en-US")}. Widen the pool or shrink the league.`,
       s.pool.minCareerGames > 0 ? { label: "Include everyone", set: [["pool.minCareerGames", 0]] } : undefined);
-  } else if (s.pool.uniquePeople && need > pool * 0.4) {
+  } else if (shared && need > pool * 0.4) {
     warn("pool.minCareerGames", `Clubs will draft ${Math.round((100 * need) / pool)}% of the pool. Late rounds will be thin.`);
   }
 
@@ -155,7 +157,10 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
 
   // Draft.
   if (s.draft.type === "auction" && s.economy.capType === "soft") warn("draft.type", "An auction with a soft cap lets one club outbid everyone by paying the tax.");
-  if (s.draft.type === "open" && !s.pool.uniquePeople) info("draft.type", "With people allowed on several clubs, an open draft is just everyone building at once.");
+  if (s.draft.type === "open" && s.pool.duplicates === "perLeague") info("pool.duplicates", "An open draft with one club per player is first come, first served: a player you want can be gone in a minute.");
+  if ((s.draft.type === "snake" || s.draft.type === "auction") && s.pool.duplicates !== "perLeague") info("draft.type", `With rival clubs allowed the same player, a ${s.draft.type} only sets the order clubs build in: nobody can take a player away from you.`);
+  if (s.draft.type === "open" && s.draft.lockDate && Number.isNaN(Date.parse(s.draft.lockDate))) err("draft.lockDate", "The lock date isn't a date. Use YYYY-MM-DD, or leave it blank to lock at the season start.", { label: "Lock at the season start", set: [["draft.lockDate", ""]] });
+  if (s.parks.customParks && s.parks.customParkLimit === "off") info("parks.customParkLimit", "No limits: a custom park can play more extreme than any real park. The sim keeps every rate a valid probability, but one park can swing a season.");
 
   // Season.
   if (s.season.games % s.season.seriesLength !== 0) info("season.seriesLength", `${s.season.games} games don't split into ${s.season.seriesLength}-game series; a few series will be shorter.`);
@@ -206,7 +211,9 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   const pool = stats?.cards ?? estimatePool(s);
   const drafted = s.basics.teams * s.roster.active;
   const cpu = s.basics.teams - s.basics.humanSeats;
-  out.push(`${plural(s.basics.teams, "club")}${cpu > 0 ? ` (${plural(s.basics.humanSeats, "seat")} for people, ${cpu} CPU)` : ""}, ${s.roster.active} players each: ${drafted.toLocaleString("en-US")} of about ${pool.toLocaleString("en-US")} cards get drafted (${Math.max(1, Math.round((100 * drafted) / pool))}%).`);
+  const head = `${plural(s.basics.teams, "club")}${cpu > 0 ? ` (${plural(s.basics.humanSeats, "seat")} for people, ${cpu} CPU)` : ""}, ${s.roster.active} players each`;
+  if (s.pool.duplicates === "perLeague") out.push(`${head}: ${drafted.toLocaleString("en-US")} of about ${pool.toLocaleString("en-US")} cards get drafted (${Math.max(1, Math.round((100 * drafted) / pool))}%).`);
+  else out.push(`${head}, chosen from about ${pool.toLocaleString("en-US")} cards. The same player can be on several clubs.`);
   out.push(`The $${s.economy.cap}M cap is $${(s.economy.cap / s.roster.active).toFixed(1)}M a player on average. A 5-win star costs about $${(s.economy.curveA + s.economy.curveB * 5 + s.economy.curveC * 25).toFixed(0)}M.`);
   if (s.roster.minRealPa || s.roster.minRealIp) out.push(`A legal club's real seasons add up to at least ${s.roster.minRealPa.toLocaleString("en-US")} plate appearances and ${s.roster.minRealIp.toLocaleString("en-US")} innings.`);
 
@@ -216,7 +223,11 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
     const hours = (picks * s.draft.pickClock) / 3600;
     out.push(`Snake draft: ${picks} picks. At most ${hours.toFixed(1)} hours if every pick used the full ${s.draft.pickClock}-second clock; most finish in a third of that${s.draft.autoPickOnTimeout ? ", and nobody can stall it" : ""}.`);
   } else if (s.draft.type === "snake") out.push(`Snake draft with no clock: ${picks} picks at everyone's own pace; the next manager is notified on their turn.`);
-  else if (s.draft.type === "open") out.push(`Open draft: everyone builds at once for ${s.draft.openHours} hours. First come, first served${s.pool.uniquePeople ? " — a player you want can be gone in a minute" : ""}.`);
+  else if (s.draft.type === "open") {
+    const lock = s.draft.lockDate ? `until ${s.draft.lockDate}` : s.draft.openHours > 0 ? `for ${plural(s.draft.openHours, "hour")}` : "until the season starts";
+    const dupes = s.pool.duplicates === "perLeague" ? "First come, first served: a player you want can be gone in a minute." : s.pool.duplicates === "perClub" ? "Rivals can draft the same player, so nobody can take one away from you; you just can't carry him twice." : "Rivals can draft the same player, and a club may carry two seasons of one player.";
+    out.push(`Open draft with no clock: add, drop and swap players as often as you like ${lock}. ${dupes}`);
+  }
   else if (s.draft.type === "auction") out.push(`Auction: ${picks} players nominated in turn; each club bids from a $${s.economy.cap}M budget, raises of $${s.draft.minRaise}M.`);
   else out.push("Instant draft: every club auto-drafts in its chosen style. Play starts today.");
 
