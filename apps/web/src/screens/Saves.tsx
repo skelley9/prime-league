@@ -10,6 +10,7 @@ import { PENNANTS } from "../game/model.js";
 import { ago, loadProfile, saveProfile, setTemplate, type Profile } from "../game/profile.js";
 import { exportCode, importCode, persistent, type LeagueSummary } from "../game/store.js";
 import { Confirm, Seg, Sheet } from "../ui/kit.js";
+import { AccountBox } from "./Join.js";
 
 const PHASE: Record<string, string> = { build: "Building", season: "In season", post: "Playoffs", done: "Final" };
 const ORD = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
@@ -86,6 +87,7 @@ export function Saves() {
       </div>
       {!persistent && <div className="note warn">This browser isn't keeping saves (private browsing?). Leagues last until you close the tab; copy a save code to keep one.</div>}
       <ManagerCard />
+      {g.online && !g.account && <div style={{ marginTop: 12 }}><AccountBox /></div>}
 
       {g.summaries.length > 0 && (
         <div className="row hubtools">
@@ -201,7 +203,7 @@ function ManagerCard() {
   if (edit || !p) return (
     <form className="card mgr" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <h2 style={{ fontSize: 22 }}>{p ? "Your manager profile" : "Who's the skipper?"}</h2>
-      <p className="help">Your name and pennant go on every new league you start. They stay on this device{p ? "" : "; online accounts come later"}.</p>
+      <p className="help">Your name and pennant go on every new league you start. They stay on this device{g.online ? "; sign in (top right) to play leagues with friends" : ""}.</p>
       <label className="field"><span>Manager name</span><input maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="Skip" /></label>
       <div className="field"><span>Pennant</span>
         <div className="row swatches" role="radiogroup" aria-label="Pennant color">
