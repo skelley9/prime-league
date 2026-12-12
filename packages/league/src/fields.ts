@@ -236,8 +236,8 @@ export const FIELDS: Field[] = [
     path: "parks.customParkLimit", label: "Custom park limits", help: "How extreme a custom park may play.", kind: "choice", more: true,
     choices: [
       { value: "realRange", label: "Within real history", help: "No factor beyond the most extreme real park." },
-      { value: "mild", label: "Mild", help: "Half that range." },
-      { value: "off", label: "No limits", help: "Build anything physics allows: a 250-foot porch, a mile-high bandbox." },
+      { value: "mild", label: "Mild", help: "Inside real history, and every effect at half strength." },
+      { value: "off", label: "No limits", help: "Truly anything: 150-foot fences or a 900-foot canyon, a 200-foot wall, the top of Everest, a 100-mph gale. The sim plays it exactly as the physics says." },
     ],
   },
 

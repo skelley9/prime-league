@@ -19,13 +19,30 @@ export function windToward(windFrom: number, orient: number): number {
   return Math.round(d);
 }
 
+/**
+ * Where a wind blows, in words, from its direction relative to center field
+ * (0 = straight out to center, -45 = out to the left-field corner, 180 =
+ * straight in). A wind blowing in toward the third-base side comes from
+ * right field.
+ */
+export function windWhere(toward: number): string {
+  const a = Math.abs(toward);
+  const side = toward < 0 ? "left" : "right", from = toward < 0 ? "right" : "left";
+  if (a <= 12) return "out to center";
+  if (a <= 33) return `out to ${side}-center`;
+  if (a <= 65) return `out to ${side} field`;
+  if (a <= 115) return `across the field, toward ${side}`;
+  if (a <= 157) return `in from ${from} field`;
+  return "in from center";
+}
+/** How strong a wind is, in words. */
+export function windStrength(mph: number): string {
+  return mph < 0.5 ? "Calm" : mph < 6 ? "A breeze" : mph < 12 ? "Windy" : mph < 20 ? "Strong wind" : mph < 40 ? "A gale" : "Hurricane force";
+}
 /** Where a park's prevailing wind blows, in words. */
 export function windWords(toward: number, mph: number): string {
   if (mph < 0.5) return "Still air";
-  const a = Math.abs(toward);
-  const side = toward < 0 ? "left" : "right";
-  const where = a <= 15 ? "out to center" : a <= 65 ? `out to ${side}` : a <= 115 ? `across, toward ${side} field` : a <= 165 ? `in from ${toward < 0 ? "left" : "right"}` : "in from center";
-  return `${mph.toFixed(mph < 10 ? 1 : 0)} mph ${where}`;
+  return `${mph.toFixed(mph < 10 ? 1 : 0)} mph ${windWhere(toward)}`;
 }
 
 export function applyPlace(spec: ParkSpec, place: Place, orient: number): ParkSpec {

@@ -231,7 +231,7 @@ details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex
 .fx{display:grid;grid-template-columns:3.4em 3.6em minmax(0,1fr);gap:4px 10px;align-items:center}
 .fx .k{font:400 13px var(--pixel);text-transform:uppercase}
 .fx .v{font:28px/1 var(--vt);color:var(--amber);text-align:right}
-.fx .v.held{color:#ff9a7a}
+.fx .v.held{color:#ff7a62;text-decoration:underline dotted 2px}
 .fx .track{position:relative;height:14px;background:var(--board2);border:1px solid #000}
 .fx .track .one{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--chalk);opacity:.6}
 .fx .track .dot{position:absolute;top:1px;width:10px;height:10px;margin-left:-5px;background:var(--amber);border:1px solid #000}
@@ -342,3 +342,22 @@ ul.plain{list-style:none;padding:0;margin:4px 0}
 ul.plain li{padding:3px 0;border-bottom:1px dotted var(--rule)}
 table.t td.txt{font-family:var(--read);text-align:left;white-space:nowrap}
 .empty-hub{margin-top:14px}
+
+/* --- Park builder: field legend and the wind pad (D-103) --- */
+.fieldbar{align-items:center;gap:8px;flex-wrap:wrap}
+.sw{display:inline-block;width:12px;height:12px;border:1px solid var(--ink);vertical-align:-1px;margin:0 4px 0 10px}
+.sw:first-child{margin-left:0}
+.sw.hot{background:#c2412d}.sw.cold{background:#2f5d8a}.sw.arrow{background:var(--chalk);border-radius:6px;width:18px;height:6px;vertical-align:2px}
+.windctl{margin-top:6px}
+.wind-say{background:var(--board);color:var(--chalk);border:2px solid #000;padding:10px 12px;margin-bottom:10px}
+.wind-say b{color:var(--amber);font-weight:600}
+.wind-say .muted{color:#b9b29c}
+.wind-grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:520px){.wind-grid{grid-template-columns:minmax(0,1fr)}.wind-pad{justify-self:center}}
+.wind-pad{position:relative;display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:repeat(3,64px);gap:4px;padding:6px 6px 22px;background:var(--grass,#3f6b3a);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shadow)}
+.wind-pad button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:rgba(27,29,26,.55);color:var(--chalk);border:2px solid transparent;cursor:pointer;font:inherit;padding:2px}
+.wind-pad button small{font:600 10.5px/1.1 var(--read);text-align:center}
+.wind-pad button[aria-pressed=true]{background:var(--amber);color:#1B1D1A;border-color:#000}
+.wind-pad button:hover{border-color:var(--amber)}
+.wind-pad .calm{font:12px var(--pixel);text-transform:uppercase}
+.pad-home{position:absolute;bottom:3px;left:0;right:0;text-align:center;font:10px var(--pixel);text-transform:uppercase;color:var(--chalk);letter-spacing:.04em}

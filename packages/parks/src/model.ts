@@ -89,21 +89,28 @@ export const LIMITS = {
   altitude: [0, 7500], temp: [45, 100], humidity: [10, 95], wind: [0, 20],
 } as const;
 
-/** What can be built with the league's limits off (D-096): past any real park, still a ballfield. */
+/**
+ * What can be built with the league's limits off (D-103): anything a person
+ * could want to try, from a 150-ft Little League poke to a 900-ft canyon, a
+ * 200-ft wall, the Dead Sea to the top of Everest, and hurricane wind. The
+ * model plays it exactly as its physics says.
+ */
 export const LIMITS_OFF = {
-  fenceLine: [200, 460], fenceAlley: [240, 540], fenceCenter: [260, 620], wall: [0, 80],
-  altitude: [-300, 11000], temp: [30, 115], humidity: [0, 100], wind: [0, 35],
+  fenceLine: [150, 700], fenceAlley: [150, 800], fenceCenter: [150, 900], wall: [0, 200],
+  altitude: [-1400, 29000], temp: [-20, 130], humidity: [0, 100], wind: [0, 100],
 } as const;
 
 /** How a league holds custom parks: inside real history, half of it, or not at all. */
 export type ParkLimit = "realRange" | "mild" | "off";
 
 /**
- * With limits off, factors still stop at these sane bounds (D-096): the
- * engine renormalizes its weights, so any positive factor is a valid
- * probability, but past 4x or under 1/4 a park stops being baseball.
+ * With limits off nothing is held (D-103). The physics bounds itself (homers
+ * top out near 9x, when every fly ball clears; strikeouts stay above a
+ * quarter even at the top of Everest), and the engine renormalizes its
+ * weights, so every factor is a valid probability. The only guard is
+ * arithmetic: factors stay finite and never negative.
  */
-export const SANE_RANGE: [number, number] = [0.25, 4];
+const finite = (x: number) => (Number.isFinite(x) ? Math.max(x, 0) : 1);
 
 /** Real range of each factor: 1st and 99th percentile of major-league park-seasons with 60+ games. */
 export const REAL_RANGE: Record<"R" | "HR" | "2B" | "3B" | "1B" | "K" | "BB", [number, number]> = {
@@ -372,7 +379,8 @@ export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): Park
   const hold = (v: number[], note: boolean) => {
     const out = v.slice();
     for (const [name, i] of IDX) {
-      const [lo, hi] = off ? SANE_RANGE : REAL_RANGE[name];
+      if (off) { out[i] = finite(out[i]!); continue; }
+      const [lo, hi] = REAL_RANGE[name];
       const held = Math.min(Math.max(out[i]!, lo), hi);
       if (note && Math.abs(held - out[i]!) > 1e-9) clamped.push({ factor: name, raw: out[i]!, held });
       out[i] = held;
@@ -424,12 +432,18 @@ export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): Park
   if (p.infield !== "normal" && !turf) effects.push({ label: p.infield === "fast" ? "Fast infield" : "Slow infield", detail: `Grounders ${p.infield === "fast" ? "get through" : "die in the grass"}: singles ${p.infield === "fast" ? "+2%" : "-2%"}.` });
   if (Math.abs(foul) >= 0.1) effects.push({ label: foul > 0 ? "Big foul ground" : "Little foul ground", detail: `${foul > 0 ? "Foul pops get caught" : "Foul pops land in the seats"}: hits ${pct(hitsFoul)}, strikeouts ${pct(hitsFoul * (1 - 0.05 * foul))}.` });
   if (p.backdrop !== "average") effects.push({ label: p.backdrop === "poor" ? "Poor batter's eye" : "Clean batter's eye", detail: `Strikeouts ${pct(back.k)}.` });
+  if (off) {
+    // Nothing is held, but say when a design goes past anything real.
+    for (const [name, i] of [["R", -1], ["HR", 6], ["2B", 4], ["3B", 5], ["K", 0]] as const) {
+      const v = i < 0 ? runs : pf[i]!;
+      const [lo, hi] = REAL_RANGE[name];
+      if (v > hi || v < lo) effects.push({ label: `Past history: ${name === "R" ? "runs" : name}`, detail: `Plays ${pct(v)} on ${name === "R" ? "runs" : name}; no real park has gone past ${pct(v > hi ? hi : lo)}. No limits: the sim plays it exactly like this.` });
+    }
+  }
   for (const x of clamped)
     effects.push(x.factor === "R"
       ? { label: "Held to history: runs", detail: `This design would score ${pct(x.raw)} runs; no real park has gone past ${pct(x.held)}, so all its effects are toned down until it scores that.` }
-      : off
-        ? { label: `Held to sanity: ${x.factor}`, detail: `This design would play ${pct(x.raw)} on ${x.factor}; even with no limits a park stops at ${pct(x.held)}.` }
-        : { label: `Held to history: ${x.factor}`, detail: `This design would play ${pct(x.raw)} on ${x.factor}; no real park has gone past ${pct(x.held)}, so it plays at that.` });
+      : { label: `Held to history: ${x.factor}`, detail: `This design would play ${pct(x.raw)} on ${x.factor}; no real park has gone past ${pct(x.held)}, so it plays at that.` });
 
   const named = {
     R: runs, HR: pf[6]!, "2B": pf[4]!, "3B": pf[5]!, "1B": pf[3]!, K: pf[0]!, BB: pf[1]!, HR_L: pfL[6]!, HR_R: pfR[6]!,
@@ -444,7 +458,8 @@ export const SECTOR_NAME: Record<Sector, string> = { lf: "the left-field line", 
  * 1 = as built, 1.5 = exaggerated), in log space.
  */
 export function scaled(pf: number[], strength: number): number[] {
-  return pf.map((x) => Math.exp(Math.log(x) * strength));
+  // A factor of 0 (a 200-ft wall allows no homers) stays 0 at any strength above 0.
+  return pf.map((x) => (strength === 0 ? 1 : x <= 0 ? 0 : Math.exp(Math.log(x) * strength)));
 }
 
 /**

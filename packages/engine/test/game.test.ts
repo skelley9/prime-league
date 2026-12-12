@@ -12,6 +12,23 @@ describe("simulateGame", () => {
     expect(JSON.stringify(c.pbp)).not.toBe(JSON.stringify(a.pbp));
   });
 
+  it("plays whole games in a park with no limits (D-103): Everest in a gale, and a 200-ft wall", () => {
+    const moon = { pf: [0.5, 1.2, 1, 1.4, 1.7, 3.3, 9.1, 1] }, vault = { pf: [1, 1, 1, 0.9, 0.8, 0.5, 0, 1] };
+    let moonRuns = 0, vaultHr = 0;
+    for (let g = 0; g < 60; g++) {
+      for (const park of [moon, vault]) {
+        const r = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, park, seed: `x${g}` });
+        for (const side of [r.away, r.home]) {
+          expect(Number.isFinite(side.runs)).toBe(true);
+          expect(side.batting.reduce((a, b) => a + b.R, 0)).toBe(side.runs);
+          if (park === moon) moonRuns += side.runs; else vaultHr += side.batting.reduce((a, b) => a + b.HR, 0);
+        }
+      }
+    }
+    expect(moonRuns / 120).toBeGreaterThan(9);
+    expect(vaultHr).toBe(0);
+  });
+
   it("produces consistent box scores", () => {
     for (let g = 0; g < 200; g++) {
       const r = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: g });

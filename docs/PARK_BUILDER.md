@@ -49,13 +49,29 @@ in log space, until the park scores exactly at the edge. So the factors the
 engine plays always agree with the run factor shown. The league's "Mild" limit
 halves every effect. The park-strength dial scales them all.
 
-**Limits off (D-096).** `parks.customParkLimit` is a league option: "Within
-real history" (default), "Mild" or "No limits". With no limits the builder
-widens its sliders (`LIMITS_OFF`: 200-ft lines, 80-ft walls, 11,000 ft of
-elevation, 35-mph wind) and `parkFactors(spec, { limit: "off" })` skips the
-history clamps. Each factor still stops at `SANE_RANGE` (0.25x-4x), and the
-engine renormalizes its outcome weights, so every rate stays a valid
-probability; a test plays the most extreme factors through the engine.
+**Limits off (D-096, made truly limitless in D-103).** `parks.customParkLimit`
+is a league option: "Within real history" (default), "Mild" or "No limits".
+With no limits the builder opens every slider wide (`LIMITS_OFF`: 150-ft to
+900-ft fences, walls from 0 to 200 ft, 1,400 ft below sea level to the top of
+Everest, -20 F to 130 F, winds to 100 mph) and `parkFactors(spec, { limit:
+"off" })` applies no clamp of any kind: the physics answer is what plays. The
+only guard is numeric: each factor must be finite and not negative. The engine
+multiplies outcome weights by the factors and renormalizes, so every rate stays
+a valid probability. Tests play a "moon" park (150-ft fences, no walls, 29,000
+ft, 100 mph out: HR factor above 4, more than 9 runs a game) and a "vault" park
+(900-ft center, 200-ft walls, 100 mph in: no homers at all) through the engine,
+and the builder shows in red each factor that is past real history.
+
+**The drawing (D-103).** `fieldSvg` draws the whole ballpark: a seating bowl
+that follows the fences, upper decks, aisles, the batter's eye, bullpens,
+dugouts, light towers, a scoreboard with the park's factors, a dome or
+retractable roof, parking, trees and hills at altitude, a mowed outfield, and
+the wall drawn by its height. It has a day and a night look, live wind
+streamers (still under reduced motion) and a flag on the pole. **Wind** is set
+on a 3x3 pad ("Out to left", "In from center", "Across to right" and so on) and
+a "how hard" slider, with the wind said in one plain sentence. When the park has
+a real town, the town's prevailing wind is turned into a field direction by the
+"Home plate faces" control, and the panel explains why.
 
 ## How it was set
 

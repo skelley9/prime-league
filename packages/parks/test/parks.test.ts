@@ -116,7 +116,7 @@ describe("ballpark builder (D-095)", () => {
     for (const x of leagueFactors(f, { strength: 0 }).pf) expect(x).toBeCloseTo(1, 12);
   });
 
-  it("limits off (D-096): past history, never past sanity", () => {
+  it("limits off (D-103): truly no limits, and still valid probabilities", () => {
     const wild = P({ fence: { lf: 220, lcf: 260, cf: 280, rcf: 260, rf: 220 }, wall: { lf: 2, lcf: 2, cf: 2, rcf: 2, rf: 2 }, altitude: 10000, temp: 110, humidity: 90, wind: { mph: 30, toward: 0 } });
     const held = parkFactors(wild);
     const free = parkFactors(wild, { limit: "off" });
@@ -126,10 +126,33 @@ describe("ballpark builder (D-095)", () => {
     expect(free.runs).toBeGreaterThan(REAL_RANGE.R[1]);
     for (const x of [...free.pf, ...free.pfL, ...free.pfR]) {
       expect(Number.isFinite(x)).toBe(true);
-      expect(x).toBeGreaterThanOrEqual(0.25 - 1e-9);
-      expect(x).toBeLessThanOrEqual(4 + 1e-9);
+      expect(x).toBeGreaterThanOrEqual(0);
     }
-    expect(free.effects.some((e) => e.label.startsWith("Held to history"))).toBe(false);
+    expect(free.clamped).toEqual([]);
+    expect(free.effects.some((e) => e.label.startsWith("Held to"))).toBe(false);
+    expect(free.effects.some((e) => e.label.startsWith("Past history"))).toBe(true);
+    // The wildest builds the sliders allow: Everest with a hurricane blowing out
+    // to 150-ft fences, and a 900-ft canyon behind 200-ft walls at the Dead Sea.
+    const moon = P({ fence: { lf: 150, lcf: 150, cf: 150, rcf: 150, rf: 150 }, wall: { lf: 0, lcf: 0, cf: 0, rcf: 0, rf: 0 }, altitude: 29000, temp: 130, humidity: 0, wind: { mph: 100, toward: 0 } });
+    const vault = P({ fence: { lf: 700, lcf: 800, cf: 900, rcf: 800, rf: 700 }, wall: { lf: 200, lcf: 200, cf: 200, rcf: 200, rf: 200 }, altitude: -1400, temp: -20, humidity: 100, wind: { mph: 100, toward: 180 } });
+    const base = [0.225, 0.085, 0.01, 0.14, 0.044, 0.0045, 0.037];
+    for (const park of [moon, vault]) {
+      const f = parkFactors(park, { limit: "off" });
+      for (const lf of [f, leagueFactors(f, { limit: "off", strength: 1.5 }), leagueFactors(f, { limit: "off", strength: 0 })]) {
+        for (const x of lf.pf) { expect(Number.isFinite(x)).toBe(true); expect(x).toBeGreaterThanOrEqual(0); }
+        // What the engine does with them: weights times factors, renormalized.
+        const w = [...base, 1 - base.reduce((a, b) => a + b, 0)].map((b, i) => b * lf.pf[i]!);
+        const sum = w.reduce((a, b) => a + b, 0);
+        expect(sum).toBeGreaterThan(0);
+        const probs = w.map((x) => x / sum);
+        expect(probs.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+        for (const q of probs) { expect(q).toBeGreaterThanOrEqual(0); expect(q).toBeLessThanOrEqual(1); }
+        expect(Number.isFinite(lf.runs)).toBe(true);
+      }
+      expect(fieldSvg(park, { heat: true, time: "night", orient: 60 })).not.toMatch(/NaN|undefined|Infinity/);
+    }
+    expect(parkFactors(moon, { limit: "off" }).pf[6]!).toBeGreaterThan(4);
+    expect(parkFactors(vault, { limit: "off" }).pf[6]!).toBeLessThan(0.05);
     expect(leagueFactors(free, { limit: "off" }).runs).toBeCloseTo(free.runs, 9);
     // A neutral park is the same either way.
     expect(parkFactors(NEUTRAL, { limit: "off" }).runs).toBeCloseTo(1, 9);

@@ -58,8 +58,9 @@ describe("paProbabilities", () => {
     expect(p[HR]! / CTX_2019.rates[HR]!).toBeGreaterThan(1.25);
   });
 
-  it("extreme parks (custom-park limits off, D-096) still give valid probabilities", () => {
-    for (const pf of [[0.25, 4, 1, 4, 4, 4, 4, 1], [4, 0.25, 1, 0.25, 0.25, 0.25, 0.25, 1], [1, 1, 1, 1, 1, 1, 4, 0.25]]) {
+  it("extreme parks (custom-park limits off, D-096, D-103) still give valid probabilities", () => {
+    // D-103: limits off has no caps. Everest in a gale (HR 9x), a 200-ft wall (HR 0), and worse.
+    for (const pf of [[0.25, 4, 1, 4, 4, 4, 4, 1], [4, 0.25, 1, 0.25, 0.25, 0.25, 0.25, 1], [1, 1, 1, 1, 1, 1, 4, 0.25], [0.5, 1.2, 1, 1.4, 1.7, 3.3, 9.1, 1], [1, 1, 1, 0.9, 0.8, 0.5, 0, 1], [0, 0, 1, 0, 0, 0, 0, 1], [40, 40, 1, 40, 40, 40, 40, 1]]) {
       const big = { ...avgBat, rates: norm([0.1, 0.15, 0.01, 0.2, 0.08, 0.02, 0.09, 0.35]) };
       const p = paProbabilities(big, avgPit, CTX_2019, { ...neutral, park: pf, batterHand: "L" }, DEFAULT_CONFIG);
       expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
