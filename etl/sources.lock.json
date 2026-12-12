@@ -193,9 +193,10 @@
       "url": "https://www.ncei.noaa.gov/data/normals-hourly/1991-2020/archive/us-climate-normals_1991-2020_v1.0.0_hourly_multivariate_by-station_c20210423.tar.gz"
     },
     "retrosheet/biodata.zip": {
-      "bytes": 1430600,
+      "bytes": 26938,
       "license": "Retrosheet notice",
-      "sha256": "d1ee712a17d079b5c27e58d7cfc636ee77bc78222ae8f4c4b790ebc9e58cbba5",
+      "member": "ballparks0.csv",
+      "sha256": "1bbbdd96848481ff183c28074258d76023660860544873850d30e0162c4a9b0e",
       "url": "https://www.retrosheet.org/downloads/biodata.zip"
     },
     "retrosheet/gl1871_2025.zip": {

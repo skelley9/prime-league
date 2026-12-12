@@ -48,6 +48,10 @@ class SourceFile:
     # Floating sources track a moving upstream (no pinnable URL). A changed hash is
     # a warning, not an error; the actual hash is recorded in the build manifest.
     floating: bool = False
+    # Pin one file inside an archive instead of the whole archive: Retrosheet's
+    # biodata.zip is rewritten whenever a player bio changes, but the ETL reads only
+    # ballparks0.csv from it (D-110).
+    member: str | None = None
 
 
 def all_sources() -> list[SourceFile]:
@@ -72,8 +76,10 @@ def all_sources() -> list[SourceFile]:
     )
     # Negro Leagues game-level data (game info and team box totals, 1903-1962) and the
     # ballpark list (names and cities for every Retrosheet park code, Negro Leagues included).
-    for name in ("negroleagues.zip", "biodata.zip"):
-        files.append(SourceFile("retrosheet", name, f"https://www.retrosheet.org/downloads/{name}", "Retrosheet notice"))
+    files.append(SourceFile("retrosheet", "negroleagues.zip", "https://www.retrosheet.org/downloads/negroleagues.zip",
+                            "Retrosheet notice"))
+    files.append(SourceFile("retrosheet", "biodata.zip", "https://www.retrosheet.org/downloads/biodata.zip",
+                            "Retrosheet notice", member="ballparks0.csv"))
     for shard in CHADWICK_SHARDS:
         files.append(
             SourceFile(
@@ -114,6 +120,19 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def sha256_member(path: Path, member: str) -> tuple[str, int]:
+    """Hash of one file inside a zip archive, and its size."""
+    import zipfile
+
+    h = hashlib.sha256()
+    size = 0
+    with zipfile.ZipFile(path) as z, z.open(member) as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+            size += len(chunk)
+    return h.hexdigest(), size
+
+
 def load_lock() -> dict:
     if LOCK_PATH.exists():
         return json.loads(LOCK_PATH.read_text())
@@ -149,8 +168,12 @@ def fetch(update_lock: bool = False, force: bool = False) -> None:
         if force or not dest.exists():
             print(f"fetch {key}", file=sys.stderr)
             _download(sf.url, dest)
-        digest = sha256_file(dest)
-        entry = {"sha256": digest, "bytes": dest.stat().st_size, "url": sf.url, "license": sf.license}
+        if sf.member:
+            digest, size = sha256_member(dest, sf.member)
+            entry = {"sha256": digest, "bytes": size, "member": sf.member, "url": sf.url, "license": sf.license}
+        else:
+            digest = sha256_file(dest)
+            entry = {"sha256": digest, "bytes": dest.stat().st_size, "url": sf.url, "license": sf.license}
         prev = locked.get(key)
         if prev is None or prev["sha256"] != digest:
             if sf.floating and prev is not None and not update_lock:
