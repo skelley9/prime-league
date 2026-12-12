@@ -12,6 +12,7 @@ import { PlayerCard } from "../ui/PlayerCard.js";
 import { StatTable, type StatCol } from "../ui/StatTable.js";
 import { RecordBook } from "../ui/RecordBook.js";
 import { seasonRecord } from "../game/history.js";
+import { managerRace } from "../game/stats.js";
 
 type Tab = "leaders" | "bat" | "pit" | "teams" | "awards" | "book";
 const r3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
@@ -84,6 +85,7 @@ export function Leaders() {
           rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "pct", dir: "desc" }} caption="Clubs" />
       )}
       {tab === "awards" && <Races a={a} who={who} onOpen={open} done={save.phase !== "season"} />}
+      {tab === "awards" && <ManagerRace />}
       {tab === "book" && <RecordBook save={save} current={current} />}
       <details className="more" style={{ marginTop: 18 }}>
         <summary>How the numbers work</summary>
@@ -92,7 +94,7 @@ export function Leaders() {
           <li><b>OPS+</b> is OBP and SLG against the league, park-adjusted. <b>wOBA</b> is scaled to the league's OBP.</li>
           <li><b>Park factors</b> come from each club's home and road scoring this season, regressed toward neutral (half at 81 home games): {a.teams.map((t) => `${clubName(t.club)?.abbr} ${Math.round(t.pf * 100)}`).join(", ")}.</li>
           <li><b>FIP</b> uses strikeouts, walks, hit batters and homers on the league's ERA scale. <b>ERA+</b> higher is better; <b>FIP-</b> lower is better.</li>
-          <li><b>WAR</b> follows the FanGraphs framework sized to this league: 1,000 WAR per 2,430 games, 57% to hitters. Hitter WAR = batting + baserunning + position + replacement, over {f1(a.lg.rpw)} runs per win. Pitcher WAR is FIP-based with a dynamic runs per win. The sim doesn't play defense yet, so there are no fielding runs.</li>
+          <li><b>WAR</b> follows the FanGraphs framework sized to this league: 1,000 WAR per 2,430 games, 57% to hitters. Hitter WAR = batting + baserunning + position + replacement, over {f1(a.lg.rpw)} runs per win. Pitcher WAR is FIP-based with a dynamic runs per win. The sim plays team defense from the fielders' grades (D-105), but fielding runs aren't split out to players yet, so hitter WAR has no fielding part.</li>
           <li><b>Real OPS+ / ERA+</b> is the card's real season, so you can see who's playing above or below his line.</li>
         </ul>
       </details>
@@ -311,5 +313,34 @@ function Races({ a, who, onOpen, done }: { a: Analytics; who: Who; onOpen: (c?: 
         )}
       </div>
     </div>
+  );
+}
+
+/** The Manager of the Year race (D-109): who beat what their club was supposed to do. */
+function ManagerRace() {
+  const g = useGame();
+  const save = g.league!, pool = g.pool!;
+  const rows = useMemo(() => managerRace(save, pool), [save, pool]);
+  if (!rows.length) return null;
+  const sg = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}`;
+  return (
+    <section style={{ marginTop: 18 }}>
+      <h2 style={{ fontSize: 24 }}>Manager of the Year race</h2>
+      <p className="help">Score in wins: against the preseason projection (55%), against the run differential (30%, where the bullpen, bench and late calls show), and against last season (15%, from season two on).</p>
+      <div className="scroll">
+        <table className="t">
+          <thead><tr><th className="l">#</th><th className="l">Club</th><th className="l">Manager</th><th>W-L</th><th>Proj</th><th>vs proj</th><th>vs runs</th><th>1-run</th><th>vs last</th><th>Score</th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.club} className={save.clubs.find((c) => c.id === r.club)?.human ? "me" : ""}>
+                <td className="l">{i + 1}</td><td className="l">{r.name}</td><td className="l">{r.manager}</td>
+                <td>{r.w}-{r.l}</td><td>{r.proj.toFixed(0)}</td><td>{sg(r.w - r.proj)}</td><td>{sg(r.w - r.pyth)}</td>
+                <td>{r.oneRun[0]}-{r.oneRun[1]}</td><td>{r.last !== undefined ? sg(r.w - r.last) : "-"}</td><td><b>{sg(r.score)}</b></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

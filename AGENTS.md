@@ -127,8 +127,20 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   season N" with an archive in the save (v3), and a record book (champions,
   all-time club lines, single-season records). Ideas backlog:
   `docs/IDEAS.md`.
-- **Not built yet:** online play (accounts, server persistence, invites,
-  chat), trades, waivers, AAA, injuries, Hall of Fame.
+- **Online and the manager (D-104 to D-109).** Per-club roster split with no
+  forced backup catcher; an in-game manager in the engine (pinch hitters and
+  runners, defensive subs, matchup relievers, IBB) and team defense from the
+  fielding grades; the Manager's office (philosophies, lineups vs R/L,
+  platoons, bench orders, rest, rotation, bullpen roles); online leagues on
+  Supabase with email-and-password accounts, invite links and codes and live
+  sync (`docs/ONLINE.md`, `supabase/schema.sql`); a help hub; park art v3 and
+  the live game in the home park; Manager of the Year from beating the
+  projection. Deploys to GitHub Pages from `main` (`.github/workflows/pages.yml`).
+  Balance open item: closer leverage is 1.8 in the engine and unpriced
+  (D-108); Stars, Pen and Contact lead the CPU styles by up to 15 wins at 8
+  seeds; priced value doesn't predict club wins (r about -0.1 to -0.2).
+- **Not built yet:** chat, server-run scheduled sims, trades, waivers, AAA,
+  injuries, Hall of Fame.
 
 ## Priorities, in order
 
