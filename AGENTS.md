@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-100 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-102 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -109,8 +109,10 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   not cartoonish.
 - **Web app (D-097).** Playable end to end on one device: create (with home
   towns and parks), draft with no clock, season, live games, playoffs,
-  stats, save codes. Balance open item: best-use pricing leaves style RMS
-  4.6 wins (docs/BALANCE.md).
+  stats, save codes. Balance open item: in the season sim the CPU style
+  spread is about 5 wins RMS at 16 seeds (Control, Pen, Stars lead; Speed,
+  Lefty trail), and priced value doesn't separate CPU clubs (D-102,
+  docs/BALANCE.md). The style tournament is 18 of 19 in band, spread .057.
 - **Standard as a GM game (D-100).** Real stats only on screen by default
   (`draft.scouting`: stats / grades / full); full real lines, OPS+, ERA+,
   FIP and bios on every card; a virtualized player browser with every stat
@@ -119,9 +121,14 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   week / month / rest); our own WAR, wRC+, OPS+, FIP, ERA+ from the league's
   box scores, with award races. Open items: league scoring runs about 5.8
   R/G; club WAR vs wins r = 0.70-0.77 until the sim plays defense.
+- **Many leagues and many seasons (D-101).** The My leagues hub (cards
+  with record, phase and next action; search, sort, rename, "new league like
+  this one", save codes), a local manager profile with a career, "Start
+  season N" with an archive in the save (v3), and a record book (champions,
+  all-time club lines, single-season records). Ideas backlog:
+  `docs/IDEAS.md`.
 - **Not built yet:** online play (accounts, server persistence, invites,
-  chat), trades, waivers, AAA, injuries, Hall of Fame, history and record
-  book pages.
+  chat), trades, waivers, AAA, injuries, Hall of Fame.
 
 ## Priorities, in order
 

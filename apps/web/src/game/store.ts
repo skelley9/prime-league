@@ -8,6 +8,9 @@
  */
 import { SAVE_VERSION, type LeagueSave, type MyPark } from "./model.js";
 import type { StoredGame } from "./league.js";
+import { table } from "@prime/season";
+import { PRESETS } from "@prime/league";
+import { slotsFor } from "./rules.js";
 
 export interface LeagueSummary {
   id: string;
@@ -19,6 +22,17 @@ export interface LeagueSummary {
   day: number;
   games: number;
   champion?: string;
+  // D-101: what the league hub shows. Optional, so index rows written by older versions still list.
+  preset?: string;
+  season?: number;
+  seasons?: number;
+  /** The person's first club: pennant, record, place in the table. */
+  mine?: { name: string; abbr: string; color: number; manager: string; w: number; l: number; rank: number; open: number; titles: number; allW: number; allL: number };
+  /** One line on what to do next ("3 roster spots open", "Day 40 of 186"). */
+  next?: string;
+  teams?: number;
+  cap?: number;
+  pool?: string;
 }
 
 export interface SaveStore {
@@ -36,10 +50,36 @@ export interface SaveStore {
 
 export function summarize(s: LeagueSave): LeagueSummary {
   const st = s.season;
+  const day = st?.games[st.games.length - 1]?.day ?? 0;
+  const champion = s.post?.champion !== undefined ? s.clubs[s.post.champion]?.name : s.phase === "done" && st ? s.clubs.find((c) => c.id === table(st)[0]?.club)?.name : undefined;
+  const me = s.clubs.find((c) => c.human);
+  let mine: LeagueSummary["mine"];
+  let next = "";
+  const need = slotsFor(s.settings).length;
+  if (me) {
+    const t = st ? table(st) : [];
+    const rank = t.findIndex((r) => r.club === me.id);
+    const row = t[rank];
+    const past = (s.history ?? []).map((h) => h.standings.find((x) => x.club === me.id)).filter((x) => !!x);
+    mine = {
+      name: me.name, abbr: me.abbr, color: me.color, manager: me.manager, w: row?.w ?? 0, l: row?.l ?? 0, rank: rank + 1,
+      open: Math.max(0, need - Object.keys(me.slots).length),
+      titles: (s.history ?? []).filter((h) => h.champion === me.id).length + (s.phase === "done" && champion === me.name ? 1 : 0),
+      allW: past.reduce((n, x) => n + x!.w, 0) + (row?.w ?? 0), allL: past.reduce((n, x) => n + x!.l, 0) + (row?.l ?? 0),
+    };
+  }
+  const lastDay = st?.schedule.length ? st.schedule[st.schedule.length - 1]!.day : 0;
+  if (s.phase === "build") {
+    const open = s.clubs.filter((c) => c.human).reduce((n, c) => n + Math.max(0, need - Object.keys(c.slots).length), 0);
+    next = open ? `Draft room: ${open} roster spot${open === 1 ? "" : "s"} to fill` : "Rosters full: ready for Opening Day";
+  } else if (s.phase === "season") next = `Day ${day} of ${lastDay || "?"}${s.settings.season.advance === "scheduled" ? " · plays on its own" : ""}`;
+  else if (s.phase === "post") next = "Playoffs under way";
+  else next = champion ? `${champion} won it all. Start the next season` : "Season over";
   return {
     id: s.id, name: s.name, phase: s.phase, updated: s.updated, clubs: s.clubs.length, you: s.clubs.filter((c) => c.human).map((c) => c.name),
-    day: st?.games[st.games.length - 1]?.day ?? 0, games: s.settings.season.games,
-    champion: s.post?.champion !== undefined ? s.clubs[s.post.champion]?.name : undefined,
+    day, games: s.settings.season.games, champion,
+    preset: PRESETS.find((p) => p.id === s.presetId)?.name ?? "Custom", season: s.seasonNo ?? 1, seasons: (s.history ?? []).length,
+    mine, next, teams: s.settings.basics.teams, cap: s.settings.economy.cap, pool: s.settings.pool.mode,
   };
 }
 
@@ -62,6 +102,8 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
       },
     };
   },
+  // 2 -> 3 (D-101): leagues keep an archive of finished seasons and count them.
+  2: (s) => ({ ...s, v: 3, seasonNo: (s.seasonNo as number) ?? 1, history: (s.history as unknown[]) ?? [] }),
 };
 
 export function migrate(raw: unknown): LeagueSave {
@@ -114,7 +156,19 @@ function tx<T>(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTransactio
 
 class IdbStore implements SaveStore {
   async list() {
-    const rows = (await tx<LeagueSummary[]>(["index"], "readonly", (t) => t.objectStore("index").getAll())) ?? [];
+    let rows = (await tx<LeagueSummary[]>(["index"], "readonly", (t) => t.objectStore("index").getAll())) ?? [];
+    // Rows written before the league hub (D-101) lack its fields: summarize those leagues again, once.
+    const stale = rows.filter((r) => r.preset === undefined);
+    if (stale.length) {
+      const fresh = new Map<string, LeagueSummary>();
+      for (const r of stale) {
+        try { const s = await this.load(r.id); if (s) fresh.set(r.id, summarize(s)); } catch { /* keep the old row */ }
+      }
+      if (fresh.size) {
+        await tx(["index"], "readwrite", (t) => { for (const x of fresh.values()) t.objectStore("index").put(x); });
+        rows = rows.map((r) => fresh.get(r.id) ?? r);
+      }
+    }
     return rows.sort((a, b) => b.updated - a.updated);
   }
   async load(id: string) {

@@ -33,11 +33,12 @@ for (const [bat, starter, reliever] of configs) {
   const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: pack.leagues.AL!.rPerG, teams: 12, curve, usage, shortfall: { bat, starter, reliever } }), loaded.teams);
   const wins = new Map<string, number[]>();
   let past = 0, teamGames = 0, runs = 0;
-  const xs: number[] = [], ys: number[] = [];
+  const xs: number[] = [], ys: number[] = [], xp: number[][] = [];
   for (let s = 1; s <= seeds; s++) {
     const taken = new Set<string>();
     const clubs: SeasonClub[] = [];
     const value = new Map<string, number>();
+    const parts = new Map<string, number[]>();
     for (let i = 0; i < 12; i++) {
       const style = STYLES[i % STYLES.length]!;
       const fill = autoFill({ pool, teams: loaded.teams, styles: [{ id: style.id }], seed: `${s}:${i}`, taken,
@@ -46,12 +47,14 @@ for (const [bat, starter, reliever] of configs) {
       const id = `${style.id}#${i}`;
       clubs.push({ id, name: style.name, roster: clubCards(style.id + i, fill.picks.map((p) => p.card)) });
       value.set(id, fill.picks.filter((p) => p.slot.group !== "bench").reduce((t, p) => t + p.wins, 0));
+      const part = (f: (g: string) => boolean) => fill.picks.filter((p) => f(p.slot.group)).reduce((t, p) => t + p.wins, 0);
+      parts.set(id, [part((g) => g !== "bench" && g !== "rotation" && g !== "bullpen" && g !== "closer"), part((g) => g === "rotation"), part((g) => g === "bullpen" || g === "closer"), part((g) => g === "bench")]);
     }
     const st = runSeason({ clubs, settings: { games, seriesLength: 3, dh: true, usageCap: cap, fatigue: true, platoon: true, rotation: 5 }, seed: String(s), context: ctx });
     for (const r of table(st)) {
       const k = r.club.split("#")[0]!;
       wins.set(k, [...(wins.get(k) ?? []), r.w]);
-      xs.push(value.get(r.club)!); ys.push(r.w);
+      xs.push(value.get(r.club)!); ys.push(r.w); xp.push(parts.get(r.club)!);
       runs += r.rs; teamGames += r.w + r.l;
     }
     past += st.log.filter(([, , n]) => n.includes("past his playing-time")).length;
@@ -63,4 +66,22 @@ for (const [bat, starter, reliever] of configs) {
   const spread = Math.sqrt(mean(rows.map(([, w]) => (w - 81) ** 2)));
   console.log(`shortfall bat ${bat} starter ${starter} reliever ${reliever}: R/G ${(runs / teamGames).toFixed(2)}, past-budget notes per team-game ${(past / teamGames).toFixed(3)}, value~wins r ${(cov / Math.sqrt(vx * vy)).toFixed(2)}, slope ${(cov / vx).toFixed(2)} W per value-win, style RMS ${spread.toFixed(1)}`);
   console.log("   " + rows.map(([k, w]) => `${k} ${w.toFixed(1)}`).join(" | "));
+  // Wins bought per priced win, by roster part (D-101): least squares of wins on
+  // lineup, rotation, bullpen and bench value. A part above the others is underpriced.
+  const b = ols(xp, ys);
+  console.log(`   wins per priced win: lineup ${b[1]!.toFixed(2)} | rotation ${b[2]!.toFixed(2)} | bullpen ${b[3]!.toFixed(2)} | bench ${b[4]!.toFixed(2)} (n ${ys.length}; mean priced wins ${[0, 1, 2, 3].map((j) => mean(xp.map((x) => x[j]!)).toFixed(1)).join("/")})`);
+}
+
+/** Ordinary least squares with an intercept (normal equations, Gaussian elimination). */
+function ols(X: number[][], y: number[]): number[] {
+  const rows = X.map((x) => [1, ...x]);
+  const k = rows[0]!.length;
+  const A = Array.from({ length: k }, (_, i) => Array.from({ length: k + 1 }, (_, j) => (j < k ? rows.reduce((t, r) => t + r[i]! * r[j]!, 0) : rows.reduce((t, r, n) => t + r[i]! * y[n]!, 0))));
+  for (let i = 0; i < k; i++) {
+    let p = i;
+    for (let r = i + 1; r < k; r++) if (Math.abs(A[r]![i]!) > Math.abs(A[p]![i]!)) p = r;
+    [A[i], A[p]] = [A[p]!, A[i]!];
+    for (let r = 0; r < k; r++) if (r !== i) { const f = A[r]![i]! / A[i]![i]!; for (let c = i; c <= k; c++) A[r]![c]! -= f * A[i]![c]!; }
+  }
+  return A.map((r, i) => r[k]! / r[i]!);
 }

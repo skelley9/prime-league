@@ -24,7 +24,8 @@ the standard error on a style's win% is .005. Dataset
 | 2 | Sim value, first cut | 0.5 / 3 / 0.3 | 16 of 19 | .135 | 41% |
 | 3 | Sim value, measured usage | 0.5 / 3 / 0.15 | 12 of 19 | .115 | 47% |
 | 4 | Sim value, measured usage | 0.5 / 3.6 / 0.03 | 17 of 19 | .083 | 33% |
-| 5 | Sim value, hitters priced in a drafted lineup | 0.5 / 3.6 / 0.03 | **17 of 19** | **.065** | 34%¹ |
+| 5 | Sim value, hitters priced in a drafted lineup | 0.5 / 3.6 / 0.03 | 17 of 19 | .065 | 34%¹ |
+| 6 | Run 5, running priced at the engine's 2.0 runs per unit of speed (D-102) | 0.5 / 3.6 / 0.03 | **18 of 19** | **.057** | |
 
 ¹ Recomputed from the saved club rows; the same calculation gives 29% for run 4.
 
@@ -135,3 +136,22 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   of noise, so the real style spread is about 3.8 wins: Pen and Stars lead,
   Speed trails. Next candidates: baserunning value (Speed is last in every
   run) and how the daily manager spreads innings when starters are short.
+- **Balance audit, D-102.** Steals: real steal runs in the season sim match
+  their price within about 1 run per 600 times on first (`steal-check.ts`).
+  Running: the engine pays 1.86-2.20 runs per unit of speed per 650 PA
+  (`engine/bench/speed-value.ts`); sim value now prices 2.0 (was 1.5). Slot
+  usage (`slot-share.ts`): lineup slots 584-720 PA, the four bench players 464
+  PA together, starters 396-593 outs, relievers about 217 outs each, closer
+  214. Style check at 16 seeds (`--shortfall "2,3,1.5"`): old running price
+  RMS 5.1, R/G 5.87, past-budget 0.182; new price RMS 5.2, R/G 5.82,
+  past-budget 0.147 (luck is about 1.6 wins on a style's 16-season mean).
+  New: Control 89.9, Pen 89.3, Stars 87.8, Gas 82.6, Contact 81.8, Balanced
+  79.3, Power 79.3, Depth 77.9, OBP 77.9, Ace 77.2, Speed 75.9, Lefty 73.4.
+  Priced value doesn't predict wins between CPU clubs (r about 0) because
+  every CPU club spends to the cap; the per-part regression in
+  `style-check.ts` is reported, not acted on. Style tournament
+  (`balance:styles --price sim --curve 0.5,3.6,0.03`) on today's dataset:
+  old price 17 of 19 in band, spread .064 (Power Bats .537, Control Artists
+  .531 out); new price 18 of 19, spread .057 (Power Bats .530, just over the line;
+  Speed Kills .486 to .492). Next: the engine's run value of a pitcher's walk
+  and strikeout, then reliever leverage.

@@ -42,7 +42,7 @@ describe("league calendar (D-100)", () => {
   });
 });
 
-describe("save migration 1 -> 2", () => {
+describe("save migrations", () => {
   it("fills the new settings without changing an old league's rules", () => {
     const s = fromPreset("standard", "Old") as unknown as Record<string, Record<string, unknown>>;
     delete s.roster!.maxPitchers;
@@ -50,10 +50,13 @@ describe("save migration 1 -> 2", () => {
     delete s.season!.advance;
     const old = { v: 1, id: "x", name: "Old", clubs: [], settings: s, news: [] };
     const m = migrate(old);
-    expect(m.v).toBe(2);
+    expect(m.v).toBe(3);
     expect(m.settings.roster.maxPitchers).toBe(0);
     expect(m.settings.draft.scouting).toBe("stats");
     expect(m.settings.season.advance).toBe("manual");
     expect(m.settings.roster.active).toBe(s.roster!.active);
+    // 2 -> 3 (D-101): the season counter and an empty archive.
+    expect(m.seasonNo).toBe(1);
+    expect(m.history).toEqual([]);
   });
 });

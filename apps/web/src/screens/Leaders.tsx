@@ -10,8 +10,10 @@ import { analyze, playerWar, races, silverSluggers, batLine, type Analytics, typ
 import { money, Seg, Sheet } from "../ui/kit.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { StatTable, type StatCol } from "../ui/StatTable.js";
+import { RecordBook } from "../ui/RecordBook.js";
+import { seasonRecord } from "../game/history.js";
 
-type Tab = "leaders" | "bat" | "pit" | "teams" | "awards";
+type Tab = "leaders" | "bat" | "pit" | "teams" | "awards" | "book";
 const r3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
 const f1 = (x: number) => x.toFixed(1), f2 = (x: number) => x.toFixed(2), pct = (x: number) => `${(x * 100).toFixed(1)}`;
 const sgn = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}`;
@@ -28,8 +30,17 @@ export function Leaders() {
   const [qual, setQual] = useState(false);
   const [card, setCard] = useState<Card | null>(null);
   const st = which === "post" && save.post ? save.post.state : save.season;
-  const a = useMemo(() => (st ? analyze(save, st, pool) : null), [save, st, pool]);
-  if (!a || !st || !st.games.length) return <div className="wrap section"><h1>Stats</h1><p className="muted">No games played yet. Every number here comes from your league's own games.</p></div>;
+  const a = useMemo(() => (st && st.games.length ? analyze(save, st, pool) : null), [save, st, pool]);
+  // A finished season shows in the record book before it is archived.
+  const current = useMemo(() => (save.phase === "done" && save.season ? seasonRecord(save, pool) : undefined), [save, pool]);
+  const hasBook = (save.history?.length ?? 0) > 0 || !!current;
+  if (!a || !st || !st.games.length) return (
+    <div className="wrap section">
+      <h1>Stats</h1>
+      <p className="muted">No games played {hasBook ? "this season" : "yet"}. Every number here comes from your league's own games.</p>
+      {hasBook && <><h2 style={{ fontSize: 28, marginTop: 16 }}>Record book</h2><RecordBook save={save} current={current} /></>}
+    </div>
+  );
 
   const clubName = (id: string) => save.clubs.find((c) => c.id === id);
   const human = new Set(save.clubs.filter((c) => c.human).map((c) => c.id));
@@ -48,7 +59,7 @@ export function Leaders() {
       </div>
       <p className="help">{st.games.length.toLocaleString("en-US")} games · league {r3(a.lg.avg)}/{r3(a.lg.obp)}/{r3(a.lg.slg)}, {f2(a.lg.era)} ERA, {f2((a.lg.runs / Math.max(1, st.games.length)) / 2)} runs per team game · {f1(a.lg.rpw)} runs per win. All analytics are measured against this league and its parks; see <i>How the numbers work</i> below.</p>
       <div className="viewtabs" role="tablist" aria-label="Stats" style={{ marginTop: 8 }}>
-        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["teams", "Clubs"], ["awards", "Award races"]] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
+        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["teams", "Clubs"], ["awards", "Award races"], ["book", "Record book"]] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {(tab === "bat" || tab === "pit") && (
         <div className="row" style={{ margin: "10px 0" }}>
@@ -73,6 +84,7 @@ export function Leaders() {
           rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "pct", dir: "desc" }} caption="Clubs" />
       )}
       {tab === "awards" && <Races a={a} who={who} onOpen={open} done={save.phase !== "season"} />}
+      {tab === "book" && <RecordBook save={save} current={current} />}
       <details className="more" style={{ marginTop: 18 }}>
         <summary>How the numbers work</summary>
         <ul className="help">

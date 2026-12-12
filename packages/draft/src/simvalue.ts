@@ -198,7 +198,8 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
       : runsAbove(p, L, scale) * REG_PA;
     const timesOnFirst = REG_PA * (p[1]! + p[2]! + p[3]!);
     const steals = timesOnFirst * (c.bat.sbAtt ?? 0) * (0.2 * c.bat.sbSucc - 0.42 * (1 - c.bat.sbSucc)) * scale;
-    const running = 1.5 * (c.bat.speed ?? 0) * scale;
+    // Measured in the engine (D-101, engine/bench/speed-value.ts): 1.9-2.2 runs per unit of speed per 650 PA.
+    const running = 2.0 * (c.bat.speed ?? 0) * scale;
     const pos = Object.entries(positionShare(c)).reduce((s, [k, v]) => s + (POS_RUNS[k] ?? 0) * v, 0) * scale;
     const repl = 20 * (REG_PA / 600) * scale;
     out.bat = (runs + steals + running + pos + repl) / rpw;

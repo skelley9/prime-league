@@ -11,6 +11,8 @@ import type { GameData } from "../src/data/load.js";
 import { canStart, cpuBuild, fillClub, newLeague, setSlot, simPostAll, simulate, startSeason } from "../src/game/league.js";
 import { analyze, races } from "../src/game/analytics.js";
 import { awards } from "../src/game/stats.js";
+import { nextSeason, recordBook } from "../src/game/history.js";
+import { summarize } from "../src/game/store.js";
 import { environment, isLegal, leaguePool, legality, rosterShape, slotsFor } from "../src/game/rules.js";
 
 const dir = buildDir();
@@ -100,6 +102,45 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(save.news.some((n) => n.text.startsWith("CHAMPIONS!"))).toBe(true);
     // The save is plain JSON.
     expect(JSON.parse(JSON.stringify(save))).toEqual(save);
+    // The hub's summary (D-101) knows the person's club, its record and what's next.
+    const sum = summarize(save);
+    expect(sum.mine!.name).toBe("Harbor City Lamplighters");
+    expect(sum.mine!.w + sum.mine!.l).toBe(162);
+    expect(sum.mine!.rank).toBeGreaterThanOrEqual(1);
+    expect(sum.next).toMatch(/won it all/);
+    // Next season (D-101): the season is archived, the league goes back to building with the same clubs.
+    const champ = save.clubs[save.post!.champion!]!.id;
+    const s2 = nextSeason(save, pool, { rebuildCpu: true });
+    expect(s2.phase).toBe("build");
+    expect(s2.seasonNo).toBe(2);
+    expect(s2.season).toBeUndefined();
+    expect(s2.post).toBeUndefined();
+    expect(s2.history).toHaveLength(1);
+    const rec = s2.history[0]!;
+    expect(rec.champion).toBe(champ);
+    expect(rec.runnerUp).toBeDefined();
+    expect(rec.runnerUp).not.toBe(champ);
+    expect(rec.standings).toHaveLength(12);
+    expect(rec.standings.reduce((n, x) => n + x.w, 0)).toBe(rec.standings.reduce((n, x) => n + x.l, 0));
+    expect(rec.awards.map((x) => x.title)).toContain("Most Valuable Player");
+    expect(rec.leaders.find((l) => l.stat === "HR")!.rows[0]!.value).toBeGreaterThan(20);
+    expect(s2.clubs[0]!.slots).toEqual(save.clubs[0]!.slots);
+    expect(Object.keys(s2.clubs[1]!.slots)).toHaveLength(0);
+    expect(s2.seed).not.toBe(save.seed);
+    // The record book reads the archive.
+    const book = recordBook(s2);
+    expect(book.seasons).toHaveLength(1);
+    expect(book.clubs.find((c) => c.club === champ)!.titles).toBe(1);
+    expect(book.clubs.reduce((n, c) => n + c.w, 0)).toBe(rec.standings.reduce((n, x) => n + x.w, 0));
+    expect(book.records.find((r) => r.stat === "HR")!.rows[0]!.season).toBe(1);
+    expect(book.teamRecords.find((r) => r.label === "Best record")).toBeDefined();
+    // Season 2 builds and starts like the first.
+    const s2b = cpuBuild(s2, pool, data.teams);
+    for (let i = 1; i < 12; i++) expect(isLegal(s2b, i, pool)).toBe(true);
+    const s2c = startSeason(s2b, pool, data);
+    expect(s2c.phase).toBe("season");
+    expect(summarize(s2c).seasons).toBe(1);
+    expect(JSON.parse(JSON.stringify(s2c))).toEqual(s2c);
   });
 
   it("one club per player: the CPU never takes a player who is already on a club", () => {

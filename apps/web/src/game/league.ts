@@ -35,7 +35,7 @@ export interface NewLeagueArgs {
   settings: LeagueSettings;
   presetId: string;
   /** People on this device, each with a club. */
-  people: { manager: string; club: string; home?: Place; park?: ParkChoice }[];
+  people: { manager: string; club: string; home?: Place; park?: ParkChoice; color?: number }[];
   data: GameData;
   seed?: string;
 }
@@ -56,19 +56,23 @@ export function newLeague(a: NewLeagueArgs): LeagueSave {
     return p ? { kind: "real", key: p.key, name: p.name } : { kind: "neutral" };
   };
   const styles = STYLES.map((x) => x.id);
+  // A person's chosen pennant color is theirs; the other clubs take the rest in order.
+  const chosen = new Set(humans.map((h) => h.color).filter((c): c is number => c !== undefined));
+  const free = PENNANTS.map((_, i) => i).filter((i) => !chosen.has(i));
   const clubs: ClubSave[] = Array.from({ length: n }, (_, i) => {
     const h = humans[i];
+    const color = h?.color ?? free[i % Math.max(1, free.length)] ?? i % PENNANTS.length;
     const style = CPU_STYLES.filter((x) => styles.includes(x))[i % CPU_STYLES.length] ?? "balanced";
     const name = h?.club ?? names[i - humans.length] ?? `Club ${i + 1}`;
     return {
-      id: `c${i}`, name, abbr: abbr(name), human: !!h, manager: h?.manager ?? `CPU · ${styleById(style).name}`, style, color: i % PENNANTS.length,
+      id: `c${i}`, name, abbr: abbr(name), human: !!h, manager: h?.manager ?? `CPU · ${styleById(style).name}`, style, color,
       park: h?.park ?? park(i), ...(h?.home ? { home: h.home } : {}), slots: {}, orderStyle: "modern", tactics: { hook: 1, steal: 1, bunt: 0.02 },
     };
   });
   const now = Date.now();
   return {
     v: SAVE_VERSION, id: uid(), name: s.basics.name || "My League", presetId: a.presetId, settings: s, dataset: a.data.meta.dataset, seed,
-    created: now, updated: now, clubs, phase: "build", active: Math.max(0, clubs.findIndex((c) => c.human)), news: [
+    created: now, updated: now, clubs, phase: "build", seasonNo: 1, history: [], active: Math.max(0, clubs.findIndex((c) => c.human)), news: [
       { day: 0, kind: "league", clubs: [], text: `${s.basics.name || "The league"} is founded: ${n} clubs, ${s.season.games} games, a $${s.economy.cap}M cap.` },
     ],
   };

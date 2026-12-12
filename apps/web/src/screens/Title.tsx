@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME, useGame, type View } from "../App.js";
+import { loadProfile } from "../game/profile.js";
 
 const W = 192, H = 108;
 
@@ -97,13 +98,14 @@ export function Title() {
   const g = useGame();
   const cv = useRef<HTMLCanvasElement>(null);
   const [on, setOn] = useState(0);
+  const [me] = useState(loadProfile);
   let last: string | null = null;
   try { last = localStorage.getItem("pl-last-league"); } catch { /* storage off */ }
   const lastSummary = g.summaries.find((s) => s.id === last) ?? g.summaries[0];
   const items: { label: string; sub?: string; act: () => void }[] = [
-    ...(lastSummary ? [{ label: "Continue", sub: `${lastSummary.name}${lastSummary.day ? ` · day ${lastSummary.day}` : ""}`, act: () => g.open(lastSummary.id) }] : []),
+    ...(lastSummary ? [{ label: "Continue", sub: `${lastSummary.name}${lastSummary.next ? ` · ${lastSummary.next}` : lastSummary.day ? ` · day ${lastSummary.day}` : ""}`, act: () => g.open(lastSummary.id) }] : []),
     { label: "New league", sub: "Standard or any preset", act: () => g.go("new") },
-    { label: "Load league", sub: g.summaries.length ? `${g.summaries.length} saved` : "or paste a save code", act: () => g.go("saves") },
+    { label: g.summaries.length ? `My leagues (${g.summaries.length})` : "My leagues", sub: g.summaries.length ? "find, open, rename, copy" : "or bring one in with a save code", act: () => g.go("saves") },
     { label: "Park builder", act: () => g.go("parks") },
     { label: "Player cards", sub: "117,786 seasons", act: () => g.go("cards") },
     { label: "How to play", act: () => g.go("howto") },
@@ -140,7 +142,7 @@ export function Title() {
         <canvas ref={cv} role="img" aria-label="A pixel-art ballpark at night: the crowd in the stands, light towers, a scoreboard and a pitch on its way" />
         <div className="marquee">
           <h1>{APP_NAME}</h1>
-          <div className="px">Draft any season since 1871 · Negro Leagues included · Play the whole year</div>
+          <div className="px">{me ? `Welcome back, ${me.name} · ` : ""}Draft any season since 1871 · Negro Leagues included · Play the whole year</div>
         </div>
       </div>
       <nav className="menu" aria-label="Main menu">

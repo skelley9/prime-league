@@ -197,7 +197,7 @@ export function App() {
       {view !== "title" && <TopBar />}
       <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>{body}</main>
       {view !== "title" && <Footer />}
-      {!persistent && view !== "title" && <div className="toast" role="status">This browser isn't keeping saves (private mode?). Copy a save code from Load league before you leave.</div>}
+      {!persistent && view !== "title" && <div className="toast" role="status">This browser isn't keeping saves (private mode?). Copy a save code from My leagues before you leave.</div>}
       {msg && <div className="toast" role="status">{msg}</div>}
     </Ctx.Provider>
   );
@@ -207,8 +207,8 @@ function TopBar() {
   const g = useGame();
   const l = g.league;
   const tabs: [View, string][] = l
-    ? [["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["leaders", "Stats"], ["parks", "Parks"]]
-    : [["new", "New league"], ["saves", "Load"], ["cards", "Players"], ["parks", "Parks"], ["howto", "How to play"]];
+    ? [["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["leaders", "Stats"], ["parks", "Parks"], ["saves", "My leagues"]]
+    : [["saves", "My leagues"], ["new", "New league"], ["cards", "Players"], ["parks", "Parks"], ["howto", "How to play"]];
   return (
     <header className="top">
       <div className="wrap">

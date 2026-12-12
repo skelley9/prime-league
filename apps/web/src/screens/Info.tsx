@@ -12,7 +12,9 @@ export function HowTo() {
         <li><b>Mind the cap and the playing time.</b> Every card is priced by what he's worth in this league's sim. A card can play about as much as he really did (125% of it in Standard), so a 40-game season won't carry your club. The bar at the top shows payroll, money per open spot, and your real plate appearances and innings against the league's minimums.</li>
         <li><b>Pick a home park.</b> Any real park from 1871 on, or one you build. Parks matter, but not too much.</li>
         <li><b>Play ball.</b> Sim a day, a week or the rest of the season, or watch your next game. Move players between the lineup and the bench, and the bullpen and the rotation, any time.</li>
-        <li><b>Win in October.</b> The best records make the playoffs. Then the awards: MVP, Ace, Fireman, Manager and Executive of the Year.</li>
+        <li><b>Win in October.</b> The best records make the playoffs. Then the awards, from the league's own WAR: MVP, Cy Young, Reliever and Rookie of the Year, the Time Traveler (best pre-1920 card), Silver Sluggers, Manager and Executive of the Year.</li>
+        <li><b>Run it back.</b> When a season ends, start the next one with the same clubs. The season goes into the league's record book: champions, award winners, single-season records and every club's all-time line.</li>
+        <li><b>Keep as many leagues as you like.</b> My leagues lists them all with where each one stands and what to do next. Rename one, start a new league with the same settings, or move one to another device with its save code.</li>
       </ol>
       <div className="row"><button className="btn go big" onClick={() => g.go("new")}>Start a league</button></div>
     </div>

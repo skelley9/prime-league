@@ -74,6 +74,42 @@ days per real day, and the cap. Everything else is below them.
   the season page at any time.
 - **Manual**: nothing plays until someone presses a button. Solo uses it.
 
+## Many leagues, and finding them (D-101)
+
+Every league on a device is listed in **My leagues** (title menu and the top
+bar). Each league is a card with:
+
+- the person's pennant and club, record and place in the table;
+- the phase: Building, In season, Playoffs or Final;
+- the next thing to do ("Draft room: 4 roster spots to fill", "Day 40 of
+  186 · plays on its own", "Steamtown won it all. Start the next season");
+- the preset, clubs, games, cap and season number, and when it was last
+  played.
+
+One button opens the league on the right screen. **More** has rename, **new
+league like this one** (the same settings in the wizard, new clubs: for a
+rematch or another strategy), the save code (copy or download) and delete.
+Search finds a league by its name, a club or the preset, and leagues sort by
+most recent, live first, or A-Z. Bringing a league in from a save code sits
+in a folded section below the list.
+
+**Manager profile.** A name and a pennant color, kept on the device and put
+on every new league as its first manager. The profile shows a career across
+every league on the device: leagues, seasons finished, record and titles.
+It stands in for the online account (D-061): the same fields move to the
+server when accounts arrive.
+
+**Seasons and the record book.** When a season ends, "Start season N" files
+it in the league's archive (`LeagueSave.history`: champion, runner-up, best
+record, final table with seeds, awards and the top five in twelve stats) and
+reopens the build with the same clubs, settings and parks. People keep their
+rosters and can change all of them before Opening Day; CPU clubs build new
+rosters by default (a checkbox keeps theirs). Each season gets its own seed.
+Stats, **Record book** reads the archive: champions by season, every club's
+all-time line (seasons, W-L, titles, best records, playoff trips), the
+league's single-season records (top five in each stat, with the season) and
+club records, and every past season's table, awards and leaders.
+
 ## Inviting and joining
 
 - **One link and one code** for the whole league, such as `SLIDER-4821`.

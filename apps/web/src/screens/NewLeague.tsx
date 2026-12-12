@@ -7,12 +7,13 @@ import { useMemo, useState } from "react";
 import { applyFix, changedFrom, consequences, fromPreset, FIELDS, PRESETS, SECTIONS, setPath, suggestClubNames, validate, validateClubName, type LeagueSettings } from "@prime/league";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, newLeague } from "../game/league.js";
+import { loadProfile, takeTemplate } from "../game/profile.js";
 import { environment } from "../game/rules.js";
 import { FieldControl, NOT_YET } from "../ui/FieldControl.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import type { ParkChoice, Place } from "../game/model.js";
 
-interface Person { manager: string; club: string; home?: Place; park?: ParkChoice; /** The person typed the club name, so picking a town doesn't rename it. */ typed?: boolean }
+interface Person { manager: string; club: string; color?: number; home?: Place; park?: ParkChoice; /** The person typed the club name, so picking a town doesn't rename it. */ typed?: boolean }
 
 /** The club's nickname: its last word ("Dayton Dynamos" -> "Dynamos"). */
 const nickname = (club: string) => club.trim().split(/\s+/).slice(-1)[0] ?? club;
@@ -27,9 +28,11 @@ const BIG_SWITCHES = ["rules.dh", "draft.scouting", "season.games", "season.adva
 export function NewLeague() {
   const g = useGame();
   const [step, setStep] = useState(0);
-  const [presetId, setPresetId] = useState("standard");
-  const [s, setS] = useState<LeagueSettings>(() => fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
-  const [people, setPeople] = useState<Person[]>([{ manager: "", club: suggestClubNames(String(Date.now()), 1)[0]! }]);
+  // "New league like this one" hands its settings over; otherwise Standard. The profile names the first manager.
+  const [tpl] = useState(() => takeTemplate<LeagueSettings>());
+  const [presetId, setPresetId] = useState(tpl?.presetId ?? "standard");
+  const [s, setS] = useState<LeagueSettings>(() => tpl ? { ...tpl.settings, basics: { ...tpl.settings.basics, name: tpl.name.slice(0, 60) } } : fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
+  const [people, setPeople] = useState<Person[]>(() => { const me = loadProfile(); return [{ manager: me?.name ?? "", color: me?.color, club: suggestClubNames(String(Date.now()), 1)[0]! }]; });
   const edit = (i: number, patch: Partial<Person>) => setPeople((ps) => ps.map((q, j) => (j === i ? { ...q, ...patch } : q)));
   const [open, setOpen] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -46,7 +49,7 @@ export function NewLeague() {
     try {
       const data = await g.ensureData();
       const settings = { ...s, basics: { ...s.basics, humanSeats: Math.max(people.length, Math.min(s.basics.humanSeats, s.basics.teams)) } };
-      let save = newLeague({ settings, presetId, people: people.map((p, i) => ({ manager: p.manager.trim() || `Manager ${i + 1}`, club: p.club.trim(), home: p.home, park: p.park })), data });
+      let save = newLeague({ settings, presetId, people: people.map((p, i) => ({ manager: p.manager.trim() || `Manager ${i + 1}`, club: p.club.trim(), home: p.home, park: p.park, color: p.color })), data });
       const pool = await g.preparePool(save, data);
       save = await cpuBuildAsync(save, pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
       g.working(null);
@@ -69,7 +72,7 @@ export function NewLeague() {
 
       {step === 0 && (
         <>
-          <p className="muted">Every format is a starting point: change anything on the last step.</p>
+          {tpl ? <div className="note">Settings copied from your other league. Keep them (Next), or pick a format to start over from it.</div> : <p className="muted">Every format is a starting point: change anything on the last step.</p>}
           <div className="presets">
             {PRESETS.map((p) => (
               <button key={p.id} className="preset" aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>

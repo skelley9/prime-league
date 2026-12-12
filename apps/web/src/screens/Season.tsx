@@ -7,11 +7,12 @@ import { spreadHours } from "@prime/league";
 import { due, finishAt, nextSlot, PACES } from "../game/clock.js";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
-import { nameOf, roundLabel, simPostAll, simPostDay, simulate, type StoredGame } from "../game/league.js";
+import { cpuBuildAsync, nameOf, roundLabel, simPostAll, simPostDay, simulate, type StoredGame } from "../game/league.js";
 import type { LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
 import { BoxScore } from "../ui/BoxScore.js";
 import { Pennant, Sheet } from "../ui/kit.js";
+import { nextSeason } from "../game/history.js";
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
 
@@ -34,17 +35,28 @@ export function Season() {
   }, [save.id, save.clock?.done, save.phase]);
 
   if (save.phase === "build") {
+    const prev = save.history?.[save.history.length - 1];
     return (
       <div className="wrap section">
         <h1>{save.name}</h1>
-        <p className="muted">The season hasn't started. Every club is building its roster in the draft room.</p>
+        <p className="muted">Season {save.seasonNo ?? 1} hasn't started. Every club is building its roster in the draft room.</p>
+        {prev && (
+          <div className="board" style={{ margin: "12px 0" }}>
+            <div className="px">Last season</div>
+            <div style={{ font: "800 28px/1.1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "6px 0" }}>{prev.standings.find((x) => x.club === prev.champion)?.name ?? "No champion"} won season {prev.n}</div>
+            <button className="btn small" onClick={() => g.go("leaders")}>Open the record book</button>
+          </div>
+        )}
         <div className="grid2">
-          {save.clubs.map((c) => (
-            <div key={c.id} className="card flat row" style={{ padding: 10 }}>
-              <Pennant color={c.color} abbr={c.abbr} />
-              <div><b>{c.name}</b><div className="muted small">{c.manager} · {Object.keys(c.slots).length} signed</div></div>
-            </div>
-          ))}
+          {save.clubs.map((c) => {
+            const last = prev?.standings.find((x) => x.club === c.id);
+            return (
+              <div key={c.id} className="card flat row" style={{ padding: 10 }}>
+                <Pennant color={c.color} abbr={c.abbr} />
+                <div><b>{c.name}</b><div className="muted small">{c.manager} · {Object.keys(c.slots).length} signed{last ? ` · last season ${last.w}-${last.l}` : ""}</div></div>
+              </div>
+            );
+          })}
         </div>
         <button className="btn go big" style={{ marginTop: 16 }} onClick={() => g.go("draft")}>Go to the draft room</button>
       </div>
@@ -140,6 +152,7 @@ export function Season() {
       {busy && <div className="board" role="status" style={{ marginTop: 10 }}><span className="px">{busy}…</span><div className="meter" style={{ marginTop: 8 }}><i style={{ position: "absolute", inset: 0, width: `${(played / Math.max(1, total)) * 100}%`, background: "var(--amber)" }} /></div></div>}
       {(save.phase === "season" || save.phase === "post") && <Calendar save={save} busy={!!busy} lastDay={lastDay} day={day} />}
       {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div></div>}
+      {save.phase === "done" && <NextSeason save={save} />}
 
       <div className="hub">
         <div className="stack">
@@ -292,5 +305,36 @@ function Awards({ save }: { save: LeagueSave }) {
         ))}
       </div>
     </section>
+  );
+}
+
+/** The season is over: archive it and open the next one with the same clubs (D-101). */
+function NextSeason({ save }: { save: LeagueSave }) {
+  const g = useGame();
+  const [rebuild, setRebuild] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const n = (save.seasonNo ?? 1) + 1;
+  async function go() {
+    setBusy(true);
+    try {
+      const pool = g.pool!, data = g.data!;
+      let next = nextSeason(save, pool, { rebuildCpu: rebuild });
+      if (rebuild) next = await cpuBuildAsync(next, pool, data.teams, (k, m) => g.working(`The CPU clubs rebuild for season ${n}: ${k + 1} of ${m}`));
+      g.working(null);
+      await g.commit(next);
+      g.toast(`Season ${n} is open. This season is in the record book (Stats, Record book).`);
+      g.go("draft");
+    } finally { g.working(null); setBusy(false); }
+  }
+  return (
+    <div className="card" style={{ marginTop: 12 }}>
+      <h2 style={{ fontSize: 24 }}>Run it back: season {n}</h2>
+      <p className="help">This season goes into the league's record book (champion, standings, awards, leaders). The same clubs, settings and parks start season {n}; your roster stays as it is and you can change all of it in the draft room before Opening Day.</p>
+      <label className="check"><input type="checkbox" checked={rebuild} onChange={(e) => setRebuild(e.target.checked)} />CPU clubs build new rosters (off: they keep this season's)</label>
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn go" disabled={busy} onClick={go}>{busy ? "Opening season " + n + "…" : `Start season ${n}`}</button>
+        <button className="btn" onClick={() => g.go("leaders")}>Final stats and awards</button>
+      </div>
+    </div>
   );
 }

@@ -7,8 +7,9 @@ import type { LeagueSettings } from "@prime/league";
 import type { ParkSpec } from "@prime/parks";
 import type { OrderStyle } from "@prime/draft";
 import type { SeasonState } from "@prime/season";
+import type { SeasonRecord } from "./history.js";
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export type ParkChoice =
   | { kind: "neutral" }
@@ -125,6 +126,10 @@ export interface LeagueSave {
   news: NewsItem[];
   /** A scheduled league's calendar (D-100): see clock.ts. */
   clock?: { start: number; done: number };
+  /** Which season this is, from 1 (D-101). */
+  seasonNo: number;
+  /** Finished seasons, oldest first (D-101): the record book reads these. */
+  history: SeasonRecord[];
 }
 
 /** Pennant colors: ink-safe pairs drawn from the design palette (field, letter). */

@@ -22,7 +22,7 @@ Online play is next. See [docs/PLAN.md](docs/PLAN.md).
 | `packages/league` | League settings, presets, validation, create/invite/join |
 | `packages/parks` | Ballpark builder: shape, air and surface to engine factors; SVG field; "plays most like" |
 | `packages/season` | Season simulator: schedule, depth charts, daily manager, rest, playing-time budgets, standings |
-| `apps/web` | The playable game: Vite + React, saves in the browser (D-097); GM player browser, league calendar and stats with our own WAR (D-100) |
+| `apps/web` | The playable game: Vite + React, saves in the browser (D-097); GM player browser, league calendar and stats with our own WAR (D-100); My leagues hub, seasons and the record book (D-101) |
 | `validation/` | Suites, targets, committed baselines |
 | `docs/` | Plan, engine, value metric, park factors, validation |
 | `DECISIONS.md` | Running log of design decisions |
