@@ -77,7 +77,21 @@ export interface SeasonState {
   log: [number, string, string][];
 }
 
+/**
+ * A club's own copy of its cards (D-096). Stats, rest and playing time are kept
+ * by card id, so when rival clubs may hold the same player-season each club's
+ * copy needs its own id: "ruthba01-1927@3". `cardIdOf` gives the real id back.
+ */
+export const clubCards = (clubId: string, roster: Card[]): Card[] => roster.map((c) => (c.id.includes("@") ? c : { ...c, id: `${c.id}@${clubId}` }));
+export const cardIdOf = (id: string): string => { const i = id.indexOf("@"); return i < 0 ? id : id.slice(0, i); };
+
 export function createSeason(args: { clubs: SeasonClub[]; settings: SeasonSettings; seed: string | number }): SeasonState {
+  const owner = new Map<string, string>();
+  for (const c of args.clubs) for (const k of c.roster) {
+    const o = owner.get(k.id);
+    if (o && o !== c.id) throw new Error(`${k.name} ${k.year} (${k.id}) is on ${o} and ${c.id}: give each club its own copy with clubCards().`);
+    owner.set(k.id, c.id);
+  }
   const s = args.settings;
   const seed = String(args.seed);
   return {

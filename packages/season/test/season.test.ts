@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card, Pos } from "@prime/draft";
 import type { LeagueContext } from "@prime/engine";
-import { createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
+import { cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
 
 const BASE = [0.23, 0.085, 0.011, 0.14, 0.045, 0.005, 0.035, 0.449];
 const CTX: LeagueContext = {
@@ -150,6 +150,22 @@ describe("state", () => {
     st = simDays(st, { clubs, context: CTX, days: Infinity });
     expect(st.standings).toEqual(straight.standings);
     expect(st.games.length).toBe(straight.games.length);
+  });
+
+  it("rival clubs can hold the same card (D-096): each copy keeps its own stats and rest", () => {
+    const a = club("A"), b = club("B");
+    const shared = { ...b, roster: a.roster };
+    expect(() => createSeason({ clubs: [a, shared], settings: SETTINGS, seed: 1 })).toThrow(/own copy/);
+    const st = runSeason({ clubs: [{ ...a, roster: clubCards("A", a.roster) }, { ...shared, roster: clubCards("B", a.roster) }], settings: SETTINGS, seed: 4, context: CTX });
+    const star = a.roster[0]!;
+    const mine = st.bat[`${star.id}@A`]!, theirs = st.bat[`${star.id}@B`]!;
+    expect(mine.G).toBeGreaterThan(40);
+    expect(theirs.G).toBeGreaterThan(40);
+    expect(mine.PA + theirs.PA).toBeGreaterThan(mine.PA);
+    expect(st.bat[star.id]).toBeUndefined();
+    expect(cardIdOf(`${star.id}@B`)).toBe(star.id);
+    // Neither copy's playing time counts against the other: each stays near a full season.
+    expect(Math.abs(mine.PA - theirs.PA)).toBeLessThan(0.25 * mine.PA);
   });
 
   it("better clubs outscore their opponents more", () => {

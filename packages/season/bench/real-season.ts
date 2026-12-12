@@ -9,7 +9,7 @@ import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, type Card } from 
 import { loadPool } from "@prime/draft/node";
 import { loadPack } from "../../validation/src/pack.js";
 import { ctxFor } from "../../validation/src/replay.js";
-import { paBudget, outsBudget, runSeason, table, type SeasonClub } from "../src/index.js";
+import { clubCards, paBudget, outsBudget, runSeason, table, type SeasonClub } from "../src/index.js";
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] ? argv[i + 1]! : d; };
@@ -43,7 +43,7 @@ for (let i = 0; i < nClubs; i++) {
     rules: { ...DEFAULT_RULES, salaryCurve: [0.5, 3.6, 0.03], minPa, minOuts: minIp * 3, usage: { cap, games, rotation: 5 } } });
   for (const n of fill.notes.filter((n) => n.startsWith("Couldn't"))) console.log(`  ${style.id}: ${n}`);
   if (dupes === "perLeague") for (const p of fill.picks) taken.add(p.card.person);
-  clubs.push({ id: style.id.slice(0, 4).toUpperCase() + i, name: style.name, roster: fill.picks.map((p) => p.card) });
+  clubs.push({ id: style.id.slice(0, 4).toUpperCase() + i, name: style.name, roster: clubCards(style.id + i, fill.picks.map((p) => p.card)) });
 }
 const t0 = Date.now();
 const settings = { games, seriesLength: 3, dh: true, usageCap: cap, fatigue, platoon: true, rotation: 5 };

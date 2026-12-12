@@ -20,3 +20,4 @@ __pycache__/
 .venv/
 .pytest_cache/
 design/park-builder/index.html
+apps/web/public/data/

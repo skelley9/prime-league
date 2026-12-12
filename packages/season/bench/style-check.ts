@@ -10,7 +10,7 @@ import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES } from "@prime/dra
 import { loadPool } from "@prime/draft/node";
 import { loadPack } from "../../validation/src/pack.js";
 import { ctxFor } from "../../validation/src/replay.js";
-import { runSeason, table, type SeasonClub } from "../src/index.js";
+import { clubCards, runSeason, table, type SeasonClub } from "../src/index.js";
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] ? argv[i + 1]! : d; };
@@ -42,7 +42,7 @@ for (const [bat, starter, reliever] of configs) {
         rules: { ...DEFAULT_RULES, salaryCurve: curve, minPa: 4800, minOuts: 3600, usage } });
       if (dupes === "perLeague") for (const p of fill.picks) taken.add(p.card.person);
       const id = `${style.id}#${i}`;
-      clubs.push({ id, name: style.name, roster: fill.picks.map((p) => p.card) });
+      clubs.push({ id, name: style.name, roster: clubCards(style.id + i, fill.picks.map((p) => p.card)) });
       value.set(id, fill.picks.filter((p) => p.slot.group !== "bench").reduce((t, p) => t + p.wins, 0));
     }
     const st = runSeason({ clubs, settings: { games, seriesLength: 3, dh: true, usageCap: cap, fatigue: true, platoon: true, rotation: 5 }, seed: String(s), context: ctx });
