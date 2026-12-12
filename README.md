@@ -66,7 +66,9 @@ position assignment and four batting-order philosophies. See
 style, play a round robin under one cap. Over 82,080 games it showed the
 dataset's prices disagree with the sim (club value explained 1% of record), and
 that pricing every card with the engine's own model in the league's
-environment brings 17 of 19 styles inside the .470-.530 target. See
+environment brings 17 of 19 styles inside the .470-.530 target. Pricing
+hitters by what they add to a drafted lineup (where walks compound) then
+removed the on-base premium: best style .532, worst .467. See
 [docs/BALANCE.md](docs/BALANCE.md).
 
 **True-talent cards**: every card is the player's real season, regularized

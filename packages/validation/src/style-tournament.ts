@@ -33,8 +33,10 @@ const price = arg("price", "card");
 const curve = arg("curve", "0.5,3,0.3").split(",").map(Number) as [number, number, number];
 const rules = { ...DEFAULT_RULES, salaryCurve: curve };
 const depthPool = depth > 0 ? loaded.pool.subset((c) => (c.careerG162 ?? 0) >= depth) : loaded.pool;
-const pool = price === "sim" ? new Pool(repriceForSim(depthPool.cards, ctx, { runsPerGame: lgCtx.rPerG, curve }), loaded.teams) : depthPool;
 const styles = only ? STYLES.filter((s) => only.split(",").includes(s.id)) : STYLES;
+// --env-teams: hitters are priced in the lineup this many clubs draft (D-088); 0 = linear weights, as in D-085.
+const envTeams = Number(arg("env-teams", String(styles.length)));
+const pool = price === "sim" ? new Pool(repriceForSim(depthPool.cards, ctx, { runsPerGame: lgCtx.rPerG, curve, teams: envTeams }), loaded.teams) : depthPool;
 
 const POS_CODE: Record<string, number> = { C: 2, "1B": 3, "2B": 4, "3B": 5, SS: 6, LF: 7, CF: 8, RF: 9, DH: 10 };
 const ROLE: Record<string, BullpenRole> = { CL: "CL", RP1: "SU", RP2: "SU", RP3: "MR", RP4: "MR", RP5: "MR", RP6: "LR", RP7: "LR" };
@@ -129,7 +131,7 @@ const rows = [...table].map(([id, r]) => {
   };
 }).sort((a, b) => b.pct - a.pct);
 
-console.log(`\nStyle tournament: ${leagues} leagues x ${styles.length} clubs, ${games} games per pair, ${played.toLocaleString()} games, ${pack.year} ${arg("league", "AL")} environment, wildness ${wildness}, pool depth ${depth}, ${price} prices${price === "sim" ? `, curve ${curve.join("/")}` : ""}`);
+console.log(`\nStyle tournament: ${leagues} leagues x ${styles.length} clubs, ${games} games per pair, ${played.toLocaleString()} games, ${pack.year} ${arg("league", "AL")} environment, wildness ${wildness}, pool depth ${depth}, ${price} prices${price === "sim" ? `, curve ${curve.join("/")}, lineup env ${envTeams} clubs` : ""}`);
 console.log(`${"Style".padEnd(20)}${"W%".padStart(6)}${"±".padStart(6)}${"RD/G".padStart(7)}${"Card W".padStart(8)}${"Payroll".padStart(9)}${"1st".padStart(6)}  Target .470-.530`);
 for (const r of rows)
   console.log(`${r.name.padEnd(20)}${r.pct.toFixed(3).slice(1).padStart(6)}${r.se.toFixed(3).slice(1).padStart(6)}${r.rdPerG.toFixed(2).padStart(7)}${r.cardWins.toFixed(1).padStart(8)}${("$" + r.payroll.toFixed(0) + "M").padStart(9)}${(r.firsts * 100).toFixed(0).padStart(5)}%  ${r.inBand ? "ok" : "OUT"}`);

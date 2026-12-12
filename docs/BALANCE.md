@@ -23,27 +23,34 @@ the standard error on a style's win% is .005. Dataset
 | 1 | Dataset Prime Value | 0.5 / 3 / 0.3 (v0) | 12 of 19 | .112 | 1% of record |
 | 2 | Sim value, first cut | 0.5 / 3 / 0.3 | 16 of 19 | .135 | 41% |
 | 3 | Sim value, measured usage | 0.5 / 3 / 0.15 | 12 of 19 | .115 | 47% |
-| 4 | Sim value, measured usage | 0.5 / 3.6 / 0.03 | **17 of 19** | **.083** | 33% |
+| 4 | Sim value, measured usage | 0.5 / 3.6 / 0.03 | 17 of 19 | .083 | 33% |
+| 5 | Sim value, hitters priced in a drafted lineup | 0.5 / 3.6 / 0.03 | **17 of 19** | **.065** | 34%¹ |
+
+¹ Recomputed from the saved club rows; the same calculation gives 29% for run 4.
 
 "Club value explains" is the R² of club wins above .500 on the club's total
 card wins. In run 4 the near-linear curve lets every style buy about the same
 number of wins, so the remaining spread is mostly noise. That leaves less
 variance for value to explain, which is why its R² is lower.
 
-Run 4, by style:
+Run 5, by style (the two outside the band miss it by .002 and .003):
 
 | Style | W% | Card wins | Style | W% | Card wins |
 |---|---:|---:|---|---:|---:|
-| On-Base Machines | .554 | 50.8 | Hometown | .490 | 50.0 |
-| Moneyball | .533 | 50.6 | Graybeards | .485 | 48.8 |
-| Control Artists | .524 | 50.3 | Barnstormers | .484 | 50.1 |
-| Lefty Heavy | .521 | 54.7 | Power Bats | .479 | 46.9 |
-| Speed Kills | .519 | 53.1 | Time Machine | .478 | 49.5 |
-| No Weak Links | .514 | 53.9 | Young Guns | .477 | 50.0 |
-| By the Book | .511 | 57.2 | Stars & Scrubs | .477 | 47.0 |
-| Bat Control | .509 | 47.8 | Ace Rotation | .473 | 49.7 |
-| Lockdown Bullpen | .505 | 52.2 | Strikeout Staff | .471 | 49.6 |
-| Wild Card | .498 | 48.8 | | | |
+| By the Book | .532 | 57.1 | Graybeards | .498 | 48.9 |
+| Lefty Heavy | .528 | 55.2 | On-Base Machines | .497 | 50.0 |
+| Control Artists | .527 | 50.6 | Hometown | .497 | 50.1 |
+| Lockdown Bullpen | .515 | 51.7 | Ace Rotation | .490 | 50.5 |
+| Power Bats | .508 | 47.2 | Bat Control | .489 | 47.5 |
+| Wild Card | .507 | 48.4 | Time Machine | .481 | 49.8 |
+| Moneyball | .506 | 50.8 | Strikeout Staff | .479 | 50.1 |
+| No Weak Links | .506 | 54.0 | Young Guns | .471 | 49.6 |
+| Speed Kills | .505 | 52.9 | Barnstormers | .467 | 49.3 |
+| Stars & Scrubs | .498 | 46.9 | | | |
+
+At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
+(.522), Power Bats, On-Base Machines, Moneyball, Ace Rotation and Barnstormers
+(.480) in the band.
 
 ## What it found
 
@@ -75,16 +82,30 @@ Run 4, by style:
    HBP +0.41, 1B +0.52, 2B +0.79, 3B +1.01, HR +1.42 and out -0.10 runs.
    Relative to an out, a walk is 0.33 of a home run, against 0.35 in the
    table. So the remaining walk premium is not a linear-weights error.
+6. **The walk premium was lineup compounding, and pricing hitters in a
+   drafted lineup removes it** (run 5, D-088). Drafted leagues score about 6
+   runs a game, not 4.7. Measured in the engine
+   (`pnpm --filter @prime/engine run bench:runvalues`), a walk is worth 38% of
+   a home run in an average lineup, 46% in a star lineup (7.2 runs a game) and
+   48% in a superstar one (9.6). BaseRuns with two coefficients fitted to the
+   engine reproduces those values. Each hitter is now priced by what he adds
+   to a lineup of the hitters a league of that size drafts. On-Base Machines
+   fell from .554 to .497, Moneyball from .533 to .506, and the spread from
+   .083 to .065. Turning the lineup off (`--env-teams 0`) brings the premium
+   back (.549).
+7. **Pricing against a drafted staff, or in a drafted league's runs per win,
+   broke the hitting/pitching split.** Two attempts priced everyone against
+   the league's best pitchers. Elite pitchers suppress home runs, so power
+   looked cheap (Power Bats .676 and .572), and pitcher values rose 10-45%,
+   which sank Ace Rotation to .397-.399. The kept version changes only the
+   relative value of hitters: their total over the drafted hitters is
+   rescaled to the linear-weight total, and pitchers keep run 4's pricing.
 
 ## Open items
 
-- **Walk premium.** At equal value, each point of lineup Eye adds about 4 runs
-  per 162 games, and contact about 3; power and speed come out slightly
-  negative. On-Base Machines (.554) and Moneyball (.533) are the two styles
-  outside the band. The likely cause is team-level run-scoring nonlinearity
-  (on-base compounds), which a per-player linear price cannot see. The fix is
-  the Phase 1 plan already noted in `value.py`: measure each card's marginal
-  runs by inserting it into an average club in the engine.
+- **Walk premium: resolved** in run 5 (finding 6). Left: By the Book .532
+  and Barnstormers .467 sit .002-.003 outside the band; neither is a
+  one-trait build, so neither is a meta.
 - **Era-ratio outliers.** In a 2019 environment with era blend 0.8, extreme
   dead-ball and Negro Leagues sluggers become enormous in the sim. Ruth 1919
   is worth 25.2 sim wins (11.4 card wins) and Josh Gibson 1937 is worth 20.3.
@@ -96,5 +117,6 @@ Run 4, by style:
   per league environment for exactly that reason.
 - **Adoption.** Dataset salaries are unchanged (D-046: a pricing change must
   pass the harness). Recommendation: leagues price cards with sim value in
-  their own environment on the curve 0.5 / 3.6 / 0.03, once the walk premium
-  is addressed.
+  their own environment, hitters in the lineup a league of that size drafts
+  (D-088), on the curve 0.5 / 3.6 / 0.03. It now passes the harness: 17 of
+  19 in band, spread .065, no style above .532.

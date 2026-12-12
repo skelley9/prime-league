@@ -5,18 +5,29 @@
  * The ETL's Prime Value prices a season in its own era (half of a pitcher's
  * price comes from actual runs allowed, defense and luck included). The sim
  * plays only the true-talent card, through an odds-ratio model with an era
- * blend and DIPS weights, in the league's chosen environment. The style
- * tournament showed the two disagree (club card wins explained 1% of sim
- * record). This module prices each card the way the sim will use it:
+ * blend and DIPS weights, in the league's chosen environment. This module
+ * prices each card the way the sim will use it (D-085):
  *
- *   batter: PA outcomes vs a league-average pitcher -> linear-weight runs per
- *           PA x 650 PA, + steals, + positional adjustment, + replacement;
+ *   batter: PA outcomes vs a league-average pitcher, turned into runs by what
+ *           they add to a lineup of the hitters a league of this size drafts
+ *           (BaseRuns fitted to the engine, D-088), x 650 PA, + steals,
+ *           + positional adjustment, + replacement;
  *   pitcher: BF outcomes vs a league-average batter, per batter faced x the
  *           workload a 5-man rotation (or a relief role) gives in the sim.
  *
- * Wins = runs / runs-per-win of the environment. See D-085.
+ * Wins = runs / runs-per-win of the environment.
+ *
+ * Why a drafted lineup (D-088): in a strong lineup on-base events compound.
+ * The engine values a walk at 38% of a home run in an average lineup and at
+ * 46-48% in star lineups, and drafted leagues score about 6 runs a game, not
+ * 4.7. Linear weights from an average lineup left On-Base Machines and
+ * Moneyball winning .554 and .533 at equal payroll. The lineup sets only the
+ * relative value of hitters: their total is rescaled to what linear weights
+ * give the same drafted hitters, because the tournament found the split
+ * between hitting and pitching already right, and pricing everyone against a
+ * drafted staff (or in a drafted league's runs per win) broke it.
  */
-import { DEFAULT_CONFIG, paProbabilities, type EngineConfig, type LeagueContext } from "@prime/engine";
+import { DEFAULT_CONFIG, paProbabilities, type BattingCard, type EngineConfig, type LeagueContext, type PitchingCard } from "@prime/engine";
 import type { Card, Pos } from "./types.js";
 
 /** Linear weights, runs relative to an average PA (modern scale), K BB HBP 1B 2B 3B HR OUT. */
@@ -32,6 +43,13 @@ const ROTATION = 5;
  */
 const START_OUTS_USED = 0.85;
 const RELIEF_OUTS = 140;
+/**
+ * BaseRuns B-factor coefficients fitted to the engine (D-088). The standard
+ * 1.4 TB - .6 H - 3 HR + .1 BB form overrates home runs by about 6% against
+ * measured engine run values; -0.8 H and -3.7 HR match the engine in average,
+ * star and superstar lineups (4.8 to 9.6 runs a game) within simulation noise.
+ */
+const BR_H = 0.8, BR_HR = 3.7, BR_BB = 0.1;
 
 export interface SimValueOptions {
   cfg?: EngineConfig;
@@ -39,6 +57,21 @@ export interface SimValueOptions {
   runsPerGame?: number;
   /** Salary curve for repricing. */
   curve?: [number, number, number];
+  /** Clubs in the league: the reference lineup is its best `teams x 9` hitters. 0 = linear weights. Default 12. */
+  teams?: number;
+}
+
+/** The environment hitters are priced in. */
+export interface RunEnv {
+  /** Outcome rates of the reference lineup's average hitter against a league-average pitcher. */
+  lineup: Float64Array;
+  /** BaseRuns scale, calibrated so an average-vs-average game scores the league's runs per game. */
+  k: number;
+  /** Rescales lineup runs so the drafted hitters' total equals their linear-weight total. */
+  batScale: number;
+  /** League runs per game and runs per win. */
+  rpg: number;
+  rpw: number;
 }
 
 export interface SimValue {
@@ -48,6 +81,8 @@ export interface SimValue {
   war: number;
 }
 
+const MODS = { batterHand: "?" as const, pitcherHand: "?" as const, homeSign: 0, overStamina: 0 };
+
 /** Runs per PA of a rate vector above the context's average, scaled to the context's run level. */
 function runsAbove(p: ArrayLike<number>, L: ArrayLike<number>, scale: number): number {
   let r = 0;
@@ -55,46 +90,118 @@ function runsAbove(p: ArrayLike<number>, L: ArrayLike<number>, scale: number): n
   return r;
 }
 
-/** Rough runs per team game implied by a context's per-PA rates (BaseRuns-free shortcut, calibrated near 2019). */
+/** Rough runs per team game implied by a context's per-PA rates (calibrated near 2019). */
 function impliedRunsPerGame(L: ArrayLike<number>): number {
   const onBase = L[1]! + L[2]! + L[3]! + L[4]! + L[5]! + L[6]!;
   const tb = L[3]! + 2 * L[4]! + 3 * L[5]! + 4 * L[6]!;
-  // ~38 PA per team game; runs ~ 0.92 * (OBP x SLG-ish) scaled.
   return 38 * (0.6 * onBase * tb / Math.max(1 - onBase, 0.3) + 0.03);
 }
 
-export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}): SimValue {
+/** BaseRuns runs per out for an outcome-rate vector (K BB HBP 1B 2B 3B HR OUT). */
+export function runsPerOut(r: ArrayLike<number>, k: number): number {
+  const bb = r[1]! + r[2]!, s1 = r[3]!, s2 = r[4]!, s3 = r[5]!, hr = r[6]!;
+  const h = s1 + s2 + s3 + hr, tb = s1 + 2 * s2 + 3 * s3 + 4 * hr;
+  const a = h - hr + bb;
+  const b = Math.max((1.4 * tb - BR_H * h - BR_HR * hr + BR_BB * bb) * k, 1e-6);
+  const c = Math.max(r[0]! + r[7]!, 0.3);
+  return ((a * b) / (b + c) + hr) / c;
+}
+
+function calibrateK(L: ArrayLike<number>, target: number): number {
+  let lo = 0.2, hi = 5;
+  for (let i = 0; i < 50; i++) {
+    const k = (lo + hi) / 2;
+    if (27 * runsPerOut(L, k) < target) lo = k;
+    else hi = k;
+  }
+  return (lo + hi) / 2;
+}
+
+const avgBat = (ctx: LeagueContext): BattingCard => ({ rates: ctx.rates, base: ctx.rates, speed: 0, sbAtt: 0, sbSucc: 0.7 });
+const avgPit = (ctx: LeagueContext): PitchingCard => {
+  const Lp = ctx.pitRates ?? ctx.rates;
+  return { rates: Lp, base: Lp, bfPerOut: ctx.bfPerOut };
+};
+
+/** Runs a hitter with outcomes `p` adds over an average hitter in `lineup`, per 650 PA (before batScale). */
+function lineupRuns(p: ArrayLike<number>, pAvg: ArrayLike<number>, lineup: ArrayLike<number>, k: number): number {
+  const mix = (q: ArrayLike<number>) => Array.from({ length: 8 }, (_, i) => (8 * lineup[i]! + q[i]!) / 9);
+  const mC = mix(p), mA = mix(pAvg);
+  // The card bats a ninth of the club's PA: 650 PA is this many club games.
+  const games = REG_PA / (27 / Math.max(mC[0]! + mC[7]!, 0.3) / 9);
+  return 27 * (runsPerOut(mC, k) - runsPerOut(mA, k)) * games;
+}
+
+/**
+ * The environment a league of `teams` clubs drafts hitters into. With teams 0
+ * (or no cards) the lineup is league average and batScale 1, which reproduces
+ * linear weights closely.
+ */
+export function runEnv(cards: Card[], ctx: LeagueContext, opts: SimValueOptions = {}): RunEnv {
+  const cfg = opts.cfg ?? DEFAULT_CONFIG;
+  const L = ctx.rates;
+  const rpg = opts.runsPerGame ?? impliedRunsPerGame(L);
+  const rpw = 0.75 * 2 * rpg + 3;
+  const aP = avgPit(ctx);
+  const pAvg = paProbabilities(avgBat(ctx), aP, ctx, MODS, cfg);
+  const k = calibrateK(pAvg, rpg);
+  const teams = opts.teams ?? 12;
+  const flat: RunEnv = { lineup: Float64Array.from(pAvg), k, batScale: 1, rpg, rpw };
+  if (teams <= 0) return flat;
+  const hit = cards
+    .filter((c) => c.bat && c.pos !== "P")
+    .map((c) => {
+      const p = paProbabilities(c.bat!, aP, ctx, MODS, cfg);
+      return { p, rpo: runsPerOut(p, k) };
+    })
+    .sort((a, b) => b.rpo - a.rpo)
+    .slice(0, teams * 9);
+  if (!hit.length) return flat;
+  const lineup = new Float64Array(8);
+  for (const h of hit) for (let i = 0; i < 8; i++) lineup[i]! += h.p[i]! / hit.length;
+  const scale = rpg / 4.8;
+  let linear = 0, inLineup = 0;
+  for (const h of hit) {
+    linear += runsAbove(h.p, L, scale) * REG_PA;
+    inLineup += lineupRuns(h.p, pAvg, lineup, k);
+  }
+  return { lineup, k, batScale: inLineup > 0 ? linear / inLineup : 1, rpg, rpw };
+}
+
+/**
+ * A card's sim value. Pass `env` (from runEnv) to price hitters in a drafted
+ * lineup; without it they are priced with linear weights.
+ */
+export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}, env?: RunEnv): SimValue {
   const cfg = opts.cfg ?? DEFAULT_CONFIG;
   const L = ctx.rates, Lp = ctx.pitRates ?? ctx.rates;
-  const rpg = opts.runsPerGame ?? impliedRunsPerGame(L);
+  const rpg = env?.rpg ?? opts.runsPerGame ?? impliedRunsPerGame(L);
   const scale = rpg / 4.8;
-  const rpw = 0.75 * 2 * rpg + 3;
-  const mods = { batterHand: "?" as const, pitcherHand: "?" as const, homeSign: 0, overStamina: 0 };
+  const rpw = env?.rpw ?? 0.75 * 2 * rpg + 3;
   const out: SimValue = { war: 0 };
 
   if (c.bat) {
-    const p = paProbabilities(c.bat, { rates: Lp, base: Lp, bfPerOut: ctx.bfPerOut }, ctx, mods, cfg);
-    const perPA = runsAbove(p, L, scale);
+    const p = paProbabilities(c.bat, { rates: Lp, base: Lp, bfPerOut: ctx.bfPerOut }, ctx, MODS, cfg);
+    const runs = env
+      ? lineupRuns(p, paProbabilities(avgBat(ctx), avgPit(ctx), ctx, MODS, cfg), env.lineup, env.k) * env.batScale
+      : runsAbove(p, L, scale) * REG_PA;
     const timesOnFirst = REG_PA * (p[1]! + p[2]! + p[3]!);
     const steals = timesOnFirst * (c.bat.sbAtt ?? 0) * (0.2 * c.bat.sbSucc - 0.42 * (1 - c.bat.sbSucc)) * scale;
     const running = 1.5 * (c.bat.speed ?? 0) * scale;
-    const posShare = positionShare(c);
-    const pos = Object.entries(posShare).reduce((s, [k, v]) => s + (POS_RUNS[k] ?? 0) * v, 0) * scale;
+    const pos = Object.entries(positionShare(c)).reduce((s, [k, v]) => s + (POS_RUNS[k] ?? 0) * v, 0) * scale;
     const repl = 20 * (REG_PA / 600) * scale;
-    out.bat = (perPA * REG_PA + steals + running + pos + repl) / rpw;
+    out.bat = (runs + steals + running + pos + repl) / rpw;
   }
   if (c.pit) {
-    const p = paProbabilities({ rates: L, base: L, speed: 0, sbAtt: 0, sbSucc: 0.7 }, c.pit, ctx, mods, cfg);
+    const p = paProbabilities({ rates: L, base: L, speed: 0, sbAtt: 0, sbSucc: 0.7 }, c.pit, ctx, MODS, cfg);
     const perBF = -runsAbove(p, L, scale);
     const starter = (c.pline?.gs ?? 0) >= 8 || ((c.pline?.g ?? 0) > 0 && (c.pline?.gs ?? 0) / c.pline!.g! >= 0.5);
     const outsPerStart = START_OUTS_USED * Math.min(c.pit.startOuts ?? ctx.startOuts, 27);
     const outs = starter ? (162 / ROTATION) * outsPerStart : RELIEF_OUTS;
     // BF per out in the target environment, moved by how the card allows runners.
-    const bfPerOut = 1 / Math.max(p[0]! + p[7]!, 0.4);
-    const bf = outs * bfPerOut;
+    const bf = outs / Math.max(p[0]! + p[7]!, 0.4);
     // Replacement: a .380 team's staff for starters, .470 for relievers (as in the value metric).
-    const ra9 = rpg * 0.92;
-    const repl = (starter ? 0.277 : 0.062) * ra9 * (outs / 27);
+    const repl = (starter ? 0.277 : 0.062) * rpg * 0.92 * (outs / 27);
     out.pit = (perBF * bf + repl) / rpw;
   }
   const isPitcher = c.pos === "P";
@@ -114,12 +221,14 @@ export const salaryFromWins = (w: number, [a, b, c]: [number, number, number] = 
   Math.round((a + b * Math.max(w, 0) + c * Math.max(w, 0) ** 2) * 100) / 100;
 
 /**
- * Re-price a pool for a league environment: war, batWar, pitWar and salary
- * from sim value. Returns new card objects; the input is untouched.
+ * Re-price a pool for a league: war, batWar, pitWar and salary from sim value,
+ * with hitters priced in the lineup a league of `teams` clubs drafts.
+ * Returns new card objects; the input is untouched.
  */
 export function repriceForSim(cards: Card[], ctx: LeagueContext, opts: SimValueOptions = {}): Card[] {
+  const env = runEnv(cards, ctx, opts);
   return cards.map((c) => {
-    const v = simValue(c, ctx, opts);
+    const v = simValue(c, ctx, opts, env);
     const war = Math.round(v.war * 1000) / 1000;
     return { ...c, war, batWar: v.bat, pitWar: v.pit, salary: salaryFromWins(war, opts.curve) };
   });
