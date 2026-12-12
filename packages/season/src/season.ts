@@ -24,6 +24,8 @@ export interface SeasonSettings {
   rotation: number;
   /** League-wide off day after this many series. */
   offDayEvery?: number;
+  /** A runner starts on second in extra innings (rules.extraInningsRunner). */
+  extraInningsRunner?: boolean;
 }
 
 export interface SeasonClub extends ClubSpec {
@@ -177,7 +179,7 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
       });
       const r = simulateGame({
         away: team(g.away, away), home: team(g.home, home), park: clubs[g.home]!.park ?? null,
-        context: opts.context, rules: { dh: s.dh }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay,
+        context: opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay,
       });
       record(st, g, r, day, [away, home].map((p) => new Set(p.lineup.filter((l) => l.pos !== 1).map((l) => l.player.id))) as [Set<string>, Set<string>]);
       played[g.away]!++;

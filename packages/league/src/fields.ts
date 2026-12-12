@@ -135,7 +135,7 @@ export const FIELDS: Field[] = [
   { path: "roster.active", label: "Active roster", help: "Players on the club. 25 or 26 is the modern game.", kind: "int", min: 15, max: 40 },
   { path: "roster.minPositionPlayers", label: "Position players at least", help: "Hitters a club must carry.", kind: "int", min: 9, max: 30, more: true },
   { path: "roster.minPitchers", label: "Pitchers at least", help: "Pitchers a club must carry.", kind: "int", min: 5, max: 20, more: true },
-  bool("roster.coverPositions", "Cover every position", "At least one player who has played each of C, 1B, 2B, 3B, SS, LF, CF and RF."),
+  bool("roster.coverPositions", "Cover every position", "At least one player who can play each of C, 1B, 2B, 3B, SS, LF, CF and RF: real games there, or a shortstop at second or third, a center fielder in a corner."),
   { path: "roster.minRealPa", label: "Real plate appearances at least", help: "The hitters' real plate appearances, at a 162-game pace, must add up to this. Stops a club of 60-PA flukes.", kind: "int", min: 0, max: 8000, step: 100, more: true },
   { path: "roster.minRealIp", label: "Real innings at least", help: "The pitchers' real innings, at a 162-game pace, must add up to this.", kind: "int", min: 0, max: 2000, step: 50, more: true },
   { path: "roster.rotation", label: "Starting rotation", help: "Starters who take turns. Four-man rotations tire arms faster.", kind: "int", min: 3, max: 6, more: true },

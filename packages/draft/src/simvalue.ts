@@ -238,7 +238,14 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
       if (isPitcher || c.twoWay) pitForWar = out.pit;
     }
   }
-  out.war = (isPitcher && !c.twoWay ? 0 : out.bat ?? 0) + (pitForWar ?? 0);
+  // A card is priced at its best use (D-097): his bat, his arm, or both. Adding
+  // a weak bat to a strong arm made 1870s pitchers listed in the outfield
+  // (Golden 1878, Moffet 1884) cheap aces that every auto-filled club took.
+  if (isPitcher && !c.twoWay) out.war = pitForWar ?? 0;
+  else {
+    const both = (out.bat ?? 0) + (pitForWar ?? 0);
+    out.war = Math.max(both, out.bat ?? -Infinity, out.pit ?? -Infinity);
+  }
   return out;
 }
 

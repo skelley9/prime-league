@@ -1,0 +1,91 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { PENNANTS } from "../game/model.js";
+
+export function Sheet(p: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") p.onClose(); };
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("keydown", key); prev?.focus?.(); };
+  }, []);
+  return (
+    <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1} ref={ref} style={p.wide ? { width: "min(1000px,100%)" } : undefined}>
+        <button className="btn icon x" onClick={p.onClose} aria-label="Close">✕</button>
+        <h2 style={{ paddingRight: 52, marginBottom: 12 }}>{p.title}</h2>
+        {p.children}
+      </div>
+    </div>
+  );
+}
+
+/** An in-page confirmation (the frame refuses window.confirm). */
+export function Confirm(p: { title: string; body: ReactNode; yes: string; no?: string; danger?: boolean; onYes: () => void; onNo: () => void }) {
+  return (
+    <Sheet title={p.title} onClose={p.onNo}>
+      <div className="stack">{p.body}</div>
+      <div className="row" style={{ marginTop: 18 }}>
+        <button className={`btn ${p.danger ? "warn" : "go"}`} onClick={p.onYes}>{p.yes}</button>
+        <button className="btn" onClick={p.onNo}>{p.no ?? "Cancel"}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+const GRADE_TINT = ["--g20", "--g30", "--g40", "--g50", "--g60", "--g70", "--g80"];
+export function gradeColor(g: number): string {
+  const i = Math.max(0, Math.min(6, Math.round((g - 20) / 10)));
+  return `var(${GRADE_TINT[i]})`;
+}
+
+export function Grade({ g, title }: { g?: number | null; title?: string }) {
+  if (g === undefined || g === null) return <span className="grade" style={{ background: "var(--paper2)" }} title="Not recorded">–</span>;
+  return <span className="grade" style={{ background: gradeColor(g) }} title={title ?? `${g} on the 20-80 scale (50 is average)`}>{g}</span>;
+}
+
+export function Meter({ value, max, mark, label }: { value: number; max: number; mark?: number; label: string }) {
+  const pct = max > 0 ? Math.min(100, (100 * value) / max) : 0;
+  return (
+    <div className="meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(value)}>
+      <i className={mark !== undefined && value > mark ? "over" : ""} style={{ width: `${pct}%` }} />
+      {mark !== undefined && max > 0 && <b style={{ left: `${Math.min(100, (100 * mark) / max)}%` }} />}
+    </div>
+  );
+}
+
+export function Pennant({ color, abbr }: { color: number; abbr: string }) {
+  const [bg, fg] = PENNANTS[color % PENNANTS.length]!;
+  return <span className="pennant" style={{ background: bg, color: fg }} aria-hidden="true">{abbr.slice(0, 3)}</span>;
+}
+
+export function Seg<T extends string | number>(p: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="seg" role="group" aria-label={p.label}>
+      {p.options.map((o) => <button key={String(o.value)} aria-pressed={o.value === p.value} onClick={() => p.onChange(o.value)}>{o.label}</button>)}
+    </div>
+  );
+}
+
+export function Loading({ label, loaded, total }: { label: string; loaded?: number; total?: number }) {
+  const pct = total ? Math.min(100, Math.round((100 * (loaded ?? 0)) / total)) : null;
+  return (
+    <div className="wrap section" style={{ maxWidth: 560 }}>
+      <div className="board">
+        <div className="px">{label}</div>
+        {pct !== null && (
+          <>
+            <div className="vt" style={{ fontSize: 48 }}>{pct}%</div>
+            <div className="meter" style={{ marginTop: 6 }}><i style={{ width: `${pct}%` }} /></div>
+            <p className="muted small" style={{ marginTop: 8 }}>{((loaded ?? 0) / 1048576).toFixed(1)} of {((total ?? 0) / 1048576).toFixed(1)} MB. The player file is cached after the first visit.</p>
+          </>
+        )}
+        {pct === null && <div className="vt" style={{ fontSize: 36 }}>…</div>}
+      </div>
+    </div>
+  );
+}
+
+export const money = (x: number) => `$${x.toFixed(x >= 10 ? 1 : 2)}M`;
+export const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;

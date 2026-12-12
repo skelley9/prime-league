@@ -1,0 +1,215 @@
+/**
+ * The season hub: play a day, a week or the rest; standings, scores, the
+ * news wire, then the playoff bracket and the awards.
+ */
+import { useEffect, useMemo, useState } from "react";
+import { table } from "@prime/season";
+import { useGame } from "../App.js";
+import { nameOf, roundLabel, simPostAll, simPostDay, simulate, type StoredGame } from "../game/league.js";
+import type { LeagueSave } from "../game/model.js";
+import { awards } from "../game/stats.js";
+import { BoxScore } from "../ui/BoxScore.js";
+import { Pennant, Sheet } from "../ui/kit.js";
+
+const pause = () => new Promise((r) => setTimeout(r, 0));
+
+export function Season() {
+  const g = useGame();
+  const save = g.league!, pool = g.pool!, data = g.data!;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [box, setBox] = useState<StoredGame | null>(null);
+  const name = useMemo(() => nameOf(pool), [pool]);
+
+  if (save.phase === "build") {
+    return (
+      <div className="wrap section">
+        <h1>{save.name}</h1>
+        <p className="muted">The season hasn't started. Every club is building its roster in the draft room.</p>
+        <div className="grid2">
+          {save.clubs.map((c) => (
+            <div key={c.id} className="card flat row" style={{ padding: 10 }}>
+              <Pennant color={c.color} abbr={c.abbr} />
+              <div><b>{c.name}</b><div className="muted small">{c.manager} · {Object.keys(c.slots).length} signed</div></div>
+            </div>
+          ))}
+        </div>
+        <button className="btn go big" style={{ marginTop: 16 }} onClick={() => g.go("draft")}>Go to the draft room</button>
+      </div>
+    );
+  }
+
+  const st = save.season!;
+  const total = st.schedule.length;
+  const played = st.next;
+  const day = st.games[st.games.length - 1]?.day ?? 0;
+  const lastDay = st.schedule[st.schedule.length - 1]?.day ?? 0;
+
+  async function run(days: number, label: string) {
+    setBusy(label);
+    await pause();
+    let cur: LeagueSave = save;
+    const all: StoredGame[] = [];
+    // Chunks of a week, so the screen keeps breathing.
+    for (let left = days; left > 0 && cur.phase === "season"; left -= 7) {
+      const r = simulate(cur, pool, data, Math.min(7, left));
+      cur = r.save;
+      all.push(...r.games);
+      const d = cur.season!.games[cur.season!.games.length - 1]?.day ?? 0;
+      setBusy(`${label}: day ${d} of ${lastDay}`);
+      await pause();
+    }
+    await g.commit(cur, all);
+    setBusy(null);
+    if (cur.phase !== "season") g.toast(cur.phase === "post" ? "The regular season is over. On to the playoffs!" : "The season is over.");
+  }
+  async function post(all: boolean) {
+    setBusy(all ? "Playing the playoffs" : "Playing today's games");
+    await pause();
+    const r = all ? simPostAll(save, pool, data) : simPostDay(save, pool, data);
+    await g.commit(r.save, r.games);
+    setBusy(null);
+  }
+  const openBox = async (key: string) => { const x = await g.store.game(key); if (x) setBox(x); else g.toast("That box score wasn't kept."); };
+
+  const t = table(st);
+  const d = save.settings.basics.divisions;
+  const idxOf = (id: string) => save.clubs.findIndex((c) => c.id === id);
+  const groups = d > 0 ? Array.from({ length: d }, (_, k) => ({ name: `Division ${String.fromCharCode(65 + k)}`, rows: t.filter((r) => idxOf(r.club) % d === k) })) : [{ name: "Standings", rows: t }];
+  const human = new Set(save.clubs.filter((c) => c.human).map((c) => c.id));
+  const recent = st.games.map((x, i) => ({ x, i })).slice(-24).reverse();
+  const champ = save.post?.champion !== undefined ? save.clubs[save.post.champion] : null;
+
+  return (
+    <div className="wrap">
+      <div className="spread" style={{ paddingTop: 16 }}>
+        <div>
+          <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{save.name}</h1>
+          <div className="muted">{save.phase === "season" ? `Day ${day} of ${lastDay} · ${played} of ${total} games played` : save.phase === "post" ? `Playoffs · ${roundLabel(save.settings.playoffs.rounds.length, save.post!.round)}` : champ ? `Champions: ${champ.name}` : "Season over"}</div>
+        </div>
+        <div className="row">
+          {save.phase === "season" && <>
+            <button className="btn go" disabled={!!busy} onClick={() => run(1, "Playing today")}>Play a day</button>
+            <button className="btn go" disabled={!!busy} onClick={() => run(7, "Playing the week")}>Play a week</button>
+            <button className="btn" disabled={!!busy} onClick={() => run(9999, "Playing the rest of the season")}>Play to the end</button>
+            {[...human].length > 0 && <button className="btn" disabled={!!busy} onClick={() => g.go("live")}>Watch my next game</button>}
+          </>}
+          {save.phase === "post" && <>
+            <button className="btn go" disabled={!!busy} onClick={() => post(false)}>Play a day</button>
+            <button className="btn" disabled={!!busy} onClick={() => post(true)}>Play the playoffs</button>
+          </>}
+        </div>
+      </div>
+      {busy && <div className="board" role="status" style={{ marginTop: 10 }}><span className="px">{busy}…</span><div className="meter" style={{ marginTop: 8 }}><i style={{ position: "absolute", inset: 0, width: `${(played / Math.max(1, total)) * 100}%`, background: "var(--amber)" }} /></div></div>}
+      {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div></div>}
+
+      <div className="hub">
+        <div className="stack">
+          {save.post && <Bracket save={save} />}
+          {groups.map((gr) => (
+            <section key={gr.name}>
+              <h2 style={{ fontSize: 24 }}>{gr.name}</h2>
+              <div className="scroll">
+                <table className="t">
+                  <thead><tr><th className="l">Club</th><th>W</th><th>L</th><th>Pct</th><th>GB</th><th>RS</th><th>RA</th><th>Diff</th><th>Home</th><th className="l">Last 10</th></tr></thead>
+                  <tbody>
+                    {gr.rows.map((r) => {
+                      const c = save.clubs[idxOf(r.club)]!;
+                      const top = gr.rows[0]!;
+                      const gb = ((top.w - r.w) + (r.l - top.l)) / 2;
+                      return (
+                        <tr key={r.club} className={human.has(r.club) ? "me" : ""}>
+                          <td className="name"><span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={c.color} abbr={c.abbr} />{c.name}</span></td>
+                          <td>{r.w}</td><td>{r.l}</td><td>{r.pct.toFixed(3).replace(/^0/, "")}</td><td>{gb === 0 ? "–" : gb.toFixed(1)}</td>
+                          <td>{r.rs}</td><td>{r.ra}</td><td style={{ color: r.rs - r.ra > 0 ? "var(--good)" : r.rs - r.ra < 0 ? "var(--seam)" : undefined }}>{r.rs - r.ra > 0 ? "+" : ""}{r.rs - r.ra}</td>
+                          <td>{r.homeW}-{r.homeL}</td>
+                          <td className="l" style={{ letterSpacing: 1 }}>{r.last.map((x, i) => <span key={i} style={{ color: x === "W" ? "var(--good)" : x === "L" ? "var(--seam)" : undefined }}>{x}</span>)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ))}
+          {save.phase === "done" || save.phase === "post" ? <Awards save={save} /> : null}
+        </div>
+        <div className="stack">
+          <section>
+            <h2 style={{ fontSize: 24 }}>Scores</h2>
+            {!recent.length && <p className="muted">No games yet. Play a day to get started.</p>}
+            <div className="scores">
+              {recent.map(({ x, i }) => {
+                const A = save.clubs[idxOf(x.away)]!, H = save.clubs[idxOf(x.home)]!;
+                return (
+                  <button key={i} className="score" onClick={() => openBox(`${save.id}:r:${i}`)} aria-label={`${A.name} ${x.awayRuns}, ${H.name} ${x.homeRuns}: box score`}>
+                    <small>Day {x.day}{x.innings !== 9 ? ` · ${x.innings} inn` : ""}</small>
+                    <div className={`ln ${x.awayRuns < x.homeRuns ? "lose" : ""}`}><b>{A.name}</b><span>{x.awayRuns}</span></div>
+                    <div className={`ln ${x.homeRuns < x.awayRuns ? "lose" : ""}`}><b>{H.name}</b><span>{x.homeRuns}</span></div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+          <section>
+            <h2 style={{ fontSize: 24 }}>The wire</h2>
+            <ul className="news">
+              {save.news.slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day}</small>{n.text}</li>)}
+            </ul>
+          </section>
+        </div>
+      </div>
+      {box && <Sheet title="Box score" onClose={() => setBox(null)} wide><BoxScore game={box} save={save} name={name} /></Sheet>}
+    </div>
+  );
+}
+
+function Bracket({ save }: { save: LeagueSave }) {
+  const post = save.post!;
+  const rounds = save.settings.playoffs.rounds.length;
+  const byRound = Array.from({ length: post.round + 1 }, (_, r) => post.series.filter((x) => x.round === r));
+  return (
+    <section>
+      <h2 style={{ fontSize: 24 }}>Playoffs</h2>
+      <div className="row" style={{ alignItems: "stretch" }}>
+        {byRound.map((list, r) => (
+          <div key={r} className="stack" style={{ flex: "1 1 200px" }}>
+            <div className="label">{roundLabel(rounds, r)}</div>
+            {list.map((x, i) => {
+              const A = save.clubs[x.a]!, B = save.clubs[x.b]!;
+              const won = (k: number) => x.winner === k;
+              return (
+                <div key={i} className="board" style={{ padding: "8px 10px" }}>
+                  <div className="spread"><span style={{ opacity: x.winner !== undefined && !won(x.a) ? 0.6 : 1 }}>{x.seedA}. {A.name}</span><span className="vt" style={{ fontSize: 26 }}>{x.winsA}</span></div>
+                  <div className="spread"><span style={{ opacity: x.winner !== undefined && !won(x.b) ? 0.6 : 1 }}>{x.seedB}. {B.name}</span><span className="vt" style={{ fontSize: 26 }}>{x.winsB}</span></div>
+                  <small className="px" style={{ color: "#b9b29c" }}>Best of {x.bestOf}</small>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Awards({ save }: { save: LeagueSave }) {
+  const g = useGame();
+  const [list, setList] = useState<ReturnType<typeof awards>>([]);
+  useEffect(() => { setList(awards(save, g.pool!)); }, [save.season, g.pool]);
+  if (!list.length) return null;
+  return (
+    <section>
+      <h2 style={{ fontSize: 24 }}>Awards</h2>
+      <div className="grid2" style={{ gap: 10 }}>
+        {list.map((a) => (
+          <div key={a.title} className="card flat">
+            <div className="label">{a.title}</div>
+            <div style={{ font: "900 24px var(--display)", textTransform: "uppercase" }}>{a.who}</div>
+            <div className="muted small">{a.club} · {a.line}</div>
+            <p className="help" style={{ marginBottom: 0 }}>{a.why}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

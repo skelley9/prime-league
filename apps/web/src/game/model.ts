@@ -1,0 +1,133 @@
+/**
+ * What a saved league is (D-097). Plain JSON, versioned, so a league moves
+ * between this browser, a copied save code and, later, the league server
+ * without change. Cards are stored by id and looked up in the pool.
+ */
+import type { LeagueSettings } from "@prime/league";
+import type { ParkSpec } from "@prime/parks";
+import type { OrderStyle } from "@prime/draft";
+import type { SeasonState } from "@prime/season";
+
+export const SAVE_VERSION = 1;
+
+export type ParkChoice =
+  | { kind: "neutral" }
+  | { kind: "real"; key: string; name: string }
+  | { kind: "custom"; name: string; spec: ParkSpec; libId?: string };
+
+/**
+ * Where a club or a park is: a real U.S. place (with its elevation and
+ * game-time climate from public-domain federal data) or a made-up one with
+ * everything set by hand.
+ */
+export interface Place {
+  kind: "town" | "custom";
+  name: string;
+  /** Two-letter state for a real place. */
+  state?: string;
+  lat: number;
+  lon: number;
+  /** Feet above sea level. */
+  elev: number;
+  /** Game-time (evening, April-September) temperature F, humidity %, and the prevailing wind: mph and the compass bearing it blows FROM. */
+  temp: number;
+  humidity: number;
+  windMph: number;
+  windFrom: number;
+  /** Where the climate came from (station name), for a real place. */
+  station?: string;
+}
+
+/** A park in the person's own library: kept across leagues, usable by any club they run. */
+export interface MyPark {
+  id: string;
+  name: string;
+  spec: ParkSpec;
+  place?: Place;
+  /** Compass bearing from home plate to center field (0 = north). */
+  orient: number;
+  created: number;
+  updated: number;
+}
+
+export interface ClubSave {
+  id: string;
+  name: string;
+  /** Three or four letters for scoreboards. */
+  abbr: string;
+  /** Run by a person on this device (several people can share a device and take turns). */
+  human: boolean;
+  /** Who runs it: a person's name, or the CPU style's name. */
+  manager: string;
+  /** Auto-fill style the CPU drafts with (and a person's "fill the rest" uses). */
+  style: string;
+  /** Pennant color index (PENNANTS). */
+  color: number;
+  park: ParkChoice;
+  /** The club's home town (real or made up). */
+  home?: Place;
+  /** Roster by slot id (C, 1B ... SP1, CL, RP1, BN1) -> card id. */
+  slots: Record<string, string>;
+  orderStyle: OrderStyle;
+  /** Manager tendencies: hook, steal, bunt (engine ManagerSettings). */
+  tactics: { hook: number; steal: number; bunt: number };
+}
+
+export interface SeriesState {
+  round: number;
+  /** Club indices; `a` is the higher seed and has home field. */
+  a: number;
+  b: number;
+  seedA: number;
+  seedB: number;
+  bestOf: number;
+  winsA: number;
+  winsB: number;
+  /** Indices into the postseason state's games list. */
+  games: number[];
+  winner?: number;
+}
+
+export interface Postseason {
+  state: SeasonState;
+  /** Seeds, best first: club indices. */
+  seeds: number[];
+  series: SeriesState[];
+  round: number;
+  champion?: number;
+}
+
+export interface NewsItem {
+  day: number;
+  text: string;
+  /** Club ids the item is about. */
+  clubs: string[];
+  kind: "game" | "milestone" | "league";
+}
+
+export interface LeagueSave {
+  v: number;
+  id: string;
+  name: string;
+  presetId: string;
+  settings: LeagueSettings;
+  dataset: string;
+  seed: string;
+  created: number;
+  updated: number;
+  clubs: ClubSave[];
+  /** Build: the open draft. Season: the regular season. Post: playoffs. Done: a champion. */
+  phase: "build" | "season" | "post" | "done";
+  /** The club on screen (a person's club). */
+  active: number;
+  season?: SeasonState;
+  post?: Postseason;
+  news: NewsItem[];
+}
+
+/** Pennant colors: ink-safe pairs drawn from the design palette (field, letter). */
+export const PENNANTS: [string, string][] = [
+  ["#1E3B2F", "#F2B53A"], ["#B3362B", "#F3EEE2"], ["#1F4E8C", "#F3EEE2"], ["#C8692F", "#1B1D1A"],
+  ["#1B1D1A", "#F2B53A"], ["#5B3A6E", "#F3EEE2"], ["#2F6B5A", "#F3EEE2"], ["#8C6A1F", "#1B1D1A"],
+  ["#6E97CB", "#1B1D1A"], ["#E39A6B", "#1B1D1A"], ["#4A4A42", "#F3EEE2"], ["#7A2E3A", "#F3EEE2"],
+];

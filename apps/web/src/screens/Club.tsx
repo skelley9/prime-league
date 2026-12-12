@@ -1,0 +1,110 @@
+/**
+ * My club: the roster with this season's stats and how much of each player's
+ * real playing time is used, plus lineup, rotation and bullpen moves.
+ */
+import { useMemo, useState } from "react";
+import { isPitcher, outsBudget, paBudget, type Card } from "@prime/draft";
+import { table } from "@prime/season";
+import { useGame } from "../App.js";
+import { applyDepth, swapSlots } from "../game/league.js";
+import { parkName } from "../game/parks.js";
+import { fits, payroll, clubCards, slotsFor, usageOf } from "../game/rules.js";
+import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
+import { Meter, Pennant, Sheet, money } from "../ui/kit.js";
+import { PlayerCard } from "../ui/PlayerCard.js";
+
+const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
+
+export function Club() {
+  const g = useGame();
+  const save = g.league!, pool = g.pool!, data = g.data!;
+  const [idx, setIdx] = useState(save.active);
+  const [move, setMove] = useState<string | null>(null);
+  const [card, setCard] = useState<Card | null>(null);
+  const club = save.clubs[idx]!;
+  const s = save.settings;
+  const slots = useMemo(() => slotsFor(s), [s]);
+  const st = save.post?.state && save.phase !== "season" ? save.post.state : save.season;
+  const reg = save.season;
+  const usage = usageOf(s);
+  const canMove = club.human && save.phase !== "done";
+  const rec = reg ? table(reg).find((r) => r.club === club.id) : undefined;
+  const cards = clubCards(club, pool);
+
+  const tap = (slotId: string) => {
+    if (!canMove) return;
+    if (!move) { setMove(slotId); return; }
+    if (move === slotId) { setMove(null); return; }
+    const a = club.slots[move] ? pool.byId.get(club.slots[move]!) : undefined, b = club.slots[slotId] ? pool.byId.get(club.slots[slotId]!) : undefined;
+    const sa = slots.find((x) => x.id === move)!, sb = slots.find((x) => x.id === slotId)!;
+    if ((a && !fits(a, sb)) || (b && !fits(b, sa))) { g.toast(`${a && !fits(a, sb) ? a.name : b!.name} can't play ${a && !fits(a, sb) ? sb.label : sa.label}.`); setMove(null); return; }
+    let next = swapSlots(save, idx, move, slotId);
+    if (save.phase !== "build") next = applyDepth(next, idx, pool);
+    g.commit(next);
+    g.toast(save.phase === "build" ? "Swapped." : "Swapped. It takes effect from the next game.");
+    setMove(null);
+  };
+
+  return (
+    <div className="wrap">
+      <div className="spread" style={{ paddingTop: 16 }}>
+        <div className="row">
+          <Pennant color={club.color} abbr={club.abbr} />
+          <div>
+            <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{club.name}</h1>
+            <div className="muted small">{club.manager} · {parkName(club.park)} · payroll {money(payroll(cards))}{rec ? ` · ${rec.w}-${rec.l}, ${rec.rs} RS ${rec.ra} RA` : ""}</div>
+          </div>
+        </div>
+        <select aria-label="Club" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setMove(null); }} style={{ width: "auto", maxWidth: 260 }}>
+          {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
+        </select>
+      </div>
+      {canMove && <p className="muted">{move ? `Moving ${slots.find((x) => x.id === move)?.label}: tap where he goes.` : "Tap Move on a player, then tap the spot to swap with: bench to lineup, bullpen to rotation, closer and setup."}</p>}
+      {usage && <p className="help">Playing time: each card can play about {Math.round(usage.cap * 100)}% of his real season's PA or innings over the full schedule. The manager rests players who run hot.</p>}
+
+      {(["lineup", "bench", "rotation", "closer", "bullpen"] as const).map((grp) => {
+        const list = slots.filter((x) => x.group === grp);
+        if (!list.length) return null;
+        const pitching = grp !== "lineup" && grp !== "bench";
+        return (
+          <section key={grp} style={{ marginTop: 12 }}>
+            <div className="groupname">{GROUP_NAME[grp]}</div>
+            <div className="scroll">
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th className="l">Spot</th><th className="l">Player</th>
+                    {pitching ? <><th>G</th><th>GS</th><th>W-L</th><th>SV</th><th>IP</th><th>ERA</th><th>WHIP</th><th>K</th></> : <><th>G</th><th>PA</th><th>AVG</th><th>OBP</th><th>SLG</th><th>HR</th><th>RBI</th><th>SB</th></>}
+                    <th className="l" style={{ minWidth: 120 }}>Playing time</th>{canMove && <th />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((sl) => {
+                    const c = club.slots[sl.id] ? pool.byId.get(club.slots[sl.id]!) : undefined;
+                    const sid = c ? `${c.id}@${club.id}` : "";
+                    const b = st?.bat[sid], p = st?.pit[sid], u = reg?.use[sid];
+                    const showPit = pitching || (c && isPitcher(c) && c.pos === "P");
+                    const budget = c && usage ? (showPit ? outsBudget(c, usage) : paBudget(c, usage)) : 0;
+                    const used = u ? (showPit ? u.outs : u.pa) : 0;
+                    return (
+                      <tr key={sl.id} className={move === sl.id ? "me" : ""}>
+                        <td className="l">{sl.label}</td>
+                        <td className="name">{c ? <button style={{ all: "unset", cursor: "pointer" }} onClick={() => setCard(c)}>{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)}</span></button> : <span className="muted">Open</span>}</td>
+                        {showPit ? <><td>{p?.G ?? 0}</td><td>{p?.GS ?? 0}</td><td>{p ? `${p.W}-${p.L}` : "0-0"}</td><td>{p?.SV ?? 0}</td><td>{fmtIp(p?.outs ?? 0)}</td><td>{p?.outs ? era(p).toFixed(2) : "–"}</td><td>{p?.outs ? whip(p).toFixed(2) : "–"}</td><td>{p?.SO ?? 0}</td></>
+                          : <><td>{b?.G ?? 0}</td><td>{b?.PA ?? 0}</td><td>{b?.AB ? rate3(avg(b)) : "–"}</td><td>{b?.PA ? rate3(obp(b)) : "–"}</td><td>{b?.AB ? rate3(slg(b)) : "–"}</td><td>{b?.HR ?? 0}</td><td>{b?.RBI ?? 0}</td><td>{b?.SB ?? 0}</td></>}
+                        <td className="l">{c && budget > 0 ? <><Meter value={used} max={budget} label={`${used} of ${Math.round(budget)} ${showPit ? "outs" : "PA"}`} /><span className="help" style={{ margin: 0 }}>{showPit ? `${fmtIp(used)} of ${fmtIp(Math.round(budget))} IP` : `${used} of ${Math.round(budget)} PA`}</span></> : <span className="muted">{usage ? "–" : "No cap"}</span>}</td>
+                        {canMove && <td><button className="btn small" onClick={() => tap(sl.id)} aria-pressed={move === sl.id}>{move ? (move === sl.id ? "Cancel" : "Here") : "Move"}</button></td>}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })}
+      {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={s} teams={data.teams} /></Sheet>}
+      <div style={{ height: 24 }} />
+    </div>
+  );
+}

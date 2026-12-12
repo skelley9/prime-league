@@ -1,0 +1,103 @@
+/**
+ * Loading the data files the export wrote (D-097), with real progress: bytes
+ * received of each file. Big files are gzipped on disk and unpacked here, so
+ * any static host serves them small.
+ */
+import { TeamIndex, type TeamSeason } from "@prime/draft";
+import type { RealPark } from "@prime/parks";
+import { decodePool, type PackedPool, type WebCard } from "./compact.js";
+
+export interface Env {
+  rates: number[]; pitRates: number[]; pitcherBatRates: number[]; roePerBipOut: number; wpPbBkPerPA: number; sbPerPA: number;
+  gidpPerPA: number | null; startOuts: number; reliefOutsPerApp: number; bfPerOut: number; rPerG: number; dh: boolean;
+}
+
+export interface Meta { dataset: string; cards: number; peak: number; people: number; teams: number; parks: number; environments: number[] }
+
+export interface GameData {
+  meta: Meta;
+  season: WebCard[];
+  teams: TeamIndex;
+  envs: Record<string, Record<string, Env>>;
+  parks: RealPark[];
+  persons: PackedPool["persons"];
+}
+
+export type Progress = (p: { label: string; loaded: number; total: number }) => void;
+
+const BASE = "./data/";
+
+async function fetchBytes(name: string, onBytes?: (n: number, total: number) => void): Promise<Uint8Array> {
+  const res = await fetch(BASE + name);
+  if (!res.ok) throw new Error(`Couldn't load ${name} (${res.status}).`);
+  const total = Number(res.headers.get("content-length")) || 0;
+  if (!res.body) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    onBytes?.(got, total);
+  }
+  const out = new Uint8Array(got);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
+/** gzip magic bytes: the host may already have unpacked the file for us. */
+const isGzip = (b: Uint8Array) => b[0] === 0x1f && b[1] === 0x8b;
+
+async function gunzip(b: Uint8Array): Promise<string> {
+  if (!isGzip(b)) return new TextDecoder().decode(b);
+  if (typeof DecompressionStream === "undefined") throw new Error("This browser can't unpack the player file. Please update it (Safari 16.4+, Chrome 80+, Firefox 113+).");
+  const stream = new Blob([b as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return await new Response(stream).text();
+}
+
+async function json<T>(name: string, onBytes?: (n: number, total: number) => void): Promise<T> {
+  return JSON.parse(await gunzip(await fetchBytes(name, onBytes))) as T;
+}
+
+/** Unpacked sizes, for the progress bar when the host compresses (the stream then counts unpacked bytes). */
+const SEASON_RAW = 30_700_000, PRIME_BYTES = 7_900_000;
+
+let cache: Promise<GameData> | null = null;
+
+export function loadGame(progress?: Progress): Promise<GameData> {
+  cache ??= (async () => {
+    const meta = await json<Meta>("meta.json");
+    // The season pool is most of the download; report its bytes (about 7 MB).
+    const SEASON_BYTES = SEASON_RAW;
+    const [packed, teams, envs, parkRows] = await Promise.all([
+      json<PackedPool>("pool-season.json", (n, t) => progress?.({ label: "Player cards", loaded: n, total: t && n <= t ? t : SEASON_BYTES })),
+      json<TeamSeason[]>("teams.json"),
+      json<Record<string, Record<string, Env>>>("environments.json"),
+      json<(string | number)[][]>("parks.json"),
+    ]);
+    progress?.({ label: "Unpacking 117,786 player-seasons", loaded: 1, total: 1 });
+    await new Promise((r) => setTimeout(r, 0));
+    const season = decodePool(packed);
+    const parks: RealPark[] = parkRows.map(([key, name, city, league, from, to, games, R, HR, D, T, S, K, BB]) => ({
+      key: key as string, name: name as string, city: (city as string) || undefined, league: league as "mlb" | "nel",
+      from: from as number, to: to as number, games: games as number,
+      f: { R: R as number, HR: HR as number, "2B": D as number, "3B": T as number, "1B": S as number, K: K as number, BB: BB as number },
+    }));
+    return { meta, season, teams: new TeamIndex(teams), envs, parks, persons: packed.persons };
+  })();
+  cache.catch(() => { cache = null; });
+  return cache;
+}
+
+let primeCache: Promise<WebCard[]> | null = null;
+
+/** Peak cards (one per career), fetched only for a Peak league. */
+export function loadPeak(data: GameData, progress?: Progress): Promise<WebCard[]> {
+  primeCache ??= json<PackedPool>("pool-prime.json", (n, t) => progress?.({ label: "Peak cards", loaded: n, total: t && n <= t ? t : PRIME_BYTES }))
+    .then((p) => decodePool(p, data.persons));
+  primeCache.catch(() => { primeCache = null; });
+  return primeCache;
+}

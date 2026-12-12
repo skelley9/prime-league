@@ -85,7 +85,7 @@ export interface LeagueSettings {
     active: number;
     minPositionPlayers: number;
     minPitchers: number;
-    /** At least one player who has played each of the 8 fielding positions. */
+    /** At least one player who can play each of the 8 fielding positions (real games there, or a move down the defensive spectrum). */
     coverPositions: boolean;
     /** Real-life volume the drafted cards must add up to. */
     minRealPa: number;

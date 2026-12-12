@@ -19,8 +19,8 @@ if (!dir) throw new Error("No data build found. Run: pnpm etl");
 const dataset = readFileSync(join(dir, "..", "LATEST"), "utf8").trim();
 mkdirSync(out, { recursive: true });
 
-// Big files ship pre-gzipped (the app unpacks them with DecompressionStream),
-// so the download is small on any static host, compressing or not.
+// Plain JSON: static hosts (and the artifact host) compress text on the way
+// out. The app still unpacks a gzipped file if a host serves one as-is.
 const write = (name: string, value: unknown) => {
   const text = JSON.stringify(value);
   const gz = name.endsWith(".gz");
@@ -32,14 +32,14 @@ const season = JSON.parse(readFileSync(join(dir, "season_pool.json"), "utf8")).c
 const prime = JSON.parse(readFileSync(join(dir, "prime_pool.json"), "utf8")).cards as WebCard[];
 const persons = new Map<string, number>();
 const personRows: PackedPool["persons"] = [];
-write("pool-season.json.gz", encodePool(season, { dataset, mode: "season", persons, personRows }));
+write("pool-season.json", encodePool(season, { dataset, mode: "season", persons, personRows }));
 // Peak cards share the season file's people (every person has a season card).
 const packedPrime = encodePool(prime, { dataset, mode: "prime", persons, personRows: [...personRows] });
 if (packedPrime.persons.length !== personRows.length) throw new Error("a Peak card's person has no season card");
-write("pool-prime.json.gz", { ...packedPrime, persons: [] });
+write("pool-prime.json", { ...packedPrime, persons: [] });
 
 const teams = JSON.parse(readFileSync(join(dir, "teams.json"), "utf8")).teams as Record<string, unknown>[];
-write("teams.json.gz", teams.map(({ br, retro, ...t }) => t));
+write("teams.json", teams.map(({ br, retro, ...t }) => t));
 
 // League environments: every season the data build has a pack for.
 const packs: Record<string, unknown> = {};

@@ -1,0 +1,233 @@
+/**
+ * The app shell: one game state, hash routes (#draft, #season ...), the data
+ * load with real progress, and saving after every change.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { Pool } from "@prime/draft";
+import { fromPreset } from "@prime/league";
+import { loadGame, loadPeak, type GameData } from "./data/load.js";
+import type { LeagueSave } from "./game/model.js";
+import { environment, leaguePool } from "./game/rules.js";
+import { makeStore, persistent, type LeagueSummary, type SaveStore } from "./game/store.js";
+import type { StoredGame } from "./game/league.js";
+import { Loading } from "./ui/kit.js";
+import { Title } from "./screens/Title.js";
+import { NewLeague } from "./screens/NewLeague.js";
+import { Saves } from "./screens/Saves.js";
+import { Draft } from "./screens/Draft.js";
+import { Season } from "./screens/Season.js";
+import { Club } from "./screens/Club.js";
+import { Leaders } from "./screens/Leaders.js";
+import { Cards } from "./screens/Cards.js";
+import { Parks } from "./screens/Parks.js";
+import { HowTo, About } from "./screens/Info.js";
+import { Live } from "./screens/Live.js";
+
+export const APP_NAME = "Pennant Chase";
+
+export type View = "title" | "new" | "saves" | "draft" | "season" | "club" | "leaders" | "cards" | "parks" | "howto" | "about" | "live";
+const VIEWS: View[] = ["title", "new", "saves", "draft", "season", "club", "leaders", "cards", "parks", "howto", "about", "live"];
+const LEAGUE_VIEWS = new Set<View>(["draft", "season", "club", "leaders", "live"]);
+
+export interface Game {
+  store: SaveStore;
+  data: GameData | null;
+  league: LeagueSave | null;
+  pool: Pool | null;
+  summaries: LeagueSummary[];
+  go: (v: View) => void;
+  view: View;
+  toast: (msg: string) => void;
+  ensureData: () => Promise<GameData>;
+  /** Replace the league and save it (with any new box scores). */
+  commit: (s: LeagueSave, games?: StoredGame[]) => Promise<void>;
+  open: (id: string) => Promise<void>;
+  close: () => void;
+  refresh: () => Promise<void>;
+  /** A pool priced for the Standard league, for browsing cards outside a league. */
+  browsePool: () => Promise<Pool>;
+  /** Price a league's pool (cached by its settings). */
+  preparePool: (s: LeagueSave, d: GameData) => Promise<Pool>;
+}
+
+const Ctx = createContext<Game | null>(null);
+export const useGame = () => useContext(Ctx)!;
+
+const LAST = "pl-last-league";
+const readHash = (): View => { const h = location.hash.slice(1) as View; return VIEWS.includes(h) ? h : "title"; };
+
+export function App() {
+  const [store, setStore] = useState<SaveStore | null>(null);
+  const [data, setData] = useState<GameData | null>(null);
+  const [progress, setProgress] = useState<{ label: string; loaded: number; total: number } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [league, setLeague] = useState<LeagueSave | null>(null);
+  const [pool, setPool] = useState<Pool | null>(null);
+  const [summaries, setSummaries] = useState<LeagueSummary[]>([]);
+  const [view, setView] = useState<View>(readHash);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const poolFor = useRef<string>("");
+  const poolRef = useRef<Pool | null>(null);
+  const browse = useRef<Promise<Pool> | null>(null);
+
+  useEffect(() => { makeStore().then(async (s) => { setStore(s); setSummaries(await s.list()); }); }, []);
+  useEffect(() => {
+    const on = () => setView(readHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+
+  const toast = useCallback((m: string) => { setMsg(m); window.setTimeout(() => setMsg((x) => (x === m ? null : x)), 3200); }, []);
+  const go = useCallback((v: View) => {
+    if (location.hash.slice(1) !== v) location.hash = v === "title" ? "" : v;
+    setView(v);
+    window.scrollTo(0, 0);
+  }, []);
+
+  const ensureData = useCallback(async () => {
+    if (data) return data;
+    try {
+      const d = await loadGame((p) => setProgress(p));
+      setData(d);
+      setProgress(null);
+      return d;
+    } catch (e) {
+      setProgress(null);
+      setError(e instanceof Error ? e.message : String(e));
+      throw e;
+    }
+  }, [data]);
+
+  /** Price the league's pool (about a second) when the league or its settings change. */
+  const preparePool = useCallback(async (s: LeagueSave, d: GameData) => {
+    const key = `${s.id}|${JSON.stringify(s.settings.pool)}|${JSON.stringify(s.settings.economy)}|${s.settings.season.usageCap}|${s.settings.season.games}|${s.settings.rules.environment}|${s.settings.rules.environmentYear}|${s.settings.rules.dh}|${s.settings.basics.teams}`;
+    if (poolFor.current === key && poolRef.current) { setPool(poolRef.current); return poolRef.current; }
+    setBusy("Pricing every card for this league's sim");
+    await new Promise((r) => setTimeout(r, 30));
+    const cards = s.settings.pool.mode === "prime" ? await loadPeak(d, (p) => setProgress(p)) : d.season;
+    setProgress(null);
+    const p = leaguePool(cards, s.settings, environment(s.settings, d.envs), d.teams);
+    poolFor.current = key;
+    poolRef.current = p;
+    setPool(p);
+    setBusy(null);
+    return p;
+  }, []);
+
+  const refresh = useCallback(async () => { if (store) setSummaries(await store.list()); }, [store]);
+
+  const commit = useCallback(async (s: LeagueSave, games?: StoredGame[]) => {
+    setLeague(s);
+    if (!store) return;
+    try {
+      await store.save(s);
+      if (games?.length) await store.putGames(games);
+      localStorage.setItem(LAST, s.id);
+    } catch (e) {
+      toast(`Couldn't save: ${e instanceof Error ? e.message : e}`);
+    }
+    setSummaries(await store.list());
+  }, [store, toast]);
+
+  const open = useCallback(async (id: string) => {
+    if (!store) return;
+    const d = await ensureData();
+    const s = await store.load(id);
+    if (!s) { toast("That league is gone."); return; }
+    await preparePool(s, d);
+    setLeague(s);
+    try { localStorage.setItem(LAST, id); } catch { /* storage may be off */ }
+    go(s.phase === "build" ? "draft" : "season");
+  }, [store, ensureData, preparePool, go, toast]);
+
+  const close = useCallback(() => { setLeague(null); setPool(null); poolRef.current = null; poolFor.current = ""; go("title"); }, [go]);
+
+  const browsePool = useCallback(async () => {
+    browse.current ??= (async () => {
+      const d = await ensureData();
+      const s = fromPreset("standard", "Browse");
+      return leaguePool(d.season, s, environment(s, d.envs), d.teams);
+    })();
+    return browse.current;
+  }, [ensureData]);
+
+  // A league view with no league open: reopen the last one, or go home.
+  useEffect(() => {
+    if (!store || league || !LEAGUE_VIEWS.has(view)) return;
+    let last: string | null = null;
+    try { last = localStorage.getItem(LAST); } catch { /* ignore */ }
+    if (last) open(last).catch(() => go("title")); else go("title");
+  }, [store, league, view]);
+
+  // A league loaded but its pool not ready (after an import): price it.
+  useEffect(() => { if (league && data && !pool) preparePool(league, data); }, [league, data, pool]);
+
+  const game = useMemo<Game | null>(() => store && {
+    store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool,
+  }, [store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool]);
+
+  if (!game) return <Loading label="Opening the clubhouse" />;
+  const needsLeague = LEAGUE_VIEWS.has(view);
+  let body: React.ReactNode;
+  if (error) body = <div className="wrap section"><div className="card"><h2>Couldn't load the game</h2><p>{error}</p><button className="btn go" onClick={() => { setError(null); location.reload(); }}>Try again</button></div></div>;
+  else if (progress) body = <Loading label={progress.label} loaded={progress.loaded} total={progress.total} />;
+  else if (busy) body = <Loading label={busy} />;
+  else if (needsLeague && (!league || !pool)) body = <Loading label="Opening your league" />;
+  else body = (
+    <>
+      {view === "title" && <Title />}
+      {view === "new" && <NewLeague />}
+      {view === "saves" && <Saves />}
+      {view === "draft" && <Draft />}
+      {view === "season" && <Season />}
+      {view === "club" && <Club />}
+      {view === "leaders" && <Leaders />}
+      {view === "live" && <Live />}
+      {view === "cards" && <Cards />}
+      {view === "parks" && <Parks />}
+      {view === "howto" && <HowTo />}
+      {view === "about" && <About />}
+    </>
+  );
+  return (
+    <Ctx.Provider value={game}>
+      {view !== "title" && <TopBar />}
+      <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>{body}</main>
+      {view !== "title" && <Footer />}
+      {!persistent && view !== "title" && <div className="toast" role="status">This browser isn't keeping saves (private mode?). Copy a save code from Load league before you leave.</div>}
+      {msg && <div className="toast" role="status">{msg}</div>}
+    </Ctx.Provider>
+  );
+}
+
+function TopBar() {
+  const g = useGame();
+  const l = g.league;
+  const tabs: [View, string][] = l
+    ? [["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["leaders", "Leaders"], ["parks", "Parks"]]
+    : [["new", "New league"], ["saves", "Load"], ["cards", "Players"], ["parks", "Parks"], ["howto", "How to play"]];
+  return (
+    <header className="top">
+      <div className="wrap">
+        <button className="brand" onClick={() => g.go("title")} aria-label={`${APP_NAME}: main menu`}><i />{APP_NAME}</button>
+        {l && <span className="leaguebar">{l.name}</span>}
+        <nav aria-label="Main">
+          {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v ? "page" : undefined} onClick={() => g.go(v)}>{label}</button>)}
+          <button onClick={() => g.go("title")}>Menu</button>
+        </nav>
+      </div>
+    </header>
+  );
+}
+
+export function Footer() {
+  return (
+    <footer className="foot">
+      <div className="wrap">
+        <p><b>Data.</b> The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at <a href="https://www.retrosheet.org" target="_blank" rel="noreferrer">www.retrosheet.org</a>.</p>
+        <p>Player, team and league statistics from the Lahman Baseball Database (SABR, CC BY-SA 3.0), with Negro Leagues statistics from Seamheads; player IDs from the Chadwick Register (ODC-BY). Real club names appear only as historical labels. No logos, no photos, not affiliated with any league.</p>
+      </div>
+    </footer>
+  );
+}
