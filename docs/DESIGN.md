@@ -1,9 +1,11 @@
 # Design direction: Scorecard & Scoreboard
 
-Status: v0 prototype, awaiting owner review. The prototype lives on a design
-canvas (style sheet, phone player card, draft board, era-balance monitor) built
-from real Prime cards in dataset `pl1-lahman2025`. Once approved, these tokens
-become the `apps/web` design system.
+Status: v2 prototype, awaiting owner review. The prototype lives on a design
+canvas with seven boards, all built from real data in dataset
+`pl1-lahman2025-75eb073d28bb-68da6c53`: title screen, style sheet, phone player
+card, draft board, era-balance monitor, a simulated box score and a season story
+(the real 1951 NL race). Board sources are kept in `design/canvas/`. Once
+approved, these tokens become the `apps/web` design system.
 
 ## Idea
 
@@ -50,3 +52,22 @@ All are on Google Fonts under the SIL Open Font License.
 4. Show consequences before saving: e.g. a draft button states the cap result for the full roster and names a fix.
 5. Charts: one axis, thin marks, baseline-anchored rounded data ends, a legend for two or more series, hover tooltips, and a table view.
 6. Touch targets are at least 44px; text contrast is at least 4.5:1.
+
+## Signature pieces (v2)
+
+- **Title screen.** A pixel-art night ballpark (72x46 cells, drawn from code,
+  crowd seeded), a marquee wordmark with a hard ink shadow, a game-style menu
+  with an amber pixel cursor, and an "Around the league" ticker. Motion stops
+  under `prefers-reduced-motion`.
+- **Real line to card.** On the player card, each outcome shows the real season
+  (hollow dot), the card the sim draws from (green square) and the league
+  average (orange tick), then a three-step strip: as played, after sample
+  weighting, after era scaling. Regularization is shown, never hidden.
+- **Consequence bar.** Draft actions show the cap after signing: signed money,
+  this card, what's left, and what the remainder buys per open spot.
+- **Game flow and race worms.** One line, filled above and below zero, with
+  amber pins on the moments that matter and a scrub tooltip.
+- **Story cards.** Three numbers that tell a season (37-7, 26-22, 5-4), the
+  last one on a green board.
+- **Dumbbells for before/after.** Hollow = before, solid = after, colored only
+  when outside the target band.

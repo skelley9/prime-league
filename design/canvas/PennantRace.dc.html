@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Season story: the 1951 National League race</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Silkscreen&family=VT323&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4E8C}a:hover{color:#163A69}
+.px{font-family:'Silkscreen',monospace;letter-spacing:.04em;text-transform:uppercase}
+</style>
+</helmet>
+<div style="width:1280px;height:1080px;box-sizing:border-box;background:#F3EEE2;color:#1B1D1A;font-family:'IBM Plex Sans Condensed',sans-serif;padding:44px 56px;display:flex;flex-direction:column;gap:24px">
+
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:32px;border-bottom:3px solid #1B1D1A;padding-bottom:18px">
+<div style="display:flex;flex-direction:column;gap:8px;max-width:760px">
+<span class="px" style="font-size:12px;color:#4A4A42">Season story · a real race, told the way your league’s will be</span>
+<h1 style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:60px;line-height:.92;text-transform:uppercase">Thirteen back on August 11</h1>
+<p style="margin:0;font-size:18px;line-height:1.45;color:#3A3A33">The 1951 National League. New York trailed Brooklyn by 13 games, went 37–7 the rest of the way, caught them in the season’s final week and won a three-game playoff on the last swing of the year.</p>
+</div>
+<div style="flex:none;background:#1E3B2F;border:3px solid #1B1D1A;border-radius:6px;box-shadow:5px 5px 0 #1B1D1A;color:#EDE6D3;padding:12px 16px;display:flex;flex-direction:column;gap:6px;min-width:300px">
+<span class="px" style="font-size:10px;color:#F2B53A">Final, with playoff</span>
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px"><span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:22px;text-transform:uppercase">New York (NL)</span><span style="font-family:'VT323',monospace;font-size:34px;line-height:1;color:#F2B53A">98–59</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px"><span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:22px;text-transform:uppercase">Brooklyn</span><span style="font-family:'VT323',monospace;font-size:34px;line-height:1">97–60</span></div>
+</div>
+</header>
+
+<section style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px">
+<h2 class="px" style="margin:0;font-size:13px;font-weight:400">Brooklyn’s lead over New York, by date</h2>
+<span style="font-size:14px;color:#4A4A42">Move across the chart to scrub the season</span>
+</div>
+<div style="position:relative;height:440px">
+<svg width="1168" height="440" viewBox="0 0 1168 440" role="img" aria-label="Brooklyn's lead over New York in games, April 16 to October 3, 1951. Brooklyn led most of the year, peaking at 13 games on August 11. New York closed the gap in September, tied on September 28, and finished one game ahead after the playoff." onMouseMove="{{move}}" onMouseLeave="{{leave}}">
+<sc-for list="{{grid}}" as="g" hint-placeholder-count="5">
+<line x1="56" x2="1160" y1="{{g.y}}" y2="{{g.y}}" stroke="{{g.stroke}}" stroke-width="{{g.w}}"></line>
+<text x="46" y="{{g.ty}}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="12" fill="#6B675A">{{g.label}}</text>
+</sc-for>
+<sc-for list="{{months}}" as="m" hint-placeholder-count="6">
+<line x1="{{m.x}}" x2="{{m.x}}" y1="18" y2="396" stroke="#E2DACA" stroke-width="1"></line>
+<text x="{{m.x}}" y="420" text-anchor="middle" font-family="Silkscreen, monospace" font-size="11" fill="#6B675A">{{m.label}}</text>
+</sc-for>
+<rect x="{{po.x}}" y="18" width="{{po.w}}" height="378" fill="#E9E2D0"></rect>
+<text x="{{po.tx}}" y="34" text-anchor="end" font-family="Silkscreen, monospace" font-size="10" fill="#4A4A42">Playoff</text>
+<path d="{{areaUp}}" fill="#1F4E8C" opacity=".16"></path>
+<path d="{{areaDn}}" fill="#1B1D1A" opacity=".18"></path>
+<path d="{{line}}" fill="none" stroke="#1B1D1A" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></path>
+<sc-for list="{{notes}}" as="n" hint-placeholder-count="3">
+<line x1="{{n.x}}" x2="{{n.x}}" y1="{{n.y}}" y2="{{n.ly}}" stroke="#1B1D1A" stroke-width="1.5"></line>
+<circle cx="{{n.x}}" cy="{{n.y}}" r="6" fill="#F2B53A" stroke="#1B1D1A" stroke-width="2"></circle>
+<text x="{{n.tx}}" y="{{n.ty}}" text-anchor="{{n.anchor}}" font-family="Big Shoulders Display, sans-serif" font-weight="800" font-size="19" fill="#1B1D1A">{{n.title}}</text>
+<text x="{{n.tx}}" y="{{n.ty2}}" text-anchor="{{n.anchor}}" font-family="IBM Plex Sans Condensed, sans-serif" font-size="14" fill="#4A4A42">{{n.sub}}</text>
+</sc-for>
+<text x="64" y="60" font-family="Silkscreen, monospace" font-size="10" fill="#1F4E8C">Brooklyn ahead</text>
+<text x="64" y="388" font-family="Silkscreen, monospace" font-size="10" fill="#1B1D1A">New York ahead</text>
+<sc-if value="{{hasCur}}" hint-placeholder-val="{{ false }}">
+<line x1="{{cur.x}}" x2="{{cur.x}}" y1="18" y2="396" stroke="#1B1D1A" stroke-width="1" stroke-dasharray="3 3"></line>
+<circle cx="{{cur.x}}" cy="{{cur.y}}" r="5" fill="#1B1D1A"></circle>
+</sc-if>
+</svg>
+<sc-if value="{{hasCur}}" hint-placeholder-val="{{ false }}">
+<div style="{{tipStyle}}">
+<span class="px" style="font-size:10px;color:#F2B53A">{{cur.date}}</span>
+<span style="font-family:'VT323',monospace;font-size:28px;line-height:1;color:#F2B53A">{{cur.lead}}</span>
+<span style="font-family:'IBM Plex Mono',monospace;font-size:13px">Brooklyn {{cur.bro}}</span>
+<span style="font-family:'IBM Plex Mono',monospace;font-size:13px">New York {{cur.ny}}</span>
+</div>
+</sc-if>
+</div>
+</section>
+
+<section style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<article style="border:2px solid #1B1D1A;border-radius:4px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:#FBF8F1">
+<span class="px" style="font-size:10px;color:#6B675A">The run · Aug 12 to Sep 30</span>
+<b style="font-family:'VT323',monospace;font-size:44px;line-height:.9">37–7</b>
+<p style="margin:0;font-size:15px;line-height:1.4">New York’s record after falling 13 back. A .841 clip over 44 games.</p>
+</article>
+<article style="border:2px solid #1B1D1A;border-radius:4px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:#FBF8F1">
+<span class="px" style="font-size:10px;color:#6B675A">The other side · same dates</span>
+<b style="font-family:'VT323',monospace;font-size:44px;line-height:.9">26–22</b>
+<p style="margin:0;font-size:15px;line-height:1.4">Brooklyn didn’t collapse so much as play .542 ball while being chased by a .841 team.</p>
+</article>
+<article style="border:2px solid #1B1D1A;border-radius:4px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:#1E3B2F;color:#EDE6D3;box-shadow:4px 4px 0 #1B1D1A">
+<span class="px" style="font-size:10px;color:#F2B53A">The finish · Oct 3, game 3</span>
+<b style="font-family:'VT323',monospace;font-size:44px;line-height:.9;color:#F2B53A">NY 5, BRO 4</b>
+<p style="margin:0;font-size:15px;line-height:1.4">Tied at 96–58 after 154. Split the first two playoff games, won the third in the bottom of the 9th.</p>
+</article>
+</section>
+
+<footer style="margin-top:auto;display:flex;justify-content:space-between;gap:32px;border-top:2px solid #1B1D1A;padding-top:14px;font-size:13px;line-height:1.45;color:#4A4A42">
+<p style="margin:0;max-width:640px"><b style="color:#1B1D1A">In your league:</b> the season writer watches every race. A lead of 10+ games erased, a 20-game streak or a final-day tie becomes a story card on the league home page and a line in the record book, with this chart attached.</p>
+<p style="margin:0;max-width:440px">Standings from Retrosheet game logs. The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at www.retrosheet.org.</p>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1080}}'>
+class Component extends DCLogic {
+constructor(p){ super(p); this.state = { i: -1 }; }
+renderVals() {
+const P = [[0,0.0,0,0,0,0],[1,-1.0,0,1,1,0],[2,0.0,1,1,1,1],[3,0.0,1,1,2,2],[4,1.0,2,1,2,3],[5,2.0,3,1,2,4],[6,3.0,4,1,2,5],[7,4.0,5,1,2,6],[8,4.0,5,2,2,7],[9,4.0,5,3,2,8],[10,4.0,5,4,2,9],[11,5.0,6,4,2,10],[12,6.0,7,4,2,11],[13,7.0,8,4,2,12],[14,6.0,8,5,3,12],[15,5.0,8,6,4,12],[16,4.0,8,7,5,12],[17,5.0,9,7,5,13],[18,4.0,9,8,6,13],[19,4.0,10,8,7,13],[20,3.5,10,9,8,14],[21,4.0,11,9,8,14],[22,3.0,11,10,9,14],[23,3.0,12,10,10,14],[24,3.0,13,10,11,14],[25,3.0,13,10,11,14],[26,3.5,13,10,11,15],[27,3.0,14,10,13,15],[29,4.0,15,10,13,16],[30,3.0,15,11,14,16],[31,3.0,15,12,14,17],[32,3.0,16,12,15,17],[33,2.0,16,13,16,17],[34,3.5,18,13,16,18],[35,4.0,18,13,16,19],[36,4.5,19,13,16,19],[37,4.5,20,13,17,19],[38,4.5,20,13,17,19],[39,4.5,21,13,18,19],[40,3.5,21,14,19,19],[41,3.0,21,14,20,19],[42,4.0,22,14,20,20],[44,4.0,23,15,21,21],[45,4.5,24,15,21,21],[46,3.5,24,16,22,21],[47,3.5,25,16,23,21],[48,4.5,27,16,24,22],[49,5.0,27,16,24,23],[50,5.0,28,16,25,23],[51,6.0,29,16,25,24],[52,7.0,30,16,25,25],[53,7.0,30,16,25,25],[54,6.0,30,17,26,25],[55,6.0,31,18,27,26],[57,6.0,32,18,28,26],[58,6.0,33,18,29,26],[59,6.0,34,18,30,26],[60,6.0,35,18,31,26],[61,5.0,35,19,32,26],[62,5.5,36,19,33,27],[63,5.0,36,19,34,27],[64,5.0,37,19,35,27],[65,5.0,37,20,35,28],[66,6.0,38,20,35,29],[67,6.0,39,20,36,29],[68,7.0,40,20,36,30],[69,5.5,40,22,37,30],[71,4.5,40,23,38,30],[72,5.5,41,23,38,31],[73,4.5,41,24,39,31],[74,4.0,41,25,39,31],[75,5.0,42,25,39,32],[76,5.0,43,25,40,32],[77,5.0,44,25,41,32],[78,4.0,44,26,42,32],[79,6.0,46,26,42,34],[80,7.0,47,26,42,35],[81,7.0,48,26,43,35],[82,7.0,49,26,44,35],[83,8.0,50,26,44,36],[87,9.0,51,26,44,37],[88,9.0,52,26,45,37],[89,8.5,52,28,45,38],[90,7.5,52,30,46,39],[91,7.5,53,30,47,39],[92,7.5,53,31,47,40],[93,7.5,53,32,47,41],[95,7.5,54,32,48,41],[96,7.5,55,32,49,41],[97,8.0,56,32,50,42],[98,8.0,56,32,50,42],[99,8.0,57,32,51,42],[100,9.0,58,32,51,43],[101,9.5,59,32,51,43],[102,9.5,60,32,52,43],[103,9.5,61,32,53,43],[104,9.0,62,32,55,43],[105,9.5,62,32,55,44],[106,9.5,63,32,56,44],[107,9.0,63,33,57,45],[108,10.0,64,33,57,46],[109,10.0,64,34,57,47],[110,9.0,64,35,58,47],[111,9.5,66,35,59,47],[113,9.5,66,35,59,47],[114,11.5,68,35,59,49],[115,12.5,69,35,59,50],[116,12.5,69,35,59,50],[117,13.0,70,36,59,51],[118,12.5,71,36,61,51],[119,12.5,72,36,62,51],[120,11.5,72,37,63,51],[121,10.5,72,38,64,51],[122,9.5,72,39,65,51],[123,9.0,73,40,66,51],[124,9.0,74,40,67,51],[125,8.0,74,41,68,51],[127,7.5,74,41,69,51],[128,8.0,76,41,70,51],[129,7.5,76,42,70,51],[130,7.5,77,42,71,51],[131,7.0,77,43,71,51],[132,6.0,78,44,73,51],[133,5.0,79,45,75,51],[134,6.0,80,45,75,52],[135,6.0,81,45,76,52],[136,7.0,82,45,76,53],[138,6.0,82,46,77,53],[139,5.0,82,47,78,53],[140,6.0,84,47,79,54],[142,5.5,85,47,81,54],[143,5.5,85,47,81,54],[144,5.5,86,47,82,54],[145,6.5,87,47,82,55],[146,5.5,87,48,83,55],[148,6.0,88,48,84,56],[149,5.5,88,49,84,56],[150,6.0,88,49,84,57],[151,6.0,89,49,85,57],[152,5.0,89,50,86,57],[153,4.5,90,50,88,57],[154,4.0,90,51,88,57],[155,3.0,90,52,89,57],[156,3.5,91,52,89,57],[157,4.5,92,52,89,58],[158,4.0,92,53,89,58],[159,3.0,92,54,90,58],[160,3.0,93,54,91,58],[161,2.5,93,54,92,58],[162,1.0,93,56,93,58],[163,1.0,94,56,94,58],[164,0.5,94,57,94,58],[165,0.0,94,58,94,58],[166,0.0,95,58,95,58],[167,0.0,96,58,96,58],[168,-1.0,96,59,97,58],[169,0.0,97,59,97,59],[170,-1.0,97,60,98,59]];
+const END = 170;
+const X0 = 56, X1 = 1160, Y0 = 18, Y1 = 396;
+const LMAX = 14, LMIN = -4;
+const x = (d) => X0 + d / END * (X1 - X0);
+const y = (v) => Y0 + (LMAX - v) / (LMAX - LMIN) * (Y1 - Y0);
+const zero = y(0);
+const line = P.map((p, k) => (k ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join('');
+const clip = (f) => 'M' + x(P[0][0]) + ' ' + zero + P.map((p) => 'L' + x(p[0]).toFixed(1) + ' ' + y(f(p[1])).toFixed(1)).join('') + 'L' + x(P[P.length - 1][0]) + ' ' + zero + 'Z';
+const grid = [12, 8, 4, 0, -4].map((v) => ({ y: y(v), ty: y(v) + 4, label: v > 0 ? '+' + v : String(v), stroke: v === 0 ? '#1B1D1A' : '#CFC5AE', w: v === 0 ? 1.5 : 1 }));
+const months = [["May", 15], ["Jun", 46], ["Jul", 76], ["Aug", 107], ["Sep", 138], ["Oct", 168]].map(([label, d]) => ({ x: x(d), label }));
+const poStart = x(END - 2.5);
+const at = (d) => P.find((p) => p[0] === d);
+const aug11 = at(117), sep28 = at(165), oct3 = P[P.length - 1];
+const notes = [
+{ p: aug11, title: '13 games, Aug 11', sub: 'New York 59–51, Brooklyn 70–36', dy: -1, anchor: 'start', dx: 14 },
+{ p: sep28, title: 'Caught, Sep 28', sub: 'Both 94–58', dy: 1, anchor: 'end', dx: -14 },
+].map((n) => {
+const nx = x(n.p[0]), ny = y(n.p[1]);
+const ly = n.dy < 0 ? ny - 4 : ny + 62;
+return { x: nx, y: ny, ly, tx: nx + n.dx, ty: n.dy < 0 ? ny - 4 : ny + 54, ty2: n.dy < 0 ? ny + 14 : ny + 72, anchor: n.anchor, title: n.title, sub: n.sub };
+});
+const mon = ['Apr','May','Jun','Jul','Aug','Sep','Oct'];
+const dateOf = (d) => { const t = new Date(Date.UTC(1951, 3, 16 + d)); return mon[t.getUTCMonth() - 3] + ' ' + t.getUTCDate(); };
+const i = this.state.i;
+const c = i >= 0 ? P[i] : null;
+const lead = c ? (c[1] === 0 ? 'Tied' : (c[1] > 0 ? 'Brooklyn +' : 'New York +') + Math.abs(c[1])) : '';
+const cx = c ? x(c[0]) : 0;
+return {
+grid, months, line, areaUp: clip((v) => Math.max(v, 0)), areaDn: clip((v) => Math.min(v, 0)), notes,
+po: { x: poStart, w: X1 - poStart, tx: X1 - 6 },
+move: (e) => {
+const r = e.currentTarget.getBoundingClientRect();
+const px = (e.clientX - r.left) / r.width * 1168;
+const d = (px - X0) / (X1 - X0) * END;
+let best = 0, bd = 1e9;
+P.forEach((p, k) => { const dd = Math.abs(p[0] - d); if (dd < bd) { bd = dd; best = k; } });
+if (best !== this.state.i) this.setState({ i: best });
+},
+leave: () => this.setState({ i: -1 }),
+hasCur: !!c,
+cur: c ? { x: cx, y: y(c[1]), date: dateOf(c[0]), lead, bro: c[2] + '–' + c[3], ny: c[4] + '–' + c[5] } : {},
+tipStyle: 'position:absolute;top:56px;left:' + Math.min(Math.max(cx + 12, 0), 960) + 'px;background:#1E3B2F;color:#EDE6D3;border:2px solid #1B1D1A;border-radius:4px;box-shadow:4px 4px 0 #1B1D1A;padding:8px 12px;display:flex;flex-direction:column;gap:3px;pointer-events:none;min-width:150px'
+};
+}
+}
+</script>
+</body>
+</html>

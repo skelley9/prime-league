@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Balance monitor: era share, before and after regularization</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Silkscreen&family=VT323&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4E8C}a:hover{color:#163A69}
+.px{font-family:'Silkscreen',monospace;letter-spacing:.04em;text-transform:uppercase}
+.et{border-collapse:separate;border-spacing:0;overflow:clip}
+.et th,.et td{border-bottom:1px solid #CFC5AE;padding:5px 8px}
+</style>
+</helmet>
+<div style="width:1120px;height:840px;box-sizing:border-box;background:#F3EEE2;color:#1B1D1A;font-family:'IBM Plex Sans Condensed',sans-serif;padding:40px 48px;display:flex;flex-direction:column;gap:22px">
+
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:24px">
+<div style="display:flex;flex-direction:column;gap:6px;max-width:700px">
+<span class="px" style="font-size:12px;color:#6B675A">Balance monitor · Prime pool · dataset pl1-lahman2025 · 68da6c53</span>
+<h1 style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:44px;line-height:.95;text-transform:uppercase">Where the elite cards come from</h1>
+<p style="margin:0;font-size:16px;line-height:1.45;color:#4A4A42">Each decade’s share of the Prime cards rated 70+ OVR, divided by its share of everyday regulars (300+ PA or 100+ IP). 1× is fair. Hollow: raw stats (v0). Solid: true-talent cards (v1).</p>
+</div>
+<div style="display:flex;border:2px solid #1B1D1A;border-radius:999px;padding:3px;gap:3px" role="group" aria-label="View">
+<button type="button" onClick="{{showChart}}" aria-pressed="{{isChart}}" style="{{chartBtn}}">Chart</button>
+<button type="button" onClick="{{showTable}}" aria-pressed="{{isTable}}" style="{{tableBtn}}">Table</button>
+</div>
+</header>
+
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+<div style="border:2px solid #1B1D1A;border-radius:4px;padding:10px 14px;display:flex;flex-direction:column;gap:2px"><span class="px" style="font-size:10px;color:#6B675A">Top decade ÷ bottom decade</span><span style="font-family:'IBM Plex Mono',monospace;font-size:26px;display:flex;align-items:baseline;gap:8px"><span style="color:#6B675A;font-size:18px">24×</span><span style="font-size:16px;color:#6B675A">→</span><b>10×</b></span></div>
+<div style="border:2px solid #1B1D1A;border-radius:4px;padding:10px 14px;display:flex;flex-direction:column;gap:2px"><span class="px" style="font-size:10px;color:#6B675A">Elite cards since 2000</span><span style="font-family:'IBM Plex Mono',monospace;font-size:26px;display:flex;align-items:baseline;gap:8px"><span style="color:#6B675A;font-size:18px">16</span><span style="font-size:16px;color:#6B675A">→</span><b>40</b></span></div>
+<div style="border:2px solid #1B1D1A;border-radius:4px;padding:10px 14px;display:flex;flex-direction:column;gap:2px"><span class="px" style="font-size:10px;color:#6B675A">Lowest decade</span><span style="font-family:'IBM Plex Mono',monospace;font-size:26px;display:flex;align-items:baseline;gap:8px"><span style="color:#6B675A;font-size:18px">0.20×</span><span style="font-size:16px;color:#6B675A">→</span><b>0.48×</b></span></div>
+<div style="border:2px solid #1B1D1A;border-radius:4px;padding:10px 14px;display:flex;flex-direction:column;gap:2px"><span class="px" style="font-size:10px;color:#6B675A">Decades in 0.8–1.25×</span><span style="font-family:'IBM Plex Mono',monospace;font-size:26px;display:flex;align-items:baseline;gap:8px"><span style="color:#6B675A;font-size:18px">1</span><span style="font-size:16px;color:#6B675A">→</span><b>2</b></span></div>
+</div>
+
+<sc-if value="{{isChart}}" hint-placeholder-val="{{ true }}">
+<div style="position:relative;height:420px">
+<div style="display:flex;gap:16px;font-size:13px;color:#4A4A42;margin-bottom:6px">
+<span style="display:flex;align-items:center;gap:6px"><i style="display:inline-block;width:12px;height:12px;border:2px solid #6B675A;border-radius:50%;box-sizing:border-box"></i>Raw stats (v0)</span>
+<span style="display:flex;align-items:center;gap:6px"><i style="display:inline-block;width:12px;height:12px;background:#C8692F;border-radius:50%"></i>True-talent, over</span>
+<span style="display:flex;align-items:center;gap:6px"><i style="display:inline-block;width:12px;height:12px;background:#1F4E8C;border-radius:50%"></i>True-talent, under</span>
+<span style="display:flex;align-items:center;gap:6px"><i style="display:inline-block;width:18px;height:12px;background:#E2DDCF;border-radius:2px"></i>Target band 0.8–1.25×</span>
+</div>
+<svg width="1024" height="390" viewBox="0 0 1024 390" role="img" aria-label="Dumbbell chart of elite-card representation by decade, log scale. Raw stats ranged from 4.9 times in the 1870s to 0.20 times in the 2020s; true-talent cards range from 4.9 times to 0.48 times, with every decade since 1950 moving toward 1 times.">
+<rect x="64" y="155" width="940" height="40" fill="#E2DDCF"></rect>
+<sc-for list="{{ticks}}" as="t" hint-placeholder-count="5">
+<line x1="64" x2="1004" y1="{{t.y}}" y2="{{t.y}}" stroke="{{t.stroke}}" stroke-width="1"></line>
+<text x="54" y="{{t.ty}}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="12" fill="#6B675A">{{t.label}}</text>
+</sc-for>
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="16">
+<g opacity="{{b.op}}"><line x1="{{b.cx}}" x2="{{b.cx}}" y1="{{b.y0}}" y2="{{b.y1}}" stroke="#1B1D1A" stroke-width="3" stroke-linecap="round"></line>
+<circle cx="{{b.cx}}" cy="{{b.y0}}" r="7" fill="#F3EEE2" stroke="#6B675A" stroke-width="2.5"></circle>
+<circle cx="{{b.cx}}" cy="{{b.y1}}" r="9" fill="{{b.fill}}" stroke="#1B1D1A" stroke-width="2"></circle></g>
+<text x="{{b.cx}}" y="384" text-anchor="middle" font-family="IBM Plex Sans Condensed, sans-serif" font-size="13" fill="#4A4A42">{{b.dec}}</text>
+<text x="{{b.cx}}" y="{{b.ly}}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#1B1D1A">{{b.lab}}</text>
+<rect x="{{b.hx}}" y="10" width="{{b.hw}}" height="360" fill="transparent" onMouseEnter="{{b.enter}}" onMouseLeave="{{leave}}"></rect>
+</sc-for>
+</svg>
+<sc-if value="{{hasTip}}" hint-placeholder-val="{{ false }}">
+<div style="{{tipStyle}}">
+<b style="font-family:'Big Shoulders Display',sans-serif;font-size:20px;font-weight:800">{{tip.dec}}</b>
+<span style="font-family:'IBM Plex Mono',monospace;font-size:13px">{{tip.top}} elite of {{tip.all}} regulars</span>
+<span style="font-family:'IBM Plex Mono',monospace;font-size:13px">Raw {{tip.i0}} → true-talent</span>
+<span style="font-family:'VT323',monospace;font-size:28px;color:#F2B53A">{{tip.idx}}</span>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isTable}}" hint-placeholder-val="{{ false }}">
+<div style="height:420px;overflow:auto;border:2px solid #1B1D1A;border-radius:4px">
+<table class="et" style="width:100%;font-family:'IBM Plex Mono',monospace;font-size:13px">
+<thead><tr><th scope="col" style="width:20%;text-align:left;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400">Decade</th><th scope="col" style="width:20%;text-align:right;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400">Regulars</th><th scope="col" style="width:20%;text-align:right;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400">70+ OVR</th><th scope="col" style="width:20%;text-align:right;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400">Raw index</th><th scope="col" style="width:20%;text-align:right;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400">True-talent index</th></tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="16">
+<tr><th scope="row" style="text-align:left;font-weight:500">{{r.dec}}</th><td style="text-align:right">{{r.all}}</td><td style="text-align:right">{{r.top}}</td><td style="text-align:right;color:#6B675A">{{r.i0}}</td><td style="text-align:right;font-weight:600">{{r.idx}}</td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</sc-if>
+
+<p style="margin:0;font-size:14px;line-height:1.45;color:#4A4A42;max-width:980px"><b style="color:#1B1D1A">Reading it:</b> weighing each season against the player’s neighboring years and scaling for era talent spread cut the gap from 24× to 10× and brought modern stars back to the top tier. What’s left is real history: the 1880s and the 1920s–30s had wider gaps between stars and the rest of the league. We price that rather than erase it. The binding test is Phase 2: across 1,000 simulated seasons, no decade should win titles out of proportion to what its cards cost.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1120,"height":840}}'>
+class Component extends DCLogic {
+constructor(p){ super(p); this.state = { view: 'chart', hi: -1 }; }
+renderVals() {
+const raw = [[1870,39,7,4.925,4.913],[1880,321,30,3.743,2.558],[1890,331,22,2.329,1.819],[1900,398,7,1.186,0.481],[1910,515,14,1.313,0.744],[1920,570,35,1.925,1.681],[1930,427,29,1.655,1.859],[1940,534,22,1.43,1.128],[1950,414,11,0.453,0.727],[1960,514,15,0.741,0.799],[1970,630,15,0.732,0.652],[1980,599,16,0.366,0.731],[1990,626,25,0.529,1.093],[2000,724,17,0.223,0.643],[2010,716,13,0.227,0.497],[2020,526,10,0.202,0.52]];
+const y = (v) => 20 + (2.5 - Math.log2(v)) / 5.5 * 340;
+const slot = 940 / raw.length;
+const fmtI = (v) => (v >= 1 ? v.toFixed(1) : v.toFixed(2)) + '×';
+const data = raw.map(([dec, all, top, i0, idx], i) => ({ i, dec: dec + 's', all, top, i0, idx }));
+const hi = this.state.hi;
+const bars = data.map((d) => {
+const cx = 64 + d.i * slot + slot / 2;
+const y0 = y(d.i0), y1 = y(d.idx);
+const inBand = d.idx >= 0.8 && d.idx <= 1.25;
+const labelled = d.dec === '1880s' || d.dec === '2000s' || d.dec === '1990s';
+return {
+cx, y0, y1, fill: inBand ? '#1B1D1A' : (d.idx > 1 ? '#C8692F' : '#1F4E8C'),
+op: hi < 0 || hi === d.i ? 1 : 0.4,
+dec: d.dec, lab: labelled ? fmtI(d.idx) : '', ly: d.idx >= d.i0 ? y1 - 16 : y1 + 26,
+hx: 64 + d.i * slot, hw: slot,
+enter: () => this.setState({ hi: d.i })
+};
+});
+const ticks = [[4,'4×'],[2,'2×'],[1,'1×'],[0.5,'½×'],[0.25,'¼×'],[0.125,'⅛×']].map(([v, label]) => ({ y: y(v), ty: y(v) + 4, label, stroke: v === 1 ? '#1B1D1A' : '#CFC5AE' }));
+const t = hi >= 0 ? data[hi] : null;
+const tipX = t ? Math.min(64 + t.i * slot + slot, 800) : 0;
+return {
+isChart: this.state.view === 'chart', isTable: this.state.view === 'table',
+showChart: () => this.setState({ view: 'chart' }), showTable: () => this.setState({ view: 'table', hi: -1 }),
+chartBtn: this.btn(this.state.view === 'chart'), tableBtn: this.btn(this.state.view === 'table'),
+ticks, bars, leave: () => this.setState({ hi: -1 }),
+hasTip: !!t,
+tip: t ? { dec: t.dec, top: t.top, all: t.all.toLocaleString('en-US'), i0: fmtI(t.i0), idx: fmtI(t.idx) } : {},
+tipStyle: 'position:absolute;top:60px;left:' + tipX + 'px;background:#1E3B2F;color:#EDE6D3;border:2px solid #1B1D1A;border-radius:4px;box-shadow:4px 4px 0 #1B1D1A;padding:10px 12px;display:flex;flex-direction:column;gap:3px;pointer-events:none;min-width:190px',
+rows: data.map((d) => ({ dec: d.dec, all: d.all.toLocaleString('en-US'), top: d.top, i0: fmtI(d.i0), idx: fmtI(d.idx) }))
+};
+}
+btn(on) {
+return 'font-family:IBM Plex Sans Condensed,sans-serif;font-weight:600;font-size:15px;border:0;border-radius:999px;padding:8px 18px;min-height:40px;cursor:pointer;' + (on ? 'background:#1B1D1A;color:#F3EEE2' : 'background:transparent;color:#1B1D1A');
+}
+}
+</script>
+</body>
+</html>
