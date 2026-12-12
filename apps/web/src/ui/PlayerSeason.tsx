@@ -64,7 +64,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
             ) : b ? <Line items={[["G", b.G], ["PA", b.PA], ["AVG", b.AB ? rate3(avg(b)) : "–"], ["OBP", b.PA ? rate3(obp(b)) : "–"], ["SLG", b.AB ? rate3(slg(b)) : "–"], ["HR", b.HR], ["RBI", b.RBI], ["R", b.R], ["SB", b.SB], ["BB", b.BB], ["K", b.SO]]} /> : <span>No games yet.</span>}
           </div>
           {(pb || pp) && <div className="muted small">Postseason: {pp?.outs ? `${pp.W}-${pp.L}, ${fmtIp(pp.outs)} IP, ${era(pp).toFixed(2)} ERA, ${pp.SO} K` : pb ? `${pb.H} for ${pb.AB}, ${pb.HR} HR, ${pb.RBI} RBI` : ""}</div>}
-          {hurt.length > 0 && <div className="note warn">{hurt.map((x) => `Day ${x.day}: ${x.what}, ${injuryWords(x, last)}`).join(" · ")}</div>}
+          {hurt.length > 0 && <div className="note warn">{hurt.map((x) => `Day ${x.day + 1}: ${x.what}, ${injuryWords(x, last)}`).join(" · ")}</div>}
           {!log ? <p className="muted">Reading the box scores…</p> : (
             <>
               {log.pit.length > 0 && <><Strip pit={log.pit} /><PitTable rows={log.pit} abbr={abbr} /></>}
@@ -118,7 +118,7 @@ function BatTable({ rows, abbr }: { rows: BatLog[]; abbr: (id: string) => string
     <div className="scroll" style={{ maxHeight: 420 }}>
       <table className="t">
         <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>K</th><th>SB</th></tr></thead>
-        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}</td><td className="l">{x.result}</td><td>{x.PA}</td><td>{x.AB}</td><td>{x.R}</td><td>{x.H}</td><td>{x.d2}</td><td>{x.d3}</td><td>{x.HR}</td><td>{x.RBI}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.SB}</td></tr>)}</tbody>
+        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}</td><td className="l">{x.result}</td><td>{x.PA}</td><td>{x.AB}</td><td>{x.R}</td><td>{x.H}</td><td>{x.d2}</td><td>{x.d3}</td><td>{x.HR}</td><td>{x.RBI}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.SB}</td></tr>)}</tbody>
       </table>
     </div>
   );
@@ -129,7 +129,7 @@ function PitTable({ rows, abbr }: { rows: PitLog[]; abbr: (id: string) => string
     <div className="scroll" style={{ maxHeight: 420 }}>
       <table className="t">
         <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>Dec</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>K</th><th>HR</th><th>Pit</th></tr></thead>
-        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}{x.GS ? " (S)" : ""}</td><td className="l">{x.result}</td><td>{x.dec}</td><td>{fmtIp(x.outs)}</td><td>{x.H}</td><td>{x.R}</td><td>{x.ER}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.HR}</td><td>{x.pitches}</td></tr>)}</tbody>
+        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}{x.GS ? " (S)" : ""}</td><td className="l">{x.result}</td><td>{x.dec}</td><td>{fmtIp(x.outs)}</td><td>{x.H}</td><td>{x.R}</td><td>{x.ER}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.HR}</td><td>{x.pitches}</td></tr>)}</tbody>
       </table>
     </div>
   );

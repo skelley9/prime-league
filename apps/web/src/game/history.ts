@@ -10,6 +10,7 @@ import { cardIdOf, table } from "@prime/season";
 import { analyze, type Analytics } from "./analytics.js";
 import { awards, type Award } from "./stats.js";
 import type { LeagueSave } from "./model.js";
+import { inductions, playerLines, type PlayerSeasonLine } from "./hall.js";
 
 export interface ClubLine {
   club: string; name: string; abbr: string; manager: string; human: boolean; color: number;
@@ -35,6 +36,10 @@ export interface SeasonRecord {
   awards: Award[];
   leaders: LeaderList[];
   lg: { rpg: number; avg: number; era: number };
+  /** The last series, game by game (club ids; a = the higher seed). */
+  final?: { a: string; b: string; winsA: number; winsB: number; bestOf: number; games: { away: string; home: string; ar: number; hr: number; inn: number }[] };
+  /** Each player worth remembering, for the Hall of Fame (D-115). Older saves lack it. */
+  players?: PlayerSeasonLine[];
 }
 
 /** The stats the archive keeps, with how to read and show each. Low = lower is better. */
@@ -98,6 +103,11 @@ export function seasonRecord(save: LeagueSave, pool: Pool): SeasonRecord {
     standings,
     awards: awards(save, pool),
     leaders: leaders(a, pool),
+    players: playerLines(a, pool),
+    ...(final && save.post ? { final: {
+      a: save.clubs[final.a]!.id, b: save.clubs[final.b]!.id, winsA: final.winsA, winsB: final.winsB, bestOf: final.bestOf,
+      games: final.games.map((i) => save.post!.state.games[i]).filter((g) => !!g).map((g) => ({ away: g.away, home: g.home, ar: g.awayRuns, hr: g.homeRuns, inn: g.innings })),
+    } } : {}),
     // Runs per team game: every game has two teams.
     lg: { rpg: a.lg.runs / Math.max(1, 2 * a.lg.games), avg: a.lg.avg, era: a.lg.era },
   };
@@ -116,9 +126,13 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
   const champ = rec.champion ? save.clubs.find((c) => c.id === rec.champion)?.name : undefined;
   const clubs = save.clubs.map((c) => (opts.rebuildCpu && !c.human ? { ...c, slots: {} } : c));
   const { season: _s, post: _p, clock: _c, ...rest } = save;
+  const history = [...(save.history ?? []), rec];
+  const inducted = inductions(save, history);
+  const hallNews = inducted.map((h) => ({ day: 0, kind: "league" as const, clubs: [], text: `HALL OF FAME: ${h.name} (${h.clubs.join(", ")}) is inducted. ${h.line}` }));
   return {
-    ...rest, clubs, phase: "build", seasonNo: n, seed: `${base}#${n}`, history: [...(save.history ?? []), rec], updated: Date.now(),
-    news: [{ day: 0, kind: "league" as const, clubs: [], text: `Season ${n} of ${save.name} is open for building${champ ? `. The ${champ} are the champions to beat` : ""}.` }, ...save.news].slice(0, 300),
+    ...rest, clubs, phase: "build", seasonNo: n, seed: `${base}#${n}`, history, updated: Date.now(),
+    ...(inducted.length ? { hall: [...(save.hall ?? []), ...inducted] } : {}),
+    news: [{ day: 0, kind: "league" as const, clubs: [], text: `Season ${n} of ${save.name} is open for building${champ ? `. The ${champ} are the champions to beat` : ""}.` }, ...hallNews, ...save.news].slice(0, 300),
   };
 }
 

@@ -51,8 +51,8 @@ export function tradeWindow(save: LeagueSave): { open: boolean; why: string } {
   if (save.phase === "build") return { open: false, why: "Trades open on Opening Day. Until then you can sign anyone you like in the draft room." };
   if (save.phase !== "season") return { open: false, why: "The regular season is over: trades are closed until next season." };
   const d = gameDay(save), dl = deadlineDay(save);
-  if (d > dl) return { open: false, why: `The trade deadline passed on game day ${dl}.` };
-  return { open: true, why: `Trades are open until game day ${dl} (it's game day ${d}).` };
+  if (d > dl) return { open: false, why: `The trade deadline passed on game day ${dl + 1}.` };
+  return { open: true, why: `Trades are open until game day ${dl + 1} (it's game day ${d + 1}).` };
 }
 
 /** Free agency is open in season (the draft room is the place before Opening Day). */

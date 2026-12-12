@@ -8,19 +8,10 @@ or photos, no real franchise names for user clubs, no paid-entry contests.
 
 | Idea | Why | Builds on | Size |
 |---|---|---|---|
-| League chat and a trash-talk wire on the season page | Online leagues (D-106) have accounts and realtime; a `messages` table is a small step. | D-106 | S |
-| Scheduled sims on a server (a Supabase cron job running the sim) | Today the commissioner's device plays the days. A server job lets the league run while everyone sleeps, and makes the rules tamper-proof. | D-106, `packages/season` (pure TS) | M |
-| Trade block and offers between people in an online league | Friends' leagues live on trades. | D-106 | M |
-| Trades between clubs, with a fairness meter priced by sim value and a commissioner veto | Mid-season roster moves are half the fun of a long season. | `packages/draft` sim value | M |
-| Waivers and a free-agent wire for released cards | Gives drops a cost and a story. | league rules | M |
-| Injuries (off by default), from real games-missed rates by era and age | Depth matters; the bench earns its spots. | season sim, `rules.fatigue` | M |
+| Scheduled sims on a server (a scheduled runner playing due days) | Today any member's device plays what's due when they open the league (D-118); Edge Functions are too short on CPU for a game day. A server job lets the league run while everyone sleeps, and makes the rules tamper-proof. | D-106, `packages/season` (pure TS) | M |
 | Fielding runs split to players in our WAR (team defense already plays, D-105) | Gloves show in the award races, not only in wins. | D-105, analytics.ts | S |
 | A manager "personality" for CPU clubs (Old school, Analytics, Small ball) shown on their page | Rivals feel like people; the Manager's office philosophies already exist. | D-106 Manager's office | S |
 | Live game: pitch-by-pitch counts and a radio-call mode | The live view (D-107) shows plays; counts need the engine to keep pitches. | engine pbp | M |
-| Hall of Fame for a league: induction votes from career WAR across its seasons | Gives a multi-season league a long arc. | D-101 record book | S |
-| Box-score search and a player-season page inside a league (game log, splits, streaks) | The stats nerds will live here. | stored games | M |
-| Head-to-head "series" mode: your club against a friend's for 7 games, no league | A five-minute way in. | engine, save codes | S |
-| Season recap card: a shareable image of your club's season (pennant, record, MVP, best game) | Word of mouth without logos or photos. | canvas pixel art | S |
 | Push and email digests for scheduled leagues ("Your club won 5 of 7 this week") | Brings people back without a clock. | calendar (D-100) | M |
 
 ## Out there
@@ -57,6 +48,11 @@ or photos, no real franchise names for user clubs, no paid-entry contests.
 
 ## Shipped from this list
 
+- League chat (D-116); trades with friends and CPU clubs, waivers, free agents
+  (D-114); injuries, off by default (D-113); a Hall of Fame (D-115); a
+  player-season page with game logs (D-117); the seven-game series (D-112);
+  the season recap picture (D-119). Scheduled days now play on any member's
+  device (D-118).
 - Online leagues with accounts, invite links and codes, live sync (D-106).
 - Defense in the engine from the fielding grades (D-105).
 - The live game in the home park with arcade hit arcs (D-107).

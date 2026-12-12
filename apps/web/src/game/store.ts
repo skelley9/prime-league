@@ -74,7 +74,7 @@ export function summarize(s: LeagueSave): LeagueSummary {
   if (s.phase === "build") {
     const open = s.clubs.filter((c) => c.human).reduce((n, c) => n + Math.max(0, need - Object.keys(c.slots).length), 0);
     next = open ? `Draft room: ${open} roster spot${open === 1 ? "" : "s"} to fill` : "Rosters full: ready for Opening Day";
-  } else if (s.phase === "season") next = `Day ${day} of ${lastDay || "?"}${s.settings.season.advance === "scheduled" ? " · plays on its own" : ""}`;
+  } else if (s.phase === "season") next = `Day ${day + 1} of ${lastDay ? lastDay + 1 : "?"}${s.settings.season.advance === "scheduled" ? " · plays on its own" : ""}`;
   else if (s.phase === "post") next = "Playoffs under way";
   else next = champion ? `${champion} won it all. Start the next season` : "Season over";
   return {

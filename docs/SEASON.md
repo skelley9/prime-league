@@ -130,6 +130,23 @@ Buttons still play a day, a week, a month or the rest at once. Paces offered
 in one tap: Real season (1 a day), Three a day, A week a day (7), Every hour
 (24), or Manual.
 
+Online, any member with a club plays what's due, not only the commissioner
+(D-118). Sim times are read on the league's clock: `clock.tz` holds the
+commissioner's UTC offset when the calendar started, so devices in other
+time zones agree on what's due.
+
+## Injuries (D-113)
+
+Off by default (`rules.injuries`). Each game rolls injuries from its own
+seeded stream, so a league with injuries off plays exactly as before. The
+daily manager never plays an injured player; if no healthy player can fill a
+spot he plays hurt and the log says so. Rates and lengths are in
+[packages/season/src/injury.ts](../packages/season/src/injury.ts). Bench
+(`packages/season/bench/injuries.ts`, 4 seeds, 48 club-seasons): 9.2
+injuries a club (5.0 pitchers), median 11 game days out, 1.5 of 25+ days and
+0.29 season-ending a club, 158 player-days lost; runs per game 5.70 with and
+without; mean |wins on − off| 6.7.
+
 ## League analytics (D-100)
 
 Every number on the Stats page comes from this league's own box scores

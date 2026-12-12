@@ -179,7 +179,7 @@ export interface LeagueSave {
   post?: Postseason;
   news: NewsItem[];
   /** A scheduled league's calendar (D-100): see clock.ts. */
-  clock?: { start: number; done: number };
+  clock?: { start: number; done: number; tz?: number };
   /** Which season this is, from 1 (D-101). */
   seasonNo: number;
   /** Finished seasons, oldest first (D-101): the record book reads these. */

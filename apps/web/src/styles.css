@@ -472,3 +472,11 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 .lineitems dd{margin:0;font:28px/1 var(--vt);color:var(--amber);font-variant-numeric:tabular-nums}
 .strip{margin:4px 0 0;color:var(--ink)}
 .strip svg{display:block;border:2px solid var(--ink);background:var(--input)}
+/* --- Hall of Fame plaques (D-115) --- */
+.plaques{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.plaque{background:var(--paper2);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:12px 14px;position:relative}
+.plaque::before{content:"";position:absolute;inset:5px;border:1px solid var(--rule);pointer-events:none}
+.plaque h3{font-size:26px;margin:4px 0 2px}
+.plaque .px{color:var(--seam);font-size:11px}
+.plaque p{margin:6px 0 0}
+.recap{width:100%;height:auto;display:block;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow)}

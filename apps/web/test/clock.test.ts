@@ -20,6 +20,18 @@ describe("league calendar (D-100)", () => {
     expect(nextSlot(at(2026, 4, 1, 10), hours)!.getTime()).toBe(at(2026, 4, 1, 15));
   });
 
+  it("a league clock reads the same on every member's device (D-118)", () => {
+    // 9 pm on a clock five hours behind UTC is 02:00 UTC the next day, wherever this device is.
+    const utc = (y: number, m: number, d: number, h: number) => Date.UTC(y, m - 1, d, h);
+    expect(slotsBetween(utc(2026, 4, 2, 1), utc(2026, 4, 2, 2), [21], 300)).toBe(1);
+    expect(slotsBetween(utc(2026, 4, 2, 2), utc(2026, 4, 3, 1, ), [21], 300)).toBe(0);
+    expect(nextSlot(utc(2026, 4, 1, 12), [9, 21], 300)!.getTime()).toBe(utc(2026, 4, 1, 14));
+    expect(nextSlot(utc(2026, 4, 1, 15), [9, 21], 300)!.getTime()).toBe(utc(2026, 4, 2, 2));
+    // A clock ahead of UTC (Tokyo, -540).
+    expect(nextSlot(utc(2026, 4, 1, 12), [19], -540)!.getTime()).toBe(utc(2026, 4, 2, 10));
+    expect(slotsBetween(utc(2026, 4, 1, 0), utc(2026, 4, 8, 0), [9, 15, 21], 300)).toBe(21);
+  });
+
   it("every pace has as many distinct sim times as game days a day, and validates", () => {
     for (let n = 1; n <= 24; n++) {
       const h = spreadHours(n);

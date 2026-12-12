@@ -27,7 +27,8 @@ East US). It was configured through Supabase's Management API on 2026-12-12:
 - `supabase/schema.sql` loaded (tables, row-level security, invite RPCs,
   realtime), then tested end to end with two throwaway accounts (sign up,
   create, peek by code, join, sync, outsider sees nothing, member can't
-  delete). The test accounts were deleted.
+  delete). The test accounts were deleted. The `chat` and `boxes` tables
+  (D-116, D-117) were added the same way the same day.
 - Email sign-in on, **Confirm email off** (an account works the moment it is
   made; Supabase's built-in mailer only reaches the project team, about two
   emails an hour).
@@ -73,11 +74,25 @@ person.
   can see a league's name, commissioner and which clubs are open from the
   code (the `peek_league` function), nothing more. Joining (`join_league`)
   needs an account.
-- **Who does what:** each person runs one club: roster (until Opening Day),
-  lineups, platoons, rest, bullpen and manager settings. The commissioner
-  starts the season, plays the days (by hand or on the league calendar, on
-  their device) and starts the next season. When the commissioner starts the
+- **Who does what:** each person runs one club (several, if the league turns
+  on "One person, several clubs", D-112): roster, lineups, platoons, rest,
+  bullpen and manager settings. The commissioner starts the season, can play
+  days by hand and starts the next season. When the commissioner starts the
   season, auto-fill finishes any open spots on friends' clubs.
+- **Scheduled play (D-118):** on a league calendar, any member's device plays
+  the game days that are due when they open the league, read on the
+  league's own clock so time zones agree. Days are played from their seeds,
+  so every device plays them the same way. Nothing plays while nobody has
+  the league open; a true server job is the next step.
+- **Moves (D-114):** trades, releases, signings and waiver claims go in the
+  league's moves log. Before each game day every device carries out what's
+  ready, in the same order, so a trade accepted on one phone while another
+  plays days happens once, the same way everywhere.
+- **Chat (D-116):** the `chat` table. Members read and post as themselves
+  (20 messages a minute, 1,000 characters each), delete their own messages,
+  and the commissioner can delete any. Live through Realtime.
+- **Box scores (D-117):** each game a device plays uploads a compact box to
+  `boxes` (members only), so every member can read any player's game log.
 - **Saving and syncing:** every move saves on the device first (IndexedDB,
   works offline), then goes to the server about a second later. A save only
   lands if the version hasn't moved; if someone else saved first, the two

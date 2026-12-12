@@ -1,8 +1,8 @@
 # Pennant Chase
 
 **Play it: https://skelley9.github.io/prime-league/** (no install; works on
-phones). Online leagues with friends need the one-time setup in
-[docs/ONLINE.md](docs/ONLINE.md).
+phones). Online leagues with friends are already set up (D-111): make an
+account in the game and share an invite link. See [docs/ONLINE.md](docs/ONLINE.md).
 
 A historical baseball simulation league. Draft real MLB and Negro Leagues
 player-seasons (1871 to 2025) under a salary cap, manage lineups and pitching
@@ -14,8 +14,10 @@ simulation engine, validation harness, season simulator and a static web game
 (`apps/web`, D-097) are in place: make a league, give your club any U.S. home
 town, build parks, draft with no clock, run the club from the Manager's
 office, and play the season and playoffs, watching games live in your park.
-Online leagues (accounts, invite links, live sync) run on Supabase (D-106);
-the site deploys to GitHub Pages from `main`. See [docs/PLAN.md](docs/PLAN.md).
+Online leagues (accounts, invite links, live sync, chat) run on Supabase
+(D-106, D-111); trades, signings, waivers, injuries, game logs, a Hall of
+Fame, a seven-game series mode and a shareable season recap round out a
+league's life (D-112 to D-119). The site deploys to GitHub Pages from `main`. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Repository layout
 
@@ -28,8 +30,8 @@ the site deploys to GitHub Pages from `main`. See [docs/PLAN.md](docs/PLAN.md).
 | `packages/league` | League settings, presets, validation, create/invite/join |
 | `packages/parks` | Ballpark builder: shape, air and surface to engine factors; SVG field; "plays most like" |
 | `packages/season` | Season simulator: schedule, depth charts, daily manager, rest, playing-time budgets, standings |
-| `apps/web` | The playable game: Vite + React, saves in the browser (D-097); GM player browser, league calendar and stats with our own WAR (D-100); My leagues hub, seasons and the record book (D-101); Manager's office, online leagues and the help hub (D-106); live game in the park (D-107) |
-| `supabase/` | Database schema and row-level security for online leagues (D-106) |
+| `apps/web` | The playable game: Vite + React, saves in the browser (D-097); GM player browser, league calendar and stats with our own WAR (D-100); My leagues hub, seasons and the record book (D-101); Manager's office, online leagues and the help hub (D-106); live game in the park (D-107); moves, chat, game logs, Hall of Fame, series, recap image (D-112 to D-119) |
+| `supabase/` | Database schema and row-level security for online leagues, chat and shared box scores (D-106, D-116, D-117) |
 | `validation/` | Suites, targets, committed baselines |
 | `docs/` | Plan, engine, value metric, park factors, validation |
 | `DECISIONS.md` | Running log of design decisions |

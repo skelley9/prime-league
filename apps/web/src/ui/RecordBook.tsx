@@ -7,6 +7,8 @@ import { useMemo } from "react";
 import { recordBook, RECORD_STATS, type SeasonRecord } from "../game/history.js";
 import type { LeagueSave } from "../game/model.js";
 import { Pennant } from "./kit.js";
+import { ballot, HALL_BAR } from "../game/hall.js";
+import { RecapButton } from "./Recap.js";
 
 const pct = (w: number, l: number) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, "") : "–");
 
@@ -24,8 +26,38 @@ export function RecordBook({ save, current }: { save: LeagueSave; current?: Seas
   const award = (rec: SeasonRecord, title: string) => rec.awards.find((a) => a.title === title);
   const fmtOf = (stat: string) => RECORD_STATS.find((s) => s.stat === stat)!.fmt;
 
+  const hall = save.settings.social.hallOfFame;
+  const near = hall ? ballot(save, book.seasons) : [];
+
   return (
     <div className="stack book" style={{ marginTop: 12 }}>
+      {hall && (
+        <section>
+          <h2 style={{ fontSize: 24 }}>Hall of Fame</h2>
+          <p className="help">Careers in this league, with one club. A player goes in after {HALL_BAR.seasons}+ seasons and {HALL_BAR.war} WAR (scaled to 162 games), or {HALL_BAR.warWithAward} WAR with an MVP or Cy Young. A manager goes in with {HALL_BAR.titles} championships, or {HALL_BAR.longSeasons} seasons at .{String(HALL_BAR.longPct * 1000)}. Inductions happen when the next season starts.</p>
+          {save.hall?.length ? (
+            <div className="plaques">
+              {[...save.hall].reverse().map((h) => (
+                <article key={`${h.kind}|${h.key}`} className="plaque">
+                  <div className="px">{h.kind === "manager" ? "Manager" : "Player"} · class of season {h.season}</div>
+                  <h3>{h.name}</h3>
+                  <div className="small"><b>{h.clubs.join(", ")}</b></div>
+                  <p className="small">{h.line}</p>
+                </article>
+              ))}
+            </div>
+          ) : <p className="muted small">No one is in yet.</p>}
+          {near.length > 0 && (
+            <div className="scroll" style={{ marginTop: 10 }}>
+              <table className="t">
+                <caption className="px" style={{ textAlign: "left", padding: "4px 0" }}>On the ballot</caption>
+                <thead><tr><th className="l">Player</th><th className="l">Club</th><th>Seasons</th><th>WAR</th><th>MVP</th><th>Cy</th><th className="l">Still</th></tr></thead>
+                <tbody>{near.map((c) => <tr key={c.key}><td className="name">{c.name}</td><td className="txt">{save.clubs.find((x) => x.id === c.club)?.name ?? c.club}</td><td>{c.seasons}</td><td>{c.war.toFixed(1)}</td><td>{c.mvps || ""}</td><td>{c.cys || ""}</td><td className="txt">{c.need}</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
       <section>
         <h2 style={{ fontSize: 24 }}>Champions</h2>
         <div className="scroll">
@@ -116,6 +148,7 @@ export function RecordBook({ save, current }: { save: LeagueSave; current?: Seas
                 <ul className="plain">{rec.awards.map((a) => <li key={a.title}><b>{a.title}:</b> {a.who}{a.club ? ` (${a.club})` : ""}{a.line ? ` · ${a.line}` : ""}</li>)}</ul>
                 <h3 style={{ fontSize: 18, marginTop: 8 }}>Leaders</h3>
                 <ul className="plain">{rec.leaders.filter((l) => l.rows.length).map((l) => <li key={l.stat}><b>{l.label}:</b> {l.rows[0]!.who} {fmtOf(l.stat)(l.rows[0]!.value)}</li>)}</ul>
+                <div style={{ marginTop: 8 }}><RecapButton save={save} rec={rec} mine={save.clubs.find((c) => c.human)?.id} /></div>
               </div>
             </div>
           </details>

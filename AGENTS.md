@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-110 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-119 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -139,8 +139,19 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   Balance open item: closer leverage is 1.8 in the engine and unpriced
   (D-108); Stars, Pen and Contact lead the CPU styles by up to 15 wins at 8
   seeds; priced value doesn't predict club wins (r about -0.1 to -0.2).
-- **Not built yet:** chat, server-run scheduled sims, trades, waivers, AAA,
-  injuries, Hall of Fame.
+- **League life (D-110 to D-119).** The live Supabase project is configured
+  and its public key is in `apps/web/src/online/config.ts` (D-111). Trades
+  (CPU and friends, cash, review or vote, deadline), releases, signings and
+  waivers as a deterministic moves log (`apps/web/src/game/moves.ts`);
+  injuries, off by default (`packages/season/src/injury.ts`); league chat and
+  shared box scores (`chat` and `boxes` tables); a player-season page with
+  game logs; a Hall of Fame by league career; a seven-game series mode
+  (`season.games` 0, the "series" preset); a shareable season-recap PNG; one
+  person running several clubs and self-trades, both off by default. Any
+  member's device plays scheduled days that are due, on one league clock.
+- **Not built yet:** a true server job for scheduled sims (nothing plays while
+  nobody has the league open; D-118 says what it needs), giving a club back
+  to the CPU on screen, AAA, a luxury tax, dynasty seasons.
 
 ## Priorities, in order
 

@@ -229,7 +229,7 @@ export function canStart(save: LeagueSave, pool: Pool): { ok: boolean; problems:
 export function startSeason(save: LeagueSave, pool: Pool, data: GameData): LeagueSave {
   const clubs = seasonClubs(save, pool, data);
   const season = createSeason({ clubs, settings: seasonSettings(save.settings), seed: save.seed });
-  const clock = save.settings.season.advance === "scheduled" ? { start: Date.now(), done: 0 } : undefined;
+  const clock = save.settings.season.advance === "scheduled" ? { start: Date.now(), done: 0, tz: new Date().getTimezoneOffset() } : undefined;
   const started: LeagueSave = { ...save, phase: "season", season, clock, tx: [], done: [], clubs: save.clubs.map((c) => ({ ...c, capAdj: undefined })) };
   // No regular season (a series, D-112): straight to the playoffs.
   if (save.settings.season.games === 0) {
@@ -375,6 +375,7 @@ function startPostseason(save: LeagueSave, pool: Pool, data: GameData): LeagueSa
   const series: SeriesState[] = pairings(alive, p.byes, 0, p.reseed).map(([a, b]) => ({ round: 0, a: a.club, b: b.club, seedA: a.seed, seedB: b.seed, bestOf: p.rounds[0] ?? 7, winsA: 0, winsB: 0, games: [] }));
   const post: Postseason = { state, seeds: sd, series, round: 0 };
   const names = sd.map((ci, i) => `${i + 1}. ${save.clubs[ci]!.name}`).join(", ");
+  if (save.settings.season.games === 0) return { ...save, phase: "post", post };
   return { ...save, phase: "post", post, news: [{ day: lastDay(save), kind: "league", clubs: sd.map((i) => save.clubs[i]!.id), text: `The regular season is over. Playoff seeds: ${names}.` }, ...save.news] };
 }
 

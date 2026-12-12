@@ -97,7 +97,7 @@ export function Moves() {
         <Log save={save} />
       </section>
       {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={s} teams={g.data!.teams} pool={pool} /></Sheet>}
-      <p className="help" style={{ marginTop: 16 }}>Deadline: game day {deadlineDay(save)}. Today is game day {day}. A traded player's playing time and rest go with him; his stats stay with the club he earned them for.</p>
+      <p className="help" style={{ marginTop: 16 }}>Deadline: game day {deadlineDay(save) + 1}. Today is game day {day + 1}. A traded player's playing time and rest go with him; his stats stay with the club he earned them for.</p>
     </div>
   );
 }
@@ -271,7 +271,7 @@ function Signings({ save, me, onCard, onDone }: { save: LeagueSave; me: ClubSave
               const claimed = (save.tx ?? []).some((x) => x.kind === "claim" && x.card === w.card && x.club === me.id && !x.status);
               return (
                 <tr key={w.card}>
-                  <td className="name">{short(c)}</td><td>{posOf(c)}</td><td>{money(c.salary)}</td><td className="muted small">from the {club(save, w.from).abbr}, clears day {w.until}</td>
+                  <td className="name">{short(c)}</td><td>{posOf(c)}</td><td>{money(c.salary)}</td><td className="muted small">from the {club(save, w.from).abbr}, clears day {w.until + 1}</td>
                   <td>{w.from === me.id ? null : claimed ? <span className="muted small">Claimed</span> : <button className="btn small" disabled={!spot} title={spot ? "" : "Open a spot he can play first"} onClick={() => onDone(claim(save, pool, me.id, w.card, spot!.id), "Claim in. Worst record wins when he clears.")}>Claim</button>}</td>
                 </tr>
               );
@@ -302,7 +302,7 @@ function Injured({ save, me }: { save: LeagueSave; me: ClubSave }) {
           <tbody>
             {[...mineNow, ...now.filter((x) => !mineNow.includes(x))].map(([id, x]) => (
               <tr key={id} className={id.endsWith(`@${me.id}`) ? "me" : ""}>
-                <td className="name">{name(id)}</td><td className="l">{club(save, id.split("@")[1]!)?.abbr}</td><td className="l">{x.what}</td><td className="l">{injuryWords(x, last)} (back day {x.until})</td>
+                <td className="name">{name(id)}</td><td className="l">{club(save, id.split("@")[1]!)?.abbr}</td><td className="l">{x.what}</td><td className="l">{injuryWords(x, last)} (back day {x.until + 1})</td>
               </tr>
             ))}
           </tbody>

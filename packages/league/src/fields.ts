@@ -269,7 +269,7 @@ export const FIELDS: Field[] = [
   bool("social.chat", "League chat", "A message board and draft-room chat."),
   bool("social.newspaper", "The newspaper", "Game stories and weekly columns written from the play-by-play."),
   bool("social.awards", "Awards", "MVP, Ace of the Year, Gold Gloves, Skipper and Executive of the Year."),
-  bool("social.hallOfFame", "Hall of Fame", "Players and managers voted in over the league's history.", true),
+  bool("social.hallOfFame", "Hall of Fame", "Great league careers go in when a season ends: players by WAR and awards with one club, managers by titles.", true),
   bool("social.publicBoxScores", "Public box scores", "Anyone with the link can read box scores and standings.", true),
 
   // Activity
