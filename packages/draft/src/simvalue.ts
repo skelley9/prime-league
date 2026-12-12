@@ -28,6 +28,8 @@
  * drafted staff (or in a drafted league's runs per win) broke it.
  */
 import { DEFAULT_CONFIG, paProbabilities, type BattingCard, type EngineConfig, type LeagueContext, type PitchingCard } from "@prime/engine";
+import { hitterAvailability, pitcherAvailability, type UsageRules } from "./usage.js";
+import { isStarter } from "./positions.js";
 import type { Card, Pos } from "./types.js";
 
 /** Linear weights, runs relative to an average PA (modern scale), K BB HBP 1B 2B 3B HR OUT. */
@@ -59,6 +61,15 @@ export interface SimValueOptions {
   curve?: [number, number, number];
   /** Clubs in the league: the reference lineup is its best `teams x 9` hitters. 0 = linear weights. Default 12. */
   teams?: number;
+  /**
+   * The league's playing-time rules (D-094). With a cap, a card is worth only the share
+   * of an everyday job (or rotation turn, or relief role) its budget lets it fill, less
+   * `shortfall` wins for the rest of the job (no free replacement on a 25-man roster).
+   * Without one (cap 0 or unset), every card is priced as a full-timer.
+   */
+  usage?: UsageRules;
+  /** Wins lost per full season of a job a card can't play (default SHORTFALL). */
+  shortfall?: { bat: number; starter: number; reliever: number };
 }
 
 /** The environment hitters are priced in. */
@@ -205,9 +216,37 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
     out.pit = (perBF * bf + repl) / rpw;
   }
   const isPitcher = c.pos === "P";
-  out.war = (isPitcher && !c.twoWay ? 0 : out.bat ?? 0) + (out.pit ?? 0);
+  // A hitter's few innings count toward his value as they always have; only a
+  // pitcher (or a two-way card) is charged for the starts he can't make.
+  let pitForWar = out.pit;
+  if (opts.usage && opts.usage.cap > 0) {
+    // Playing time (D-094): a card is worth its share of a full job, and the
+    // rest of that job is not free. A 25-man roster has no replacement player
+    // waiting, so the missing time goes to a bench card or tired arm playing
+    // past his own budget: SHORTFALL wins per full season of a job.
+    const season = opts.usage.games / 162;
+    const short = opts.shortfall ?? SHORTFALL;
+    if (out.bat !== undefined) {
+      const a = hitterAvailability(c, opts.usage);
+      out.bat = out.bat * a - (1 - a) * short.bat * season;
+    }
+    if (out.pit !== undefined) {
+      const starter = isStarter(c);
+      const a = pitcherAvailability(c, opts.usage, starter);
+      pitForWar = out.pit * a;
+      out.pit = pitForWar - (1 - a) * (starter ? short.starter : short.reliever) * season;
+      if (isPitcher || c.twoWay) pitForWar = out.pit;
+    }
+  }
+  out.war = (isPitcher && !c.twoWay ? 0 : out.bat ?? 0) + (pitForWar ?? 0);
   return out;
 }
+
+/**
+ * Wins a club loses over a full season of a job its card can't play (D-094):
+ * the time goes to a bench bat or a tired arm past his own budget.
+ */
+export const SHORTFALL = { bat: 1.0, starter: 1.0, reliever: 0.7 };
 
 function positionShare(c: Card): Partial<Record<Pos, number>> {
   const field = Object.entries(c.posG).filter(([k]) => k !== "P") as [Pos, number][];

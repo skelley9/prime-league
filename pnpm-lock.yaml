@@ -35,6 +35,15 @@ importers:
         specifier: workspace:*
         version: link:../engine
 
+  packages/season:
+    dependencies:
+      '@prime/draft':
+        specifier: workspace:*
+        version: link:../draft
+      '@prime/engine':
+        specifier: workspace:*
+        version: link:../engine
+
   packages/validation:
     dependencies:
       '@prime/draft':

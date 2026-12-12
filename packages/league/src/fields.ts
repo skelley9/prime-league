@@ -129,8 +129,8 @@ export const FIELDS: Field[] = [
   { path: "roster.minPositionPlayers", label: "Position players at least", help: "Hitters a club must carry.", kind: "int", min: 9, max: 30, more: true },
   { path: "roster.minPitchers", label: "Pitchers at least", help: "Pitchers a club must carry.", kind: "int", min: 5, max: 20, more: true },
   bool("roster.coverPositions", "Cover every position", "At least one player who has played each of C, 1B, 2B, 3B, SS, LF, CF and RF."),
-  { path: "roster.minRealPa", label: "Real plate appearances at least", help: "The hitters' real seasons must add up to this. Stops a club of 60-PA flukes.", kind: "int", min: 0, max: 8000, step: 100, more: true },
-  { path: "roster.minRealIp", label: "Real innings at least", help: "The pitchers' real seasons must add up to this many innings.", kind: "int", min: 0, max: 2000, step: 50, more: true },
+  { path: "roster.minRealPa", label: "Real plate appearances at least", help: "The hitters' real plate appearances, at a 162-game pace, must add up to this. Stops a club of 60-PA flukes.", kind: "int", min: 0, max: 8000, step: 100, more: true },
+  { path: "roster.minRealIp", label: "Real innings at least", help: "The pitchers' real innings, at a 162-game pace, must add up to this.", kind: "int", min: 0, max: 2000, step: 50, more: true },
   { path: "roster.rotation", label: "Starting rotation", help: "Starters who take turns. Four-man rotations tire arms faster.", kind: "int", min: 3, max: 6, more: true },
   { path: "roster.reserve", label: "Reserve (AAA) slots", help: "Extra players outside the cap who can be called up. 0 is off.", kind: "int", min: 0, max: 15, more: true },
 
@@ -164,7 +164,7 @@ export const FIELDS: Field[] = [
   { path: "season.simHours", label: "Sim times", help: "Hours (league time zone) when each day's games are played.", kind: "hours", more: true },
   { path: "season.seriesLength", label: "Series length", help: "Games in a row against the same club.", kind: "int", min: 1, max: 5, more: true },
   bool("season.allStarBreak", "All-Star Game", "A midseason game between the league's best, voted by managers.", true),
-  { path: "season.usageCap", label: "Playing-time cap", help: "A card can play this share of its real season, scaled to the schedule. 1.1 = 10% over; 0 = no cap.", kind: "share", min: 0, max: 2, step: 0.05, more: true },
+  { path: "season.usageCap", label: "Playing-time cap", help: "A card can play this share of its real season (at a 162-game pace), scaled to the schedule. 1.25 = 25% over; past it he plays tired. 0 = no cap.", kind: "share", min: 0, max: 2, step: 0.05, more: true },
 
   // Playoffs
   { path: "playoffs.teams", label: "Playoff clubs", help: "How many clubs get in. 0 crowns the best record.", kind: "int", min: 0, max: 16 },

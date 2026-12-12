@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import type { Card, Pos } from "@prime/draft";
+import type { LeagueContext } from "@prime/engine";
+import { createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
+
+const BASE = [0.23, 0.085, 0.011, 0.14, 0.045, 0.005, 0.035, 0.449];
+const CTX: LeagueContext = {
+  rates: BASE, pitRates: BASE, roePerBipOut: 0.012, wpPbBkPerPA: 0.008, sbPerPA: 0.012, gidpPerPA: 0.02,
+  startOuts: 16, reliefOutsPerApp: 3.3, bfPerOut: 1.42,
+};
+
+/** Rates nudged by `edge` (positive = better) on walks, homers and strikeouts. */
+const tilt = (edge: number, bat: boolean) => {
+  const r = [...BASE];
+  const s = bat ? 1 : -1;
+  r[0] = BASE[0]! * (1 - s * edge);
+  r[1] = BASE[1]! * (1 + s * edge);
+  r[6] = BASE[6]! * (1 + s * edge);
+  r[7] = 1 - r.slice(0, 7).reduce((a, b) => a + b, 0);
+  return r;
+};
+
+let n = 0;
+function hitter(pos: Pos, opts: { edge?: number; pa?: number; bats?: "L" | "R" } = {}): Card {
+  const id = `h${n++}`;
+  return {
+    id, person: id, year: 2000, name: id, bats: opts.bats ?? "R", throws: "R", pos, lg: "AL", war: 2 + 10 * (opts.edge ?? 0),
+    batWar: 2 + 10 * (opts.edge ?? 0), salary: 5, twoWay: false, g162: 150, stints: [["XXX", "AL", 150]], posG: { [pos]: 140 },
+    pa: opts.pa ?? 620, bat: { rates: tilt(opts.edge ?? 0, true), base: BASE, speed: 0, sbAtt: 0.05, sbSucc: 0.7, ratings: {} },
+  };
+}
+function pitcher(role: "SP" | "RP", opts: { edge?: number; ip?: number } = {}): Card {
+  const id = `p${n++}`;
+  const sp = role === "SP";
+  return {
+    id, person: id, year: 2000, name: id, bats: "R", throws: "R", pos: "P", lg: "AL", war: 2 + 10 * (opts.edge ?? 0), pitWar: 2 + 10 * (opts.edge ?? 0),
+    salary: 5, twoWay: false, g162: 32, stints: [["XXX", "AL", 162]], posG: { P: sp ? 32 : 65 }, ip: opts.ip ?? (sp ? 190 : 65),
+    pline: { g: sp ? 32 : 65, gs: sp ? 32 : 0 },
+    pit: { rates: tilt(opts.edge ?? 0, false), base: BASE, startOuts: sp ? 17 : undefined, reliefOuts: sp ? undefined : 3.5, bfPerOut: 1.42, ratings: {} },
+  };
+}
+const FIELD: Pos[] = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
+function club(id: string, extra: Card[] = [], edge = 0): SeasonClub {
+  const lineup = [...FIELD.map((p) => hitter(p, { edge })), hitter("1B", { edge })];
+  const bench = [hitter("C"), hitter("SS"), hitter("CF"), hitter("1B")];
+  const staff = [...Array.from({ length: 5 }, () => pitcher("SP", { edge })), ...Array.from({ length: 8 }, () => pitcher("RP", { edge }))];
+  return { id, name: id, roster: [...lineup, ...bench, ...staff, ...extra] };
+}
+const SETTINGS: SeasonSettings = { games: 60, seriesLength: 3, dh: true, usageCap: 1.1, fatigue: true, platoon: true, rotation: 5 };
+
+describe("schedule", () => {
+  it("every club plays its games, one a day, home and away balanced", () => {
+    for (const clubs of [4, 7, 12]) {
+      const s = makeSchedule(clubs, { games: 60, seriesLength: 3, seed: 1 });
+      const g = new Array(clubs).fill(0), h = new Array(clubs).fill(0);
+      const perDay = new Map<number, Set<number>>();
+      for (const x of s) {
+        g[x.away]++; g[x.home]++; h[x.home]++;
+        const d = perDay.get(x.day) ?? new Set();
+        expect(d.has(x.away) || d.has(x.home)).toBe(false);
+        d.add(x.away).add(x.home);
+        perDay.set(x.day, d);
+      }
+      expect(g.every((v) => v === 60), `${clubs}: ${g}`).toBe(true);
+      expect(Math.max(...h) - Math.min(...h), `${clubs}: ${h}`).toBeLessThanOrEqual(8);
+    }
+  });
+});
+
+describe("playing time", () => {
+  it("budgets scale the real season to the schedule and the cap", () => {
+    const c = hitter("SS", { pa: 30 });
+    expect(paBudget(c, { cap: 1.1, games: 162 })).toBeCloseTo(1.1 * 30 * (150 / 150), 5);
+    expect(paBudget(c, { cap: 0, games: 162 })).toBe(Infinity);
+    expect(hitterAvailability(c, { cap: 1.1, games: 162 })).toBeLessThan(0.05);
+    expect(hitterAvailability(hitter("SS", { pa: 700 }), { cap: 1.1, games: 162 })).toBe(1);
+    expect(pitcherAvailability(pitcher("SP", { ip: 60 }), { cap: 1, games: 162, rotation: 5 }, true)).toBeLessThan(0.5);
+  });
+
+  it("a 30-PA hot streak plays about his budget; with no cap he plays every day", () => {
+    const star = hitter("SS", { edge: 0.4, pa: 30 });
+    const mk = () => [club("A", [star]), club("B"), club("C"), club("D")];
+    // Make the star the club's shortstop in its depth chart.
+    const capped = runSeason({ clubs: mk().map((c) => (c.id === "A" ? { ...c, depth: { lineup: depthWith(c, star) } } : c)), settings: SETTINGS, seed: 3, context: CTX });
+    const budget = paBudget(star, { cap: 1.1, games: 60 });
+    expect(capped.bat[star.id]?.PA ?? 0).toBeLessThanOrEqual(budget + 6);
+    const free = runSeason({ clubs: mk().map((c) => (c.id === "A" ? { ...c, depth: { lineup: depthWith(c, star) } } : c)), settings: { ...SETTINGS, usageCap: 0, fatigue: false }, seed: 3, context: CTX });
+    expect(free.bat[star.id]!.GS).toBe(60);
+  });
+});
+
+function depthWith(c: SeasonClub, star: Card) {
+  const field = c.roster.filter((x) => x.bat && x.pos !== "P").slice(0, 9);
+  return field.map((x, i) => (i === 4 ? { id: star.id, pos: "SS" as Pos } : { id: x.id, pos: (i === 8 ? "DH" : FIELD[i]) as Pos }));
+}
+
+describe("fatigue", () => {
+  const clubs = [club("A"), club("B"), club("C"), club("D"), club("E"), club("F")];
+  const gs = new Map<string, number[]>();
+  const relief = new Map<string, number[]>();
+  const st = createSeason({ clubs, settings: SETTINGS, seed: 9 });
+  simDays(st, {
+    clubs, context: CTX, days: Infinity,
+    onGame: (g, r) => {
+      for (const box of [r.away, r.home]) for (const l of box.pitching) {
+        const m = l.GS ? gs : relief;
+        m.set(l.id, [...(m.get(l.id) ?? []), g.day]);
+      }
+    },
+  });
+
+  it("starters get four days of rest unless no one else is rested", () => {
+    let short = 0, total = 0;
+    for (const days of gs.values()) for (let i = 1; i < days.length; i++) { total++; if (days[i]! - days[i - 1]! < 5) short++; }
+    expect(total).toBeGreaterThan(100);
+    expect(short / total).toBeLessThan(0.05);
+  });
+
+  it("no reliever pitches three days in a row", () => {
+    for (const days of relief.values()) {
+      const set = new Set(days);
+      for (const d of days) expect(set.has(d - 1) && set.has(d - 2), `${days}`).toBe(false);
+    }
+  });
+
+  it("catchers rest; with fatigue off they never do", () => {
+    const catcher = st.depth[0]!.lineup.find((l) => l.pos === "C")!.id;
+    expect(st.bat[catcher]!.GS).toBeLessThan(57);
+    expect(st.bat[catcher]!.GS).toBeGreaterThan(40);
+    const off = runSeason({ clubs, settings: { ...SETTINGS, fatigue: false, usageCap: 0 }, seed: 9, context: CTX });
+    expect(off.bat[catcher]!.GS).toBe(60);
+  });
+
+  it("standings add up and scoring is in a real range", () => {
+    const t = table(st);
+    expect(t.reduce((s, r) => s + r.w, 0)).toBe(t.reduce((s, r) => s + r.l, 0));
+    const rpg = t.reduce((s, r) => s + r.rs, 0) / (st.games.length * 2);
+    expect(rpg).toBeGreaterThan(3);
+    expect(rpg).toBeLessThan(6.5);
+  });
+});
+
+describe("state", () => {
+  it("a season stored as JSON and resumed plays out exactly like one run straight through", () => {
+    const clubs = [club("A"), club("B"), club("C"), club("D")];
+    const straight = runSeason({ clubs, settings: SETTINGS, seed: 5, context: CTX });
+    let st = createSeason({ clubs, settings: SETTINGS, seed: 5 });
+    st = simDays(st, { clubs, context: CTX, days: 17 });
+    st = JSON.parse(JSON.stringify(st));
+    st = simDays(st, { clubs, context: CTX, days: Infinity });
+    expect(st.standings).toEqual(straight.standings);
+    expect(st.games.length).toBe(straight.games.length);
+  });
+
+  it("better clubs outscore their opponents more", () => {
+    const clubs = [club("Good", [], 0.15), club("B"), club("C"), club("D"), club("Bad", [], -0.15), club("F")];
+    const st = runSeason({ clubs, settings: { ...SETTINGS, games: 90 }, seed: 11, context: CTX });
+    const byRd = [...st.standings].sort((a, b) => (b.rs - b.ra) - (a.rs - a.ra));
+    expect(byRd[0]!.club).toBe("Good");
+    expect(byRd[byRd.length - 1]!.club).toBe("Bad");
+    expect(table(st)[0]!.club).toBe("Good");
+  });
+});

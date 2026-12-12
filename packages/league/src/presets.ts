@@ -93,12 +93,14 @@ export const PRESETS: Preset[] = [
     id: "hardcore",
     name: "Hall of Fame Difficulty",
     tagline: "Tight cap, real wear and tear, smart rivals.",
-    pitch: "A $160M cap, injuries and fatigue on, playing-time capped at each card's real season, and Hall of Fame CPU clubs filling every empty seat.",
+    pitch: "A $160M cap, injuries and fatigue on, playing-time capped at each card's real season (so the real-volume minimums rise to 5,600 PA and 1,350 innings), and Hall of Fame CPU clubs filling every empty seat.",
     length: "About 8 weeks",
     over: {
       basics: { cpuDifficulty: "hof" },
       economy: { cap: 160 },
       rules: { injuries: true, fatigue: true },
+      // At 100% of real playing time the minimums have to cover a whole season themselves.
+      roster: { minRealPa: 5600, minRealIp: 1350 },
       season: { usageCap: 1.0 },
     },
   },

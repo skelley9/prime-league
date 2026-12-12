@@ -137,6 +137,20 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
   // Measured against the most pitchers a legal roster can carry, not the minimum.
   const maxPitchers = r.active - r.minPositionPlayers;
   if (r.minRealIp > maxPitchers * 180) warn("roster.minRealIp", `${r.minRealIp.toLocaleString("en-US")} real innings from at most ${maxPitchers} pitchers means a staff of workhorses.`);
+  // Playing time (D-094): can the minimums cover a season under the cap?
+  // At a 162-game pace a club bats about 38 times a game (36 without the DH)
+  // and pitches 9 innings; 90% of that is the floor before regulars wear out.
+  const cap = s.season.usageCap;
+  if (cap > 0) {
+    const needPa = 162 * (s.rules.dh ? 38.25 : 36.5), needIp = 162 * 9;
+    const capFor = (min: number, need: number) => Math.ceil((0.9 * need) / min / 0.05) * 0.05;
+    if (r.minRealPa > 0 && r.minRealPa * cap < 0.9 * needPa)
+      warn("roster.minRealPa", `With a ${Math.round(cap * 100)}% playing-time cap, ${r.minRealPa.toLocaleString("en-US")} real PA covers ${Math.round((r.minRealPa * cap / needPa) * 100)}% of a season's plate appearances: a club built to the minimum runs out of rested hitters.`, { label: `Cap at ${Math.round(capFor(r.minRealPa, needPa) * 100)}%`, set: [["season.usageCap", capFor(r.minRealPa, needPa)]] });
+    if (r.minRealIp > 0 && r.minRealIp * cap < 0.9 * needIp)
+      warn("roster.minRealIp", `With a ${Math.round(cap * 100)}% playing-time cap, ${r.minRealIp.toLocaleString("en-US")} real innings covers ${Math.round((r.minRealIp * cap / needIp) * 100)}% of a season: a staff built to the minimum pitches tired.`, { label: `Cap at ${Math.round(capFor(r.minRealIp, needIp) * 100)}%`, set: [["season.usageCap", capFor(r.minRealIp, needIp)]] });
+    if (!r.minRealPa && !r.minRealIp)
+      info("season.usageCap", "No real-volume minimum: a club can draft part-timers and run short of rested players. Prices already charge for the time a card can't play.");
+  }
   if (r.rotation === 4 && s.rules.fatigue) info("roster.rotation", "A four-man rotation with fatigue on: starters tire by August unless they were real workhorses.");
 
   // Draft.
@@ -223,7 +237,7 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   out.push(`Games are played in ${env}, ${s.rules.dh ? "with" : "without"} the DH. Era adjustment ${Math.round(s.rules.eraBlend * 100)}%: ${s.rules.eraBlend >= 0.7 ? "a player is judged against his own league, so every era competes" : "raw stat lines carry more weight, so high-scoring eras gain"}.`);
   if (s.rules.parkStrength !== 1) out.push(`Park effects at ${Math.round(s.rules.parkStrength * 100)}% of real.`);
   if (s.rules.chaos !== 1) out.push(s.rules.chaos < 1 ? "Less luck than real baseball: the better club wins more often." : "More luck than real baseball: upsets come more often.");
-  if (s.season.usageCap > 0) out.push(`Playing-time cap: a card can play ${Math.round(s.season.usageCap * 100)}% of its real season, scaled to ${s.season.games} games. A 120-inning reliever can't start every fifth day.`);
+  if (s.season.usageCap > 0) out.push(`Playing-time cap: a card can play ${Math.round(s.season.usageCap * 100)}% of its real season, scaled to ${s.season.games} games. Past it he plays tired. A 120-inning reliever can't start every fifth day.`);
   if (s.dynasty.on) out.push(`Dynasty: keep ${s.dynasty.keepers} each spring; kept salaries rise ${Math.round(s.dynasty.keeperRaise * 100)}% a season.`);
   return out;
 }

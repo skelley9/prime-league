@@ -73,7 +73,7 @@ needs no learning, and changes what that format gets wrong:
 | | Classic open league | Standard here |
 |---|---|---|
 | Roster | 25; all 8 positions; 12+ hitters, 6+ pitchers | Same |
-| Real playing time | 4,800 PA and 1,200 IP from real seasons | Same, plus a per-card playing-time cap (110% of the real season, scaled to the schedule), so a 30-AB hot streak cannot play every day and no card plays far beyond its real workload (the season simulator that enforces it is being built) |
+| Real playing time | 4,800 PA and 1,200 IP from real seasons | Same minimums, counted at a 162-game pace so short schedules aren't punished, plus a per-card playing-time cap (125% of the real season, scaled to the schedule). A 30-AB hot streak can't play every day, no card plays far beyond its real workload, and prices charge for the time a card can't play ([SEASON.md](SEASON.md), D-094) |
 | Eligible seasons | 50 AB or 25 IP | Same by default; adjustable, down to everyone |
 | Draft | Open, first come first served | Same by default; snake, auction or open, with style-based auto-fill for any open slots |
 | Prices | Set from the real season's stats | From what the card is worth in this sim, in this league's environment (D-085, D-088), so no style of club runs away with it |
@@ -93,3 +93,14 @@ changed settings behind a disclosure. The source of truth is
 Card types: **Any season** (default: every season is its own card, and a
 person can be drafted once per league), **Peak season** (one card per career),
 **Career average** (one card per career, averaged; the career pool is not built yet).
+
+## From settings to the draft and season (D-094)
+
+The draft and the season read the league's settings like this:
+
+| Setting | Auto-fill `RosterRules` | Season `SeasonSettings` / pricing |
+|---|---|---|
+| `roster.minRealPa` | `minPa` (162-game pace PA) | |
+| `roster.minRealIp` | `minOuts` = innings × 3 | |
+| `season.usageCap`, `season.games`, `roster.rotation` | `usage: { cap, games, rotation }` | `usageCap`, `games`, `rotation`; `repriceForSim(..., { usage })` |
+| `rules.fatigue`, `rules.platoon`, `rules.dh` | `dh` | `fatigue`, `platoon`, `dh` |

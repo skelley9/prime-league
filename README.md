@@ -16,7 +16,9 @@ Phase 2. See [docs/PLAN.md](docs/PLAN.md).
 | `etl/` | Python ETL: fetch (checksum-locked), build the versioned dataset, integrity checks |
 | `packages/engine` | TypeScript simulation engine (deterministic, no dependencies) |
 | `packages/validation` | Season replay harness and error report |
-| `packages/draft` | Card search ("1986 red sox"), roster auto-fill with styles, lineup builder |
+| `packages/draft` | Card search ("1986 red sox"), roster auto-fill with styles, lineup builder, playing-time rules |
+| `packages/league` | League settings, presets, validation, create/invite/join |
+| `packages/season` | Season simulator: schedule, depth charts, daily manager, rest, playing-time budgets, standings |
 | `validation/` | Suites, targets, committed baselines |
 | `docs/` | Plan, engine, value metric, park factors, validation |
 | `DECISIONS.md` | Running log of design decisions |
@@ -70,6 +72,15 @@ means" summary before saving; eight presets (Standard, Quick Play, Dynasty,
 Dead Ball Era, Golden Age, Hall of Fame Difficulty, Solo Season and the
 peak-season league); create, invite by code or link, join, approve, co-manage,
 leave and take over. See [docs/LEAGUES.md](docs/LEAGUES.md).
+
+**Season simulator** (`packages/season`): a whole league season on the engine
+(12 clubs, 162 games in about a second). It covers the schedule, CPU depth
+charts and a daily manager that rests catchers and regulars, keeps starters on
+four days' rest and doesn't burn out relievers. Every card has a playing-time
+budget from its real workload. A 30-PA hot streak is a regularized card that
+can start about nine games. A 900-PA season plays every day and no more.
+Prices charge for the time a card can't play. Stamina/fatigue and the
+playing-time cap are separate league switches. See [docs/SEASON.md](docs/SEASON.md).
 
 **Balance harness v1** (`pnpm balance:styles`): 19 auto-filled clubs, one per
 style, play a round robin under one cap. Over 82,080 games it showed the

@@ -54,6 +54,19 @@ describe("settings schema", () => {
     expect(isValid(s), JSON.stringify(validate(s).filter((i) => i.level === "error"))).toBe(true);
   });
 
+  it("playing-time cap: the minimums must cover a season, and the fix makes them", () => {
+    let s = fromPreset("standard", "Test");
+    expect(s.season.usageCap).toBe(1.25);
+    s = setPath(s, "season.usageCap", 1.0);
+    const issue = validate(s).find((i) => i.path === "roster.minRealPa" && i.level === "warning");
+    expect(issue?.message).toMatch(/runs out of rested hitters/);
+    s = applyFix(s, issue!.fix!);
+    expect(s.season.usageCap).toBeGreaterThan(1.1);
+    expect(validate(s).filter((i) => i.path.startsWith("roster.minReal"))).toEqual([]);
+    // No cap, no warning.
+    expect(validate(setPath(s, "season.usageCap", 0)).filter((i) => i.path.startsWith("roster.minReal"))).toEqual([]);
+  });
+
   it("brackets: 6 clubs with 2 byes is 3 rounds; 6 with 1 is not a bracket", () => {
     expect(bracketRounds(6, 2)).toBe(3);
     expect(bracketRounds(6, 1)).toBeNull();

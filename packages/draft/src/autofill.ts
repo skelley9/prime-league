@@ -20,6 +20,7 @@ import type { Filters, Pool } from "./pool.js";
 import { styleById, type Style, type SlotGroup, type StyleEnv, type StyleParams } from "./styles.js";
 import { teamKey, type TeamIndex } from "./teams.js";
 import { clubSeasons, FIELD_POSITIONS, type Card, type Pos } from "./types.js";
+import { hitterAvailability, paceOuts, pacePa, pitcherAvailability, type UsageRules } from "./usage.js";
 
 export interface RosterRules {
   dh: boolean;
@@ -34,6 +35,19 @@ export interface RosterRules {
   minSalary: number;
   /** Salary curve $M = a + b W + c W^2 the pool was priced with (default the value model's v0). */
   salaryCurve?: [number, number, number];
+  /**
+   * The hitters' real plate appearances, at a 162-game pace (`pacePa`), must add
+   * up to at least this (D-094). 0 or absent: no minimum.
+   */
+  minPa?: number;
+  /** The pitchers' real outs, at a 162-game pace (`paceOuts`), must add up to at least this. */
+  minOuts?: number;
+  /**
+   * The league's playing-time rules, when it caps them. A style's lean then
+   * counts only for the share of the job a card can fill: a 30-PA slugger
+   * brings his power to a week of games, not a season.
+   */
+  usage?: UsageRules;
 }
 
 export const DEFAULT_RULES: RosterRules = { dh: true, bench: 4, rotation: 5, bullpen: 8, cap: 200, minSalary: 0.5 };
@@ -123,7 +137,8 @@ interface ActiveStyle { style: Style; weight: number; env: StyleEnv }
 export function winsAt(c: Card, slot: Slot): { wins: number; note?: string } | null {
   if (!eligible(c, slot.pos)) return null;
   const pw = c.pitWar ?? c.war, bw = c.batWar ?? c.war;
-  if (slot.group === "rotation") return { wins: pw };
+  // A reliever stretched into the rotation lasts a few innings a start (D-094).
+  if (slot.group === "rotation") return isStarter(c) ? { wins: pw } : { wins: Math.min(0.5 * pw, pw), note: "reliever in the rotation" };
   if (slot.group === "closer" || slot.group === "bullpen") {
     if (!c.pit) return null;
     return isStarter(c) ? { wins: 0.45 * pw, note: "starter in relief" } : { wins: pw };
@@ -248,14 +263,21 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
   const primary = filtered?.length ? filtered : req.pool.cards;
   const filterEmpty = !!req.filters && !filtered?.length;
 
+  const usage = rules.usage && rules.usage.cap > 0 ? rules.usage : null;
+  const share = (c: Card, g: SlotGroup) =>
+    !usage ? 1
+    : g === "lineup" || g === "bench" ? hitterAvailability(c, usage)
+    : pitcherAvailability(c, usage, g === "rotation");
   const lean = (c: Card, g: SlotGroup): { wins: number; why: string[] } => {
     let w = 0;
     const why: string[] = [];
+    const avail = active.some((a) => a.style.lean) ? share(c, g) : 1;
     for (const a of active) {
       if (!a.style.lean) continue;
       const l = a.style.lean(c, g, a.env);
-      w += l.wins * a.weight * (active.length > 1 ? 1.4 : 1); // a blend keeps most of each lean
-      if (l.why && l.wins * a.weight > 0.3) why.push(l.why);
+      const lw = l.wins * avail;
+      w += lw * a.weight * (active.length > 1 ? 1.4 : 1); // a blend keeps most of each lean
+      if (l.why && lw * a.weight > 0.3) why.push(l.why);
     }
     return { wins: w, why };
   };
@@ -364,6 +386,58 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
     result.push({ slot: s, card: got.card, locked: false, wins: got.wins, why: [], outsideFilter: outside || filterEmpty || undefined });
   }
 
+  // Workload minimums (D-094): swap the cards that add the most real playing
+  // time for the least value until the club is legal.
+  const MIN_GROUPS: [string[], number, (c: Card) => number, string][] = [
+    [["lineup", "bench"], rules.minPa ?? 0, pacePa, "plate appearances"],
+    [["rotation", "closer", "bullpen"], rules.minOuts ?? 0, paceOuts, "outs"],
+  ];
+  for (const [groups, need, work, unit] of MIN_GROUPS) {
+    if (need <= 0) continue;
+    let have = result.reduce((t, p) => t + (groups.includes(p.slot.group) ? work(p.card) : 0), 0);
+    for (let iter = 0; iter < 40 && have < need - 1e-9; iter++) {
+      let best: { i: number; card: Card; wins: number; score: number; gain: number } | null = null;
+      for (let i = 0; i < result.length; i++) {
+        const p = result[i]!;
+        if (p.locked || !groups.includes(p.slot.group)) continue;
+        const m = imp.get(p.slot.id)!;
+        const cur = m * (p.wins + lean(p.card, p.slot.group).wins);
+        const was = work(p.card);
+        const l = listFor(p.slot);
+        for (const c of p.outsideFilter ? l.all : l.inFilter) {
+          const now = work(c);
+          if (now <= was + 1 || c.salary > p.card.salary + budget + 1e-9 || usedPersons.has(c.person)) continue;
+          const w = winsAt(c, p.slot)!.wins;
+          const gain = Math.min(now - was, need - have);
+          // Value given up per 100 units of workload gained (negative = a free upgrade).
+          const score = (cur - m * (w + lean(c, p.slot.group).wins)) / gain * 100;
+          if (!best || score < best.score) best = { i, card: c, wins: w, score, gain: now - was };
+        }
+      }
+      if (!best) break;
+      const p = result[best.i]!;
+      usedPersons.delete(p.card.person);
+      usedPersons.add(best.card.person);
+      budget -= best.card.salary - p.card.salary;
+      result[best.i] = { ...p, card: best.card, wins: best.wins };
+      have += best.gain;
+    }
+    if (have < need - 1e-9) notes.push(`Couldn't reach the league's minimum of ${Math.round(need).toLocaleString("en-US")} real ${unit} (${Math.round(have).toLocaleString("en-US")}) with the money and players left.`);
+  }
+
+  // An upgrade may not take a club below a workload minimum it meets.
+  const workloads = () => MIN_GROUPS.map(([groups, , work]) => result.reduce((t, q) => t + (groups.includes(q.slot.group) ? work(q.card) : 0), 0));
+  let haveNow = workloads();
+  const keepsMinimum = (p: Pick, c: Card) => {
+    for (let g = 0; g < MIN_GROUPS.length; g++) {
+      const [groups, need, work] = MIN_GROUPS[g]!;
+      if (need <= 0 || !groups.includes(p.slot.group)) continue;
+      const have = haveNow[g]!;
+      if (have - work(p.card) + work(c) < Math.min(need, have) - 1e-9) return false;
+    }
+    return true;
+  };
+
   // Upgrade pass: spend what's left where it buys the most.
   for (let iter = 0; iter < 60 && budget > 0.25; iter++) {
     let best: { i: number; card: Card; wins: number; gain: number } | null = null;
@@ -375,6 +449,7 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
       const l = listFor(p.slot);
       for (const c of p.outsideFilter ? l.all : l.inFilter) {
         if (c.salary <= p.card.salary || c.salary > p.card.salary + budget + 1e-9 || usedPersons.has(c.person)) continue;
+        if (!keepsMinimum(p, c)) continue;
         const w = winsAt(c, p.slot)!.wins;
         const gain = (m * (w + lean(c, p.slot.group).wins) - cur) / (c.salary - p.card.salary);
         if (gain > MIN_UPGRADE && (!best || gain > best.gain)) best = { i, card: c, wins: w, gain };
@@ -386,6 +461,7 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
     usedPersons.add(best.card.person);
     budget -= best.card.salary - p.card.salary;
     result[best.i] = { ...p, card: best.card, wins: best.wins };
+    haveNow = workloads();
   }
 
   // Re-seat: the upgrade pass buys where the money is, which can leave the best
