@@ -12,7 +12,7 @@
  */
 import type { BatLine, Card, Hand, PitLine, Pos } from "@prime/draft";
 
-export const FORMAT = "pl-pool/2";
+export const FORMAT = "pl-pool/3";
 
 type Num = number | null;
 
@@ -20,8 +20,8 @@ export interface PackedPool {
   format: typeof FORMAT;
   dataset: string;
   mode: "season" | "prime";
-  /** [person id, name, bats, throws, career games at a 162 pace x10]. */
-  persons: [string, string, string, string, number][];
+  /** [person id, name, bats, throws, career games at a 162 pace x10, born, height in, weight lb, debut year]. */
+  persons: [string, string, string, string, number, string?, number?, number?, number?][];
   /** League baselines, rates x 1e6. */
   bases: number[][];
   n: number;
@@ -41,8 +41,8 @@ function fromRatios(q: number[], base: number[]): number[] {
 const q = (x: number | undefined | null, k: number): Num => (x === undefined || x === null ? null : Math.round(x * k));
 const uq = (x: unknown, k: number): number | undefined => (x === null || x === undefined ? undefined : (x as number) / k);
 
-const LINE_KEYS = ["ab", "h", "2b", "3b", "hr", "r", "rbi", "bb", "so", "sb"] as const;
-const PLINE_KEYS = ["g", "gs", "w", "l", "sv", "so", "bb", "hr", "h"] as const;
+const LINE_KEYS = ["ab", "h", "2b", "3b", "hr", "r", "rbi", "bb", "so", "sb", "g", "cs", "hbp", "sh", "sf", "ibb", "gidp", "opsPlus"] as const;
+const PLINE_KEYS = ["g", "gs", "w", "l", "sv", "so", "bb", "hr", "h", "cg", "sho", "gf", "r", "er", "wp", "hbp", "bk", "bf", "ibb", "eraPlus"] as const;
 const HIT_R = ["contact", "power", "eye", "avoid_k", "speed"] as const;
 const PIT_R = ["stuff", "control", "hr_avoid", "contact_mgmt", "stamina"] as const;
 const POS: Pos[] = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH", "P"];
@@ -53,7 +53,7 @@ export type WebCard = Card & { def?: DefGrades; fldRuns?: number };
 
 const COLS = [
   "person", "year", "pos", "lg", "age", "war", "batWar", "pitWar", "salary", "ovr", "twoWay", "g162", "stints", "posG", "pa", "outs",
-  "line", "obp", "pline", "era", "batQ", "batBase", "speed", "sbAtt", "sbSucc", "batR", "pitQ", "pitBase", "startOuts", "reliefOuts", "bfPerOut", "pitR",
+  "line", "obp", "pline", "era", "fip", "batQ", "batBase", "speed", "sbAtt", "sbSucc", "batR", "pitQ", "pitBase", "startOuts", "reliefOuts", "bfPerOut", "pitR",
   "def", "fldRuns", "team", "clubs",
 ] as const;
 type Col = (typeof COLS)[number];
@@ -78,7 +78,10 @@ export function encodePool(cards: WebCard[], opts: { dataset: string; mode: "sea
     let pi = personIdx.get(c.person);
     if (pi === undefined) {
       pi = persons.length;
-      persons.push([c.person, c.name, c.bats, c.throws, q(c.careerG162, 10) ?? 0]);
+      const b = c.bio ?? {};
+      const row: PackedPool["persons"][number] = [c.person, c.name, c.bats, c.throws, q(c.careerG162, 10) ?? 0];
+      if (b.born || b.ht || b.wt || b.debut) row.push(b.born ?? "", b.ht ?? 0, b.wt ?? 0, b.debut ?? 0);
+      persons.push(row);
       personIdx.set(c.person, pi);
     }
     const put = (k: Col, v: unknown) => cols[k].push(v === undefined ? null : v);
@@ -89,7 +92,7 @@ export function encodePool(cards: WebCard[], opts: { dataset: string; mode: "sea
     put("posG", POS.flatMap((p) => (c.posG[p] ? [POS.indexOf(p), c.posG[p]!] : [])));
     put("pa", c.pa ?? null); put("outs", c.ip === undefined ? null : Math.round(c.ip * 3));
     put("line", c.line ? LINE_KEYS.map((k) => c.line![k] ?? null) : null); put("obp", q(c.line?.obp, 1000));
-    put("pline", c.pline ? PLINE_KEYS.map((k) => c.pline![k] ?? null) : null); put("era", q(c.pline?.era, 100));
+    put("pline", c.pline ? PLINE_KEYS.map((k) => c.pline![k] ?? null) : null); put("era", q(c.pline?.era, 100)); put("fip", q(c.pline?.fip, 100));
     put("batQ", c.bat ? toRatios(c.bat.rates, stored(c.bat.base)) : null); put("batBase", base(c.bat?.base));
     put("speed", q(c.bat?.speed, 100)); put("sbAtt", q(c.bat?.sbAtt, 1e4)); put("sbSucc", q(c.bat?.sbSucc, 100));
     put("batR", c.bat ? HIT_R.map((k) => c.bat!.ratings[k] ?? null) : null);
@@ -116,7 +119,7 @@ export function decodePool(p: PackedPool, personsFrom?: PackedPool["persons"]): 
   const out: WebCard[] = new Array(p.n);
   for (let i = 0; i < p.n; i++) {
     const v = (k: Col) => { const x = C[k][i]; return x === undefined ? null : x; };
-    const [person, name, bats, throws, cg] = persons[v("person") as number]!;
+    const [person, name, bats, throws, cg, born, ht, wt, debut] = persons[v("person") as number]!;
     const year = v("year") as number;
     const lg = v("lg") as string;
     const stints = (v("stints") as (string | number)[][]).map(([t, g, l]) => [t as string, (l as string) ?? lg, g as number] as [string, string, number]);
@@ -129,6 +132,7 @@ export function decodePool(p: PackedPool, personsFrom?: PackedPool["persons"]): 
     };
     const set = <K extends keyof WebCard>(k: K, x: WebCard[K] | undefined) => { if (x !== undefined) c[k] = x; };
     set("age", (v("age") as number | null) ?? undefined);
+    if (born || ht || wt || debut) c.bio = { ...(born ? { born } : {}), ...(ht ? { ht } : {}), ...(wt ? { wt } : {}), ...(debut ? { debut } : {}) };
     set("batWar", uq(v("batWar"), 1000));
     set("pitWar", uq(v("pitWar"), 1000));
     set("ovr", (v("ovr") as number | null) ?? undefined);
@@ -154,6 +158,8 @@ export function decodePool(p: PackedPool, personsFrom?: PackedPool["persons"]): 
       PLINE_KEYS.forEach((k, j) => { if (pline[j] !== null) l[k] = pline[j]!; });
       const era = v("era") as number | null;
       if (era !== null) l.era = era / 100;
+      const fip = v("fip") as number | null;
+      if (fip !== null) l.fip = fip / 100;
       c.pline = l;
     }
     const bq = v("batQ") as number[] | null;

@@ -67,8 +67,10 @@ export function bracketRounds(teams: number, byes: number): number | null {
   return rounds;
 }
 
-function spreadHours(n: number): number[] {
+export function spreadHours(n: number): number[] {
   if (n >= 24) return Array.from({ length: 24 }, (_, i) => i);
+  // More than 13 sim times can't fit 9 AM to 9 PM on the hour: spread them round the clock.
+  if (n > 13) return Array.from({ length: n }, (_, i) => Math.floor((i * 24) / n));
   const start = 9, span = 12;
   return Array.from({ length: n }, (_, i) => Math.round(start + (n === 1 ? 0 : (span * i) / (n - 1))));
 }
@@ -134,6 +136,9 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
   if (r.minPositionPlayers + r.minPitchers > r.active) err("roster.active", `${r.minPositionPlayers} hitters and ${r.minPitchers} pitchers need ${r.minPositionPlayers + r.minPitchers} spots; the roster has ${r.active}.`, { label: `Roster of ${r.minPositionPlayers + r.minPitchers}`, set: [["roster.active", r.minPositionPlayers + r.minPitchers]] });
   const lineup = s.rules.dh ? 9 : 8;
   if (r.minPositionPlayers < lineup) err("roster.minPositionPlayers", `A lineup needs ${lineup} position players.`, { label: `Set to ${lineup}`, set: [["roster.minPositionPlayers", lineup]] });
+  if (r.maxPitchers > 0 && r.maxPitchers < r.minPitchers) err("roster.maxPitchers", `At most ${r.maxPitchers} pitchers is fewer than the ${r.minPitchers} a club must carry.`, { label: `At most ${r.minPitchers}`, set: [["roster.maxPitchers", r.minPitchers]] });
+  if (r.maxPitchers > 0 && r.maxPitchers < r.rotation + 2) err("roster.maxPitchers", `A ${r.rotation}-man rotation and a bullpen need at least ${r.rotation + 2} pitchers.`, { label: `At most ${r.rotation + 2}`, set: [["roster.maxPitchers", r.rotation + 2]] });
+  if (r.maxPitchers > 0 && r.active - r.maxPitchers > 30) warn("roster.maxPitchers", `${r.active - r.maxPitchers} position players on a ${r.active}-man roster: most of them will never play.`);
   if (r.rotation > r.minPitchers) err("roster.rotation", `A ${r.rotation}-man rotation needs at least ${r.rotation} pitchers.`, { label: `Pitchers at least ${r.rotation}`, set: [["roster.minPitchers", r.rotation]] });
   if (r.minRealPa > (r.active - r.minPitchers) * 600) warn("roster.minRealPa", `${r.minRealPa.toLocaleString("en-US")} real PA from at most ${r.active - r.minPitchers} hitters means nearly all of them must be full-time regulars.`);
   // Measured against the most pitchers a legal roster can carry, not the minimum.
@@ -231,6 +236,14 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   else if (s.draft.type === "auction") out.push(`Auction: ${picks} players nominated in turn; each club bids from a $${s.economy.cap}M budget, raises of $${s.draft.minRaise}M.`);
   else out.push("Instant draft: every club auto-drafts in its chosen style. Play starts today.");
 
+  out.push(s.draft.scouting === "stats" ? "Scouting: real stats only. You see every real line, OPS+, ERA+, bio and fielding history, and judge the players yourself; prices come from the sim." : s.draft.scouting === "grades" ? "Scouting: real stats plus 20-80 scouting grades." : "Scouting: real stats, grades and the sim's projected wins for every card (the easy setting).");
+  const r = s.roster;
+  if (r.maxPitchers > 0) out.push(`Rosters carry at most ${r.maxPitchers} pitchers${s.rules.dh ? ", with a designated hitter" : " and no DH: pitchers bat"}.`);
+  else if (!s.rules.dh) out.push("No DH: pitchers bat.");
+
+  if (s.season.advance === "manual") {
+    out.push(`${s.season.games} games, played when the commissioner presses play: a day, a week, a month or the rest of the season at once.`);
+  } else {
   // Season length.
   const days = Math.ceil(s.season.games / s.season.simsPerDay);
   const rounds = s.playoffs.teams > 1 ? s.playoffs.rounds : [];
@@ -238,6 +251,7 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   const total = days + playoffDays + (s.season.allStarBreak ? 1 : 0);
   const end = start ? new Date(start.getTime() + total * 86400000) : null;
   out.push(`${s.season.games} games at ${s.season.simsPerDay} a day: the regular season takes ${plural(days, "day")}; with the playoffs, about ${plural(total, "day")}${end ? `, ending around ${end.toLocaleDateString("en-US", { month: "long", day: "numeric" })}` : ""}.`);
+  }
   if (s.playoffs.teams > 1) {
     const series = s.playoffs.rounds.map((g) => `best of ${g}`).join(", then ");
     out.push(`Playoffs: top ${s.playoffs.teams}${s.playoffs.byes ? `, the top ${s.playoffs.byes} skip round one` : ""}; ${series}.`);

@@ -21,6 +21,9 @@ const townWord = (p: Place) => p.name.replace(/^Near /, "").replace(/\s+\d{5}$/,
 
 const LEAGUE_NAMES = ["Sunday Sandlot League", "Hot Stove League", "Lamplight League", "Back Porch Baseball", "Bleacher Club", "Scorecard Society"];
 
+/** The settings most leagues argue about first, up top on the review step (D-100). Everything else is below. */
+const BIG_SWITCHES = ["rules.dh", "draft.scouting", "season.games", "season.advance", "season.simsPerDay", "economy.cap"];
+
 export function NewLeague() {
   const g = useGame();
   const [step, setStep] = useState(0);
@@ -124,6 +127,12 @@ export function NewLeague() {
 
       {step === 2 && (
         <div className="stack" style={{ marginTop: 8 }}>
+          <div className="card stack">
+            <div className="px">The big switches</div>
+            <div className="fields">
+              {BIG_SWITCHES.map((p) => FIELDS.find((f) => f.path === p)).filter((f): f is (typeof FIELDS)[number] => !!f).map((f) => <FieldControl key={f.path} f={f} s={s} base={fromPreset(presetId, s.basics.name)} onChange={set} />)}
+            </div>
+          </div>
           <div className="board">
             <div className="px">{PRESETS.find((p) => p.id === presetId)?.name} · what this league is</div>
             <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>

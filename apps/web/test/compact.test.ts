@@ -29,6 +29,10 @@ describe.skipIf(!dir)("browser pool format (D-097)", () => {
       for (const k of ["ab", "h", "hr", "bb", "so", "sb"] as const) expect(b.line?.[k]).toBe(a.line?.[k]);
       if (a.line?.ab) expect(Math.abs(b.line!.avg! - a.line.avg!)).toBeLessThanOrEqual(0.0015);
       for (const k of ["w", "l", "sv", "so"] as const) expect(b.pline?.[k]).toBe(a.pline?.[k]);
+      for (const k of ["g", "cs", "hbp", "sf", "gidp", "opsPlus"] as const) expect(b.line?.[k]).toBe(a.line?.[k]);
+      for (const k of ["cg", "sho", "er", "bf", "eraPlus"] as const) expect(b.pline?.[k]).toBe(a.pline?.[k]);
+      if (a.pline?.fip !== undefined) expect(Math.abs(b.pline!.fip! - a.pline.fip)).toBeLessThanOrEqual(0.0051);
+      expect(b.bio).toEqual(a.bio);
       for (const side of ["bat", "pit"] as const) {
         const x = a[side], y = b[side];
         expect(!!y).toBe(!!x);

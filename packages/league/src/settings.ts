@@ -85,6 +85,8 @@ export interface LeagueSettings {
     active: number;
     minPositionPlayers: number;
     minPitchers: number;
+    /** Most pitchers a club may carry (MLB: 13 on a 26-man roster). 0 = no limit. */
+    maxPitchers: number;
     /** At least one player who can play each of the 8 fielding positions (real games there, or a move down the defensive spectrum). */
     coverPositions: boolean;
     /** Real-life volume the drafted cards must add up to. */
@@ -111,9 +113,18 @@ export interface LeagueSettings {
     openHours: number;
     /** Open draft: a commissioner's lock date (ISO, league time zone); "" = the season start. */
     lockDate: string;
+    /**
+     * What managers see when they pick (D-100). "stats": the real record only
+     * (lines, league-adjusted stats, bio, fielding history), as in WhatIfSports;
+     * "grades": plus 20-80 scouting grades; "full": plus the sim's projected wins.
+     * Prices are always shown; they come from the sim.
+     */
+    scouting: Scouting;
   };
   /** The season. */
   season: {
+    /** "scheduled": the league sims itself at its sim times (simsPerDay days per real day); "manual": the commissioner presses play. */
+    advance: "scheduled" | "manual";
     games: number;
     /** Simulated days per real day. */
     simsPerDay: number;
@@ -211,9 +222,9 @@ export const DEFAULTS: LeagueSettings = {
     minCareerGames: 0, minSeasonAb: 50, minSeasonIp: 25, duplicates: "perClub", excluded: [],
   },
   economy: { cap: 200, capType: "hard", luxuryTax: 0, floor: 0, minSalary: 0.5, scale: "sim", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true },
-  roster: { active: 25, minPositionPlayers: 12, minPitchers: 6, coverPositions: true, minRealPa: 4800, minRealIp: 1200, rotation: 5, reserve: 0 },
-  draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "" },
-  season: { games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },
+  roster: { active: 26, minPositionPlayers: 13, minPitchers: 6, maxPitchers: 13, coverPositions: true, minRealPa: 4800, minRealIp: 1200, rotation: 5, reserve: 0 },
+  draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "", scouting: "stats" },
+  season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },
   playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "game163" },
   rules: { dh: true, extraInningsRunner: false, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true },
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
@@ -222,6 +233,8 @@ export const DEFAULTS: LeagueSettings = {
   social: { chat: true, newspaper: true, awards: true, hallOfFame: true, publicBoxScores: true },
   activity: { autopilotAfterDays: 3, replaceInactive: true },
 };
+
+export type Scouting = "stats" | "grades" | "full";
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends (infer U)[] ? U[] : T[K] extends object ? DeepPartial<T[K]> : T[K] };
 

@@ -104,7 +104,7 @@ export function Club() {
           </section>
         );
       })}
-      {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={s} teams={data.teams} /></Sheet>}
+      {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={s} teams={data.teams} pool={pool} /></Sheet>}
       <div style={{ height: 24 }} />
     </div>
   );

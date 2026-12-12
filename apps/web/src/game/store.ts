@@ -47,6 +47,21 @@ export function summarize(s: LeagueSave): LeagueSummary {
 const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {
   // 0 -> 1: saves before versioning had no news list.
   0: (s) => ({ ...s, news: (s.news as unknown[]) ?? [], v: 1 }),
+  // 1 -> 2 (D-100): new settings. An old league keeps its roster as built (no
+  // pitcher limit) and its manual calendar (a scheduled one would sim weeks of
+  // games the moment it opened); scouting shows real stats, the new default.
+  1: (s) => {
+    const st = s.settings as Record<string, Record<string, unknown>>;
+    return {
+      ...s, v: 2,
+      settings: {
+        ...st,
+        roster: { maxPitchers: 0, ...st.roster },
+        draft: { scouting: "stats", ...st.draft },
+        season: { advance: "manual", ...st.season },
+      },
+    };
+  },
 };
 
 export function migrate(raw: unknown): LeagueSave {

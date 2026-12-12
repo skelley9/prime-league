@@ -74,7 +74,9 @@ export function leaguePool(cards: Card[], s: LeagueSettings, env: Environment, t
 export function rosterShape(s: LeagueSettings): { bench: number; rotation: number; bullpen: number } {
   const lineup = s.rules.dh ? 9 : 8;
   const hitters = Math.max(s.roster.minPositionPlayers, lineup + 4);
-  const pitchers = Math.max(s.roster.minPitchers, s.roster.active - hitters);
+  // MLB's limit (13 of 26) caps the staff; the spots it frees go to the bench (D-100).
+  const most = s.roster.maxPitchers > 0 ? s.roster.maxPitchers : Infinity;
+  const pitchers = Math.min(most, Math.max(s.roster.minPitchers, s.roster.active - hitters));
   const rotation = s.roster.rotation;
   return { bench: Math.max(1, s.roster.active - pitchers - lineup), rotation, bullpen: Math.max(1, pitchers - rotation) };
 }

@@ -31,11 +31,20 @@ export interface PitSide {
 export interface BatLine {
   ab?: number; h?: number; "2b"?: number; "3b"?: number; hr?: number; r?: number; rbi?: number;
   bb?: number; so?: number; sb?: number; avg?: number; obp?: number; slg?: number;
+  g?: number; cs?: number; hbp?: number; sh?: number; sf?: number; ibb?: number; gidp?: number;
+  /** League-adjusted (not park-adjusted) OPS+, 100 = league average. */
+  opsPlus?: number;
 }
 
 export interface PitLine {
   g?: number; gs?: number; w?: number; l?: number; sv?: number; so?: number; bb?: number; hr?: number; h?: number; era?: number;
+  cg?: number; sho?: number; gf?: number; r?: number; er?: number; wp?: number; hbp?: number; bk?: number; bf?: number; ibb?: number;
+  /** FIP on the league's ERA scale; league-adjusted (not park-adjusted) ERA+. */
+  fip?: number; eraPlus?: number;
 }
+
+/** Where and when a player came from: birthplace, height (in), weight (lb), debut year. */
+export interface Bio { born?: string; ht?: number; wt?: number; debut?: number }
 
 export interface Card {
   id: string;
@@ -73,6 +82,7 @@ export interface Card {
   ip?: number;
   line?: BatLine;
   pline?: PitLine;
+  bio?: Bio;
   bat?: BatSide;
   pit?: PitSide;
 }

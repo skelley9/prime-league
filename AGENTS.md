@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-099 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-100 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -59,7 +59,7 @@ in every way.
 | `packages/league` | Every league setting with help text, presets, validation with one-tap fixes, create/invite/join |
 | `packages/season` | Season simulator: schedule, CPU depth charts, daily manager (rest, rotation, bullpen), playing-time budgets, standings, JSON save/resume |
 | `packages/parks` | Ballpark builder model, SVG field, archetypes, "plays most like" |
-| `apps/web` | The playable game (D-097): Vite + React static app. New-league wizard, open draft room, club, season, live game, playoffs, leaders, park builder and park library, U.S. town picker; saves in IndexedDB. `pnpm --filter @prime/web data` exports the data, then `build` |
+| `apps/web` | The playable game (D-097): Vite + React static app. New-league wizard, open draft room with the GM player browser, club, season with its calendar, live game, playoffs, stats and award races, park builder and park library, U.S. town picker; saves in IndexedDB. `pnpm --filter @prime/web data` exports the data, then `build` |
 | `design/canvas` | Design prototype boards (title screen, player card, draft board, box score and more) |
 | `design/park-builder` | Interactive park builder page (`npx tsx design/park-builder/build.ts`) |
 | `docs/` | `DESIGN.md` (tokens, type, rules), `SEASON.md`, `PARK_BUILDER.md`, `PARK_FACTORS.md`, `RATINGS.md`, `REGULARIZATION.md`, `VALUE_METRIC.md`, `LEAGUES.md`, `DRAFT.md`, `BALANCE.md`, `VALIDATION.md`, `GAME_DESIGN.md`, `PRODUCT.md`, `PLAN.md` |
@@ -86,7 +86,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
 ## Where things stand
 
 - **Data.** 117,786 playable player-seasons; dataset
-  `pl1-lahman2025-b2975ddb044d-d4e254bf`. Park factors cover 3,181
+  `pl1-lahman2025-b2975ddb044d-45b8619d`. Park factors cover 3,181
   major-league and 990 Negro Leagues park-seasons; 75% of Negro Leagues
   plate appearances use a real or borrowed park (D-093). Fielding grades by
   position (D-090) are on the cards; the engine doesn't use them yet.
@@ -109,8 +109,16 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   not cartoonish.
 - **Web app (D-097).** Playable end to end on one device: create (with home
   towns and parks), draft with no clock, season, live games, playoffs,
-  leaders, save codes. Balance open item: best-use pricing leaves style RMS
+  stats, save codes. Balance open item: best-use pricing leaves style RMS
   4.6 wins (docs/BALANCE.md).
+- **Standard as a GM game (D-100).** Real stats only on screen by default
+  (`draft.scouting`: stats / grades / full); full real lines, OPS+, ERA+,
+  FIP and bios on every card; a virtualized player browser with every stat
+  sortable and filterable; MLB 26-man rosters (13 pitchers at most), DH
+  toggle; a league calendar (scheduled N game days a day, or manual day /
+  week / month / rest); our own WAR, wRC+, OPS+, FIP, ERA+ from the league's
+  box scores, with award races. Open items: league scoring runs about 5.8
+  R/G; club WAR vs wins r = 0.70-0.77 until the sim plays defense.
 - **Not built yet:** online play (accounts, server persistence, invites,
   chat), trades, waivers, AAA, injuries, Hall of Fame, history and record
   book pages.

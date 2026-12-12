@@ -22,7 +22,7 @@ Online play is next. See [docs/PLAN.md](docs/PLAN.md).
 | `packages/league` | League settings, presets, validation, create/invite/join |
 | `packages/parks` | Ballpark builder: shape, air and surface to engine factors; SVG field; "plays most like" |
 | `packages/season` | Season simulator: schedule, depth charts, daily manager, rest, playing-time budgets, standings |
-| `apps/web` | The playable game: Vite + React, saves in the browser (D-097) |
+| `apps/web` | The playable game: Vite + React, saves in the browser (D-097); GM player browser, league calendar and stats with our own WAR (D-100) |
 | `validation/` | Suites, targets, committed baselines |
 | `docs/` | Plan, engine, value metric, park factors, validation |
 | `DECISIONS.md` | Running log of design decisions |
@@ -53,7 +53,7 @@ pnpm balance:styles                                        # one club per style,
 
 ## Where things stand
 
-**Dataset** (`pl1-lahman2025-b2975ddb044d-d4e254bf`): every one of the 117,786 playable
+**Dataset** (`pl1-lahman2025-b2975ddb044d-45b8619d`): every one of the 117,786 playable
 person-seasons from 1871 to 2025 (National Association and Negro Leagues
 included) is carded, for 23,882 people; 396 league-season contexts, 3,181
 major-league and 990 Negro Leagues park-season factor sets (every park that

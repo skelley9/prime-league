@@ -24,6 +24,38 @@ throws, salary, card wins, 20-80 grades, season and career games at a
 162-game pace, age, era, league family. Club names here are factual labels for
 real seasons, as in a record book; they are never offered as user team names.
 
+## The GM's player browser (D-100)
+
+In the app the draft room and the Players screen share one browser
+([apps/web/src/ui/PlayerBrowser.tsx](../apps/web/src/ui/PlayerBrowser.tsx),
+column registry in [apps/web/src/game/columns.ts](../apps/web/src/game/columns.ts)):
+
+- **Every card in one scrolling table.** Only the rows on screen are drawn, so
+  the full 117,786-card pool scrolls smoothly on a phone. The name column and
+  the header stay put.
+- **Column views:** Batting (every counting stat, the slash line, OPS+, TB,
+  GDP, HBP, SH, SF, IBB), Batting+ (ISO, BABIP, K%, BB%, HR%, BB/K, AB/HR,
+  XBH, SB%, and the card translated into this league's era: OBP, SLG, HR, BB
+  and K per 600 PA), Pitching (W-L, ERA, G, GS, CG, SHO, GF, SV, IP, H, R, ER,
+  HR, BB, SO, WHIP, ERA+, FIP, BF, HBP, WP, BK, IBB), Pitching+ (per-nine
+  rates, K%, BB%, K-BB%, BABIP, translated K/BB/HR per nine), and Bio & glove
+  (birthplace, height, weight, debut, season number, games by position,
+  fielding runs). Grades and Sim value views appear only when the league's
+  scouting report allows them.
+- **Sort on any column**; tap again to flip. Rate stats rank seasons with at
+  least 150 PA or 50 IP first, so a 12-PA .500 hitter doesn't top AVG.
+- **Filter on anything:** position, hitters/pitchers, era chips and year
+  range, major leagues or Negro Leagues and each league, bats and throws,
+  salary and age ranges, minimum PA and IP (with qualified shortcuts), and any
+  number of stat rules ("OPS+ at least 140", "SB at least 30", "K% at most
+  12"). Active filters show as chips you can tap off.
+- **Saved searches** (on the device) and **CSV download** of the current list.
+- The player card shows the whole real season as a stat line, bio, games by
+  position, and every other season of the player in the pool; tap one to
+  switch.
+
+The one search box below still reads names, years and club-seasons.
+
 ## Pool depth
 
 Everyone with a playable season is carded. A league chooses how deep the pool

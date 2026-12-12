@@ -132,9 +132,10 @@ export const FIELDS: Field[] = [
   bool("economy.cashInTrades", "Cash in trades", "Clubs may add cash to a trade to stay under the cap.", true),
 
   // Roster
-  { path: "roster.active", label: "Active roster", help: "Players on the club. 25 or 26 is the modern game.", kind: "int", min: 15, max: 40 },
+  { path: "roster.active", label: "Active roster", help: "Players on the club. MLB carries 26: 13 position players and 13 pitchers. 25 was the rule from 1968 to 2019.", kind: "int", min: 15, max: 40 },
   { path: "roster.minPositionPlayers", label: "Position players at least", help: "Hitters a club must carry.", kind: "int", min: 9, max: 30, more: true },
   { path: "roster.minPitchers", label: "Pitchers at least", help: "Pitchers a club must carry.", kind: "int", min: 5, max: 20, more: true },
+  { path: "roster.maxPitchers", label: "Pitchers at most", help: "MLB allows 13 pitchers on a 26-man roster, so the other 13 are position players. 0 = no limit.", kind: "int", min: 0, max: 30, more: true },
   bool("roster.coverPositions", "Cover every position", "At least one player who can play each of C, 1B, 2B, 3B, SS, LF, CF and RF: real games there, or a shortstop at second or third, a center fielder in a corner."),
   { path: "roster.minRealPa", label: "Real plate appearances at least", help: "The hitters' real plate appearances, at a 162-game pace, must add up to this. Stops a club of 60-PA flukes.", kind: "int", min: 0, max: 8000, step: 100, more: true },
   { path: "roster.minRealIp", label: "Real innings at least", help: "The pitchers' real innings, at a 162-game pace, must add up to this.", kind: "int", min: 0, max: 2000, step: 50, more: true },
@@ -164,11 +165,26 @@ export const FIELDS: Field[] = [
   },
   { path: "draft.minRaise", label: "Minimum raise", help: "Auction: the smallest bid increase.", kind: "money", min: 0.1, max: 5, step: 0.1, unit: "$M", more: true },
   { path: "draft.openHours", label: "Open draft deadline", help: "Open draft: hours until rosters lock. 0 = no deadline; you keep changing your club until the season starts.", kind: "int", min: 0, max: 336, unit: "h", more: true },
+  {
+    path: "draft.scouting", label: "Scouting report", help: "What managers see when they pick. Prices always come from the sim; the rest is up to you.", kind: "choice",
+    choices: [
+      { value: "stats", label: "Real stats only", help: "Every real line, league-adjusted stats like OPS+ and ERA+, bio and fielding history. You judge the player, like a real GM. Standard's setting." },
+      { value: "grades", label: "Plus scouting grades", help: "Adds 20-80 grades for contact, power, eye, speed, stuff, control and defense." },
+      { value: "full", label: "Plus projected wins", help: "Adds what the sim projects each card is worth in this league. The easiest setting: a beginner's league." },
+    ],
+  },
   { path: "draft.lockDate", label: "Roster lock date", help: "Open draft: the commissioner's lock date. Blank locks rosters when the season starts.", kind: "text", more: true },
 
   // Season
   { path: "season.games", label: "Games", help: "Per club. 162 is a full season; 40 finishes in two weeks.", kind: "int", min: 10, max: 162 },
-  { path: "season.simsPerDay", label: "Sim days per real day", help: "How fast the season moves. 3 a day finishes 162 games in about eight weeks.", kind: "int", min: 1, max: 24 },
+  {
+    path: "season.advance", label: "Season advance", help: "Who moves the calendar.", kind: "choice",
+    choices: [
+      { value: "scheduled", label: "On a schedule", help: "The league plays itself at its sim times, so the season unfolds over days or weeks. Opening the league catches up on any days that are due." },
+      { value: "manual", label: "Commissioner presses play", help: "Nothing happens until the commissioner sims a day, a week, a month or the rest of the season." },
+    ],
+  },
+  { path: "season.simsPerDay", label: "Sim days per real day", help: "How fast a scheduled season moves. 1 is a real season, one game day a day; 7 plays a week a day (162 games in about 4 weeks); 24 plays a day every hour.", kind: "int", min: 1, max: 24 },
   { path: "season.simHours", label: "Sim times", help: "Hours (league time zone) when each day's games are played.", kind: "hours", more: true },
   { path: "season.seriesLength", label: "Series length", help: "Games in a row against the same club.", kind: "int", min: 1, max: 5, more: true },
   bool("season.allStarBreak", "All-Star Game", "A midseason game between the league's best, voted by managers.", true),

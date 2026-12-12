@@ -2,7 +2,9 @@
  * The season hub: play a day, a week or the rest; standings, scores, the
  * news wire, then the playoff bracket and the awards.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { spreadHours } from "@prime/league";
+import { due, finishAt, nextSlot, PACES } from "../game/clock.js";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
 import { nameOf, roundLabel, simPostAll, simPostDay, simulate, type StoredGame } from "../game/league.js";
@@ -19,6 +21,17 @@ export function Season() {
   const [busy, setBusy] = useState<string | null>(null);
   const [box, setBox] = useState<StoredGame | null>(null);
   const name = useMemo(() => nameOf(pool), [pool]);
+  // A scheduled league catches up on every sim time that has passed (D-100), now and while the page is open.
+  const caught = useRef(false);
+  // The interval outlives renders: it must read the league as it is now, never a stale copy.
+  const live = useRef({ save, g });
+  live.current = { save, g };
+  useEffect(() => {
+    const tick = () => { if (!caught.current && live.current.save.phase !== "done" && due(live.current.save) > 0) { caught.current = true; catchUp().finally(() => { caught.current = false; }); } };
+    tick();
+    const t = setInterval(tick, 30_000);
+    return () => clearInterval(t);
+  }, [save.id, save.clock?.done, save.phase]);
 
   if (save.phase === "build") {
     return (
@@ -62,6 +75,30 @@ export function Season() {
     setBusy(null);
     if (cur.phase !== "season") g.toast(cur.phase === "post" ? "The regular season is over. On to the playoffs!" : "The season is over.");
   }
+  /** Play every sim time that has passed: game days, then playoff days. */
+  async function catchUp() {
+    let cur: LeagueSave = live.current.save;
+    let left = due(cur);
+    if (!left) return;
+    const n = left;
+    setBusy(`While you were away: ${n} game day${n === 1 ? "" : "s"} to play`);
+    await pause();
+    const all: StoredGame[] = [];
+    while (left > 0 && (cur.phase === "season" || cur.phase === "post")) {
+      const before = cur.phase;
+      const step = before === "season" ? Math.min(7, left) : 1;
+      const r = before === "season" ? simulate(cur, pool, data, step) : simPostDay(cur, pool, data);
+      cur = r.save;
+      all.push(...r.games);
+      left -= step;
+      setBusy(`Catching up on the calendar: ${n - left} of ${n} game days`);
+      await pause();
+    }
+    cur = { ...cur, clock: cur.clock ? { ...cur.clock, done: cur.clock.done + n } : cur.clock };
+    await live.current.g.commit(cur, all);
+    setBusy(null);
+    live.current.g.toast(`While you were away, the league played ${n} game day${n === 1 ? "" : "s"}. The wire has the news.`);
+  }
   async function post(all: boolean) {
     setBusy(all ? "Playing the playoffs" : "Playing today's games");
     await pause();
@@ -90,6 +127,7 @@ export function Season() {
           {save.phase === "season" && <>
             <button className="btn go" disabled={!!busy} onClick={() => run(1, "Playing today")}>Play a day</button>
             <button className="btn go" disabled={!!busy} onClick={() => run(7, "Playing the week")}>Play a week</button>
+            <button className="btn" disabled={!!busy} onClick={() => run(30, "Playing the month")}>Play a month</button>
             <button className="btn" disabled={!!busy} onClick={() => run(9999, "Playing the rest of the season")}>Play to the end</button>
             {[...human].length > 0 && <button className="btn" disabled={!!busy} onClick={() => g.go("live")}>Watch my next game</button>}
           </>}
@@ -100,6 +138,7 @@ export function Season() {
         </div>
       </div>
       {busy && <div className="board" role="status" style={{ marginTop: 10 }}><span className="px">{busy}…</span><div className="meter" style={{ marginTop: 8 }}><i style={{ position: "absolute", inset: 0, width: `${(played / Math.max(1, total)) * 100}%`, background: "var(--amber)" }} /></div></div>}
+      {(save.phase === "season" || save.phase === "post") && <Calendar save={save} busy={!!busy} lastDay={lastDay} day={day} />}
       {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div></div>}
 
       <div className="hub">
@@ -159,6 +198,48 @@ export function Season() {
         </div>
       </div>
       {box && <Sheet title="Box score" onClose={() => setBox(null)} wide><BoxScore game={box} save={save} name={name} /></Sheet>}
+    </div>
+  );
+}
+
+/** The league calendar: when the next games are, and the pace. */
+function Calendar({ save, busy, lastDay, day }: { save: LeagueSave; busy: boolean; lastDay: number; day: number }) {
+  const g = useGame();
+  const s = save.settings.season;
+  const scheduled = s.advance === "scheduled" && !!save.clock;
+  const next = scheduled ? nextSlot(Date.now(), s.simHours) : null;
+  const left = save.phase === "season" ? Math.max(0, lastDay - day) : 0;
+  const when = (d: Date) => d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+  const setPace = (perDay: number | null) => {
+    const settings = structuredClone(save.settings);
+    if (perDay === null) {
+      settings.season.advance = "manual";
+      g.commit({ ...save, settings, clock: undefined });
+      g.toast("The calendar is paused: play days, weeks or months by hand.");
+      return;
+    }
+    settings.season.advance = "scheduled";
+    settings.season.simsPerDay = perDay;
+    settings.season.simHours = spreadHours(perDay);
+    g.commit({ ...save, settings, clock: { start: Date.now(), done: 0 } });
+    g.toast(`The league now plays ${perDay === 1 ? "one game day a day" : `${perDay} game days a day`}.`);
+  };
+  const current = scheduled ? PACES.find((p) => p.perDay === s.simsPerDay && s.simHours.join() === spreadHours(p.perDay).join()) : undefined;
+  return (
+    <div className="board calendar" style={{ marginTop: 12 }}>
+      <div className="spread">
+        <span className="px">League calendar</span>
+        {scheduled && next ? <span className="vt" style={{ fontSize: 24 }}>Next games {when(next)}</span> : <span className="vt" style={{ fontSize: 24 }}>Manual: press play</span>}
+      </div>
+      <p style={{ margin: "6px 0" }}>
+        {scheduled
+          ? <>Plays {s.simsPerDay === 1 ? "one game day a day" : `${s.simsPerDay} game days a day`} at {s.simHours.map((h) => `${h % 12 || 12}${h < 12 ? " AM" : " PM"}`).join(", ")} (this device's time). {left > 0 && <>At this pace the regular season ends around {finishAt(left, save.settings).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.</>} The buttons above play ahead now.</>
+          : <>Nothing plays until you press a button: a day, a week, a month or the rest at once. Or put the league on a schedule.</>}
+      </p>
+      <div className="row">
+        {PACES.map((p) => <button key={p.perDay} className="chip" disabled={busy} aria-pressed={current?.perDay === p.perDay} title={p.help} onClick={() => setPace(p.perDay)}>{p.label}</button>)}
+        <button className="chip" disabled={busy} aria-pressed={!scheduled} onClick={() => setPace(null)}>Manual</button>
+      </div>
     </div>
   );
 }

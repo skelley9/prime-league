@@ -204,7 +204,8 @@ export function canStart(save: LeagueSave, pool: Pool): { ok: boolean; problems:
 export function startSeason(save: LeagueSave, pool: Pool, data: GameData): LeagueSave {
   const clubs = seasonClubs(save, pool, data);
   const season = createSeason({ clubs, settings: seasonSettings(save.settings), seed: save.seed });
-  return touch({ ...save, phase: "season", season, news: [{ day: 1, kind: "league", clubs: [], text: `Play ball! Opening Day for ${save.name}. Rosters are locked.` }, ...save.news] });
+  const clock = save.settings.season.advance === "scheduled" ? { start: Date.now(), done: 0 } : undefined;
+  return touch({ ...save, phase: "season", season, clock, news: [{ day: 1, kind: "league", clubs: [], text: `Play ball! Opening Day for ${save.name}. Rosters are locked.` }, ...save.news] });
 }
 
 export interface StoredGame {

@@ -23,7 +23,7 @@ export const PRESETS: Preset[] = [
     id: "standard",
     name: "Standard",
     tagline: "The full season. Any player, any year, 162 games.",
-    pitch: "Twelve clubs draft from every real season since 1871, Negro Leagues included. A legal club covers all eight positions, carries 12 hitters and 6 pitchers, and its real seasons add up to 4,800 plate appearances and 1,200 innings. Build your club at your own pace: add, drop and swap players as often as you like until the season starts. Rival clubs can take the same player; you can't carry him twice. Then a 162-game season and a playoff.",
+    pitch: "Twelve clubs draft from every real season since 1871, Negro Leagues included. Rosters follow MLB: 26 players, at most 13 of them pitchers, a designated hitter (or turn it off). A legal club covers all eight positions and its real seasons add up to 4,800 plate appearances and 1,200 innings. You scout from the real stats, like a GM. Build your club at your own pace: add, drop and swap players as often as you like until the season starts. Rival clubs can take the same player; you can't carry him twice. Then a 162-game season and a playoff.",
     length: "About 8 weeks",
     over: {},
   },
@@ -113,7 +113,7 @@ export const PRESETS: Preset[] = [
     length: "As fast as you like",
     over: {
       basics: { humanSeats: 1, visibility: "private", cpuDifficulty: "pro" },
-      season: { simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },
+      season: { advance: "manual", simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },
       social: { chat: false },
     },
   },

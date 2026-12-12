@@ -9,7 +9,9 @@ import { table } from "@prime/season";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { canStart, cpuBuild, fillClub, newLeague, setSlot, simPostAll, simulate, startSeason } from "../src/game/league.js";
-import { environment, isLegal, leaguePool, legality, slotsFor } from "../src/game/rules.js";
+import { analyze, races } from "../src/game/analytics.js";
+import { awards } from "../src/game/stats.js";
+import { environment, isLegal, leaguePool, legality, rosterShape, slotsFor } from "../src/game/rules.js";
 
 const dir = buildDir();
 
@@ -38,8 +40,11 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(p.hr600).toBeLessThan(90);
     save = cpuBuild(save, pool, data.teams);
     const slots = slotsFor(settings);
-    expect(slots).toHaveLength(25);
-    for (let i = 1; i < 12; i++) expect(Object.keys(save.clubs[i]!.slots).length, save.clubs[i]!.name).toBe(25);
+    // MLB's 26-man roster (D-100): 13 position players (9 starters with the DH, 4 on the bench) and 13 pitchers.
+    expect(slots).toHaveLength(26);
+    expect(slots.filter((s) => s.group === "rotation" || s.group === "bullpen" || s.group === "closer")).toHaveLength(13);
+    expect(rosterShape({ ...settings, rules: { ...settings.rules, dh: false } })).toEqual({ bench: 5, rotation: 5, bullpen: 8 });
+    for (let i = 1; i < 12; i++) expect(Object.keys(save.clubs[i]!.slots).length, save.clubs[i]!.name).toBe(26);
     // The person picks the most valuable card in the pool; a CPU club may have him too.
     const star = pool.search({ role: "hitter", positions: ["RF"] }, "war", 1).cards[0]!;
     save = setSlot(save, 0, "RF", star.id);
@@ -72,6 +77,22 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
       expect(save.season!.bat[`${star.id}@c0`]!.G).toBeGreaterThan(100);
       expect(save.season!.bat[`${star.id}@${shared.id}`]!.G).toBeGreaterThan(100);
     }
+    // Our own analytics (D-100) add up: batting runs net to zero before park
+    // adjustment, WAR is sized to the league (1,000 per 2,430 games), and the
+    // races have sane leaders.
+    const a = analyze(save, save.season!, pool);
+    expect(a.bat.every((b) => Number.isFinite(b.war) && Number.isFinite(b.wrcPlus))).toBe(true);
+    expect(a.pit.every((p) => Number.isFinite(p.war) && Number.isFinite(p.fip))).toBe(true);
+    const rawRuns = a.bat.reduce((s, b) => s + b.bat + ((1 + (a.lg.pf.get(b.club) ?? 1)) / 2 - 1) * a.lg.runsPerPa * b.t.PA, 0);
+    expect(Math.abs(rawRuns)).toBeLessThan(1);
+    const war = a.bat.reduce((s, b) => s + b.war, 0) + a.pit.reduce((s, p) => s + p.war, 0);
+    const pool1000 = (1000 * a.lg.games) / 2430;
+    expect(war / pool1000).toBeGreaterThan(0.8);
+    expect(war / pool1000).toBeLessThan(1.2);
+    const mvp = races(a)[0]!.rows[0]!;
+    expect(mvp.score).toBeGreaterThan(3);
+    expect(mvp.score).toBeLessThan(16);
+    expect(awards(save, pool).map((x) => x.title)).toContain("Most Valuable Player");
     r = simPostAll(save, pool, data);
     save = r.save;
     expect(save.phase).toBe("done");

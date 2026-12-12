@@ -119,6 +119,50 @@ get a bye each round). It works in series of the league's length, alternates
 home and away, plays one game per club per day, and adds an off day after
 every two series. Home games differ by at most one between clubs.
 
+## The calendar (D-100)
+
+A scheduled league plays one game day at each sim time, `simsPerDay` a day
+([apps/web/src/game/clock.ts](../apps/web/src/game/clock.ts)). The save keeps
+`clock: { start, done }`: when the calendar started and how many sim times
+have been played. Opening the league (and every 30 seconds while it is open)
+plays `slotsBetween(start, now, simHours) - done` game days, then playoff days.
+Buttons still play a day, a week, a month or the rest at once. Paces offered
+in one tap: Real season (1 a day), Three a day, A week a day (7), Every hour
+(24), or Manual.
+
+## League analytics (D-100)
+
+Every number on the Stats page comes from this league's own box scores
+([apps/web/src/game/analytics.ts](../apps/web/src/game/analytics.ts)):
+
+- **Batting runs**: linear weights (BB .33, HBP .34, 1B .47, 2B .78, 3B 1.09,
+  HR 1.40) with the value of an out fit so the league's total equals its
+  runs; above average they sum to zero in any run environment.
+- **Park factors**: each club's home runs per game over its road runs per
+  game, regressed toward neutral by home games / (home games + 81), applied
+  half home, half road.
+- **wOBA** (scaled to league OBP), **wRC+** and **OPS+** (park-adjusted).
+- **FIP** with the league's constant, **ERA+**, **FIP-**, LOB%, BABIP.
+- **WAR**, FanGraphs-style, sized to the league: 1,000 WAR per 2,430 games,
+  57% to hitters; runs per win = 9 x R/IP x 1.5 + 3. Hitters: batting +
+  stolen-base runs + positional adjustment + replacement. Pitchers: FIP-based
+  with a dynamic runs per win and replacement at .12 (starters) / .03
+  (relievers) wins per nine. There are no fielding runs, because the sim
+  doesn't play defense yet.
+- **Award races**, live all season: MVP (WAR, nudged a tenth of a win per 100
+  points of the club's winning percentage), Cy Young (half FIP WAR, half
+  runs-allowed WAR), Reliever of the Year, Rookie of the Year (cards from a
+  player's debut season), the Time Traveler Award (best card from 1919 or
+  before), Silver Sluggers by position, the Triple Crown, Manager and
+  Executive of the Year.
+
+Measured over three seeded Standard seasons (`m1`-`m3`): total WAR is 0.965,
+0.968 and 0.970 of the 1,000-per-2,430 target, with 55% to hitters; runs per
+win 11.7-12.0; park factors 0.83-1.22. Club WAR correlates with wins at
+r = 0.70-0.77, lower than real MLB, because the sim has no fielding yet and a
+season's luck is included. MVP winners had 10.0-13.0 WAR in a league scoring
+5.7-6.0 runs a game.
+
 ## Checks
 
 - Unit tests (`packages/season/test`): schedule balance for 4, 7 and 12 clubs;

@@ -207,7 +207,7 @@ function TopBar() {
   const g = useGame();
   const l = g.league;
   const tabs: [View, string][] = l
-    ? [["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["leaders", "Leaders"], ["parks", "Parks"]]
+    ? [["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["leaders", "Stats"], ["parks", "Parks"]]
     : [["new", "New league"], ["saves", "Load"], ["cards", "Players"], ["parks", "Parks"], ["howto", "How to play"]];
   return (
     <header className="top">

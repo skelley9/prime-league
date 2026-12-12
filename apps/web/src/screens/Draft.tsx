@@ -4,24 +4,20 @@
  * until Opening Day. The cap bar and the checklist say what's left to do.
  */
 import { useMemo, useState } from "react";
-import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card, type SlotPos, type SortKey } from "@prime/draft";
+import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card } from "@prime/draft";
 import { useGame } from "../App.js";
-import { canStart, cpuBuild, fillClub, setSlot, startSeason, swapSlots, updateClub, abbr as makeAbbr } from "../game/league.js";
+import { canStart, cpuBuild, fillClub, setSlot, startSeason, updateClub, abbr as makeAbbr } from "../game/league.js";
 import { PENNANTS, type ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { clubCards, fits, legality, payroll, slotsFor, takenElsewhere } from "../game/rules.js";
-import { ParkPicker } from "../ui/ParkPicker.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
-import { Confirm, Grade, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
+import { PlayerBrowser } from "../ui/PlayerBrowser.js";
+import { Confirm, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
 import { validateClubName } from "@prime/league";
 
 const r3 = (x?: number) => (x === undefined ? "–" : x.toFixed(3).replace(/^0/, ""));
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
-const POS_FILTERS: { v: SlotPos | "any"; label: string }[] = [
-  { v: "any", label: "All" }, { v: "C", label: "C" }, { v: "1B", label: "1B" }, { v: "2B", label: "2B" }, { v: "3B", label: "3B" }, { v: "SS", label: "SS" },
-  { v: "LF", label: "LF" }, { v: "CF", label: "CF" }, { v: "RF", label: "RF" }, { v: "SP", label: "SP" }, { v: "RP", label: "RP" },
-];
 const WILD = [{ value: 0.15, label: "By the book" }, { value: 0.4, label: "Some flair" }, { value: 0.85, label: "Wild" }];
 
 export function line(c: Card): string {
@@ -40,10 +36,6 @@ export function Draft() {
   const mine = club.human && build;
   const slots = useMemo(() => slotsFor(s), [s]);
   const [sel, setSel] = useState<string | null>(null);
-  const [text, setText] = useState("");
-  const [pos, setPos] = useState<SlotPos | "any">("any");
-  const [sort, setSort] = useState<SortKey>("war");
-  const [afford, setAfford] = useState(false);
   const [card, setCard] = useState<Card | null>(null);
   const [style, setStyle] = useState(club.style);
   const [wild, setWild] = useState(0.4);
@@ -62,13 +54,14 @@ export function Draft() {
   const taken = useMemo(() => takenElsewhere(save, idx), [save, idx]);
   const ownPeople = new Set(cards.map((c) => c.person));
 
-  const results = useMemo(() => {
-    const positions = selSlot ? (selSlot.pos === "BN" ? undefined : [selSlot.pos]) : pos === "any" ? undefined : [pos];
-    const role = selSlot?.pos === "BN" ? "hitter" as const : undefined;
-    const r = pool.search({ text: text.trim() || undefined, positions, role, excludePersons: taken.size ? taken : undefined, salaryMax: afford ? Math.max(s.economy.minSalary, left + (selSlot && club.slots[selSlot.id] ? pool.byId.get(club.slots[selSlot.id]!)?.salary ?? 0 : 0)) : undefined }, sort, 600);
-    const list = selSlot ? r.cards.filter((c) => fits(c, selSlot)) : r.cards;
-    return { cards: list.slice(0, 250), understood: r.understood, total: list.length };
-  }, [pool, text, pos, sort, afford, selSlot, taken, left, s.economy.minSalary, club.slots]);
+  const only = useMemo(() => selSlot ? {
+    test: (c: Card) => fits(c, selSlot),
+    positions: selSlot.pos === "BN" ? undefined : [selSlot.pos],
+    role: selSlot.pos === "BN" ? "hitter" as const : undefined,
+    note: <><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></>,
+  } : undefined, [selSlot]);
+  const room = Math.max(s.economy.minSalary, left + (selSlot && club.slots[selSlot.id] ? pool.byId.get(club.slots[selSlot.id]!)?.salary ?? 0 : 0));
+
 
   const commit = (next: typeof save) => g.commit(next);
   const whyNot = (c: Card): string | null => {
@@ -143,44 +136,9 @@ export function Draft() {
 
       <div className="room">
         <section aria-label="Player search">
-          <div className="tabs" role="tablist"><button role="tab" aria-selected="true">{selSlot ? `Players for ${selSlot.label}` : "All players"}</button></div>
-          <div className="stack">
-            <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder='Try "1986 red sox", "Gibson", "1927", "negro leagues"' aria-label="Search players" />
-            {selSlot ? (
-              <div className="row"><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></div>
-            ) : (
-              <div className="row" role="group" aria-label="Position">
-                {POS_FILTERS.map((p) => <button key={p.v} className="chip" aria-pressed={pos === p.v} onClick={() => setPos(p.v)}>{p.label}</button>)}
-              </div>
-            )}
-            <div className="row">
-              <Seg label="Sort" value={sort} onChange={setSort} options={[{ value: "war", label: "Best" }, { value: "value", label: "Bargains" }, { value: "salary", label: "Price" }, { value: "year", label: "Year" }, { value: "name", label: "Name" }]} />
-              <label className="check"><input type="checkbox" checked={afford} onChange={(e) => setAfford(e.target.checked)} />Only what I can afford</label>
-            </div>
-            {results.understood && <p className="help" style={{ margin: 0 }}>{results.understood} · {results.total >= 600 ? "600+" : results.total} players</p>}
-          </div>
-          <div className="results" style={{ marginTop: 10 }}>
-            <table className="t">
-              <thead><tr><th className="l">Player</th><th>Pos</th><th>OVR</th><th>Value</th><th>Salary</th><th className="l">Real season</th></tr></thead>
-              <tbody>
-                {results.cards.map((c) => {
-                  const on = slotFor(c);
-                  const t = c.team ?? c.stints[0]?.[0] ?? "";
-                  return (
-                    <tr key={c.id} className={on ? "me" : ""} onClick={() => setCard(c)} style={{ cursor: "pointer" }}>
-                      <td className="name"><button style={{ all: "unset", cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); setCard(c); }}>{c.name}</button> <span className="muted" style={{ fontWeight: 400 }}>{c.year} {t}</span></td>
-                      <td>{c.pos}{c.twoWay ? "/P" : ""}</td>
-                      <td><Grade g={c.ovr} /></td>
-                      <td>{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)}</td>
-                      <td className="price">{money(c.salary)}</td>
-                      <td className="l">{line(c)}</td>
-                    </tr>
-                  );
-                })}
-                {!results.cards.length && <tr><td colSpan={6} className="l" style={{ padding: 16, fontFamily: "var(--read)" }}>Nobody matches. Loosen a filter{afford ? " or turn off Only what I can afford" : ""}.</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} onOpen={setCard} exclude={taken} only={only} room={room}
+            rowClass={(c) => (slotFor(c) ? "me" : whyNot(c) ? "off" : "")}
+            heading={<div className="tabs" role="tablist"><button role="tab" aria-selected="true">{selSlot ? `Players for ${selSlot.label}` : "All players"}</button></div>} />
         </section>
 
         <section aria-label="Your roster">
@@ -250,7 +208,7 @@ export function Draft() {
 
       {card && (
         <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}>
-          <PlayerCard card={card} settings={s} teams={data.teams} actions={mine ? <CardActions card={card} /> : undefined} />
+          <PlayerCard card={card} settings={s} teams={data.teams} pool={pool} onPick={setCard} actions={mine ? <CardActions card={card} /> : undefined} />
         </Sheet>
       )}
       {settingsOpen && <ClubSettings club={club} customParks={save.settings.parks.customParks && save.settings.parks.home !== "neutral"} onClose={() => setSettingsOpen(false)} onSave={(patch) => { commit(updateClub(save, idx, patch)); setSettingsOpen(false); }} others={save.clubs.filter((_, i) => i !== idx).map((c) => c.name)} />}

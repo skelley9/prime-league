@@ -166,7 +166,7 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     # People crosswalk via Chadwick.
     ch = chad.drop_duplicates("key_bbref").set_index("key_bbref")
     ppl = people[["playerID", "retroID", "bbrefID", "nameFirst", "nameLast", "nameGiven", "bats", "throws",
-                  "birthYear", "birthCountry", "deathYear", "debut", "finalGame"]].copy()
+                  "birthYear", "birthCountry", "birthState", "birthCity", "height", "weight", "deathYear", "debut", "finalGame"]].copy()
     ppl["mlbam_id"] = ppl["bbrefID"].map(ch["key_mlbam"])
     ppl["chadwick_person"] = ppl["bbrefID"].map(ch["key_person"])
     ppl["chadwick_uuid"] = ppl["bbrefID"].map(ch["key_uuid"])
@@ -205,7 +205,7 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     w(pval[pit_cols], "pitching_seasons.csv")
     w(ps, "player_seasons.csv")
     w(dtab.drop(columns=[]), "fielding_seasons.csv")
-    prime, season = pools.build_pools(ps, bval, pval, ppl, apps, sched, dsum)
+    prime, season = pools.build_pools(ps, bval, pval, ppl, apps, sched, dsum, bat_raw=bat, pit_raw=pit)
     (out_dir / "prime_pool.json").write_text(json.dumps(prime, separators=(",", ":"), allow_nan=False))
     (out_dir / "season_pool.json").write_text(json.dumps(season, separators=(",", ":"), allow_nan=False))
     tix = pools.teams_index(teams, load.franchises(), ctx, season["cards"])

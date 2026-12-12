@@ -8,7 +8,7 @@ import type { ParkSpec } from "@prime/parks";
 import type { OrderStyle } from "@prime/draft";
 import type { SeasonState } from "@prime/season";
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export type ParkChoice =
   | { kind: "neutral" }
@@ -123,6 +123,8 @@ export interface LeagueSave {
   season?: SeasonState;
   post?: Postseason;
   news: NewsItem[];
+  /** A scheduled league's calendar (D-100): see clock.ts. */
+  clock?: { start: number; done: number };
 }
 
 /** Pennant colors: ink-safe pairs drawn from the design palette (field, letter). */

@@ -23,8 +23,13 @@ describe("settings schema", () => {
   it("the Standard preset mirrors the familiar open-league format", () => {
     const s = fromPreset("standard", "x");
     expect(s.pool.mode).toBe("season");
-    expect(s.roster.active).toBe(25);
-    expect([s.roster.minPositionPlayers, s.roster.minPitchers]).toEqual([12, 6]);
+    // MLB's rule since 2022: 26 players, at most 13 pitchers (D-100).
+    expect(s.roster.active).toBe(26);
+    expect([s.roster.minPositionPlayers, s.roster.minPitchers, s.roster.maxPitchers]).toEqual([13, 6, 13]);
+    expect(s.rules.dh).toBe(true);
+    // Real stats only: no grades or projected value in the draft room (D-100).
+    expect(s.draft.scouting).toBe("stats");
+    expect(s.season.advance).toBe("scheduled");
     expect([s.roster.minRealPa, s.roster.minRealIp]).toEqual([4800, 1200]);
     expect([s.pool.minSeasonAb, s.pool.minSeasonIp]).toEqual([50, 25]);
     expect(s.draft.type).toBe("open");
@@ -127,5 +132,22 @@ describe("settings schema", () => {
     expect(lines.join("\n")).toMatch(/\$200M cap/);
     expect(lines.join("\n")).toMatch(/162 games at 3 a day/);
     expect(lines.join("\n")).toMatch(/best of 3, then best of 5/);
+  });
+});
+
+describe("MLB roster rules (D-100)", () => {
+  it("flags a pitcher limit below the minimum or the rotation, with fixes", () => {
+    const s = setPath(fromPreset("standard", "x"), "roster.maxPitchers", 5);
+    const issues = validate(s).filter((i) => i.path === "roster.maxPitchers" && i.level === "error");
+    expect(issues.length).toBeGreaterThan(0);
+    expect(issues.every((i) => i.fix)).toBe(true);
+  });
+  it("explains scouting, the pitcher limit, DH and a manual season", () => {
+    let s = fromPreset("standard", "x");
+    s = setPath(setPath(s, "rules.dh", false), "season.advance", "manual");
+    const text = consequences(s).join(" ");
+    expect(text).toContain("real stats only");
+    expect(text).toContain("at most 13 pitchers and no DH");
+    expect(text).toContain("when the commissioner presses play");
   });
 });

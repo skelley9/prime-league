@@ -244,3 +244,55 @@ table.t tbody tr[style*="cursor"]:hover{background:color-mix(in srgb,var(--amber
 /* A segmented control keeps paper colors even on a green board. */
 .seg button{color:var(--ink)}
 .seg button[aria-pressed=true]{color:var(--chalk)}
+/* GM player browser (D-100) */
+.viewtabs{display:flex;gap:0;overflow-x:auto;border-bottom:2px solid var(--ink);scrollbar-width:thin}
+.viewtabs button{flex:none;font:400 13px var(--pixel);text-transform:uppercase;letter-spacing:.03em;min-height:40px;padding:6px 12px;background:transparent;color:var(--ink2);border:2px solid transparent;border-bottom:0;cursor:pointer;margin-bottom:-2px}
+.viewtabs button[aria-selected=true]{background:var(--board);color:var(--amber);border-color:var(--ink)}
+.vt-table{height:min(70vh,760px);max-height:none;contain:strict;overscroll-behavior:contain}
+.vt-table table.t td{height:36px;padding-top:0;padding-bottom:0}
+.vt-table table.t td.name{white-space:nowrap;max-width:13em;overflow:hidden;text-overflow:ellipsis}
+table.t th.stick,table.t td.stick{position:sticky;left:0;z-index:1;background:var(--input);border-right:2px solid var(--ink)}
+table.t th.stick{z-index:3;background:var(--paper2)}
+table.t thead th{z-index:2}
+table.t tr.me td.stick{background:color-mix(in srgb,var(--amber) 22%,var(--input))}
+table.t tbody tr:hover td.stick{background:var(--paper2)}
+table.t tr.off{opacity:.5}
+table.t td.srt{background:color-mix(in srgb,var(--board) 9%,transparent);font-weight:600}
+table.t td.hot{color:var(--seam);font-weight:600}
+table.t td.cold{color:var(--ink3)}
+.rowbtn{all:unset;cursor:pointer;font-weight:600}
+.rowbtn:focus-visible{outline:3px solid var(--amber)}
+.vt-table tbody tr{cursor:pointer}
+.filters{display:grid;gap:12px}
+.fgroup .label{margin-bottom:4px}
+.numf{display:inline-flex;flex-direction:column;gap:2px}
+.numf input{width:92px;min-height:40px}
+.chip.on{background:var(--board);color:var(--amber);border-color:var(--ink)}
+.chip.saved{padding:0}
+.chip.saved button{all:unset;cursor:pointer;padding:4px 10px;min-height:32px;display:inline-flex;align-items:center}
+.chip.saved button+button{border-left:2px solid var(--ink);padding:4px 8px}
+table.statline{width:auto;min-width:100%}
+table.statline th,table.statline td{padding-left:7px;padding-right:7px}
+table.career td,table.career th{padding-left:6px;padding-right:6px}
+@media(max-width:640px){.vt-table table.t{font-size:13px}.vt-table table.t td.name{max-width:9.5em}}
+/* Phones: the menu scrolls away; the payroll bar stays, compact (D-100). */
+@media(max-width:640px){
+.top{position:static}
+.top nav{flex-wrap:nowrap;overflow-x:auto;margin-left:0;width:100%;scrollbar-width:none}
+.top nav button{flex:none}
+.capbar{top:0;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 8px;gap:4px 10px}
+.capbar .v{font-size:24px}
+.capbar .s{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt-table{height:min(64vh,640px)}
+}
+/* League stats (D-100) */
+.stat-table{max-height:72vh}
+.stat-table table.t td.name{white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ol.race{list-style:none;margin:0;padding:0}
+ol.race li{display:grid;grid-template-columns:2.2em 1fr auto;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--rule);cursor:pointer}
+ol.race li:hover{background:var(--paper2)}
+ol.race li:first-child{background:color-mix(in srgb,var(--amber) 16%,transparent)}
+ol.race .rk{font:400 13px var(--pixel);color:var(--ink3);text-align:center}
+ol.race li:first-child .rk{color:var(--seam)}
+ol.race .sc{font:22px/1 var(--vt);color:var(--ink);white-space:nowrap}
