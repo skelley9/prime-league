@@ -2,7 +2,7 @@
 
 Status: v2 prototype, awaiting owner review. The prototype lives on a design
 canvas with seven boards, all built from real data in dataset
-`pl1-lahman2025-75eb073d28bb-527bb8cd`: title screen, style sheet, phone player
+`pl1-lahman2025-75eb073d28bb-634f91fc`: title screen, style sheet, phone player
 card, draft board, era-balance monitor, a simulated box score and a season story
 (the real 1951 NL race). Board sources are kept in `design/canvas/`. Once
 approved, these tokens become the `apps/web` design system.

@@ -57,6 +57,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Draft tools on the real pool (search, auto-fill)
+        run: pnpm --filter @prime/draft test
       - name: Validation (regression gate vs committed baseline)
         run: |
           SUITE="${{ github.event.inputs.suite }}"

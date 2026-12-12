@@ -9,9 +9,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "validate": "tsx --conditions=@prime/source src/cli.ts",
-    "exhibition": "tsx --conditions=@prime/source src/exhibition.ts"
+    "exhibition": "tsx --conditions=@prime/source src/exhibition.ts",
+    "balance:styles": "tsx --conditions=@prime/source src/style-tournament.ts"
   },
   "dependencies": {
-    "@prime/engine": "workspace:*"
+    "@prime/engine": "workspace:*",
+    "@prime/draft": "workspace:*"
   }
 }

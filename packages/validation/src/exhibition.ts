@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { simulateGame, type BullpenEntry, type BullpenRole, type GameResult, type PlayerCard, type TeamInput } from "@prime/engine";
+import { simulateGame, type BullpenEntry, type Hand, type BullpenRole, type GameResult, type PlayerCard, type TeamInput } from "@prime/engine";
 import { REPO_ROOT, buildDir, loadPack } from "./pack.js";
 import { ctxFor } from "./replay.js";
 
@@ -29,9 +29,10 @@ const byId = new Map(pool.cards.map((c) => [c.person, c]));
 const toCard = (id: string): PlayerCard => {
   const c = byId.get(id);
   if (!c) throw new Error(`unknown card ${id}`);
-  const hand = (h: string) => (h === "L" ? "L" : h === "B" ? "B" : "R") as "L" | "R" | "B";
+  // "?" (not recorded) passes through: the engine applies no platoon split to it.
+  const hand = (h: string) => (h === "L" || h === "B" || h === "R" ? h : "?") as Hand;
   return {
-    id, name: `${c.name} ${c.year}`, bats: hand(c.bats), throws: c.throws === "L" ? "L" : "R",
+    id, name: `${c.name} ${c.year}`, bats: hand(c.bats), throws: c.throws === "B" ? "?" : hand(c.throws),
     bat: c.bat ? { rates: c.bat.rates, base: c.bat.base, speed: c.bat.speed, sbAtt: c.bat.sbAtt, sbSucc: c.bat.sbSucc, gidp: null } : null,
     pit: c.pit ? { rates: c.pit.rates, base: c.pit.base, startOuts: c.pit.startOuts, reliefOuts: c.pit.reliefOuts, bfPerOut: c.pit.bfPerOut } : null,
   };

@@ -93,6 +93,8 @@ def primary_positions(apps: pd.DataFrame) -> pd.DataFrame:
     a = a.rename(columns={"G_ofx": "OF"})
     poscols = list(cols.values()) + ["OF"]
     a["pos"] = a[poscols].idxmax(axis=1)
+    # No games in the field (pinch hitters and runners): idxmax would say "C".
+    a.loc[a[poscols].max(axis=1) <= 0, "pos"] = "DH"
     return a[["playerID", "yearID", "G_all"] + poscols + ["pos"]]
 
 

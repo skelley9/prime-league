@@ -14,7 +14,9 @@
     "validate": "pnpm --filter @prime/validation run validate",
     "validate:quick": "pnpm --filter @prime/validation run validate -- --suite quick",
     "bench": "pnpm --filter @prime/engine run bench",
-    "exhibition": "pnpm --filter @prime/validation exhibition"
+    "exhibition": "pnpm --filter @prime/validation exhibition",
+    "autofill": "pnpm --filter @prime/draft autofill",
+    "balance:styles": "pnpm --filter @prime/validation balance:styles"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

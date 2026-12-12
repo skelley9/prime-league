@@ -72,6 +72,23 @@ def season_context(apps: pd.DataFrame, sched: pd.DataFrame) -> pd.DataFrame:
     return rows
 
 
+_FIELD = ("C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH")
+
+
+def _pos(pos, posG: dict, batted: bool) -> str:
+    """Primary position, always one of C 1B 2B 3B SS LF CF RF DH P. Generic "OF"
+    (no LF/CF/RF split recorded) becomes the most-played outfield spot; a
+    missing Appearances row falls back to games by position, then DH or P."""
+    if isinstance(pos, str) and pos in _FIELD + ("P",):
+        return pos
+    if pos == "OF":
+        of = {k: posG.get(k, 0) for k in ("LF", "CF", "RF")}
+        return max(of, key=of.get) if any(of.values()) else "LF"
+    if posG:
+        return max(posG, key=posG.get)
+    return "DH" if batted else "P"
+
+
 def card(r, b: dict, p: dict, extra: dict, sig: int) -> dict:
     key = (r.playerID, r.yearID)
     ex = extra.get(key, {})
@@ -83,9 +100,11 @@ def card(r, b: dict, p: dict, extra: dict, sig: int) -> dict:
         # engine applies no platoon split to an unknown hand.
         "bats": r.bats if isinstance(r.bats, str) else "?",
         "throws": r.throws if isinstance(r.throws, str) else "?",
-        "pos": r.pos, "lg": r.lgID,
+        "pos": _pos(r.pos, ex.get("posG", {}), key in b), "lg": r.lgID,
         "age": int(r.yearID - birth) if birth else None,
         "war": _r(r.prime_value, 4), "salary": _r(r.salary_m, 4),
+        # The two sides of "war", so a hitter's few mound innings don't make him a closer.
+        "batWar": _r(r.bat_component / r.runs_per_win, 4), "pitWar": _r(r.pit_component / r.runs_per_win, 4),
         "ovr": None if pd.isna(r.rt_overall) else int(r.rt_overall), "twoWay": bool(r.two_way),
         "g162": _r(ex.get("g162"), 4), "stints": ex.get("stints", []), "posG": ex.get("posG", {}),
     }
@@ -142,20 +161,26 @@ def build_pools(ps, bval, pval, ppl, apps, sched) -> tuple[dict, dict]:
     ps["birthYear"] = pd.to_numeric(ps["birthYear"], errors="coerce")
     b = bval.drop_duplicates(["playerID", "yearID"]).set_index(["playerID", "yearID"]).to_dict("index")
     p = pval.drop_duplicates(["playerID", "yearID"]).set_index(["playerID", "yearID"]).to_dict("index")
-    career = {}
+    career, clubs = {}, {}
     for k, v in extra.items():
         career[k[0]] = career.get(k[0], 0.0) + v["g162"]
+        for team, _lg, _g in v["stints"]:
+            clubs.setdefault(k[0], []).append([int(k[1]), team])
 
-    def make(rows, sig):
+    def make(rows, sig, with_clubs):
         out, bad = [], []
         for r in rows.itertuples(index=False):
             c = card(r, b, p, extra, sig)
             c["careerG162"] = _r(career.get(r.playerID, 0.0), 4)
+            if with_clubs:
+                # Every club-season of the career, so "1986 red sox" finds a
+                # Prime card whose best season came elsewhere.
+                c["clubs"] = sorted(clubs.get(r.playerID) or [[int(r.yearID), t] for t, _l, _g in c["stints"]])
             (out if _finite(c) else bad).append(c)
         return [_clean(c) for c in out], bad
 
-    prime, bad_p = make(ps[ps["prime"]], 6)
-    season, bad_s = make(ps, 5)
+    prime, bad_p = make(ps[ps["prime"]], 6, True)
+    season, bad_s = make(ps, 5, False)
     for name, bad in (("prime", bad_p), ("season", bad_s)):
         if bad:
             print(f"{name} pool: dropping {len(bad)} cards with missing rates, e.g. {[c['id'] for c in bad[:3]]}", file=sys.stderr)

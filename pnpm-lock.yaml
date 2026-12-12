@@ -21,10 +21,19 @@ importers:
         specifier: ^4.0.0
         version: 4.1.12(@types/node@22.20.8)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.15))
 
+  packages/draft:
+    dependencies:
+      '@prime/engine':
+        specifier: workspace:*
+        version: link:../engine
+
   packages/engine: {}
 
   packages/validation:
     dependencies:
+      '@prime/draft':
+        specifier: workspace:*
+        version: link:../draft
       '@prime/engine':
         specifier: workspace:*
         version: link:../engine

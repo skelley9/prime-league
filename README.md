@@ -16,6 +16,7 @@ Phase 2. See [docs/PLAN.md](docs/PLAN.md).
 | `etl/` | Python ETL: fetch (checksum-locked), build the versioned dataset, integrity checks |
 | `packages/engine` | TypeScript simulation engine (deterministic, no dependencies) |
 | `packages/validation` | Season replay harness and error report |
+| `packages/draft` | Card search ("1986 red sox"), roster auto-fill with styles, lineup builder |
 | `validation/` | Suites, targets, committed baselines |
 | `docs/` | Plan, engine, value metric, park factors, validation |
 | `DECISIONS.md` | Running log of design decisions |
@@ -29,18 +30,44 @@ Requirements: Node 22+, pnpm 10, Python 3.11+ with pandas and numpy.
 pnpm install
 pip install -r etl/requirements.txt
 
-pnpm etl          # fetch sources (~135 MB), build data/build/<version>/, run integrity checks (~90 s)
-pnpm test         # engine unit tests
+pnpm etl          # fetch sources (~135 MB), build data/build/<version>/, run integrity checks and the catalog audit (~3 min)
+pnpm test         # unit tests (engine, draft)
 pnpm bench        # engine throughput
 pnpm validate     # replay 1927, 1968 and 2019 and compare with reality (gate vs baseline)
 pnpm validate -- --suite full --reps 10
+
+pnpm autofill -- --styles                                  # list auto-fill styles
+pnpm autofill -- --style power,lefty --wildness 0.4 --seed 7
+pnpm autofill -- --team "1986 red sox"                     # fill from one club-season
+pnpm autofill -- --style hometown --franch BOS --mode season
+pnpm autofill -- --search "86 sox"
+
+pnpm balance:styles                                        # one club per style, round robin (docs/BALANCE.md)
 ```
 
 ## Where things stand
 
-**Dataset** (`pl1-lahman2025-75eb073d28bb-527bb8cd`): 116,951 person-seasons
-(98k batting, 53k pitching), 23,668 Prime cards, 381 league-season contexts,
-2,805 park-season factor sets, 12 replay packs.
+**Dataset** (`pl1-lahman2025-75eb073d28bb-634f91fc`): every one of the 117,786 playable
+person-seasons from 1871 to 2025 (National Association and Negro Leagues
+included) is carded, for 23,882 people; 396 league-season contexts, 2,805
+park-season factor sets, 12 replay packs. Each build is audited against the
+source: every counting stat matches Lahman exactly, 39 record-book benchmarks
+pass, and club totals reconcile. See [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md).
+
+**Draft tools** (`packages/draft`): one search box that understands names,
+years and club-seasons ("babe ruth", "1986 red sox", "86 sox", "1984-86
+tigers"); roster auto-fill for any open slots in 19 styles (Power Bats, Speed
+Kills, Lefty Heavy, Ace Rotation, Stars & Scrubs, Time Machine, Hometown,
+Barnstormers, Wild Card and more), blendable, seeded, with a wildness dial;
+position assignment and four batting-order philosophies. See
+[docs/DRAFT.md](docs/DRAFT.md).
+
+**Balance harness v1** (`pnpm balance:styles`): 19 auto-filled clubs, one per
+style, play a round robin under one cap. Over 82,080 games it showed the
+dataset's prices disagree with the sim (club value explained 1% of record), and
+that pricing every card with the engine's own model in the league's
+environment brings 17 of 19 styles inside the .470-.530 target. See
+[docs/BALANCE.md](docs/BALANCE.md).
 
 **True-talent cards**: every card is the player's real season, regularized
 over years (per-outcome shrinkage toward his own neighboring seasons, with
