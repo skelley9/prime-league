@@ -1,9 +1,10 @@
 # Design direction: Scorecard & Scoreboard
 
 Status: v2 prototype, awaiting owner review. The prototype lives on a design
-canvas with seven boards, all built from real data in dataset
+canvas with eight boards, all built from real data in dataset
 `pl1-lahman2025-75eb073d28bb-634f91fc`: title screen, style sheet, phone player
-card, draft board, era-balance monitor, a simulated box score and a season story
+card, draft board, auto-fill sheet (styles, wildness and the "1986 red sox"
+filter, with 210 precomputed fills), era-balance monitor, a simulated box score and a season story
 (the real 1951 NL race). Board sources are kept in `design/canvas/`. Once
 approved, these tokens become the `apps/web` design system.
 
