@@ -53,7 +53,7 @@ export function inPool(c: Card, s: LeagueSettings): boolean {
   return true;
 }
 
-export const usageOf = (s: LeagueSettings, club?: Pick<ClubSave, "shape">) => (s.season.usageCap > 0 ? { cap: s.season.usageCap, games: s.season.games, rotation: club?.shape?.rotation ?? s.roster.rotation } : undefined);
+export const usageOf = (s: LeagueSettings, club?: Pick<ClubSave, "shape">) => (s.season.usageCap > 0 && s.season.games > 0 ? { cap: s.season.usageCap, games: s.season.games, rotation: club?.shape?.rotation ?? s.roster.rotation } : undefined);
 export const curveOf = (s: LeagueSettings): [number, number, number] => [s.economy.curveA, s.economy.curveB, s.economy.curveC];
 
 /**
@@ -64,7 +64,9 @@ export function leaguePool(cards: Card[], s: LeagueSettings, env: Environment, t
   // Every card moves into this league's talent spread first (D-098): a 1920s or Negro Leagues edge in modern units.
   const keep = translateCards(cards.filter((c) => inPool(c, s)), spread, env.target);
   if (s.economy.scale === "card") return new Pool(keep, teams);
-  const priced = repriceForSim(keep, env.ctx, { runsPerGame: env.rPerG, teams: s.basics.teams, curve: curveOf(s), usage: usageOf(s) });
+  // A head-to-head series (fewer than 4 clubs) prices like a full league: the pool's depth doesn't shrink because only two clubs draft from it.
+  const clubs = s.basics.teams < 4 ? 12 : s.basics.teams;
+  const priced = repriceForSim(keep, env.ctx, { runsPerGame: env.rPerG, teams: clubs, curve: curveOf(s), usage: usageOf(s) });
   // The league's minimum salary is a floor on every price.
   for (const c of priced) if (c.salary < s.economy.minSalary) c.salary = s.economy.minSalary;
   return new Pool(priced, teams);
@@ -183,7 +185,8 @@ export function legality(save: LeagueSave, clubIdx: number, pool: Pool): Check[]
   const out: Check[] = [];
   const filled = slots.filter((sl) => club.slots[sl.id] && pool.byId.has(club.slots[sl.id]!)).length;
   out.push({ ok: filled === slots.length, hard: true, label: `Roster ${filled}/${slots.length}`, detail: filled === slots.length ? "Every spot is filled." : `${slots.length - filled} open spot${slots.length - filled === 1 ? "" : "s"}. Fill them yourself or let auto-fill finish the club.` });
-  const pay = payroll(cards);
+  // Cash sent or received in trades counts against the cap (D-114).
+  const pay = Math.round((payroll(cards) + (club.capAdj ?? 0)) * 100) / 100;
   const capOk = s.economy.capType === "soft" || pay <= s.economy.cap + 1e-9;
   out.push({ ok: capOk, hard: true, label: `Payroll $${pay.toFixed(1)}M of $${s.economy.cap}M`, detail: capOk ? `$${(s.economy.cap - pay).toFixed(1)}M left.` : `$${(pay - s.economy.cap).toFixed(1)}M over the cap. Swap a star for a bargain.` });
   if (s.roster.minRealPa > 0) {

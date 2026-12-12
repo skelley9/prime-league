@@ -40,6 +40,8 @@ export interface LeagueSettings {
     cpuDifficulty: "rookie" | "pro" | "hof";
     /** Two people may share one club. */
     coManagers: boolean;
+    /** One person may run more than one club (D-112). */
+    multiClub: boolean;
     /** Divisions: 0 = one table. */
     divisions: number;
   };
@@ -125,6 +127,7 @@ export interface LeagueSettings {
   season: {
     /** "scheduled": the league sims itself at its sim times (simsPerDay days per real day); "manual": the commissioner presses play. */
     advance: "scheduled" | "manual";
+    /** Regular-season games per club; 0 = none, straight to the playoffs (a series between two clubs). */
     games: number;
     /** Simulated days per real day. */
     simsPerDay: number;
@@ -184,6 +187,8 @@ export interface LeagueSettings {
     /** Release and sign from the undrafted pool. */
     freeAgency: boolean;
     movesPerWeek: number;
+    /** A person who runs two clubs may trade between them (needs basics.multiClub, D-112). */
+    selfTrades: boolean;
   };
   /** Seasons after the first. */
   dynasty: {
@@ -218,7 +223,7 @@ export interface LeagueSettings {
  * 6 pitchers, real seasons adding up to 4,800 PA and 1,200 IP).
  */
 export const DEFAULTS: LeagueSettings = {
-  basics: { name: "", teams: 12, humanSeats: 12, visibility: "link", autoApprove: true, cpuFill: true, cpuDifficulty: "pro", coManagers: true, divisions: 2 },
+  basics: { name: "", teams: 12, humanSeats: 12, visibility: "link", autoApprove: true, cpuFill: true, cpuDifficulty: "pro", coManagers: true, multiClub: false, divisions: 2 },
   pool: {
     mode: "season", yearFrom: 1871, yearTo: 2025, includeMlb: true, include19th: true, includeFederal: true, includeNegroLeagues: true,
     minCareerGames: 0, minSeasonAb: 50, minSeasonIp: 25, duplicates: "perClub", excluded: [],
@@ -230,7 +235,7 @@ export const DEFAULTS: LeagueSettings = {
   playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "game163" },
   rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true },
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
-  moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3 },
+  moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
   dynasty: { on: false, keepers: 5, keeperRaise: 0.1, agingCards: false },
   social: { chat: true, newspaper: true, awards: true, hallOfFame: true, publicBoxScores: true },
   activity: { autopilotAfterDays: 3, replaceInactive: true },

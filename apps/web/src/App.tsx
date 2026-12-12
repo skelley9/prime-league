@@ -12,6 +12,7 @@ import { makeStore, persistent, type LeagueSummary, type SaveStore } from "./gam
 import type { StoredGame } from "./game/league.js";
 import { Loading } from "./ui/kit.js";
 import { fetchLeague, onlineEnabled, pushLeague, watchAccount, watchLeague, type Account } from "./online/cloud.js";
+import { settle } from "./game/moves.js";
 import { mergeLeague } from "./online/merge.js";
 import { InviteSheet, Join, pendingCode } from "./screens/Join.js";
 import { Help } from "./screens/Help.js";
@@ -195,7 +196,9 @@ export function App() {
       if (!cur?.online || cur.id !== id || v <= cur.online.version) return;
       try {
         const remote = await fetchLeague(id);
-        const merged = mergeLeague(leagueRef.current!, remote, account.id);
+        const joined = mergeLeague(leagueRef.current!, remote, account.id);
+        // Moves someone else made (D-114) are carried out here too.
+        const merged = poolRef.current && poolFor.current.startsWith(`${id}|`) ? settle(joined, poolRef.current) : joined;
         setLeague(merged);
         leagueRef.current = merged;
         await store?.save(merged);
@@ -213,7 +216,8 @@ export function App() {
     if (s.online && accountRef.current) {
       try { s = mergeLeague(s, await fetchLeague(s.online.id), accountRef.current.id); await store.save(s); } catch { toast("Offline: showing this device's copy of the league."); }
     }
-    await preparePool(s, d);
+    const p = await preparePool(s, d);
+    if (s.tx?.length) s = settle(s, p);
     setLeague(s);
     try { localStorage.setItem(LAST, id); } catch { /* storage may be off */ }
     go(s.phase === "build" ? "draft" : "season");

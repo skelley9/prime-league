@@ -187,7 +187,7 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
       err("playoffs.rounds", `This bracket has ${rounds} rounds; ${p.rounds.length} series lengths are set.`, { label: `Use ${fixed.join(", ")}`, set: [["playoffs.rounds", fixed]] });
     }
     if (p.rounds.some((g) => g < 1 || g % 2 === 0)) err("playoffs.rounds", "Series lengths must be odd (best of 1, 3, 5, 7...).");
-    if (p.teams > s.basics.teams / 2) warn("playoffs.teams", `${p.teams} of ${s.basics.teams} clubs make it: the regular season matters less.`);
+    if (p.teams > s.basics.teams / 2 && s.season.games > 0) warn("playoffs.teams", `${p.teams} of ${s.basics.teams} clubs make it: the regular season matters less.`);
   }
   if (p.teams === 1) err("playoffs.teams", "One playoff club is just the best record: set 0.", { label: "No playoffs", set: [["playoffs.teams", 0]] });
 
@@ -196,6 +196,12 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
   if (s.rules.eraBlend < 0.5) info("rules.eraBlend", "Low era adjustment plays raw stat lines: hitters from 1930 and 2000 grow, dead-ball hitters shrink.");
 
   // Moves and dynasty.
+  if (s.moves.selfTrades && !s.basics.multiClub) info("moves.selfTrades", "Nobody can run two clubs in this league, so trades between your own clubs never come up.");
+  if (s.moves.selfTrades && !s.moves.trades) info("moves.selfTrades", "Trades are off, so this does nothing.");
+  if (s.season.games === 0) {
+    if (s.playoffs.teams < 2) err("season.games", "With no regular season, the playoffs decide everything: let at least 2 clubs in.", { label: "Two clubs, best of 7", set: [["playoffs.teams", 2], ["playoffs.rounds", [7]], ["playoffs.byes", 0]] });
+    else if (s.playoffs.teams < s.basics.teams) warn("season.games", `With no regular season, seeds are drawn at random and ${s.basics.teams - s.playoffs.teams} club${s.basics.teams - s.playoffs.teams === 1 ? "" : "s"} never play.`, { label: "Everyone makes the playoffs", set: [["playoffs.teams", s.basics.teams]] });
+  }
   if (!s.moves.trades && s.moves.tradeReview !== "none") info("moves.tradeReview", "Trades are off, so trade review does nothing.");
   if (s.dynasty.on && s.dynasty.keepers >= s.roster.active) err("dynasty.keepers", "Keepers must be fewer than the roster.", { label: `Keep ${Math.floor(s.roster.active / 4)}`, set: [["dynasty.keepers", Math.floor(s.roster.active / 4)]] });
   if (s.dynasty.agingCards && s.pool.mode !== "season") info("dynasty.agingCards", "Players age only in Any-season leagues; Peak and Career cards stay the same.");
@@ -241,7 +247,9 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   if (r.maxPitchers > 0) out.push(`Rosters carry at most ${r.maxPitchers} pitchers${s.rules.dh ? ", with a designated hitter" : " and no DH: pitchers bat"}.`);
   else if (!s.rules.dh) out.push("No DH: pitchers bat.");
 
-  if (s.season.advance === "manual") {
+  if (s.season.games === 0) {
+    out.push(s.basics.teams === 2 ? "No regular season: the two clubs go straight to the series." : "No regular season: seeds are drawn at random and the playoffs start at once.");
+  } else if (s.season.advance === "manual") {
     out.push(`${s.season.games} games, played when the commissioner presses play: a day, a week, a month or the rest of the season at once.`);
   } else {
   // Season length.
@@ -262,7 +270,8 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   out.push(`Games are played in ${env}, ${s.rules.dh ? "with" : "without"} the DH. Era adjustment ${Math.round(s.rules.eraBlend * 100)}%: ${s.rules.eraBlend >= 0.7 ? "a player is judged against his own league, so every era competes" : "raw stat lines carry more weight, so high-scoring eras gain"}.`);
   if (s.rules.parkStrength !== 1) out.push(`Park effects at ${Math.round(s.rules.parkStrength * 100)}% of real.`);
   if (s.rules.chaos !== 1) out.push(s.rules.chaos < 1 ? "Less luck than real baseball: the better club wins more often." : "More luck than real baseball: upsets come more often.");
-  if (s.season.usageCap > 0) out.push(`Playing-time cap: a card can play ${Math.round(s.season.usageCap * 100)}% of its real season, scaled to ${s.season.games} games. Past it he plays tired. A 120-inning reliever can't start every fifth day.`);
+  if (s.basics.multiClub) out.push(`One person may run several clubs.${s.moves.trades ? (s.moves.selfTrades ? " They may trade between their own clubs." : " Their clubs can't trade with each other.") : ""}`);
+  if (s.season.usageCap > 0 && s.season.games > 0) out.push(`Playing-time cap: a card can play ${Math.round(s.season.usageCap * 100)}% of its real season, scaled to ${s.season.games} games. Past it he plays tired. A 120-inning reliever can't start every fifth day.`);
   if (s.dynasty.on) out.push(`Dynasty: keep ${s.dynasty.keepers} each spring; kept salaries rise ${Math.round(s.dynasty.keeperRaise * 100)}% a season.`);
   return out;
 }

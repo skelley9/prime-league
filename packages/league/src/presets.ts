@@ -106,6 +106,20 @@ export const PRESETS: Preset[] = [
     },
   },
   {
+    id: "series",
+    name: "Seven-Game Series",
+    tagline: "You against a friend. Best of seven, tonight.",
+    pitch: "Two clubs, no regular season: each side builds a club under the cap from any real season, then a best-of-seven with home field going 2-3-2. Invite a friend, or play the CPU. The cap and roster rules are the Standard league's, and nobody tires out in seven games.",
+    length: "One evening",
+    over: {
+      basics: { teams: 2, humanSeats: 2, divisions: 0, visibility: "link" },
+      season: { games: 0, advance: "manual", allStarBreak: false },
+      playoffs: { teams: 2, rounds: [7], byes: 0 },
+      moves: { trades: false, tradeReview: "none", waivers: false, freeAgency: false },
+      social: { newspaper: true, awards: false, hallOfFame: false },
+    },
+  },
+  {
     id: "solo",
     name: "Solo Season",
     tagline: "You against 11 CPU clubs. No waiting on anyone.",

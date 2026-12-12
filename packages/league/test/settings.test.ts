@@ -151,3 +151,34 @@ describe("MLB roster rules (D-100)", () => {
     expect(text).toContain("when the commissioner presses play");
   });
 });
+
+describe("multi-club managers and the series mode (D-112)", () => {
+  it("one person runs one club and can't trade with themselves, by default", () => {
+    const s = fromPreset("standard", "x");
+    expect(s.basics.multiClub).toBe(false);
+    expect(s.moves.selfTrades).toBe(false);
+    for (const p of PRESETS) expect(fromPreset(p.id, "x").basics.multiClub, p.id).toBe(false);
+  });
+
+  it("self-trades without multi-club say they do nothing; with it, the summary says so", () => {
+    const s = setPath(fromPreset("standard", "x"), "moves.selfTrades", true);
+    expect(validate(s).some((i) => i.path === "moves.selfTrades" && i.level === "info")).toBe(true);
+    const both = setPath(s, "basics.multiClub", true);
+    expect(validate(both).some((i) => i.path === "moves.selfTrades")).toBe(false);
+    expect(consequences(both).join(" ")).toContain("trade between their own clubs");
+    expect(consequences(setPath(fromPreset("standard", "x"), "basics.multiClub", true)).join(" ")).toContain("can't trade with each other");
+  });
+
+  it("the seven-game series: two clubs, no regular season, one best-of-7", () => {
+    const s = fromPreset("series", "x");
+    expect([s.basics.teams, s.season.games, s.playoffs.teams, s.playoffs.rounds]).toEqual([2, 0, 2, [7]]);
+    expect(isValid(s)).toBe(true);
+    expect(validate(s).filter((i) => i.level === "warning")).toEqual([]);
+    expect(consequences(s).join(" ")).toContain("straight to the series");
+    // No regular season needs a playoff; the fix sets one up.
+    const bad = setPath(setPath(fromPreset("standard", "x"), "season.games", 0), "playoffs.teams", 0);
+    const issue = validate(bad).find((i) => i.path === "season.games" && i.level === "error")!;
+    expect(issue).toBeDefined();
+    expect(validate(applyFix(bad, issue.fix!)).filter((i) => i.level === "error" && i.path.startsWith("playoffs"))).toEqual([]);
+  });
+});
