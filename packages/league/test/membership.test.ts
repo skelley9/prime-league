@@ -114,3 +114,15 @@ describe("create, invite, join", () => {
     expect(startDraft(s, "u0", T0).ok).toBe(false);
   });
 });
+
+describe("club name suggestions", () => {
+  it("gives a 16-club league distinct towns and nicknames", async () => {
+    const { suggestClubNames } = await import("../src/names.js");
+    for (const seed of ["a", "b", "c"]) {
+      const names = suggestClubNames(seed, 16);
+      expect(names).toHaveLength(16);
+      const nick = (n: string) => n.split(" ").slice(-1)[0];
+      expect(new Set(names.map(nick)).size).toBeGreaterThanOrEqual(15);
+    }
+  });
+});

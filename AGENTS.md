@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-096 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-099 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -59,14 +59,15 @@ in every way.
 | `packages/league` | Every league setting with help text, presets, validation with one-tap fixes, create/invite/join |
 | `packages/season` | Season simulator: schedule, CPU depth charts, daily manager (rest, rotation, bullpen), playing-time budgets, standings, JSON save/resume |
 | `packages/parks` | Ballpark builder model, SVG field, archetypes, "plays most like" |
+| `apps/web` | The playable game (D-097): Vite + React static app. New-league wizard, open draft room, club, season, live game, playoffs, leaders, park builder and park library, U.S. town picker; saves in IndexedDB. `pnpm --filter @prime/web data` exports the data, then `build` |
 | `design/canvas` | Design prototype boards (title screen, player card, draft board, box score and more) |
 | `design/park-builder` | Interactive park builder page (`npx tsx design/park-builder/build.ts`) |
 | `docs/` | `DESIGN.md` (tokens, type, rules), `SEASON.md`, `PARK_BUILDER.md`, `PARK_FACTORS.md`, `RATINGS.md`, `REGULARIZATION.md`, `VALUE_METRIC.md`, `LEAGUES.md`, `DRAFT.md`, `BALANCE.md`, `VALIDATION.md`, `GAME_DESIGN.md`, `PRODUCT.md`, `PLAN.md` |
 
 **Stack:** pnpm 10 monorepo, TypeScript strict, Vitest, tsx. Packages
 resolve each other's source through the `@prime/source` export condition.
-The planned app is Next.js with Postgres, a typed ORM and a job queue.
-`apps/web` doesn't exist yet.
+`apps/web` is a static single-page game today (D-097); the online server
+(Postgres, a typed ORM, a job queue, accounts) comes next and reuses its game code.
 
 ## Setup
 
@@ -74,6 +75,8 @@ The planned app is Next.js with Postgres, a typed ORM and a job queue.
 pnpm install
 pip install -r etl/requirements.txt
 pnpm etl            # builds data/build/<version>/ (git-ignored; ~135 MB download)
+python3 -m etl.prime_etl.cli places   # U.S. towns + weather (~250 MB download, 1 min)
+pnpm --filter @prime/web data && pnpm --filter @prime/web build   # the playable app in apps/web/dist
 pnpm typecheck && pnpm test
 pnpm validate       # engine vs real seasons
 pnpm --filter @prime/season bench -- --cap 1.25          # one real season
@@ -96,11 +99,21 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
 - **Season sim and stamina (D-094).** Fatigue on/off; per-card playing-time
   budgets; priced shortfall; CPU fill meets the minimums. Open item: a priced
   win buys about 0.5 real wins in the season sim (`docs/SEASON.md`).
-- **Park builder (D-095).** Physics model held to the real 1st-99th
-  percentile; 11 archetypes; interactive page.
-- **Not built yet:** the web app, accounts and persistence, online play,
-  trades, waivers, AAA, injuries, awards, Hall of Fame, history and record
-  book pages, and the create/invite/join screens (only the model exists).
+- **Park builder (D-095, D-099).** Physics model held to the real 1st-99th
+  percentile (or mild, or off); 11 archetypes; an unlimited park library in
+  the app; any U.S. town (83,134 places with real elevation and NOAA
+  game-time weather) or a made-up place, and a park orientation that turns
+  the town's wind into a field direction.
+- **Era translation (D-098).** Cards are translated outcome by outcome to a
+  league's environment, so dead-ball and Negro Leagues sluggers play great,
+  not cartoonish.
+- **Web app (D-097).** Playable end to end on one device: create (with home
+  towns and parks), draft with no clock, season, live games, playoffs,
+  leaders, save codes. Balance open item: best-use pricing leaves style RMS
+  4.6 wins (docs/BALANCE.md).
+- **Not built yet:** online play (accounts, server persistence, invites,
+  chat), trades, waivers, AAA, injuries, Hall of Fame, history and record
+  book pages.
 
 ## Priorities, in order
 

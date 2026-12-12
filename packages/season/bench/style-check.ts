@@ -6,8 +6,8 @@
  *
  *   pnpm --filter @prime/season exec tsx --conditions @prime/source bench/style-check.ts -- --seeds 6 --shortfall "1,1,0.7;1.5,2,1"
  */
-import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES } from "@prime/draft";
-import { loadPool } from "@prime/draft/node";
+import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, translateCards } from "@prime/draft";
+import { loadPool, loadSpread } from "@prime/draft/node";
 import { loadPack } from "../../validation/src/pack.js";
 import { ctxFor } from "../../validation/src/replay.js";
 import { clubCards, runSeason, table, type SeasonClub } from "../src/index.js";
@@ -23,12 +23,14 @@ const curve: [number, number, number] = [0.5, 3.6, 0.03];
 
 const loaded = loadPool("season");
 if (!loaded) throw new Error("No data build found. Run: pnpm etl");
+// Era translation into the modern league's talent spread (D-098).
+const cards = arg("translate", "on") === "on" ? translateCards(loaded.pool.cards, loadSpread()!, "ref") : loaded.pool.cards;
 const pack = loadPack(2019);
 const ctx = ctxFor(pack.leagues.AL!);
 const usage = { cap, games, rotation: 5 };
 
 for (const [bat, starter, reliever] of configs) {
-  const pool = new Pool(repriceForSim(loaded.pool.cards, ctx, { runsPerGame: pack.leagues.AL!.rPerG, teams: 12, curve, usage, shortfall: { bat, starter, reliever } }), loaded.teams);
+  const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: pack.leagues.AL!.rPerG, teams: 12, curve, usage, shortfall: { bat, starter, reliever } }), loaded.teams);
   const wins = new Map<string, number[]>();
   let past = 0, teamGames = 0, runs = 0;
   const xs: number[] = [], ys: number[] = [];

@@ -16,7 +16,9 @@ export const pz = (c: Card, k: PitcherRating) => z(c.pit?.ratings[k]);
 /** The card's rates moved into the reference environment (sums to 1). */
 export function projected(side: { rates: number[]; base: number[] } | undefined): number[] | null {
   if (!side) return null;
-  const p = REFERENCE_RATES.map((r, i) => (i === O.OUT ? 0 : r * ((side.rates[i] ?? 0) / Math.max(side.base[i] ?? 1e-9, 1e-9))));
+  // Same guards as the engine: an unrecorded outcome plays average, and no ratio past 1/20x or 20x.
+  const ratio = (i: number) => { const b = side.base[i] ?? 0; if (!(b >= 1e-4)) return 1; return Math.min(20, Math.max(0.05, (side.rates[i] ?? 0) / b)); };
+  const p = REFERENCE_RATES.map((r, i) => (i === O.OUT ? 0 : r * ratio(i)));
   const nonOut = p.reduce((a, b) => a + b, 0);
   p[O.OUT] = Math.max(1 - nonOut, 0.2);
   const s = p.reduce((a, b) => a + b, 0);

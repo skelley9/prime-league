@@ -28,6 +28,7 @@ export function About() {
         <p><b>Retrosheet.</b> The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at <a href="https://www.retrosheet.org" target="_blank" rel="noreferrer">www.retrosheet.org</a>.</p>
         <p><b>Lahman Baseball Database</b> (Sean Lahman and SABR, CC BY-SA 3.0): every player, team and league season, 1871-2025, with Negro Leagues statistics from Seamheads.</p>
         <p><b>Chadwick Register</b> (ODC-BY): player IDs that tie the sources together.</p>
+        <p><b>U.S. Census Bureau and NOAA</b> (public domain): every town and ZIP code from the 2024 Census Gazetteer, and ballpark weather from NOAA's U.S. Climate Normals 1991-2020.</p>
         <p className="muted small">Dataset {g.data?.meta.dataset ?? "(loads with the game)"}. Real club names appear only as historical labels on player seasons. No logos, no photos; not affiliated with Major League Baseball or any club.</p>
       </div>
       <h2 style={{ marginTop: 20, fontSize: 26 }}>How the sim works</h2>

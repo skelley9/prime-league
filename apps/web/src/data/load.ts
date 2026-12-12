@@ -3,7 +3,7 @@
  * received of each file. Big files are gzipped on disk and unpacked here, so
  * any static host serves them small.
  */
-import { TeamIndex, type TeamSeason } from "@prime/draft";
+import { TeamIndex, type SpreadTable, type TeamSeason } from "@prime/draft";
 import type { RealPark } from "@prime/parks";
 import { decodePool, type PackedPool, type WebCard } from "./compact.js";
 
@@ -21,6 +21,8 @@ export interface GameData {
   envs: Record<string, Record<string, Env>>;
   parks: RealPark[];
   persons: PackedPool["persons"];
+  /** Talent spread by league and decade (era translation, D-098). */
+  spread: SpreadTable;
 }
 
 export type Progress = (p: { label: string; loaded: number; total: number }) => void;
@@ -72,11 +74,12 @@ export function loadGame(progress?: Progress): Promise<GameData> {
     const meta = await json<Meta>("meta.json");
     // The season pool is most of the download; report its bytes (about 7 MB).
     const SEASON_BYTES = SEASON_RAW;
-    const [packed, teams, envs, parkRows] = await Promise.all([
+    const [packed, teams, envs, parkRows, spread] = await Promise.all([
       json<PackedPool>("pool-season.json", (n, t) => progress?.({ label: "Player cards", loaded: n, total: t && n <= t ? t : SEASON_BYTES })),
       json<TeamSeason[]>("teams.json"),
       json<Record<string, Record<string, Env>>>("environments.json"),
       json<(string | number)[][]>("parks.json"),
+      json<SpreadTable>("spread.json"),
     ]);
     progress?.({ label: "Unpacking 117,786 player-seasons", loaded: 1, total: 1 });
     await new Promise((r) => setTimeout(r, 0));
@@ -86,7 +89,7 @@ export function loadGame(progress?: Progress): Promise<GameData> {
       from: from as number, to: to as number, games: games as number,
       f: { R: R as number, HR: HR as number, "2B": D as number, "3B": T as number, "1B": S as number, K: K as number, BB: BB as number },
     }));
-    return { meta, season, teams: new TeamIndex(teams), envs, parks, persons: packed.persons };
+    return { meta, season, teams: new TeamIndex(teams), envs, parks, persons: packed.persons, spread };
   })();
   cache.catch(() => { cache = null; });
   return cache;

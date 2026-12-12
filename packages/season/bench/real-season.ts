@@ -5,8 +5,8 @@
  *
  *   pnpm --filter @prime/season bench -- [--mode season|prime] [--clubs 12] [--games 162] [--cap 1.1] [--fatigue on] [--seed 1] [--minpa 4800] [--minip 1200] [--dupes perClub|perLeague]
  */
-import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, type Card } from "@prime/draft";
-import { loadPool } from "@prime/draft/node";
+import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, translateCards, type Card } from "@prime/draft";
+import { loadPool, loadSpread } from "@prime/draft/node";
 import { loadPack } from "../../validation/src/pack.js";
 import { ctxFor } from "../../validation/src/replay.js";
 import { clubCards, paBudget, outsBudget, runSeason, table, type SeasonClub } from "../src/index.js";
@@ -26,14 +26,16 @@ const dupes = arg("dupes", "perClub");
 
 const loaded = loadPool(mode);
 if (!loaded) throw new Error("No data build found. Run: pnpm etl");
+// Era translation into the modern league's talent spread (D-098); --translate off plays raw ratios.
+const cards = arg("translate", "on") === "on" ? translateCards(loaded.pool.cards, loadSpread()!, "ref") : loaded.pool.cards;
 const pack = loadPack(2019);
 const ctx = ctxFor(pack.leagues.AL!);
 // --price sim: re-priced by the engine in this environment, with the league's playing-time rules (D-085, D-094).
 const price = arg("price", "sim");
 const t1 = Date.now();
 const pool = price === "sim"
-  ? new Pool(repriceForSim(loaded.pool.cards, ctx, { runsPerGame: pack.leagues.AL!.rPerG, teams: nClubs, curve: [0.5, 3.6, 0.03], usage: { cap, games, rotation: 5 } }), loaded.teams)
-  : loaded.pool;
+  ? new Pool(repriceForSim(cards, ctx, { runsPerGame: pack.leagues.AL!.rPerG, teams: nClubs, curve: [0.5, 3.6, 0.03], usage: { cap, games, rotation: 5 } }), loaded.teams)
+  : new Pool(cards, loaded.teams);
 if (price === "sim") console.log(`repriced ${pool.cards.length} cards in ${((Date.now() - t1) / 1000).toFixed(1)}s`);
 const taken = new Set<string>();
 const clubs: SeasonClub[] = [];

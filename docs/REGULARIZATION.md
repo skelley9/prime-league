@@ -89,6 +89,35 @@ breaks the first promise of the game, that real stats come first. At 0.5,
 Bonds 2001, Ruth, Josh Gibson, Cobb, Ted Williams, Judge 2024 and Maddux 1994
 are all at the top, and 19th-century outliers are pulled most of the way in.
 
+## 3. Across eras in one league: per-outcome translation (D-098)
+
+Section 2 puts a card's overall edge on a common footing, but the engine plays
+each outcome as a ratio to the card's own league, and the spread of each
+outcome differs by era. In a league where home runs were rare, a slugger's HR
+ratio is enormous (Ruth's 1920 HR rate was 13x his league's), so dropping that
+card into a modern league multiplied a modern HR rate by 13. When a league
+mixes eras, the draft package translates every card to the league's
+environment first:
+
+`log(rate / base) *= clip((sd_target / sd_card) ^ 0.75, 0.35, 1.15)`
+
+per outcome (K, BB, HBP, 1B, 2B, 3B, HR), where sd is the true-talent spread of
+that outcome's log-ratio in the card's league-decade and in the target
+(`talent_spread.csv` from the ETL). Then OUT takes the rest and the row is
+renormalized. A card in its own league is unchanged. An outcome the league
+didn't record (base below 1e-4, like HBP in the 1870s) plays as average.
+
+Each card's ratios on the 1990-2025 reference base (`hitterProfile`, measured):
+
+| Card | Untranslated: HR/600, wOBA | Translated (lambda 0.75) |
+|---|---|---|
+| Josh Gibson 1943 | 169, .909 | 79, .584 |
+| Babe Ruth 1920 | 131, .735 | 70, .555 |
+| Barry Bonds 2001 | 81, .600 | 76, .574 |
+
+Lambda 0.75 rather than 1 for the same reason as section 2: real stats come
+first, and the greats should still look like the greats.
+
 ## What this does not do
 
 It does not make every era equally represented among elite cards. History is
@@ -108,6 +137,7 @@ impact per dollar and moves prices until no era, build or strategy is a shortcut
 | `MIN_N_SPREAD` | 100 | PA/BF for a season to inform spread estimates |
 | `GROUP_PRIOR_N` | 200 | stabilizes thin league-decades |
 | `RA9_STABILIZE_BF` | 400 | pitchers' actual RA9 is half-signal at this BF |
+| `TRANSLATE_LAMBDA`, `TRANSLATE_CLIP` | 0.75, 0.35-1.15 | per-outcome era translation (draft package, D-098) |
 
 Outputs: `talent_spread.csv` (per outcome k inputs), `era_scale.csv` (per
 league-decade factor), and `rel_<o>` and `era_scale` on every card.

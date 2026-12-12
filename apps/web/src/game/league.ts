@@ -9,7 +9,7 @@ import type { GameResult } from "@prime/engine";
 import { suggestClubNames, type LeagueSettings } from "@prime/league";
 import type { RealPark } from "@prime/parks";
 import { cardIdOf, clubCards as scope, cpuDepth, createSeason, isComplete, simDays, table, type DepthChart, type GameSummary, type SeasonClub, type SeasonState } from "@prime/season";
-import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Postseason, type SeriesState } from "./model.js";
+import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
 import { enginePark } from "./parks.js";
 import { environment, legality, rosterRules, slotsFor, takenElsewhere } from "./rules.js";
 import type { GameData } from "../data/load.js";
@@ -35,7 +35,7 @@ export interface NewLeagueArgs {
   settings: LeagueSettings;
   presetId: string;
   /** People on this device, each with a club. */
-  people: { manager: string; club: string }[];
+  people: { manager: string; club: string; home?: Place; park?: ParkChoice }[];
   data: GameData;
   seed?: string;
 }
@@ -62,7 +62,7 @@ export function newLeague(a: NewLeagueArgs): LeagueSave {
     const name = h?.club ?? names[i - humans.length] ?? `Club ${i + 1}`;
     return {
       id: `c${i}`, name, abbr: abbr(name), human: !!h, manager: h?.manager ?? `CPU · ${styleById(style).name}`, style, color: i % PENNANTS.length,
-      park: park(i), slots: {}, orderStyle: "modern", tactics: { hook: 1, steal: 1, bunt: 0.02 },
+      park: h?.park ?? park(i), ...(h?.home ? { home: h.home } : {}), slots: {}, orderStyle: "modern", tactics: { hook: 1, steal: 1, bunt: 0.02 },
     };
   });
   const now = Date.now();
@@ -99,11 +99,28 @@ export function cpuBuild(save: LeagueSave, pool: Pool, teams: TeamIndex): League
     if (c.human) continue;
     const want = slotsFor(out.settings).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
     if (!want.length) continue;
-    const { club } = fillClub(out, i, pool, teams, { fill: want, wildness: out.settings.basics.cpuDifficulty === "rookie" ? 0.8 : out.settings.basics.cpuDifficulty === "hof" ? 0.15 : 0.35 });
+    const { club } = fillClub(out, i, pool, teams, { fill: want, wildness: cpuWildness(out) });
     out.clubs[i] = club;
   }
   return touch(out);
 }
+
+/** cpuBuild a club at a time, yielding to the screen between clubs. */
+export async function cpuBuildAsync(save: LeagueSave, pool: Pool, teams: TeamIndex, onClub?: (done: number, total: number) => void): Promise<LeagueSave> {
+  let out = { ...save, clubs: [...save.clubs] };
+  const cpu = out.clubs.map((c, i) => ({ c, i })).filter((x) => !x.c.human);
+  for (const [k, { i }] of cpu.entries()) {
+    onClub?.(k, cpu.length);
+    await new Promise((r) => setTimeout(r, 0));
+    const c = out.clubs[i]!;
+    const want = slotsFor(out.settings).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
+    if (!want.length) continue;
+    out.clubs[i] = fillClub(out, i, pool, teams, { fill: want, wildness: cpuWildness(out) }).club;
+  }
+  return touch(out);
+}
+
+const cpuWildness = (s: LeagueSave) => (s.settings.basics.cpuDifficulty === "rookie" ? 0.8 : s.settings.basics.cpuDifficulty === "hof" ? 0.15 : 0.35);
 
 export const touch = (s: LeagueSave): LeagueSave => ({ ...s, updated: Date.now() });
 

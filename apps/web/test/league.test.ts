@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { TeamIndex } from "@prime/draft";
-import { buildDir } from "@prime/draft/node";
+import { hitterProfile, TeamIndex } from "@prime/draft";
+import { buildDir, loadSpread } from "@prime/draft/node";
 import { fromPreset } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { table } from "@prime/season";
@@ -17,7 +17,7 @@ function gameData(): GameData {
   const cards = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "season_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "season" }))));
   const envs: GameData["envs"] = {};
   for (const f of readdirSync(join(dir!, "packs"))) { const p = JSON.parse(readFileSync(join(dir!, "packs", f), "utf8")); envs[p.year] = p.leagues; }
-  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(JSON.parse(readFileSync(join(dir!, "teams.json"), "utf8")).teams), envs, parks: loadParkCatalog(dir!), persons: [] };
+  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(JSON.parse(readFileSync(join(dir!, "teams.json"), "utf8")).teams), envs, parks: loadParkCatalog(dir!), persons: [], spread: loadSpread(dir!)! };
 }
 
 describe.skipIf(!dir)("a Standard league on one device, start to champion", () => {
@@ -29,8 +29,13 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(save.clubs).toHaveLength(12);
     expect(save.clubs.filter((c) => c.human)).toHaveLength(1);
     const env = environment(settings, data.envs);
-    const pool = leaguePool(data.season, settings, env, data.teams);
+    const pool = leaguePool(data.season, settings, env, data.teams, data.spread);
     expect(pool.cards.length).toBeGreaterThan(80000);
+    // Era translation (D-098): 1943 Josh Gibson is a legend in a modern league, not a 100-homer cartoon.
+    const gibson = pool.cards.find((c) => c.name === "Josh Gibson" && c.year === 1943)!;
+    const p = hitterProfile(gibson)!;
+    expect(p.hr600).toBeGreaterThan(45);
+    expect(p.hr600).toBeLessThan(90);
     save = cpuBuild(save, pool, data.teams);
     const slots = slotsFor(settings);
     expect(slots).toHaveLength(25);
@@ -80,7 +85,7 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     const settings = fromPreset("standard", "Test League");
     settings.pool.duplicates = "perLeague";
     let save = newLeague({ settings, presetId: "standard", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "t2" });
-    const pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams);
+    const pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams, data.spread);
     const star = pool.search({ role: "pitcher", positions: ["SP"] }, "war", 1).cards[0]!;
     save = setSlot(save, 0, "SP1", star.id);
     save = cpuBuild(save, pool, data.teams);

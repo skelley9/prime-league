@@ -89,3 +89,15 @@ export function Loading({ label, loaded, total }: { label: string; loaded?: numb
 
 export const money = (x: number) => `$${x.toFixed(x >= 10 ? 1 : 2)}M`;
 export const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
+
+/** A labelled range slider with its value shown beside it. */
+export function Slider(p: { label: string; value: number; min: number; max: number; step: number; unit?: string; help?: string; fmt?: (v: number) => string; onChange: (v: number) => void }) {
+  return (
+    <div className="sl">
+      <span className="label">{p.label}</span>
+      <input type="range" min={p.min} max={p.max} step={p.step} value={p.value} onChange={(e) => p.onChange(Number(e.target.value))} aria-label={p.label} />
+      <output>{p.fmt ? p.fmt(p.value) : `${p.value.toLocaleString("en-US")}${p.unit ? ` ${p.unit}` : ""}`}</output>
+      {p.help && <span className="help" style={{ gridColumn: "1/-1", marginTop: 0 }}>{p.help}</span>}
+    </div>
+  );
+}

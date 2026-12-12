@@ -34,10 +34,15 @@ const START_USE = 0.85;
 const RELIEF_OUTS_162 = 140;
 
 /** Ratio from the card's real schedule to a 162-game one. */
+const scaleMemo = new WeakMap<Card, number>();
 export function scheduleScale(c: Card): number {
-  const real = c.stints.reduce((s, [, , g]) => s + g, 0);
-  if (!c.g162 || real <= 0) return 1;
-  return Math.min(Math.max(c.g162 / real, 0.8), 3);
+  let x = scaleMemo.get(c);
+  if (x === undefined) {
+    const real = c.stints.reduce((s, [, , g]) => s + g, 0);
+    x = !c.g162 || real <= 0 ? 1 : Math.min(Math.max(c.g162 / real, 0.8), 3);
+    scaleMemo.set(c, x);
+  }
+  return x;
 }
 
 /** Real plate appearances at a 162-game pace, capped at 750. */

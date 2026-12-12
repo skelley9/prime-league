@@ -4,8 +4,8 @@
  * auto-fill rules, and whether a club is legal (with what to fix).
  */
 import {
-  eligible, fieldPositions, isHitter, isPitcher, isStarter, leagueFamily, pacePa, paceOuts, Pool, repriceForSim, rosterSlots, winsAt,
-  type Card, type RosterRules, type Slot, type TeamIndex,
+  eligible, fieldPositions, isHitter, isPitcher, isStarter, leagueFamily, pacePa, paceOuts, Pool, repriceForSim, rosterSlots, translateCards, winsAt,
+  type Card, type RosterRules, type Slot, type SpreadTable, type TeamIndex, type TranslateTarget,
 } from "@prime/draft";
 import type { LeagueContext } from "@prime/engine";
 import type { LeagueSettings } from "@prime/league";
@@ -17,6 +17,8 @@ export interface Environment {
   rPerG: number;
   label: string;
   year: number;
+  /** Whose talent spread cards are translated into (D-098). */
+  target: TranslateTarget;
 }
 
 /** "All-time neutral" is the modern game (2019 AL, the environment the engine and prices are calibrated in); a real season uses the nearest one with a data pack. */
@@ -25,14 +27,15 @@ export function environment(s: LeagueSettings, envs: GameData["envs"]): Environm
   const want = s.rules.environment === "season" ? s.rules.environmentYear : 2019;
   const year = years.reduce((b, y) => (Math.abs(y - want) < Math.abs(b - want) ? y : b), years[years.length - 1]!);
   const lgs = envs[year]!;
-  const lg = (s.rules.dh ? Object.values(lgs).find((l) => l.dh) : Object.values(lgs).find((l) => !l.dh)) ?? lgs.AL ?? Object.values(lgs)[0]!;
-  const e = lg as Env;
+  const pick = (s.rules.dh ? Object.entries(lgs).find(([, l]) => l.dh) : Object.entries(lgs).find(([, l]) => !l.dh)) ?? (lgs.AL ? ["AL", lgs.AL] : Object.entries(lgs)[0]!);
+  const [lgId, e] = pick as [string, Env];
   const ctx: LeagueContext = {
     rates: e.rates, pitRates: e.pitRates, pitcherBatRates: e.pitcherBatRates, roePerBipOut: e.roePerBipOut, wpPbBkPerPA: e.wpPbBkPerPA,
     sbPerPA: e.sbPerPA, gidpPerPA: e.gidpPerPA, startOuts: e.startOuts, reliefOutsPerApp: e.reliefOutsPerApp, bfPerOut: e.bfPerOut,
   };
   const label = s.rules.environment === "neutral" ? "All-time neutral (the modern game)" : year === want ? `${year}` : `${year} (nearest season with a data pack to ${want})`;
-  return { ctx, rPerG: e.rPerG, label, year };
+  const target: TranslateTarget = s.rules.environment === "neutral" ? "ref" : { lg: lgId, year };
+  return { ctx, rPerG: e.rPerG, label, year, target };
 }
 
 const NINETEENTH = new Set(["NA", "AA", "UA", "PL"]);
@@ -57,8 +60,9 @@ export const curveOf = (s: LeagueSettings): [number, number, number] => [s.econo
  * The league's pool, priced by what each card is worth in this league's sim
  * (D-085/D-088/D-094): its environment, schedule, playing-time cap and size.
  */
-export function leaguePool(cards: Card[], s: LeagueSettings, env: Environment, teams: TeamIndex): Pool {
-  const keep = cards.filter((c) => inPool(c, s));
+export function leaguePool(cards: Card[], s: LeagueSettings, env: Environment, teams: TeamIndex, spread: SpreadTable): Pool {
+  // Every card moves into this league's talent spread first (D-098): a 1920s or Negro Leagues edge in modern units.
+  const keep = translateCards(cards.filter((c) => inPool(c, s)), spread, env.target);
   if (s.economy.scale === "card") return new Pool(keep, teams);
   const priced = repriceForSim(keep, env.ctx, { runsPerGame: env.rPerG, teams: s.basics.teams, curve: curveOf(s), usage: usageOf(s) });
   // The league's minimum salary is a floor on every price.

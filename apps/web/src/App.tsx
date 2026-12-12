@@ -46,6 +46,8 @@ export interface Game {
   refresh: () => Promise<void>;
   /** A pool priced for the Standard league, for browsing cards outside a league. */
   browsePool: () => Promise<Pool>;
+  /** Show a full-screen working message (null clears it). */
+  working: (label: string | null) => void;
   /** Price a league's pool (cached by its settings). */
   preparePool: (s: LeagueSave, d: GameData) => Promise<Pool>;
 }
@@ -107,7 +109,7 @@ export function App() {
     await new Promise((r) => setTimeout(r, 30));
     const cards = s.settings.pool.mode === "prime" ? await loadPeak(d, (p) => setProgress(p)) : d.season;
     setProgress(null);
-    const p = leaguePool(cards, s.settings, environment(s.settings, d.envs), d.teams);
+    const p = leaguePool(cards, s.settings, environment(s.settings, d.envs), d.teams, d.spread);
     poolFor.current = key;
     poolRef.current = p;
     setPool(p);
@@ -147,7 +149,7 @@ export function App() {
     browse.current ??= (async () => {
       const d = await ensureData();
       const s = fromPreset("standard", "Browse");
-      return leaguePool(d.season, s, environment(s, d.envs), d.teams);
+      return leaguePool(d.season, s, environment(s, d.envs), d.teams, d.spread);
     })();
     return browse.current;
   }, [ensureData]);
@@ -164,7 +166,7 @@ export function App() {
   useEffect(() => { if (league && data && !pool) preparePool(league, data); }, [league, data, pool]);
 
   const game = useMemo<Game | null>(() => store && {
-    store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool,
+    store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool, working: setBusy,
   }, [store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool]);
 
   if (!game) return <Loading label="Opening the clubhouse" />;

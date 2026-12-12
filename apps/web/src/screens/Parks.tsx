@@ -8,13 +8,16 @@ import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, NEUTRAL, parkFactors, playsLi
 import { useGame } from "../App.js";
 import { uid, updateClub } from "../game/league.js";
 import type { MyPark } from "../game/model.js";
-import { Confirm, Seg } from "../ui/kit.js";
+import { Confirm, Seg, Slider } from "../ui/kit.js";
+import { PlacePicker } from "../ui/PlacePicker.js";
+import { applyPlace, DEFAULT_ORIENT, placeLabel, weatherLine, windToward, windWords } from "../game/place.js";
+import { compass } from "../data/places.js";
 
 const SECTOR_LABEL: Record<Sector, string> = { lf: "Left line", lcf: "Left-center", cf: "Center", rcf: "Right-center", rf: "Right line" };
 const FACTORS = ["R", "HR", "2B", "3B", "1B", "K", "BB"] as const;
 const FACTOR_NAME: Record<string, string> = { R: "Runs", HR: "Home runs", "2B": "Doubles", "3B": "Triples", "1B": "Singles", K: "Strikeouts", BB: "Walks" };
 
-const blank = (): MyPark => ({ id: uid(), name: "My Park", spec: { ...structuredClone(NEUTRAL), name: "My Park" }, orient: 45, created: Date.now(), updated: Date.now() });
+const blank = (): MyPark => ({ id: uid(), name: "My Park", spec: { ...structuredClone(NEUTRAL), name: "My Park" }, orient: DEFAULT_ORIENT, created: Date.now(), updated: Date.now() });
 
 export function Parks() {
   const g = useGame();
@@ -23,6 +26,7 @@ export function Parks() {
   const [dirty, setDirty] = useState(false);
   const [limit, setLimit] = useState<ParkLimit>(g.league?.settings.parks.customParkLimit ?? "realRange");
   const [del, setDel] = useState<MyPark | null>(null);
+  const [placing, setPlacing] = useState(false);
   useEffect(() => { g.store.parks().then((l) => { setLib(l); if (l[0]) setPark(l[0]); }); }, [g.store]);
 
   const spec = park.spec;
@@ -33,6 +37,10 @@ export function Parks() {
   const set = (patch: Partial<ParkSpec>) => { setPark((p) => ({ ...p, spec: { ...p.spec, ...patch } })); setDirty(true); };
   const fence = (s: Sector, v: number) => set({ fence: { ...spec.fence, [s]: v } });
   const wall = (s: Sector, v: number) => set({ wall: { ...spec.wall, [s]: v } });
+  // A real town can sit past the history limit (Leadville is 10,200 ft): widen a slider to hold it.
+  const within = (v: number, r: readonly [number, number]) => [Math.min(v, r[0]), Math.max(v, r[1])] as const;
+  const setPlace = (place: MyPark["place"], orient = park.orient) => { setPark((p) => ({ ...p, place, orient, spec: place ? applyPlace(p.spec, place, orient) : p.spec })); setDirty(true); };
+  const turn = (orient: number) => { setPark((p) => ({ ...p, orient, spec: p.place ? { ...p.spec, wind: { ...p.spec.wind, toward: windToward(p.place.windFrom, orient) } } : p.spec })); setDirty(true); };
   const range = (s: Sector) => (s === "cf" ? L.fenceCenter : s === "lf" || s === "rf" ? L.fenceLine : L.fenceAlley);
 
   async function save() {
@@ -118,6 +126,17 @@ export function Parks() {
               </select>
             </div>
           </div>
+          <div className="card flat stack">
+            <b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Where it is</b>
+            {park.place ? <div><b>{placeLabel(park.place)}</b>{park.place.kind === "custom" && <> <span className="tag">Your own</span></>}<div className="help" style={{ marginTop: 0 }}>{weatherLine(park.place)}. Its air and wind are set below; change anything.</div></div>
+              : <p className="help" style={{ margin: 0 }}>Put the park in any U.S. town to play in its real elevation and ballpark weather, or make up a place of your own.</p>}
+            <div className="row">
+              <button className="btn small" onClick={() => setPlacing(true)}>{park.place ? "Move it" : "Pick a town"}</button>
+              {park.place && <button className="btn small" onClick={() => setPlace(undefined)}>Unpin (keep the weather)</button>}
+              {park.place && <button className="btn small" onClick={() => setPlace(park.place)}>Reset weather to {park.place.name}</button>}
+            </div>
+            <Slider label="Home plate faces" value={park.orient} min={0} max={355} step={5} fmt={(v) => `${compass(v)} (${v}°)`} onChange={turn} help="The compass direction from home plate to center field. Most big-league parks face east-northeast, so a west wind blows out." />
+          </div>
           <details className="card flat" open>
             <summary style={{ font: "900 20px var(--display)", textTransform: "uppercase", cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Fences and walls</summary>
             {SECTORS.map((s) => (
@@ -129,14 +148,12 @@ export function Parks() {
           </details>
           <details className="card flat" open>
             <summary style={{ font: "900 20px var(--display)", textTransform: "uppercase", cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Air and weather</summary>
-            <Slider label="Elevation" unit="ft" value={spec.altitude} min={L.altitude[0]} max={L.altitude[1]} step={50} onChange={(v) => set({ altitude: v })} help="Coors Field is 5,200 ft. Thin air carries fly balls and flattens curveballs." />
-            <Slider label="Game-time temperature" unit="F" value={spec.temp} min={L.temp[0]} max={L.temp[1]} step={1} onChange={(v) => set({ temp: v })} />
-            <Slider label="Humidity" unit="%" value={spec.humidity} min={L.humidity[0]} max={L.humidity[1]} step={1} onChange={(v) => set({ humidity: v })} />
-            <Slider label="Prevailing wind" unit="mph" value={spec.wind.mph} min={0} max={L.wind[1]} step={1} onChange={(v) => set({ wind: { ...spec.wind, mph: v } })} />
-            <div style={{ marginTop: 6 }}>
-              <span className="label">Wind blows</span>
-              <Seg label="Wind direction" value={spec.wind.toward} onChange={(v) => set({ wind: { ...spec.wind, toward: v } })} options={[{ value: -45, label: "Out to left" }, { value: 0, label: "Out to center" }, { value: 45, label: "Out to right" }, { value: 90, label: "Across" }, { value: 180, label: "In" }]} />
-            </div>
+            <Slider label="Elevation" unit="ft" value={spec.altitude} min={within(spec.altitude, L.altitude)[0]} max={within(spec.altitude, L.altitude)[1]} step={50} onChange={(v) => set({ altitude: v })} help="Coors Field is 5,200 ft. Thin air carries fly balls and flattens curveballs." />
+            <Slider label="Game-time temperature" unit="F" value={spec.temp} min={Math.min(spec.temp, L.temp[0])} max={Math.max(spec.temp, L.temp[1])} step={1} onChange={(v) => set({ temp: v })} />
+            <Slider label="Humidity" unit="%" value={spec.humidity} min={Math.min(spec.humidity, L.humidity[0])} max={Math.max(spec.humidity, L.humidity[1])} step={1} onChange={(v) => set({ humidity: v })} />
+            <Slider label="Prevailing wind" unit="mph" value={spec.wind.mph} min={0} max={Math.max(spec.wind.mph, L.wind[1])} step={0.5} onChange={(v) => set({ wind: { ...spec.wind, mph: v } })} />
+            <Slider label="Wind blows toward" value={spec.wind.toward} min={-180} max={180} step={5} fmt={(v) => `${v > 0 ? "+" : ""}${v}°`} onChange={(v) => set({ wind: { ...spec.wind, toward: v } })} help={`${windWords(spec.wind.toward, spec.wind.mph)}. Degrees from straight out to center: -45 is out to left, +45 out to right, 180 straight in.`} />
+            <div className="row">{[{ v: -45, l: "Out to left" }, { v: 0, l: "Out to center" }, { v: 45, l: "Out to right" }, { v: 90, l: "Across" }, { v: 180, l: "In" }].map((o) => <button key={o.v} className="chip" aria-pressed={spec.wind.toward === o.v} onClick={() => set({ wind: { ...spec.wind, toward: o.v } })}>{o.l}</button>)}</div>
             <div style={{ marginTop: 10 }}><span className="label">Roof</span><Seg label="Roof" value={spec.roof} onChange={(v) => set({ roof: v })} options={[{ value: "open", label: "Open air" }, { value: "retractable", label: "Retractable" }, { value: "dome", label: "Dome" }]} /><p className="help">A dome plays at 72 F with still air; a retractable roof is closed in bad weather, so it splits the difference.</p></div>
             <label className="check"><input type="checkbox" checked={spec.humidor} onChange={(e) => set({ humidor: e.target.checked })} />Humidor (balls stored at steady humidity: less carry)</label>
           </details>
@@ -150,18 +167,8 @@ export function Parks() {
           </details>
         </div>
       </div>
+      {placing && <PlacePicker title="Where is the park?" value={park.place} onPick={(pl) => setPlace(pl)} onClose={() => setPlacing(false)} />}
       {del && <Confirm title={`Delete ${del.name}?`} body="Leagues where a club already plays there keep their copy. It just leaves your library." yes="Delete" danger onYes={async () => { await g.store.removePark(del.id); const l = await g.store.parks(); setLib(l); if (park.id === del.id) setPark(l[0] ?? blank()); setDel(null); }} onNo={() => setDel(null)} />}
-    </div>
-  );
-}
-
-function Slider(p: { label: string; value: number; min: number; max: number; step: number; unit?: string; help?: string; fmt?: (v: number) => string; onChange: (v: number) => void }) {
-  return (
-    <div className="sl">
-      <span className="label">{p.label}</span>
-      <input type="range" min={p.min} max={p.max} step={p.step} value={p.value} onChange={(e) => p.onChange(Number(e.target.value))} aria-label={p.label} />
-      <output>{p.fmt ? p.fmt(p.value) : `${p.value.toLocaleString("en-US")}${p.unit ? ` ${p.unit}` : ""}`}</output>
-      {p.help && <span className="help" style={{ gridColumn: "1/-1", marginTop: 0 }}>{p.help}</span>}
     </div>
   );
 }

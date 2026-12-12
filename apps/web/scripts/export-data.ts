@@ -8,7 +8,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildDir } from "@prime/draft/node";
+import { buildDir, loadSpread } from "@prime/draft/node";
 import { loadParkCatalog } from "@prime/parks/node";
 import { encodePool, type PackedPool, type WebCard } from "../src/data/compact.js";
 
@@ -55,4 +55,26 @@ write("environments.json", packs);
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const catalog = loadParkCatalog(dir).map((p) => [p.key, p.name, p.city ?? "", p.league, p.from, p.to, p.games, r3(p.f.R), r3(p.f.HR), r3(p.f["2B"]), r3(p.f["3B"]), r3(p.f["1B"]), r3(p.f.K), r3(p.f.BB)]);
 write("parks.json", catalog);
+// Talent spread by league and decade, for era translation (D-098).
+const spread = loadSpread(dir);
+if (!spread) throw new Error("talent_spread.csv missing from the build");
+const r4 = (xs?: number[]) => xs?.map((x) => Math.round(x * 1e4) / 1e4);
+const shrink = (g: Record<string, { bat?: number[]; pit?: number[] }>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { bat: r4(v.bat), pit: r4(v.pit) }]));
+write("spread.json", { ref: { bat: r4(spread.ref.bat), pit: r4(spread.ref.pit) }, groups: shrink(spread.groups), decades: shrink(spread.decades) });
 write("meta.json", { dataset, cards: season.length, peak: prime.length, people: personRows.length, teams: teams.length, parks: catalog.length, environments: Object.keys(packs).map(Number) });
+
+// U.S. places with elevation and game-time weather (D-099), loaded only when
+// someone opens the town picker. One tab-separated line per place inside JSON:
+// kind, name, state, lat, lon, elev ft, pop, temp F, humidity, day temp F,
+// prevailing wind mph, wind from (deg), avg wind mph, station index, station km, near (ZIPs).
+const placesRoot = resolve(here, "../../../data/build/places");
+const placesVersion = readFileSync(join(placesRoot, "LATEST"), "utf8").trim();
+const placesDoc = JSON.parse(readFileSync(join(placesRoot, placesVersion, "places.json"), "utf8")) as { version: string; stations: unknown[][]; places: (string | number)[][] };
+const r2 = (x: number) => Math.round(x * 100) / 100;
+const placeLines = placesDoc.places.map((r) => {
+  const row = r.slice();
+  row[3] = r2(r[3] as number); row[4] = r2(r[4] as number);
+  if (row[1]!.toString().includes("\t") || row[1]!.toString().includes("\n")) throw new Error(`bad place name ${row[1]}`);
+  return row.join("\t");
+});
+write("places.json", { version: placesDoc.version, stations: placesDoc.stations.map((s) => [s[1], s[2]]), rows: placeLines.join("\n") });

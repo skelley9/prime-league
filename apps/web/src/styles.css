@@ -238,3 +238,9 @@ details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex
 .sl{display:grid;grid-template-columns:minmax(0,1fr) 4.6em;gap:4px 10px;align-items:center}
 .sl .label{grid-column:1/-1;margin:6px 0 0}
 .sl output{font:600 15px var(--mono);text-align:right}
+/* A button that reads as a link inside a dense table row (still a 44px tap row via the row's padding). */
+.linkish{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+table.t tbody tr[style*="cursor"]:hover{background:color-mix(in srgb,var(--amber) 12%,transparent)}
+/* A segmented control keeps paper colors even on a green board. */
+.seg button{color:var(--ink)}
+.seg button[aria-pressed=true]{color:var(--chalk)}

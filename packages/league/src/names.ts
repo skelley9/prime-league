@@ -52,9 +52,16 @@ export function suggestClubNames(seed: string, n = 4, taken: string[] = []): str
   const rng = new Rng(`names:${seed}`);
   const out = new Set<string>();
   const used = new Set(taken.map(fold));
-  for (let tries = 0; out.size < n && tries < 200; tries++) {
-    const name = `${PLACES[Math.floor(rng.next() * PLACES.length)]} ${NICKNAMES[Math.floor(rng.next() * NICKNAMES.length)]}`;
-    if (!used.has(fold(name)) && !isRealClubName(name)) out.add(name);
+  // A league reads better when no two clubs share a town or a nickname
+  // ("Kettle Hill Ironmen" and "Kettle Hill Bleacher Bums"): avoid both while
+  // the word lists last, then allow repeats rather than come up short.
+  const towns = new Set<string>(), nicks = new Set<string>();
+  for (const t of taken) for (const p of PLACES) if (fold(t).startsWith(`${fold(p)} `)) { towns.add(p); nicks.add(t.slice(p.length + 1)); }
+  for (let tries = 0; out.size < n && tries < 400; tries++) {
+    const town = PLACES[Math.floor(rng.next() * PLACES.length)]!, nick = NICKNAMES[Math.floor(rng.next() * NICKNAMES.length)]!;
+    const fresh = tries < 300 ? !towns.has(town) && !nicks.has(nick) : true;
+    const name = `${town} ${nick}`;
+    if (fresh && !used.has(fold(name)) && !isRealClubName(name)) { out.add(name); towns.add(town); nicks.add(nick); }
   }
   return [...out];
 }

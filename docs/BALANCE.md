@@ -120,3 +120,10 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   their own environment, hitters in the lineup a league of that size drafts
   (D-088), on the curve 0.5 / 3.6 / 0.03. It now passes the harness: 17 of
   19 in band, spread .065, no style above .532.
+- **Best-use pricing and the season sim (D-097).** Season-sim style check
+  (`style-check.ts --seeds 6 --shortfall "2,3,1.5"`, translation on):
+  best-use pricing R/G 5.85, past-budget 0.20 per team-game, value-to-wins
+  slope 0.23, style RMS 4.6 (Pen 87.8 and Stars 87.8 wins, Speed 72.0). The
+  old bat + arm sum scored better (RMS 3.1, slope 0.18) only because cheap
+  two-way 1870s aces were underpriced. Next: price relievers by leverage and
+  starters by the innings they actually take from a bullpen, then rerun.

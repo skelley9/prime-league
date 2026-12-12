@@ -111,3 +111,30 @@ with `npx tsx design/park-builder/build.ts` (writes `index.html` beside it). It
 has archetypes, fence and wall sliders, air, weather and wind, roof, ground,
 undo and redo, a home-run zone overlay, a scoreboard of factors against
 history's range, "plays most like", and the plain-English effects.
+
+## Where it is (D-099)
+
+A park can sit in any of 83,134 U.S. cities, towns, townships and ZIP codes,
+or in a place you make up. Picking a town sets the park's elevation and
+game-time weather from public-domain Census and NOAA data:
+
+- **Elevation:** the nearest GHCN-Daily station (78,000 in the U.S.).
+- **Temperature and humidity:** the 1991-2020 hourly normals at 6-9 pm local
+  standard time, April-September, from the three nearest of 461 hourly
+  stations, moved to the town's elevation.
+- **Wind:** the nearest station's prevailing (vector-mean) wind at those
+  hours.
+
+**Home plate faces** is the compass bearing from home to center field (the
+default is 60°, east-northeast, like most big-league parks). The park turns the
+town's wind into "out to left", "in from center" and so on, and turning the
+park changes it. Every number stays editable after you pick a town, and a town
+past the history limits (Leadville, 10,203 ft) is stored as it is; the league's
+limit decides how it plays.
+
+A club also has a home town of its own. In the new-league screen and in club
+settings, one tap ("Play in Boise City's air") builds a neutral-shaped park in
+the town's weather, saves it to your library and makes it the club's home.
+The data is built by `python3 -m etl.prime_etl.cli places` into
+`data/build/places/<version>/`, and the web export writes `places.json`, which
+loads only when the town picker opens.

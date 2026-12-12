@@ -16,6 +16,7 @@ def main() -> None:
     b.add_argument("--out", default=None)
     sub.add_parser("check", help="integrity checks on the latest build")
     sub.add_parser("audit", help="completeness and accuracy audit of the latest build")
+    sub.add_parser("places", help="build U.S. places with elevation and game-time weather")
     a = sub.add_parser("all", help="fetch + build + check")
     a.add_argument("--update-lock", action="store_true")
     args = ap.parse_args()
@@ -26,6 +27,10 @@ def main() -> None:
         from .build import build
 
         build(out=getattr(args, "out", None))
+    if args.cmd in ("places", "all"):
+        from .places import build_places
+
+        build_places()
     if args.cmd in ("check", "all"):
         from .check import check
 

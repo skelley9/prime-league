@@ -45,6 +45,16 @@ Player ID crosswalk (Retrosheet, MLBAM, Baseball-Reference keys, Wikidata).
 Data from the Chadwick Baseball Bureau (<https://github.com/chadwickbureau/register>),
 made available under the Open Data Commons Attribution License v1.0.
 
+## U.S. Census Bureau and NOAA: public domain
+
+Town names, locations and population (Census Gazetteer Files 2024; Vintage
+2024 population estimates) and ballpark weather (NOAA NCEI U.S. Climate
+Normals 1991-2020, hourly; GHCN-Daily station list) are works of the U.S.
+Government and in the public domain. We credit them anyway: "Places: U.S.
+Census Bureau. Weather: NOAA National Centers for Environmental Information,
+U.S. Climate Normals 1991-2020." Built by `python3 -m etl.prime_etl.cli
+places` (D-099).
+
 ## What we do not use
 
 - No scraping of Baseball-Reference, FanGraphs, or any site whose terms forbid

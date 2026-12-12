@@ -11,6 +11,7 @@ import { PENNANTS, type ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { clubCards, fits, legality, payroll, slotsFor, takenElsewhere } from "../game/rules.js";
 import { ParkPicker } from "../ui/ParkPicker.js";
+import { HomeFields } from "../ui/HomeFields.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { Confirm, Grade, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
 import { validateClubName } from "@prime/league";
@@ -48,7 +49,6 @@ export function Draft() {
   const [wild, setWild] = useState(0.4);
   const [ask, setAsk] = useState<null | "clear" | "start">(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [parkOpen, setParkOpen] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
 
   const cards = clubCards(club, pool);
@@ -253,8 +253,7 @@ export function Draft() {
           <PlayerCard card={card} settings={s} teams={data.teams} actions={mine ? <CardActions card={card} /> : undefined} />
         </Sheet>
       )}
-      {settingsOpen && <ClubSettings club={club} onClose={() => setSettingsOpen(false)} onSave={(patch) => { commit(updateClub(save, idx, patch)); setSettingsOpen(false); }} onPark={() => setParkOpen(true)} others={save.clubs.filter((_, i) => i !== idx).map((c) => c.name)} />}
-      {parkOpen && <ParkPicker value={club.park} onClose={() => setParkOpen(false)} onPick={(park) => { commit(updateClub(save, idx, { park })); g.toast(`Home park: ${parkName(park)}.`); }} />}
+      {settingsOpen && <ClubSettings club={club} customParks={save.settings.parks.customParks && save.settings.parks.home !== "neutral"} onClose={() => setSettingsOpen(false)} onSave={(patch) => { commit(updateClub(save, idx, patch)); setSettingsOpen(false); }} others={save.clubs.filter((_, i) => i !== idx).map((c) => c.name)} />}
       {ask === "clear" && <Confirm title="Clear the roster?" body="Every player leaves the club. You can rebuild or auto-fill right after." yes="Clear it" danger onYes={() => { commit(updateClub(save, idx, { slots: {} })); setAsk(null); }} onNo={() => setAsk(null)} />}
       {ask === "start" && <Confirm title="Start the season?" body={<>Rosters lock for the whole season. {save.clubs.filter((c) => !c.human).length} CPU clubs will finish any open spots. {s.season.games} games, then the playoffs.</>} yes="Play ball" onYes={() => { setAsk(null); start(); }} onNo={() => setAsk(null)} />}
     </div>
@@ -283,12 +282,14 @@ export function Draft() {
   }
 }
 
-function ClubSettings({ club, onClose, onSave, onPark, others }: { club: ClubSave; onClose: () => void; onSave: (p: Partial<ClubSave>) => void; onPark: () => void; others: string[] }) {
+function ClubSettings({ club, onClose, onSave, others, customParks }: { club: ClubSave; onClose: () => void; onSave: (p: Partial<ClubSave>) => void; others: string[]; customParks: boolean }) {
   const [name, setName] = useState(club.name);
   const [ab, setAb] = useState(club.abbr);
   const [color, setColor] = useState(club.color);
   const [order, setOrder] = useState(club.orderStyle);
   const [t, setT] = useState(club.tactics);
+  const [home, setHome] = useState(club.home);
+  const [park, setPark] = useState(club.park);
   const err = validateClubName(name, others);
   return (
     <Sheet title="Club settings" onClose={onClose}>
@@ -299,7 +300,7 @@ function ClubSettings({ club, onClose, onSave, onPark, others }: { club: ClubSav
           <span className="label">Pennant</span>
           <div className="row">{PENNANTS.map((_, i) => <button key={i} className="chip" aria-pressed={color === i} aria-label={`Color ${i + 1}`} onClick={() => setColor(i)}><Pennant color={i} abbr={ab} /></button>)}</div>
         </div>
-        <div className="spread"><div><span className="label">Home park</span>{parkName(club.park)}</div><button className="btn" onClick={onPark}>Change park</button></div>
+        <HomeFields id="cs" home={home} park={park} onHome={setHome} onPark={setPark} customParks={customParks} />
         <div>
           <span className="label">Batting order</span>
           <Seg label="Batting order" value={order} onChange={setOrder} options={ORDER_STYLES.map((o) => ({ value: o.id, label: o.name }))} />
@@ -308,7 +309,7 @@ function ClubSettings({ club, onClose, onSave, onPark, others }: { club: ClubSav
         <Tactic label="Hook" help="How soon your manager pulls a tiring starter. Quick saves arms and leans on the bullpen." value={t.hook} min={0.8} max={1.2} step={0.05} lo="Quick" hi="Long leash" onChange={(v) => setT({ ...t, hook: v })} />
         <Tactic label="Steals" help="How often runners go. The sim uses each runner's real speed and success rate." value={t.steal} min={0} max={2} step={0.1} lo="Station to station" hi="Run wild" onChange={(v) => setT({ ...t, steal: v })} />
         <Tactic label="Bunts" help="Sacrifice bunts with a runner on and nobody out." value={t.bunt} min={0} max={0.15} step={0.01} lo="Never" hi="Small ball" onChange={(v) => setT({ ...t, bunt: v })} />
-        <div className="row"><button className="btn go" disabled={!!err} onClick={() => onSave({ name: name.trim(), abbr: ab || makeAbbr(name), color, orderStyle: order, tactics: t })}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
+        <div className="row"><button className="btn go" disabled={!!err} onClick={() => onSave({ name: name.trim(), abbr: ab || makeAbbr(name), color, orderStyle: order, tactics: t, home, park })}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
       </div>
     </Sheet>
   );

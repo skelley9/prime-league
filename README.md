@@ -5,21 +5,24 @@ player-seasons (1871 to 2025) under a salary cap, manage lineups and pitching
 staffs, and let games simulate on a schedule, backed by an engine that is
 validated against real seasons on every change.
 
-**Status: Phase 0 (foundations).** Data pipeline, player database, simulation
-engine v0 and the validation harness are in place. The web app starts in
-Phase 2. See [docs/PLAN.md](docs/PLAN.md).
+**Status: playable on one device.** Data pipeline, player database,
+simulation engine, validation harness, season simulator and a static web game
+(`apps/web`, D-097) are in place: make a league, give your club any U.S. home
+town, build parks, draft with no clock, and play the season and playoffs.
+Online play is next. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `etl/` | Python ETL: fetch (checksum-locked), build the versioned dataset, integrity checks |
+| `etl/` | Python ETL: fetch (checksum-locked), build the versioned dataset, integrity checks, U.S. places and weather (D-099) |
 | `packages/engine` | TypeScript simulation engine (deterministic, no dependencies) |
 | `packages/validation` | Season replay harness and error report |
 | `packages/draft` | Card search ("1986 red sox"), roster auto-fill with styles, lineup builder, playing-time rules |
 | `packages/league` | League settings, presets, validation, create/invite/join |
 | `packages/parks` | Ballpark builder: shape, air and surface to engine factors; SVG field; "plays most like" |
 | `packages/season` | Season simulator: schedule, depth charts, daily manager, rest, playing-time budgets, standings |
+| `apps/web` | The playable game: Vite + React, saves in the browser (D-097) |
 | `validation/` | Suites, targets, committed baselines |
 | `docs/` | Plan, engine, value metric, park factors, validation |
 | `DECISIONS.md` | Running log of design decisions |

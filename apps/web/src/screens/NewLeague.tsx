@@ -6,9 +6,18 @@
 import { useMemo, useState } from "react";
 import { applyFix, changedFrom, consequences, fromPreset, FIELDS, PRESETS, SECTIONS, setPath, suggestClubNames, validate, validateClubName, type LeagueSettings } from "@prime/league";
 import { useGame } from "../App.js";
-import { cpuBuild, newLeague } from "../game/league.js";
+import { cpuBuildAsync, newLeague } from "../game/league.js";
 import { environment } from "../game/rules.js";
 import { FieldControl, NOT_YET } from "../ui/FieldControl.js";
+import { HomeFields } from "../ui/HomeFields.js";
+import type { ParkChoice, Place } from "../game/model.js";
+
+interface Person { manager: string; club: string; home?: Place; park?: ParkChoice; /** The person typed the club name, so picking a town doesn't rename it. */ typed?: boolean }
+
+/** The club's nickname: its last word ("Dayton Dynamos" -> "Dynamos"). */
+const nickname = (club: string) => club.trim().split(/\s+/).slice(-1)[0] ?? club;
+/** A town's name as a club's first word(s): "Near Topeka" and "Beverly Hills 90210" lose the extras. */
+const townWord = (p: Place) => p.name.replace(/^Near /, "").replace(/\s+\d{5}$/, "").trim();
 
 const LEAGUE_NAMES = ["Sunday Sandlot League", "Hot Stove League", "Lamplight League", "Back Porch Baseball", "Bleacher Club", "Scorecard Society"];
 
@@ -17,7 +26,8 @@ export function NewLeague() {
   const [step, setStep] = useState(0);
   const [presetId, setPresetId] = useState("standard");
   const [s, setS] = useState<LeagueSettings>(() => fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
-  const [people, setPeople] = useState([{ manager: "", club: suggestClubNames(String(Date.now()), 1)[0]! }]);
+  const [people, setPeople] = useState<Person[]>([{ manager: "", club: suggestClubNames(String(Date.now()), 1)[0]! }]);
+  const edit = (i: number, patch: Partial<Person>) => setPeople((ps) => ps.map((q, j) => (j === i ? { ...q, ...patch } : q)));
   const [open, setOpen] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
   const issues = useMemo(() => validate(s), [s]);
@@ -33,13 +43,15 @@ export function NewLeague() {
     try {
       const data = await g.ensureData();
       const settings = { ...s, basics: { ...s.basics, humanSeats: Math.max(people.length, Math.min(s.basics.humanSeats, s.basics.teams)) } };
-      let save = newLeague({ settings, presetId, people: people.map((p, i) => ({ manager: p.manager.trim() || `Manager ${i + 1}`, club: p.club.trim() })), data });
+      let save = newLeague({ settings, presetId, people: people.map((p, i) => ({ manager: p.manager.trim() || `Manager ${i + 1}`, club: p.club.trim(), home: p.home, park: p.park })), data });
       const pool = await g.preparePool(save, data);
-      save = cpuBuild(save, pool, data.teams);
+      save = await cpuBuildAsync(save, pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
+      g.working(null);
       await g.commit(save);
       await g.open(save.id);
       g.toast(`${save.name} is ready. The CPU clubs have built their rosters; take your time with yours.`);
     } catch (e) {
+      g.working(null);
       g.toast(`Couldn't create the league: ${e instanceof Error ? e.message : e}`);
       setMaking(false);
     }
@@ -87,12 +99,16 @@ export function NewLeague() {
             {people.map((p, i) => (
               <div key={i} className="stack" style={{ borderTop: i ? "1px dashed var(--rule)" : 0, paddingTop: i ? 10 : 0 }}>
                 <div className="row">
-                  <div style={{ flex: "1 1 140px" }}><label className="label" htmlFor={`m${i}`}>Manager</label><input id={`m${i}`} type="text" value={p.manager} placeholder={`Manager ${i + 1}`} onChange={(e) => setPeople(people.map((q, j) => (j === i ? { ...q, manager: e.target.value } : q)))} /></div>
-                  <div style={{ flex: "2 1 200px" }}><label className="label" htmlFor={`c${i}`}>Club name</label><input id={`c${i}`} type="text" value={p.club} onChange={(e) => setPeople(people.map((q, j) => (j === i ? { ...q, club: e.target.value } : q)))} /></div>
+                  <div style={{ flex: "1 1 140px" }}><label className="label" htmlFor={`m${i}`}>Manager</label><input id={`m${i}`} type="text" value={p.manager} placeholder={`Manager ${i + 1}`} onChange={(e) => edit(i, { manager: e.target.value })} /></div>
+                  <div style={{ flex: "2 1 200px" }}><label className="label" htmlFor={`c${i}`}>Club name</label><input id={`c${i}`} type="text" value={p.club} onChange={(e) => edit(i, { club: e.target.value, typed: true })} /></div>
                 </div>
                 {peopleErr[i] && <div className="note err">{peopleErr[i]}</div>}
+                <HomeFields id={`h${i}`} home={p.home} park={p.park ?? { kind: "neutral" }} customParks={s.parks.customParks && s.parks.home !== "neutral"}
+                  onHome={(home) => edit(i, { home, club: home && !p.typed ? `${townWord(home)} ${nickname(p.club)}`.slice(0, 32) : p.club })}
+                  onPark={(park) => edit(i, { park })} />
+                {s.parks.home === "neutral" && p.park && p.park.kind !== "neutral" && <p className="help" style={{ margin: 0 }}>This format plays every game in a neutral park; change Home parks under Parks on the last step to use yours.</p>}
                 <div className="row">
-                  {suggestClubNames(`${i}:${p.club}`, 3, people.map((q) => q.club)).map((n) => <button key={n} className="chip" onClick={() => setPeople(people.map((q, j) => (j === i ? { ...q, club: n } : q)))}>{n}</button>)}
+                  {suggestClubNames(`${i}:${p.club}`, 3, people.map((q) => q.club)).map((n) => <button key={n} className="chip" onClick={() => edit(i, { club: p.home && !p.typed ? `${townWord(p.home)} ${nickname(n)}`.slice(0, 32) : n, typed: false })}>{n}</button>)}
                   {people.length > 1 && <button className="btn small warn" onClick={() => setPeople(people.filter((_, j) => j !== i))}>Remove</button>}
                 </div>
               </div>

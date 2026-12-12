@@ -1,5 +1,29 @@
 {
   "files": {
+    "census/2024_Gaz_cousubs_national.zip": {
+      "bytes": 1491107,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "5b9404979bdd978f6eaf6b37dc2bd995f9aedbdbfac1fe7c98c407bc1a337f75",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_cousubs_national.zip"
+    },
+    "census/2024_Gaz_place_national.zip": {
+      "bytes": 1221402,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "cf262fc92b2326f7a8c62a89d156a60eb17d64d6d35f7a62310c43bb08972c06",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip"
+    },
+    "census/2024_Gaz_zcta_national.zip": {
+      "bytes": 1013803,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "7b85c04a131672f58b38a950eb82855d5fd4054f0bd9bc3f69aa28897a714e3d",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"
+    },
+    "census/sub-est2024.csv": {
+      "bytes": 7087080,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "af9cd4835c93552a2161fc88bf4d7aa31e81b4f16f7457980b95295cf91e49e9",
+      "url": "https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/cities/totals/sub-est2024.csv"
+    },
     "chadwick/people-0.csv": {
       "bytes": 4271763,
       "license": "ODC-BY 1.0",
@@ -155,6 +179,18 @@
       "license": "CC BY-SA 3.0",
       "sha256": "b5e8251deebce363d583cd94bddd6fd134c6589ecfc64e13f11f8ba0dcd09e3a",
       "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084259918153"
+    },
+    "noaa/ghcnd-stations.txt": {
+      "bytes": 11441526,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "c0269123866a93632092b211a78aa8263a48ebcf8636e361b80351d1b6822056",
+      "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt"
+    },
+    "noaa/hourly_by_station.tar.gz": {
+      "bytes": 232303441,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "57cc42fda0b8fa02764999c9fd2377948af03b1d22518eb6fcac1adfe54a4552",
+      "url": "https://www.ncei.noaa.gov/data/normals-hourly/1991-2020/archive/us-climate-normals_1991-2020_v1.0.0_hourly_multivariate_by-station_c20210423.tar.gz"
     },
     "retrosheet/biodata.zip": {
       "bytes": 1430600,

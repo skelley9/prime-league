@@ -41,7 +41,7 @@ CHADWICK_SHARDS = [f"people-{c}.csv" for c in "0123456789abcdef"]
 
 @dataclass(frozen=True)
 class SourceFile:
-    source: str  # lahman | retrosheet | chadwick
+    source: str  # lahman | retrosheet | chadwick | census | noaa
     name: str  # file name under data/raw/<source>/
     url: str
     license: str
@@ -84,7 +84,26 @@ def all_sources() -> list[SourceFile]:
                 floating=True,
             )
         )
+    # U.S. places and ballpark weather (D-099): public domain, U.S. Government works.
+    gaz = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer"
+    for kind in ("place", "cousubs", "zcta"):
+        files.append(SourceFile("census", f"2024_Gaz_{kind}_national.zip", f"{gaz}/2024_Gaz_{kind}_national.zip", PUBLIC_DOMAIN))
+    files.append(SourceFile("census", "sub-est2024.csv",
+                            "https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/cities/totals/sub-est2024.csv",
+                            PUBLIC_DOMAIN))
+    files.append(SourceFile("noaa", "hourly_by_station.tar.gz",
+                            "https://www.ncei.noaa.gov/data/normals-hourly/1991-2020/archive/"
+                            "us-climate-normals_1991-2020_v1.0.0_hourly_multivariate_by-station_c20210423.tar.gz",
+                            PUBLIC_DOMAIN))
+    # The station list is rewritten upstream as stations open and close; only elevations are used.
+    files.append(SourceFile("noaa", "ghcnd-stations.txt", "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt",
+                            PUBLIC_DOMAIN, floating=True))
     return files
+
+
+PUBLIC_DOMAIN = "Public domain (U.S. Government work)"
+# Sources of the separate places build; they don't change the player dataset's version.
+PLACES_SOURCES = ("census/", "noaa/")
 
 
 def sha256_file(path: Path) -> str:
@@ -164,7 +183,8 @@ def raw_path(source: str, name: str) -> Path:
 def sources_fingerprint() -> str:
     """Short hash of the lock: identifies the exact inputs of a build."""
     lock = load_lock()
-    blob = json.dumps(lock.get("files", {}), sort_keys=True).encode()
+    files = {k: v for k, v in lock.get("files", {}).items() if not k.startswith(PLACES_SOURCES)}
+    blob = json.dumps(files, sort_keys=True).encode()
     return hashlib.sha256(blob).hexdigest()[:12]
 
 
