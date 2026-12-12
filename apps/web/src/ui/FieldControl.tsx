@@ -10,14 +10,9 @@ export const NOT_YET: Record<string, Record<string, string>> = {
   "pool.mode": { career: "Career-average cards aren't built yet." },
 };
 const NOT_YET_FIELDS: Record<string, string> = {
-  "economy.luxuryTax": "Soft-cap taxes start with trades and waivers.",
-  "roster.reserve": "Reserve (AAA) slots come with in-season moves.",
-  "rules.injuries": "Injuries aren't simulated yet.",
-  "moves.trades": "Trades come with online leagues.",
-  "moves.waivers": "Waivers come with online leagues.",
-  "moves.freeAgency": "In-season signings come with online leagues.",
+  "economy.luxuryTax": "Soft-cap taxes aren't built yet.",
+  "roster.reserve": "Reserve (AAA) slots aren't built yet.",
   "dynasty.on": "Dynasty seasons come after the first full season ships.",
-  "social.hallOfFame": "The Hall of Fame needs a few seasons of history.",
 };
 export const notYet = (path: string) => NOT_YET_FIELDS[path];
 

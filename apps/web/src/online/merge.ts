@@ -9,6 +9,7 @@
  *    my clubs from mine, everyone else's from the server's.
  *  - League-wide things (settings, phase, the season) come from the base.
  */
+import { mergeTx } from "../game/moves.js";
 import type { ClubSave, LeagueSave } from "../game/model.js";
 
 /** Club fields a person edits. The season state is the league's. */
@@ -38,7 +39,9 @@ export function mergeLeague(local: LeagueSave, remote: LeagueSave, me: string): 
     }
     return out;
   });
-  return { ...base, clubs, online: remote.online, updated: Math.max(local.updated, remote.updated) };
+  // Moves (D-114): every move from either copy; `done` stays the base copy's, and settle() carries out the rest.
+  const tx = mergeTx(base, base === local ? remote : local);
+  return { ...base, clubs, ...(tx ? { tx } : {}), online: remote.online, updated: Math.max(local.updated, remote.updated) };
 }
 
 /** Clubs a person may still claim: open seats before Opening Day. */
@@ -51,11 +54,25 @@ export function claimClub(s: LeagueSave, clubId: string, me: string, manager: st
   const c = s.clubs[i];
   if (!c) throw new Error("That club isn't in this league.");
   if (c.uid && c.uid !== me) throw new Error("Somebody already runs that club.");
-  // One club per person in an online league: give back any other.
-  const clubs = s.clubs.map((x) => (x.uid === me && x.id !== clubId ? { ...x, uid: undefined, human: false, manager: `CPU · ${x.style}` } : x));
+  // One club per person unless the league lets a person run several (D-112): then taking a club keeps the others.
+  const multi = !!s.settings?.basics?.multiClub;
+  const clubs = s.clubs.map((x) => (!multi && x.uid === me && x.id !== clubId ? { ...x, uid: undefined, human: false, manager: `CPU · ${x.style}` } : x));
   clubs[i] = { ...c, uid: me, human: true, manager, ...(name ? { name } : {}) };
   return { ...s, clubs, updated: Date.now(), news: [...s.news, { day: 0, kind: "league", clubs: [clubId], text: `${manager} takes over the ${clubs[i]!.name}.` }] };
 }
+
+/** Give a club back to the CPU (a person who runs several and wants fewer). */
+export function releaseClub(s: LeagueSave, clubId: string, me: string): LeagueSave {
+  if (s.phase !== "build") throw new Error("Clubs can only change hands before the season starts.");
+  const c = s.clubs.find((x) => x.id === clubId);
+  if (!c || c.uid !== me) throw new Error("You don't run that club.");
+  if (s.online?.owner === me && s.clubs.filter((x) => x.uid === me).length === 1) throw new Error("The commissioner keeps at least one club.");
+  const clubs = s.clubs.map((x) => (x.id === clubId ? { ...x, uid: undefined, human: false, manager: `CPU · ${x.style}` } : x));
+  return { ...s, clubs, updated: Date.now(), news: [...s.news, { day: 0, kind: "league", clubs: [clubId], text: `The ${c.name} go back to the CPU.` }] };
+}
+
+/** The clubs this person runs. */
+export const myClubs = (s: LeagueSave, uid: string | null | undefined) => s.clubs.map((c, i) => ({ c, i })).filter((x) => runs(s, x.c, uid));
 
 /** Six letters, no look-alikes (no O/0, I/1/L). */
 export function inviteCode(rand: () => number = Math.random): string {

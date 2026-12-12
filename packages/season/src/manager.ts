@@ -230,8 +230,12 @@ export interface ClubDay {
 export function planDay(args: {
   depth: DepthChart; cards: Map<string, Card>; use: Record<string, PlayerUse>; rotIdx: number;
   day: number; teamGames: number; rules: DayRules; vsHand?: Hand; orderStyle?: OrderStyle; seed: string; plan?: ManagerPlan;
+  /** Players who can't play today (injured, D-113). */
+  out?: Set<string>;
 }): ClubDay & { rotIdx: number } {
   const { depth, cards, use, day, rules } = args;
+  const out = args.out ?? new Set<string>();
+  const hurt = (id: string) => out.has(id);
   const plan = args.plan ?? {};
   const u = (id: string) => (use[id] ??= newUse());
   const card = (id: string) => cards.get(id)!;
@@ -240,7 +244,7 @@ export function planDay(args: {
   // --- Starting pitcher -----------------------------------------------------
   const rot = depth.rotation;
   const outsLeft = (id: string) => outsBudget(card(id), rules) - u(id).outs;
-  const rested = (id: string, days: number) => !rules.fatigue || day - u(id).lastGs >= days + 1;
+  const rested = (id: string, days: number) => !hurt(id) && (!rules.fatigue || day - u(id).lastGs >= days + 1);
   let sp: string | null = null, spOuts: number | undefined, rotIdx = args.rotIdx;
   const full = Math.min(6, Math.max(3, plan.starterRest ?? 4));
   // Skip the fifth starter: after an off day the ace goes on his normal rest instead.
@@ -264,7 +268,7 @@ export function planDay(args: {
   }
   const pitchedRecently = (id: string) => u(id).recent.some(([d]) => d === day - 1);
   if (!sp) {
-    const spot = depth.bullpen.map((b) => b.id).filter((id) => !pitchedRecently(id) && outsLeft(id) >= 6)
+    const spot = depth.bullpen.map((b) => b.id).filter((id) => !hurt(id) && !pitchedRecently(id) && outsLeft(id) >= 6)
       .sort((a, b) => (card(b).pit?.reliefOuts ?? 0) - (card(a).pit?.reliefOuts ?? 0))[0];
     if (spot) {
       sp = spot;
@@ -272,7 +276,8 @@ export function planDay(args: {
       notes.push(`${card(spot).name} makes a spot start`);
     } else {
       // Nobody is fresh or within budget: the most rested starter goes anyway.
-      sp = [...rot].sort((a, b) => u(a).lastGs - u(b).lastGs)[0]!;
+      const healthy = rot.filter((id) => !hurt(id));
+      sp = [...(healthy.length ? healthy : rot)].sort((a, b) => u(a).lastGs - u(b).lastGs)[0]!;
       rotIdx = (rot.indexOf(sp) + 1) % rot.length;
       spOuts = (card(sp).pit?.startOuts ?? 15) * 0.7;
       notes.push(`${card(sp).name} starts tired: no rested arm left`);
@@ -291,11 +296,11 @@ export function planDay(args: {
     return y >= 30 || two || three >= 60;
   };
   const lastSeen = (id: string) => u(id).recent.at(-1)?.[0] ?? -99;
-  let pen = depth.bullpen.filter((b) => b.id !== sp && !tired(b.id) && outsLeft(b.id) > 0);
+  let pen = depth.bullpen.filter((b) => b.id !== sp && !hurt(b.id) && !tired(b.id) && outsLeft(b.id) > 0);
   if (pen.length < 3) {
     // Short of fresh arms within budget: first rested arms past their budget, then the
     // least recently used of the tired ones, so no one pitches every day.
-    const rest = depth.bullpen.filter((b) => b.id !== sp && !pen.includes(b))
+    const rest = depth.bullpen.filter((b) => b.id !== sp && !hurt(b.id) && !pen.includes(b))
       .sort((a, b) => Number(tired(a.id)) - Number(tired(b.id)) || lastSeen(a.id) - lastSeen(b.id));
     const add = rest.slice(0, 3 - pen.length);
     for (const b of add) if (outsLeft(b.id) <= 0) notes.push(`${card(b.id).name} pitches past his playing-time cap`);
@@ -324,7 +329,7 @@ export function planDay(args: {
     if (u(id).pa + PA_PER_GAME > paBudget(card(id), rules)) return false;
     return s >= 1 || u(id).starts < s * (args.teamGames + 1) + 0.5;
   };
-  const ok = (id: string, pos: Pos) => !restDue(id, pos) && withinBudget(id) && id !== sp;
+  const ok = (id: string, pos: Pos) => !hurt(id) && !restDue(id, pos) && withinBudget(id) && id !== sp;
   const score = (id: string, pos: Pos) => valueAt(card(id), pos) + (rules.platoon ? platoonTilt(card(id), args.vsHand) : 0);
 
   const used = new Set<string>();
@@ -351,11 +356,14 @@ export function planDay(args: {
       if (alt && rules.platoon && args.vsHand && score(alt, slot.pos) > score(slot.id, slot.pos) + 1.0) { pick = alt; standsFor.set(alt, slot.id); }
     } else {
       pick = benchFor(true)[0] ?? benchFor(false)[0] ?? null;
+      // Injured and nobody rested to spare: any healthy hitter left on the bench, past his budget if need be.
+      if (!pick && hurt(slot.id)) pick = depth.bench.find((id) => !used.has(id) && !hurt(id) && id !== sp && !depth.lineup.some((l) => l.id === id) && isHitter(card(id))) ?? null;
       if (pick) standsFor.set(pick, slot.id);
-      if (pick) notes.push(restDue(slot.id, slot.pos) ? `${card(slot.id).name} rests; ${card(pick).name} plays ${slot.pos}` : `${card(pick).name} plays ${slot.pos} (${card(slot.id).name}'s playing time is rationed)`);
+      if (pick) notes.push(hurt(slot.id) ? `${card(slot.id).name} is injured; ${card(pick).name} plays ${slot.pos}` : restDue(slot.id, slot.pos) ? `${card(slot.id).name} rests; ${card(pick).name} plays ${slot.pos}` : `${card(pick).name} plays ${slot.pos} (${card(slot.id).name}'s playing time is rationed)`);
       else {
         pick = slot.id;
-        if (!withinBudget(slot.id)) notes.push(`${card(slot.id).name} plays past his playing-time cap: no one else can play ${slot.pos}`);
+        if (hurt(slot.id)) notes.push(`${card(slot.id).name} plays hurt: no one else can play ${slot.pos}`);
+        else if (!withinBudget(slot.id)) notes.push(`${card(slot.id).name} plays past his playing-time cap: no one else can play ${slot.pos}`);
       }
     }
     used.add(pick);
@@ -381,7 +389,7 @@ export function planDay(args: {
   if (!rules.dh) lineup.push({ player: starter, pos: 1 });
   // Today's bench: every hitter on the depth chart not starting (resting regulars can pinch-hit).
   const inLineup = new Set(chosen.map((c) => c.id));
-  const benchIds = [...depth.bench, ...depth.lineup.map((l) => l.id)].filter((id, i, a) => a.indexOf(id) === i && !inLineup.has(id) && id !== sp && cards.has(id) && isHitter(card(id)));
+  const benchIds = [...depth.bench, ...depth.lineup.map((l) => l.id)].filter((id, i, a) => a.indexOf(id) === i && !inLineup.has(id) && id !== sp && !hurt(id) && cards.has(id) && isHitter(card(id)));
   const bench = benchIds.map((id) => benchEntry(card(id), u(id).pa + PA_PER_GAME > paBudget(card(id), rules)));
   return { lineup, startingPitcher: starter, bullpen, bench, notes, rotIdx };
 }

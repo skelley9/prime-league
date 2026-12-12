@@ -107,3 +107,58 @@ grant execute on function public.join_league(text) to authenticated;
 do $$ begin
   alter publication supabase_realtime add table public.leagues;
 exception when duplicate_object then null; when undefined_object then null; end $$;
+
+-- League chat (D-116): members read and post; you can delete your own message; the commissioner can delete any.
+create table if not exists public.chat (
+  id bigint generated always as identity primary key,
+  league_id text not null references public.leagues on delete cascade,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  name text not null check (char_length(name) between 1 and 40),
+  body text not null check (char_length(body) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+create index if not exists chat_league_recent on public.chat (league_id, id desc);
+alter table public.chat enable row level security;
+
+drop policy if exists "members read chat" on public.chat;
+create policy "members read chat" on public.chat for select to authenticated using (public.is_member(league_id));
+drop policy if exists "members post chat" on public.chat;
+create policy "members post chat" on public.chat for insert to authenticated with check (user_id = auth.uid() and public.is_member(league_id));
+drop policy if exists "delete own chat" on public.chat;
+create policy "delete own chat" on public.chat for delete to authenticated using (user_id = auth.uid() or public.owns_league(league_id));
+
+-- At most 20 messages a minute from one person in one league.
+create or replace function public.chat_rate_limit() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.chat where user_id = new.user_id and league_id = new.league_id and created_at > now() - interval '1 minute') >= 20 then
+    raise exception 'Slow down: 20 messages a minute at most.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists chat_rate on public.chat;
+create trigger chat_rate before insert on public.chat for each row execute function public.chat_rate_limit();
+
+-- Box scores for game logs (D-117): the device that plays a day stores each game's lines here so every member can read them.
+create table if not exists public.boxes (
+  league_id text not null references public.leagues on delete cascade,
+  key text not null,
+  day int not null,
+  box jsonb not null,
+  primary key (league_id, key)
+);
+alter table public.boxes enable row level security;
+drop policy if exists "members read boxes" on public.boxes;
+create policy "members read boxes" on public.boxes for select to authenticated using (public.is_member(league_id));
+drop policy if exists "members write boxes" on public.boxes;
+create policy "members write boxes" on public.boxes for insert to authenticated with check (public.is_member(league_id));
+drop policy if exists "members update boxes" on public.boxes;
+create policy "members update boxes" on public.boxes for update to authenticated using (public.is_member(league_id)) with check (public.is_member(league_id));
+
+grant select, insert, delete on public.chat to authenticated;
+grant select, insert, update on public.boxes to authenticated;
+revoke all on public.chat, public.boxes from anon;
+
+do $$ begin
+  alter publication supabase_realtime add table public.chat;
+exception when duplicate_object then null; when undefined_object then null; end $$;

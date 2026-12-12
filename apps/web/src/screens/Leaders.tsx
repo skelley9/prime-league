@@ -9,6 +9,7 @@ import { useGame } from "../App.js";
 import { analyze, playerWar, races, silverSluggers, batLine, type Analytics, type BatRow, type PitRow, type TeamRow } from "../game/analytics.js";
 import { money, Seg, Sheet } from "../ui/kit.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
+import { PlayerSeason } from "../ui/PlayerSeason.js";
 import { StatTable, type StatCol } from "../ui/StatTable.js";
 import { RecordBook } from "../ui/RecordBook.js";
 import { seasonRecord } from "../game/history.js";
@@ -30,6 +31,7 @@ export function Leaders() {
   const [club, setClub] = useState("all");
   const [qual, setQual] = useState(false);
   const [card, setCard] = useState<Card | null>(null);
+  const [season, setSeason] = useState<{ card: Card; who: string } | null>(null);
   const st = which === "post" && save.post ? save.post.state : save.season;
   const a = useMemo(() => (st && st.games.length ? analyze(save, st, pool) : null), [save, st, pool]);
   // A finished season shows in the record book before it is archived.
@@ -74,11 +76,11 @@ export function Leaders() {
       {tab === "leaders" && <LeaderBoards a={a} who={who} human={human} onOpen={open} />}
       {tab === "bat" && (
         <StatTable<BatRow> rows={inClub(a.bat).filter((r) => !qual || r.t.PA >= a.lg.qPa)} cols={BAT_COLS} name={(r) => who(r.id, r.card)} rowKey={(r) => r.id}
-          rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "war", dir: "desc" }} onRow={(r) => open(r.card)} caption="Batting" />
+          rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "war", dir: "desc" }} onRow={(r) => r.card && setSeason({ card: r.card, who: r.id })} caption="Batting" />
       )}
       {tab === "pit" && (
         <StatTable<PitRow> rows={inClub(a.pit).filter((r) => !qual || r.t.outs >= a.lg.qOuts)} cols={PIT_COLS} name={(r) => who(r.id, r.card)} rowKey={(r) => r.id}
-          rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "war", dir: "desc" }} onRow={(r) => open(r.card)} caption="Pitching" />
+          rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "war", dir: "desc" }} onRow={(r) => r.card && setSeason({ card: r.card, who: r.id })} caption="Pitching" />
       )}
       {tab === "teams" && (
         <StatTable<TeamRow> rows={a.teams} cols={TEAM_COLS} name={(r) => clubName(r.club)?.name ?? r.club} rowKey={(r) => r.club}
@@ -98,6 +100,7 @@ export function Leaders() {
           <li><b>Real OPS+ / ERA+</b> is the card's real season, so you can see who's playing above or below his line.</li>
         </ul>
       </details>
+      {season && <Sheet title={`${season.card.name} · ${season.card.year}`} onClose={() => setSeason(null)}><PlayerSeason card={season.card} who={season.who} /></Sheet>}
       {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={save.settings} teams={data.teams} pool={pool} onPick={setCard} /></Sheet>}
     </div>
   );

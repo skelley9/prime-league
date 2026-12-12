@@ -140,6 +140,13 @@ club records, and every past season's table, awards and leaders.
 | **Golden Age** | Seasons 1920-1960 with the Negro Leagues, 1930's environment, no DH |
 | **Hall of Fame Difficulty** | $160M cap, injuries on, playing time capped at each card's real season, Hall of Fame CPU clubs |
 | **Solo Season** | One person against 11 CPU clubs; you build at your own pace, the CPU drafts instantly; a sim whenever you press play |
+| **Seven-Game Series** | Two clubs, no regular season (`season.games` 0): build, then straight to a best-of-7 with home field drawn by a seeded coin; no trades or signings (D-112) |
+
+Two settings decide how many clubs one person may run (D-112): **One
+person, several clubs** (`basics.multiClub`, off) and **Trades between your
+own clubs** (`moves.selfTrades`, off; it needs the first). In-season moves
+(trades, signings, waivers, the deadline, review or vote) are described in
+D-114; injuries (`rules.injuries`, off in Standard) in D-113.
 
 No preset runs a timed draft. A pick clock, a draft deadline or a lock date
 are options a commissioner can set (D-096).

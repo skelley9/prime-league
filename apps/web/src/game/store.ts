@@ -42,6 +42,8 @@ export interface SaveStore {
   remove(id: string): Promise<void>;
   putGames(g: StoredGame[]): Promise<void>;
   game(key: string): Promise<StoredGame | null>;
+  /** Every stored game whose key starts with `prefix` ("leagueId:r:" for the regular season). */
+  games(prefix: string): Promise<StoredGame[]>;
   /** The person's park library (unlimited; shared by every league on this device). */
   parks(): Promise<MyPark[]>;
   savePark(p: MyPark): Promise<void>;
@@ -72,7 +74,7 @@ export function summarize(s: LeagueSave): LeagueSummary {
   if (s.phase === "build") {
     const open = s.clubs.filter((c) => c.human).reduce((n, c) => n + Math.max(0, need - Object.keys(c.slots).length), 0);
     next = open ? `Draft room: ${open} roster spot${open === 1 ? "" : "s"} to fill` : "Rosters full: ready for Opening Day";
-  } else if (s.phase === "season") next = `Day ${day} of ${lastDay || "?"}${s.settings.season.advance === "scheduled" ? " · plays on its own" : ""}`;
+  } else if (s.phase === "season") next = `Day ${day + 1} of ${lastDay ? lastDay + 1 : "?"}${s.settings.season.advance === "scheduled" ? " · plays on its own" : ""}`;
   else if (s.phase === "post") next = "Playoffs under way";
   else next = champion ? `${champion} won it all. Start the next season` : "Season over";
   return {
@@ -203,6 +205,9 @@ class IdbStore implements SaveStore {
   async game(key: string) {
     return (await tx<StoredGame>(["games"], "readonly", (t) => t.objectStore("games").get(key))) ?? null;
   }
+  async games(prefix: string) {
+    return (await tx<StoredGame[]>(["games"], "readonly", (t) => t.objectStore("games").getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`)))) ?? [];
+  }
   async parks() {
     const rows = (await tx<MyPark[]>(["parks"], "readonly", (t) => t.objectStore("parks").getAll())) ?? [];
     return rows.sort((a, b) => b.updated - a.updated);
@@ -214,13 +219,14 @@ class IdbStore implements SaveStore {
 /** When IndexedDB is missing (private mode in some browsers), leagues live in memory for this visit, and the app says so. */
 class MemoryStore implements SaveStore {
   private leagues = new Map<string, LeagueSave>();
-  private games = new Map<string, StoredGame>();
+  private stored = new Map<string, StoredGame>();
   async list() { return [...this.leagues.values()].map(summarize).sort((a, b) => b.updated - a.updated); }
   async load(id: string) { return this.leagues.get(id) ?? null; }
   async save(s: LeagueSave) { this.leagues.set(s.id, s); }
-  async remove(id: string) { this.leagues.delete(id); for (const k of this.games.keys()) if (k.startsWith(`${id}:`)) this.games.delete(k); }
-  async putGames(g: StoredGame[]) { for (const x of g) this.games.set(x.key, x); }
-  async game(key: string) { return this.games.get(key) ?? null; }
+  async remove(id: string) { this.leagues.delete(id); for (const k of this.stored.keys()) if (k.startsWith(`${id}:`)) this.stored.delete(k); }
+  async putGames(g: StoredGame[]) { for (const x of g) this.stored.set(x.key, x); }
+  async game(key: string) { return this.stored.get(key) ?? null; }
+  async games(prefix: string) { return [...this.stored.values()].filter((g) => g.key.startsWith(prefix)); }
   private lib = new Map<string, MyPark>();
   async parks() { return [...this.lib.values()].sort((a, b) => b.updated - a.updated); }
   async savePark(p: MyPark) { this.lib.set(p.id, p); }

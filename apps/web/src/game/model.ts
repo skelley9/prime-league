@@ -83,6 +83,49 @@ export interface ClubSave {
   plan?: ManagerPlan & { roles?: Record<string, BullpenRole> };
   /** Online (D-106): the account that runs this club. */
   uid?: string;
+  /** Cash sent or received in trades this season ($M): added to payroll against the cap (D-114). */
+  capAdj?: number;
+}
+
+/**
+ * An in-season move (D-114): a trade, a release, a signing or a waiver claim.
+ * Moves are a log every copy of the league shares; `LeagueSave.done` lists the
+ * ones this copy has carried out, so two people acting at once never lose a
+ * move and none is carried out twice (see game/moves.ts).
+ */
+export type Tx =
+  | {
+      id: string; kind: "trade"; at: number; day: number;
+      /** Club ids: `from` offers, `to` answers. */
+      from: string; to: string;
+      /** Card ids `from` sends, and asks for back. */
+      give: string[]; get: string[];
+      /** $M `from` sends with the players (negative: asks for). */
+      cash: number;
+      status: "offered" | "review" | "accepted" | "declined" | "withdrawn" | "vetoed" | "failed";
+      /** Bumped on every status change; the higher one wins when copies meet. */
+      rev: number;
+      /** Club ids whose managers object (league-vote review). */
+      objections: string[];
+      /** Game day the review ends. */
+      reviewUntil?: number;
+      note?: string;
+    }
+  | { id: string; kind: "release"; at: number; day: number; club: string; card: string; note?: string }
+  | { id: string; kind: "sign"; at: number; day: number; club: string; card: string; slot: string; note?: string; status?: "failed" }
+  | { id: string; kind: "claim"; at: number; day: number; club: string; card: string; slot: string; note?: string; status?: "won" | "lost" };
+
+/** A Hall of Famer (D-115): a player by his league career, or a manager. */
+export interface HallMember {
+  kind: "player" | "manager";
+  /** Person id for a player, club id for a manager. */
+  key: string;
+  name: string;
+  /** Inducted after this season. */
+  season: number;
+  /** One plaque line: "41.2 WAR in 5 seasons, 2 MVPs". */
+  line: string;
+  clubs: string[];
 }
 
 export interface SeriesState {
@@ -136,13 +179,18 @@ export interface LeagueSave {
   post?: Postseason;
   news: NewsItem[];
   /** A scheduled league's calendar (D-100): see clock.ts. */
-  clock?: { start: number; done: number };
+  clock?: { start: number; done: number; tz?: number };
   /** Which season this is, from 1 (D-101). */
   seasonNo: number;
   /** Finished seasons, oldest first (D-101): the record book reads these. */
   history: SeasonRecord[];
   /** An online league (D-106): its row on the league server, invite code, commissioner and the version this copy was built on. */
   online?: { id: string; code: string; owner: string; version: number };
+  /** In-season moves, oldest first, and the ids this copy has carried out (D-114). */
+  tx?: Tx[];
+  done?: string[];
+  /** The Hall of Fame (D-115), in order of induction. */
+  hall?: HallMember[];
 }
 
 /** Pennant colors: ink-safe pairs drawn from the design palette (field, letter). */

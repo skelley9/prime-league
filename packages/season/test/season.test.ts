@@ -209,3 +209,34 @@ describe("the manager's plan (D-105)", () => {
     expect(benchPA).toBeGreaterThan(0);
   });
 });
+
+describe("injuries (D-113)", () => {
+  const mk = () => ["A", "B", "C", "D"].map((id) => ({ ...club(id), roster: clubCards(id, club(id).roster) }));
+  it("off by default: nobody gets hurt and the season plays exactly as before", () => {
+    const clubs = mk();
+    const a = runSeason({ clubs, settings: SETTINGS, seed: 21, context: CTX });
+    const b = runSeason({ clubs, settings: { ...SETTINGS, injuries: false }, seed: 21, context: CTX });
+    expect(a.injuries).toBeUndefined();
+    expect(JSON.stringify(b.standings)).toBe(JSON.stringify(a.standings));
+  });
+  it("on: players get hurt, sit out while hurt, and the same seed hurts the same players", () => {
+    const clubs = mk();
+    const s = { ...SETTINGS, games: 120, injuries: true };
+    const st = runSeason({ clubs, settings: s, seed: 22, context: CTX });
+    const again = runSeason({ clubs, settings: s, seed: 22, context: CTX });
+    expect((st.injuries ?? []).length).toBeGreaterThan(0);
+    expect(JSON.stringify(again.injuries)).toBe(JSON.stringify(st.injuries));
+    // Replay day by day: an injured player never appears in a game before he's back, unless
+    // nobody healthy is left to play his position, and then the manager's log says so.
+    let day = createSeason({ clubs, settings: s, seed: 22 });
+    const seen: string[] = [];
+    while (day.next < day.schedule.length) {
+      const before = structuredClone(day.injured ?? {});
+      const d = day.schedule[day.next]!.day;
+      day = simDays(day, { clubs, context: CTX, days: 1, onGame: (_g, r) => { for (const l of [...r.away.batting, ...r.home.batting, ...r.away.pitching, ...r.home.pitching]) if ((before[l.id]?.until ?? -1) > d) seen.push(`${l.id}|${d}`); } });
+    }
+    const unexplained = seen.filter((x) => { const [id, d] = x.split("|"); return !day.log.some(([dd, , n]) => dd === Number(d) && n.startsWith(`${cardIdOf(id!)} plays hurt`)); });
+    expect(unexplained).toEqual([]);
+    expect(seen.length).toBeLessThan(5);
+  });
+});

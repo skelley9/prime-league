@@ -442,3 +442,41 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 .lf-pop.out{color:#f3d5be}
 @keyframes lfpop{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}40%{transform:translate(-50%,-50%) scale(1.15);opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
 .live .diamond{max-width:220px}
+
+/* --- Moves (D-114) --- */
+.trade2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.trade2 .px{display:block;margin-bottom:4px}
+@media (max-width:640px){.trade2{grid-template-columns:1fr}}
+
+/* --- Chat (D-116): the clubhouse board --- */
+.chatpage{display:flex;flex-direction:column;min-height:calc(100dvh - 140px)}
+.chatlog{flex:1;background:var(--board);color:var(--chalk);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:14px;margin:12px 0;overflow-y:auto;max-height:62dvh;min-height:280px;
+  background-image:repeating-linear-gradient(0deg,transparent 0 23px,rgba(237,230,211,.05) 23px 24px)}
+.chatlog .muted{color:#b9c4b5}
+.msg{margin:2px 0;display:flex;flex-direction:column;align-items:flex-start}
+.msg.mine{align-items:flex-end}
+.msg .who{font:12px var(--pixel);text-transform:uppercase;letter-spacing:.04em;color:var(--amber);margin-top:10px}
+.msg .who span{color:#b9c4b5;margin-left:6px}
+.msg .bubble{position:relative;max-width:min(520px,86%);background:var(--chalk);color:#1B1D1A;border:2px solid #000;box-shadow:3px 3px 0 #000;padding:6px 30px 6px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.mine .bubble{background:var(--amber)}
+.msg .del{position:absolute;top:2px;right:2px;width:24px;height:24px;border:0;background:none;font:700 16px/1 var(--read);cursor:pointer;color:#4A4A42}
+.chatin{display:flex;gap:8px;align-items:stretch}
+.chatin textarea{flex:1;resize:none;font:16px/1.4 var(--read);padding:8px 10px;border:2px solid var(--ink);background:var(--input);color:var(--ink);min-height:48px}
+.chatin .btn{min-width:88px}
+
+/* --- Player season (D-117) --- */
+.seasonline{padding:10px 12px}
+.lineitems{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0}
+.lineitems div{display:flex;flex-direction:column;align-items:center;min-width:38px}
+.lineitems dt{font:11px var(--pixel);text-transform:uppercase;color:#b9c4b5}
+.lineitems dd{margin:0;font:28px/1 var(--vt);color:var(--amber);font-variant-numeric:tabular-nums}
+.strip{margin:4px 0 0;color:var(--ink)}
+.strip svg{display:block;border:2px solid var(--ink);background:var(--input)}
+/* --- Hall of Fame plaques (D-115) --- */
+.plaques{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.plaque{background:var(--paper2);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:12px 14px;position:relative}
+.plaque::before{content:"";position:absolute;inset:5px;border:1px solid var(--rule);pointer-events:none}
+.plaque h3{font-size:26px;margin:4px 0 2px}
+.plaque .px{color:var(--seam);font-size:11px}
+.plaque p{margin:6px 0 0}
+.recap{width:100%;height:auto;display:block;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow)}

@@ -12,10 +12,15 @@ import type { LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
 import { BoxScore } from "../ui/BoxScore.js";
 import { Pennant, Sheet } from "../ui/kit.js";
-import { nextSeason } from "../game/history.js";
-import { commissioner } from "../online/merge.js";
+import { nextSeason, seasonRecord } from "../game/history.js";
+import { RecapButton } from "../ui/Recap.js";
+import { claimClub, commissioner, myClubs, openClubs, runs } from "../online/merge.js";
+import { loadProfile } from "../game/profile.js";
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
+
+/** Who may play scheduled days that are due: the commissioner, or online any member with a club (D-118). */
+const canCatchUp = (s: LeagueSave, uid: string | null | undefined) => commissioner(s, uid) || (!!s.online && !!uid && myClubs(s, uid).length > 0);
 
 export function Season() {
   const g = useGame();
@@ -31,7 +36,8 @@ export function Season() {
   const live = useRef({ save, g });
   live.current = { save, g };
   useEffect(() => {
-    const tick = () => { if (commissioner(live.current.save, live.current.g.account?.id) && !caught.current && live.current.save.phase !== "done" && due(live.current.save) > 0) { caught.current = true; catchUp().finally(() => { caught.current = false; }); } };
+    // Any member's device may play what's due (D-118): days are played from their seeds, so every device plays them the same way.
+    const tick = () => { if (canCatchUp(live.current.save, live.current.g.account?.id) && !caught.current && live.current.save.phase !== "done" && due(live.current.save) > 0) { caught.current = true; catchUp().finally(() => { caught.current = false; }); } };
     tick();
     const t = setInterval(tick, 30_000);
     return () => clearInterval(t);
@@ -61,6 +67,20 @@ export function Season() {
             );
           })}
         </div>
+        {save.online && save.settings.basics.multiClub && g.account && myClubs(save, g.account.id).length > 0 && openClubs(save).length > 0 && (
+          <div className="card" style={{ marginTop: 12 }}>
+            <h2 style={{ fontSize: 22 }}>Run another club</h2>
+            <p className="help">This league lets one person run several clubs. Take an open one: it keeps its CPU roster as a starting point, and you build it in the draft room like your first.</p>
+            <div className="row">
+              {openClubs(save).map((c) => (
+                <button key={c.id} className="btn" onClick={() => {
+                  try { void g.commit(claimClub(save, c.id, g.account!.id, myClubs(save, g.account!.id)[0]!.c.manager || g.account!.name || loadProfile()?.name || "Manager")); g.toast(`The ${c.name} are yours too.`); }
+                  catch (e) { g.toast(e instanceof Error ? e.message : String(e)); }
+                }}><Pennant color={c.color} abbr={c.abbr} /> Take the {c.name}</button>
+              ))}
+            </div>
+          </div>
+        )}
         <button className="btn go big" style={{ marginTop: 16 }} onClick={() => g.go("draft")}>Go to the draft room</button>
       </div>
     );
@@ -83,7 +103,7 @@ export function Season() {
       cur = r.save;
       all.push(...r.games);
       const d = cur.season!.games[cur.season!.games.length - 1]?.day ?? 0;
-      setBusy(`${label}: day ${d} of ${lastDay}`);
+      setBusy(`${label}: day ${d + 1} of ${lastDay + 1}`);
       await pause();
     }
     await g.commit(cur, all);
@@ -128,7 +148,9 @@ export function Season() {
   const idxOf = (id: string) => save.clubs.findIndex((c) => c.id === id);
   const groups = d > 0 ? Array.from({ length: d }, (_, k) => ({ name: `Division ${String.fromCharCode(65 + k)}`, rows: t.filter((r) => idxOf(r.club) % d === k) })) : [{ name: "Standings", rows: t }];
   const human = new Set(save.clubs.filter((c) => c.human).map((c) => c.id));
-  const recent = st.games.map((x, i) => ({ x, i })).slice(-24).reverse();
+  // A series league (no regular season, D-112) shows its playoff games here instead.
+  const seriesOnly = save.settings.season.games === 0;
+  const recent = (seriesOnly ? save.post?.state.games ?? [] : st.games).map((x, i) => ({ x, i })).slice(-24).reverse();
   const champ = save.post?.champion !== undefined ? save.clubs[save.post.champion] : null;
 
   return (
@@ -136,10 +158,10 @@ export function Season() {
       <div className="spread" style={{ paddingTop: 16 }}>
         <div>
           <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{save.name}</h1>
-          <div className="muted">{save.phase === "season" ? `Day ${day} of ${lastDay} · ${played} of ${total} games played` : save.phase === "post" ? `Playoffs · ${roundLabel(save.settings.playoffs.rounds.length, save.post!.round)}` : champ ? `Champions: ${champ.name}` : "Season over"}</div>
+          <div className="muted">{save.phase === "season" ? `Day ${day + 1} of ${lastDay + 1} · ${played} of ${total} games played` : save.phase === "post" ? `Playoffs · ${roundLabel(save.settings.playoffs.rounds.length, save.post!.round)}` : champ ? `Champions: ${champ.name}` : "Season over"}</div>
         </div>
         <div className="row">
-          {!boss && save.phase !== "done" && <span className="small muted">The commissioner plays the days. Results show up here live.</span>}
+          {!boss && save.phase !== "done" && <span className="small muted">{save.clock && save.settings.season.advance === "scheduled" ? "Game days play on the league's schedule whenever anyone in the league has it open. Results show up here live." : "The commissioner plays the days. Results show up here live."}</span>}
           {boss && save.phase === "season" && <>
             <button className="btn go" disabled={!!busy} onClick={() => run(1, "Playing today")}>Play a day</button>
             <button className="btn go" disabled={!!busy} onClick={() => run(7, "Playing the week")}>Play a week</button>
@@ -156,13 +178,13 @@ export function Season() {
       </div>
       {busy && <div className="board" role="status" style={{ marginTop: 10 }}><span className="px">{busy}…</span><div className="meter" style={{ marginTop: 8 }}><i style={{ position: "absolute", inset: 0, width: `${(played / Math.max(1, total)) * 100}%`, background: "var(--amber)" }} /></div></div>}
       {boss && (save.phase === "season" || save.phase === "post") && <Calendar save={save} busy={!!busy} lastDay={lastDay} day={day} />}
-      {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div></div>}
+      {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div>{save.phase === "done" && g.pool && <div style={{ marginTop: 10 }}><RecapButton save={save} rec={() => seasonRecord(save, g.pool!)} mine={save.clubs.find((c) => runs(save, c, g.account?.id))?.id} /></div>}</div>}
       {save.phase === "done" && (boss ? <NextSeason save={save} /> : <p className="muted">The commissioner starts the next season.</p>)}
 
       <div className="hub">
         <div className="stack">
           {save.post && <Bracket save={save} />}
-          {groups.map((gr) => (
+          {!seriesOnly && groups.map((gr) => (
             <section key={gr.name}>
               <h2 style={{ fontSize: 24 }}>{gr.name}</h2>
               <div className="scroll">
@@ -193,13 +215,13 @@ export function Season() {
         <div className="stack">
           <section>
             <h2 style={{ fontSize: 24 }}>Scores</h2>
-            {!recent.length && <p className="muted">No games yet. Play a day to get started.</p>}
+            {!recent.length && <p className="muted">No games yet. {seriesOnly ? "Play a game to get the series going." : "Play a day to get started."}</p>}
             <div className="scores">
               {recent.map(({ x, i }) => {
                 const A = save.clubs[idxOf(x.away)]!, H = save.clubs[idxOf(x.home)]!;
                 return (
-                  <button key={i} className="score" onClick={() => openBox(`${save.id}:r:${i}`)} aria-label={`${A.name} ${x.awayRuns}, ${H.name} ${x.homeRuns}: box score`}>
-                    <small>Day {x.day}{x.innings !== 9 ? ` · ${x.innings} inn` : ""}</small>
+                  <button key={i} className="score" onClick={() => openBox(`${save.id}:${seriesOnly ? "p" : "r"}:${i}`)} aria-label={`${A.name} ${x.awayRuns}, ${H.name} ${x.homeRuns}: box score`}>
+                    <small>Day {x.day + 1}{x.innings !== 9 ? ` · ${x.innings} inn` : ""}</small>
                     <div className={`ln ${x.awayRuns < x.homeRuns ? "lose" : ""}`}><b>{A.name}</b><span>{x.awayRuns}</span></div>
                     <div className={`ln ${x.homeRuns < x.awayRuns ? "lose" : ""}`}><b>{H.name}</b><span>{x.homeRuns}</span></div>
                   </button>
@@ -210,7 +232,7 @@ export function Season() {
           <section>
             <h2 style={{ fontSize: 24 }}>The wire</h2>
             <ul className="news">
-              {save.news.slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day}</small>{n.text}</li>)}
+              {save.news.slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day + 1}</small>{n.text}</li>)}
             </ul>
           </section>
         </div>
@@ -225,7 +247,7 @@ function Calendar({ save, busy, lastDay, day }: { save: LeagueSave; busy: boolea
   const g = useGame();
   const s = save.settings.season;
   const scheduled = s.advance === "scheduled" && !!save.clock;
-  const next = scheduled ? nextSlot(Date.now(), s.simHours) : null;
+  const next = scheduled ? nextSlot(Date.now(), s.simHours, save.clock?.tz) : null;
   const left = save.phase === "season" ? Math.max(0, lastDay - day) : 0;
   const when = (d: Date) => d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
   const setPace = (perDay: number | null) => {
@@ -239,7 +261,7 @@ function Calendar({ save, busy, lastDay, day }: { save: LeagueSave; busy: boolea
     settings.season.advance = "scheduled";
     settings.season.simsPerDay = perDay;
     settings.season.simHours = spreadHours(perDay);
-    g.commit({ ...save, settings, clock: { start: Date.now(), done: 0 } });
+    g.commit({ ...save, settings, clock: { start: Date.now(), done: 0, tz: new Date().getTimezoneOffset() } });
     g.toast(`The league now plays ${perDay === 1 ? "one game day a day" : `${perDay} game days a day`}.`);
   };
   const current = scheduled ? PACES.find((p) => p.perDay === s.simsPerDay && s.simHours.join() === spreadHours(p.perDay).join()) : undefined;

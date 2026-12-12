@@ -1,0 +1,538 @@
+/**
+ * In-season moves (D-114): trades, releases, signings and waiver claims.
+ *
+ * Every move is an entry in `save.tx`, a log that every copy of an online
+ * league shares; `save.done` lists the entries this copy has carried out.
+ * When two copies meet (mergeLeague) the logs are joined and `settle` carries
+ * out whatever the surviving copy hasn't, in order, checking each move again:
+ * two friends acting at the same moment never lose a move, and a move that no
+ * longer works (the player was traded away meanwhile) fails with a reason.
+ *
+ * The rules, from the league settings:
+ * - trades (moves.trades) while the season is on and before the deadline
+ *   (moves.tradeDeadline, a share of the schedule); both clubs must stay
+ *   legal (cap, roster, real-volume minimums, positions);
+ * - review (moves.tradeReview): none, the commissioner, or a league vote
+ *   (a third of the other managers objecting within a game day vetoes it);
+ * - trades between two clubs one person runs only with moves.selfTrades;
+ * - cash (economy.cashInTrades) moves cap room: the club that sends $3M
+ *   counts $3M more against the cap this season, the other $3M less;
+ * - releases and signings (moves.freeAgency), at most moves.movesPerWeek
+ *   a club in any 7 game days; in a one-club-per-player league with
+ *   moves.waivers on, a released player is on waivers for two game days and
+ *   the club with the worst record that claims him gets him.
+ */
+import { fieldPositions, isHitter, isPitcher, isStarter, type Card, type Pool, type TeamIndex } from "@prime/draft";
+import { table } from "@prime/season";
+import type { ClubSave, LeagueSave, Tx } from "./model.js";
+import { applyDepth, fillClub, touch, uid } from "./league.js";
+import { fits, legality, slotsFor } from "./rules.js";
+
+type Trade = Extract<Tx, { kind: "trade" }>;
+const money = (x: number) => `$${x.toFixed(1)}M`;
+
+// --- The calendar -------------------------------------------------------------
+
+/** The next game day of the regular season (the day a move made now takes effect). */
+export function gameDay(save: LeagueSave): number {
+  const st = save.season;
+  if (!st) return 0;
+  return st.schedule[st.next]?.day ?? (st.schedule.at(-1)?.day ?? 0) + 1;
+}
+const lastDay = (save: LeagueSave) => save.season?.schedule.at(-1)?.day ?? 0;
+
+/** The last game day trades may be made. */
+export const deadlineDay = (save: LeagueSave) => Math.floor(save.settings.moves.tradeDeadline * lastDay(save));
+
+/** Whether trades are open now, and if not, why. */
+export function tradeWindow(save: LeagueSave): { open: boolean; why: string } {
+  const m = save.settings.moves;
+  if (!m.trades) return { open: false, why: "This league doesn't allow trades." };
+  if (save.phase === "build") return { open: false, why: "Trades open on Opening Day. Until then you can sign anyone you like in the draft room." };
+  if (save.phase !== "season") return { open: false, why: "The regular season is over: trades are closed until next season." };
+  const d = gameDay(save), dl = deadlineDay(save);
+  if (d > dl) return { open: false, why: `The trade deadline passed on game day ${dl + 1}.` };
+  return { open: true, why: `Trades are open until game day ${dl + 1} (it's game day ${d + 1}).` };
+}
+
+/** Free agency is open in season (the draft room is the place before Opening Day). */
+export function signingWindow(save: LeagueSave): { open: boolean; why: string } {
+  if (!save.settings.moves.freeAgency) return { open: false, why: "This league doesn't allow in-season signings." };
+  if (save.phase !== "season") return { open: false, why: save.phase === "build" ? "Before Opening Day, build your club in the draft room." : "The regular season is over." };
+  return { open: true, why: "" };
+}
+
+// --- Who runs what ---------------------------------------------------------------
+
+/** One person runs both clubs: the same account online; offline, the same manager name on two human clubs. */
+export function sameManager(save: LeagueSave, a: ClubSave, b: ClubSave): boolean {
+  if (!a.human || !b.human) return false;
+  if (save.online) return !!a.uid && a.uid === b.uid;
+  return a.manager.trim().toLowerCase() === b.manager.trim().toLowerCase();
+}
+
+const clubIdx = (save: LeagueSave, id: string) => save.clubs.findIndex((c) => c.id === id);
+const cardsOf = (club: ClubSave) => new Set(Object.values(club.slots));
+
+// --- Putting players in spots ----------------------------------------------------
+
+/**
+ * Take `out` off a club and put `incoming` in its open spots: hitters in a
+ * lineup spot they can play (a bench player moves up to fill a lineup hole
+ * first), then the bench; starters in the rotation, other pitchers in the
+ * pen. Returns the new slots, or why it can't be done.
+ */
+export function reslot(save: LeagueSave, club: ClubSave, pool: Pool, out: string[], incoming: Card[]): { slots: Record<string, string> } | { error: string } {
+  const s = save.settings;
+  const slots = { ...club.slots };
+  for (const [k, v] of Object.entries(slots)) if (out.includes(v)) delete slots[k];
+  const spots = slotsFor(s, club);
+  const open = (grp: string[]) => spots.filter((x) => grp.includes(x.group) && !slots[x.id]);
+  const card = (id: string) => pool.byId.get(id);
+  const left: Card[] = [];
+  // Hitters: a lineup hole they can play, else wait for the bench.
+  for (const c of incoming.filter((c) => isHitter(c) && !(isPitcher(c) && c.pos === "P"))) {
+    const at = open(["lineup"]).find((x) => fits(c, x));
+    if (at) slots[at.id] = c.id; else left.push(c);
+  }
+  // Lineup holes nobody incoming can play: a bench player who can moves up.
+  for (const hole of open(["lineup"])) {
+    const bench = spots.filter((x) => x.group === "bench" && slots[x.id]).find((x) => { const c = card(slots[x.id]!); return c && fits(c, hole); });
+    if (bench) { slots[hole.id] = slots[bench.id]!; delete slots[bench.id]; }
+  }
+  for (const c of left.splice(0)) {
+    const at = open(["bench", "lineup"]).find((x) => fits(c, x));
+    if (at) slots[at.id] = c.id; else left.push(c);
+  }
+  // Pitchers: starters to the rotation, everyone else to the pen, then anywhere a pitcher fits.
+  for (const c of incoming.filter((c) => isPitcher(c) && c.pos === "P")) {
+    const order = isStarter(c) ? ["rotation", "bullpen", "closer"] : ["bullpen", "closer", "rotation"];
+    const at = order.map((g) => open([g]).find((x) => fits(c, x))).find(Boolean);
+    if (at) slots[at.id] = c.id; else left.push(c);
+  }
+  if (left.length) {
+    const c = left[0]!;
+    const pit = isPitcher(c) && c.pos === "P";
+    return { error: `The ${club.name} have no open ${pit ? "pitching" : "position-player"} spot for ${c.name}. Send a ${pit ? "pitcher" : "hitter"} back the other way, or change the roster split in the Manager's office first.` };
+  }
+  return { slots };
+}
+
+/** Hard problems a club has, as labels (to compare before and after a move). */
+const problems = (save: LeagueSave, i: number, pool: Pool) => legality(save, i, pool).filter((x) => !x.ok && x.hard && !x.label.startsWith("Roster ")).map((x) => `${x.label}: ${x.detail}`);
+
+/** A player's plan entries (platoons, orders, backups, roles) for cards that left are dropped. */
+function prunePlan(club: ClubSave): ClubSave {
+  const p = club.plan;
+  if (!p) return club;
+  const have = cardsOf(club);
+  const ok = (id: string) => have.has(id.split("@")[0]!);
+  const list = (xs?: string[]) => xs?.filter(ok);
+  return {
+    ...club,
+    plan: {
+      ...p,
+      platoons: p.platoons?.filter((x) => ok(x.vsR) && ok(x.vsL)),
+      orderR: list(p.orderR), orderL: list(p.orderL),
+      backups: p.backups ? Object.fromEntries(Object.entries(p.backups).map(([k, v]) => [k, list(v) ?? []])) : undefined,
+      restAfter: p.restAfter ? Object.fromEntries(Object.entries(p.restAfter).filter(([k]) => ok(k))) : undefined,
+      subs: p.subs ? { ph: list(p.subs.ph), pr: list(p.subs.pr), def: list(p.subs.def) } : undefined,
+      roles: p.roles ? Object.fromEntries(Object.entries(p.roles).filter(([k]) => ok(k))) : undefined,
+    },
+  };
+}
+
+/** After clubs' rosters change in season: plans pruned, the season plays the new depth charts, and a traded player's workload goes with him. */
+function afterRosterChange(save: LeagueSave, pool: Pool, changed: string[], moved: { card: string; from: string; to: string }[] = []): LeagueSave {
+  let out: LeagueSave = { ...save, clubs: save.clubs.map((c) => (changed.includes(c.id) ? prunePlan(c) : c)) };
+  if (out.season && moved.length) {
+    const st = structuredClone(out.season);
+    for (const m of moved) {
+      const a = `${m.card}@${m.from}`, b = `${m.card}@${m.to}`;
+      // Playing time used and rest carry over; stats stay with the club he earned them for.
+      if (st.use[a]) st.use[b] = st.use[a]!;
+      if (st.injured?.[a]) st.injured[b] = st.injured[a]!;
+    }
+    out = { ...out, season: st };
+  }
+  for (const id of changed) out = applyDepth(out, clubIdx(out, id), pool);
+  return out;
+}
+
+// --- Trades ----------------------------------------------------------------------
+
+export interface TradeOffer { from: string; to: string; give: string[]; get: string[]; cash: number }
+
+/** Carry out a trade on the rosters, or say why it can't be. Doesn't touch the log. */
+export function applyTrade(save: LeagueSave, pool: Pool, t: TradeOffer): { save: LeagueSave } | { error: string } {
+  const ai = clubIdx(save, t.from), bi = clubIdx(save, t.to);
+  const A = save.clubs[ai], B = save.clubs[bi];
+  if (!A || !B) return { error: "That club isn't in this league." };
+  if (A.id === B.id) return { error: "A club can't trade with itself." };
+  if (!t.give.length && !t.get.length) return { error: "Put at least one player in the trade." };
+  const a = cardsOf(A), b = cardsOf(B);
+  const gone = [...t.give.filter((id) => !a.has(id)), ...t.get.filter((id) => !b.has(id))];
+  if (gone.length) return { error: `${gone.map((id) => pool.byId.get(id)?.name ?? id).join(", ")} ${gone.length === 1 ? "isn't" : "aren't"} on that roster any more.` };
+  const s = save.settings;
+  if (t.cash && !s.economy.cashInTrades) return { error: "This league doesn't allow cash in trades." };
+  if (Math.abs(t.cash) > s.economy.cap * 0.1 + 1e-9) return { error: `Cash in a trade is limited to ${money(s.economy.cap * 0.1)} (a tenth of the cap).` };
+  const ins = (ids: string[]) => ids.map((id) => pool.byId.get(id)).filter((c): c is Card => !!c);
+  const ra = reslot(save, A, pool, t.give, ins(t.get));
+  if ("error" in ra) return ra;
+  const rb = reslot(save, B, pool, t.get, ins(t.give));
+  if ("error" in rb) return rb;
+  const before = [problems(save, ai, pool), problems(save, bi, pool)];
+  const clubs = [...save.clubs];
+  clubs[ai] = { ...A, slots: ra.slots, capAdj: (A.capAdj ?? 0) + t.cash };
+  clubs[bi] = { ...B, slots: rb.slots, capAdj: (B.capAdj ?? 0) - t.cash };
+  const next: LeagueSave = { ...save, clubs };
+  for (const [k, i] of [[0, ai], [1, bi]] as const) {
+    const fresh = problems(next, i, pool).filter((p) => !before[k]!.includes(p));
+    if (fresh.length) return { error: `It would leave the ${clubs[i]!.name} illegal: ${fresh[0]}` };
+  }
+  const moved = [...t.give.map((card) => ({ card, from: A.id, to: B.id })), ...t.get.map((card) => ({ card, from: B.id, to: A.id }))];
+  return { save: afterRosterChange(next, pool, [A.id, B.id], moved) };
+}
+
+/** Why this offer can't be made now, or null. */
+export function tradeProblem(save: LeagueSave, pool: Pool, t: TradeOffer): string | null {
+  const w = tradeWindow(save);
+  if (!w.open) return w.why;
+  const A = save.clubs.find((c) => c.id === t.from), B = save.clubs.find((c) => c.id === t.to);
+  if (!A || !B) return "Pick a club to trade with.";
+  if (sameManager(save, A, B) && !save.settings.moves.selfTrades) return "You run both of these clubs, and this league doesn't allow trades between your own clubs.";
+  const r = applyTrade(save, pool, t);
+  return "error" in r ? r.error : null;
+}
+
+/** How a CPU club values a deal: what it gets over what it gives, by price ($M, the sim's value). */
+export function cpuView(save: LeagueSave, pool: Pool, t: TradeOffer): { gets: number; gives: number; wants: number } {
+  const sum = (ids: string[]) => ids.reduce((x, id) => x + (pool.byId.get(id)?.salary ?? 0), 0);
+  const k = save.settings.basics.cpuDifficulty === "hof" ? 1.15 : save.settings.basics.cpuDifficulty === "rookie" ? 1.0 : 1.08;
+  const gets = sum(t.give) + t.cash, gives = sum(t.get);
+  return { gets, gives, wants: gives * k + (gives > 0 ? 0.5 : 0) };
+}
+
+const vetoNeeded = (save: LeagueSave, t: TradeOffer) => {
+  const others = save.clubs.filter((c) => c.human && c.id !== t.from && c.id !== t.to).length;
+  return Math.max(1, Math.ceil(others / 3));
+};
+
+/** After both sides say yes: straight through, to the commissioner, or to a league vote. */
+function afterYes(save: LeagueSave, pool: Pool, t: Trade): LeagueSave {
+  const review = save.online ? save.settings.moves.tradeReview : "none";
+  if (review === "none") return execute(save, pool, { ...t, status: "accepted", rev: t.rev + 1 });
+  if (review === "commissioner") return put(save, { ...t, status: "review", rev: t.rev + 1, note: "Waiting for the commissioner's OK." });
+  return put(save, { ...t, status: "review", rev: t.rev + 1, reviewUntil: gameDay(save) + 1, note: `Goes through after the next game day unless ${vetoNeeded(save, t)} other manager${vetoNeeded(save, t) === 1 ? "" : "s"} object.` });
+}
+
+const put = (save: LeagueSave, t: Tx): LeagueSave => {
+  const tx = save.tx ?? [];
+  const i = tx.findIndex((x) => x.id === t.id);
+  return touch({ ...save, tx: i < 0 ? [...tx, t] : tx.map((x, k) => (k === i ? t : x)) });
+};
+
+const nameOfClub = (save: LeagueSave, id: string) => save.clubs.find((c) => c.id === id)?.name ?? id;
+const names = (pool: Pool, ids: string[]) => ids.map((id) => { const c = pool.byId.get(id); return c ? `${c.name} '${String(c.year).slice(2)}` : id; }).join(", ") || "nothing";
+
+/** Carry out an accepted trade (once), or mark it failed with the reason. */
+function execute(save: LeagueSave, pool: Pool, t: Trade): LeagueSave {
+  if ((save.done ?? []).includes(t.id)) return put(save, t);
+  const r = applyTrade(save, pool, t);
+  if ("error" in r) return put(save, { ...t, status: "failed", rev: t.rev + 1, note: r.error });
+  const A = nameOfClub(save, t.from), B = nameOfClub(save, t.to);
+  const cash = t.cash ? ` and ${money(Math.abs(t.cash))} cash ${t.cash > 0 ? `from the ${A}` : `from the ${B}`}` : "";
+  const news = { day: gameDay(save), kind: "league" as const, clubs: [t.from, t.to], text: `TRADE: the ${A} send ${names(pool, t.give)} to the ${B} for ${names(pool, t.get)}${cash}.` };
+  return put({ ...r.save, done: [...(save.done ?? []), t.id], news: [news, ...save.news].slice(0, 300) }, { ...t, status: "accepted" });
+}
+
+/** Offer a trade. A CPU club answers on the spot. */
+export function propose(save: LeagueSave, pool: Pool, offer: TradeOffer): { save: LeagueSave; tx: Trade } | { error: string } {
+  const why = tradeProblem(save, pool, offer);
+  if (why) return { error: why };
+  let t: Trade = { id: uid(), kind: "trade", at: Date.now(), day: gameDay(save), ...offer, status: "offered", rev: 1, objections: [] };
+  const B = save.clubs.find((c) => c.id === offer.to)!;
+  if (!B.human) {
+    const v = cpuView(save, pool, offer);
+    if (v.gets + 1e-9 < v.wants) {
+      t = { ...t, status: "declined", rev: 2, note: `The ${B.name} pass: they want about ${money(v.wants - v.gets)} more in value back.` };
+      return { save: put(save, t), tx: t };
+    }
+    t = { ...t, note: `The ${B.name} accept.` };
+    const next = afterYes(save, pool, t);
+    return { save: next, tx: next.tx!.find((x) => x.id === t.id) as Trade };
+  }
+  // One person runs both: no one else to ask.
+  const A = save.clubs.find((c) => c.id === offer.from)!;
+  if (sameManager(save, A, B)) {
+    const next = afterYes(save, pool, t);
+    return { save: next, tx: next.tx!.find((x) => x.id === t.id) as Trade };
+  }
+  return { save: put(save, t), tx: t };
+}
+
+const trade = (save: LeagueSave, id: string) => (save.tx ?? []).find((x): x is Trade => x.id === id && x.kind === "trade");
+
+/** The other club's manager answers. */
+export function answer(save: LeagueSave, pool: Pool, id: string, yes: boolean): { save: LeagueSave } | { error: string } {
+  const t = trade(save, id);
+  if (!t || t.status !== "offered") return { error: "That offer is no longer open." };
+  if (!yes) return { save: put(save, { ...t, status: "declined", rev: t.rev + 1, note: undefined }) };
+  const why = tradeProblem(save, pool, t);
+  if (why) return { save: put(save, { ...t, status: "failed", rev: t.rev + 1, note: why }) };
+  return { save: afterYes(save, pool, { ...t, note: undefined }) };
+}
+
+export function withdraw(save: LeagueSave, id: string): LeagueSave {
+  const t = trade(save, id);
+  return t && (t.status === "offered" || t.status === "review") ? put(save, { ...t, status: "withdrawn", rev: t.rev + 1 }) : save;
+}
+
+/** The commissioner approves or vetoes a trade under review. */
+export function review(save: LeagueSave, pool: Pool, id: string, ok: boolean): LeagueSave {
+  const t = trade(save, id);
+  if (!t || t.status !== "review") return save;
+  return ok ? execute(save, pool, { ...t, status: "accepted", rev: t.rev + 1, note: undefined }) : put(save, { ...t, status: "vetoed", rev: t.rev + 1, note: "Vetoed by the commissioner." });
+}
+
+/** A manager not in the trade objects (league-vote review). */
+export function object(save: LeagueSave, id: string, club: string): LeagueSave {
+  const t = trade(save, id);
+  if (!t || t.status !== "review" || t.from === club || t.to === club || t.objections.includes(club)) return save;
+  return put(save, { ...t, objections: [...t.objections, club], rev: t.rev + 1 });
+}
+
+// --- Releases, signings, waivers --------------------------------------------------
+
+/** One-club-per-player leagues with waivers on put released players on the wire. */
+export const usesWaivers = (save: LeagueSave) => save.settings.moves.waivers && save.settings.pool.duplicates === "perLeague";
+const WIRE_DAYS = 2;
+
+/** Moves a club has made in the 7 game days up to `day`. */
+export function movesThisWeek(save: LeagueSave, club: string, day = gameDay(save)): number {
+  return (save.tx ?? []).filter((x) => x.kind !== "trade" && x.club === club && x.day > day - 7 && (save.done ?? []).includes(x.id)).length;
+}
+
+function weekProblem(save: LeagueSave, club: string): string | null {
+  const most = save.settings.moves.movesPerWeek;
+  return most > 0 && movesThisWeek(save, club) >= most ? `That's ${most} move${most === 1 ? "" : "s"} this week, the league's limit. More next week.` : null;
+}
+
+/** Players on waivers now: released in a waiver league less than two game days ago. */
+export function onWaivers(save: LeagueSave): { card: string; from: string; until: number }[] {
+  if (!usesWaivers(save)) return [];
+  const day = gameDay(save);
+  return (save.tx ?? []).filter((x): x is Extract<Tx, { kind: "release" }> => x.kind === "release" && (save.done ?? []).includes(x.id) && x.day + WIRE_DAYS > day)
+    .map((x) => ({ card: x.card, from: x.club, until: x.day + WIRE_DAYS }));
+}
+
+/** Can this club sign this card into this spot now? */
+export function signProblem(save: LeagueSave, pool: Pool, club: string, cardId: string, slot: string): string | null {
+  const w = signingWindow(save);
+  if (!w.open) return w.why;
+  const i = clubIdx(save, club);
+  const c = save.clubs[i], card = pool.byId.get(cardId);
+  if (!c || !card) return "That player isn't in this league's pool.";
+  const sl = slotsFor(save.settings, c).find((x) => x.id === slot);
+  if (!sl) return "Pick an open spot.";
+  if (c.slots[slot]) return "That spot isn't open: release someone first.";
+  if (!fits(card, sl)) return `${card.name} can't play ${sl.label}.`;
+  const people = Object.values(c.slots).map((id) => pool.byId.get(id)?.person);
+  if (save.settings.pool.duplicates !== "allowed" && people.includes(card.person)) return `The ${c.name} already have a season of ${card.name}.`;
+  if (save.settings.pool.duplicates === "perLeague") {
+    const elsewhere = save.clubs.some((x, k) => k !== i && Object.values(x.slots).some((id) => pool.byId.get(id)?.person === card.person));
+    if (elsewhere) return `${card.name} plays for another club in this one-club-per-player league.`;
+    if (onWaivers(save).some((w) => pool.byId.get(w.card)?.person === card.person)) return `${card.name} is on waivers: put in a claim instead.`;
+  }
+  return weekProblem(save, club);
+}
+
+function cap(save: LeagueSave, i: number, pool: Pool): string | null {
+  const bad = legality(save, i, pool).find((x) => !x.ok && x.label.startsWith("Payroll"));
+  return bad ? bad.detail : null;
+}
+
+/** Release a player: his spot opens, his salary comes off the books. */
+export function release(save: LeagueSave, pool: Pool, club: string, cardId: string): { save: LeagueSave } | { error: string } {
+  const w = signingWindow(save);
+  if (!w.open) return { error: w.why };
+  const i = clubIdx(save, club);
+  const c = save.clubs[i];
+  if (!c || !Object.values(c.slots).includes(cardId)) return { error: "He isn't on that roster." };
+  const wk = weekProblem(save, club);
+  if (wk) return { error: wk };
+  const t: Tx = { id: uid(), kind: "release", at: Date.now(), day: gameDay(save), club, card: cardId };
+  return { save: carryOut(put(save, t), pool, t as Move) };
+}
+
+/** Sign a free agent into an open spot. */
+export function sign(save: LeagueSave, pool: Pool, club: string, cardId: string, slot: string): { save: LeagueSave } | { error: string } {
+  const why = signProblem(save, pool, club, cardId, slot);
+  if (why) return { error: why };
+  const t: Tx = { id: uid(), kind: "sign", at: Date.now(), day: gameDay(save), club, card: cardId, slot };
+  const next = carryOut(put(save, t), pool, t as Move);
+  const done = next.tx!.find((x) => x.id === t.id)!;
+  if ("status" in done && done.status === "failed") return { error: done.note ?? "That signing didn't go through." };
+  return { save: next };
+}
+
+/** Put in a waiver claim (worst record wins when the player clears). */
+export function claim(save: LeagueSave, pool: Pool, club: string, cardId: string, slot: string): { save: LeagueSave } | { error: string } {
+  const w = onWaivers(save).find((x) => x.card === cardId);
+  if (!w) return { error: "He isn't on waivers." };
+  if (w.from === club) return { error: "You just released him." };
+  const i = clubIdx(save, club);
+  const c = save.clubs[i]!;
+  const sl = slotsFor(save.settings, c).find((x) => x.id === slot);
+  const card = pool.byId.get(cardId);
+  if (!sl || c.slots[slot] || !card || !fits(card, sl)) return { error: "Pick an open spot he can play." };
+  if ((save.tx ?? []).some((x) => x.kind === "claim" && x.card === cardId && x.club === club && !x.status)) return { error: "You already have a claim in." };
+  const wk = weekProblem(save, club);
+  if (wk) return { error: wk };
+  return { save: put(save, { id: uid(), kind: "claim", at: Date.now(), day: gameDay(save), club, card: cardId, slot }) };
+}
+
+type Move = Exclude<Tx, { kind: "trade" }>;
+/** A move that can't be carried out: marked done (so it isn't tried again) with the reason. */
+const fail = (save: LeagueSave, t: Move, note: string): LeagueSave =>
+  put({ ...save, done: [...(save.done ?? []), t.id] }, t.kind === "claim" ? { ...t, status: "lost", note } : t.kind === "sign" ? { ...t, status: "failed", note } : { ...t, note });
+
+/** Carry out one release, signing or winning waiver claim (once). */
+function carryOut(save: LeagueSave, pool: Pool, t: Move): LeagueSave {
+  if ((save.done ?? []).includes(t.id)) return save;
+  const i = clubIdx(save, t.club);
+  const c = save.clubs[i];
+  if (!c) return save;
+  const card = pool.byId.get(t.card);
+  const who = card ? `${card.name} '${String(card.year).slice(2)}` : t.card;
+  if (t.kind === "release") {
+    const slots = Object.fromEntries(Object.entries(c.slots).filter(([, v]) => v !== t.card));
+    if (Object.keys(slots).length === Object.keys(c.slots).length) return put(save, { ...t, note: "He had already left." });
+    const clubs = [...save.clubs];
+    clubs[i] = { ...c, slots };
+    const wire = usesWaivers(save) ? " He goes on waivers for two game days." : "";
+    const next = afterRosterChange({ ...save, clubs, done: [...(save.done ?? []), t.id], news: [{ day: t.day, kind: "league" as const, clubs: [c.id], text: `The ${c.name} release ${who}.${wire}` }, ...save.news].slice(0, 300) }, pool, [c.id]);
+    return touch(next);
+  }
+  // A signing: check again (another copy may have filled the spot or signed him first).
+  const sl = slotsFor(save.settings, c).find((x) => x.id === t.slot);
+  const problem = !card ? "Not in this league's pool." : !sl ? "That spot no longer exists." : c.slots[t.slot] ? "That spot was filled meanwhile." : !fits(card, sl) ? `${card.name} can't play ${sl.label}.` : null;
+  if (problem) return fail(save, t, problem);
+  const clubs = [...save.clubs];
+  clubs[i] = { ...c, slots: { ...c.slots, [t.slot]: t.card } };
+  const trial: LeagueSave = { ...save, clubs };
+  const over = cap(trial, i, pool);
+  if (over && save.settings.economy.capType === "hard") return fail(save, t, over);
+  const verb = t.kind === "claim" ? "claim" : "sign";
+  const signed = touch(afterRosterChange({ ...trial, done: [...(save.done ?? []), t.id], news: [{ day: t.day, kind: "league" as const, clubs: [c.id], text: `The ${c.name} ${verb} ${who}${t.kind === "claim" ? " off waivers" : ""}.` }, ...save.news].slice(0, 300) }, pool, [c.id]));
+  return t.kind === "claim" ? put(signed, { ...t, status: "won" }) : signed;
+}
+
+/** Waiver claims on players whose two days are up: worst record first. */
+function settleWaivers(save: LeagueSave, pool: Pool): LeagueSave {
+  if (!usesWaivers(save) || !save.season) return save;
+  const day = gameDay(save);
+  const open = (save.tx ?? []).filter((x): x is Extract<Tx, { kind: "claim" }> => x.kind === "claim" && !x.status);
+  if (!open.length) return save;
+  const releasedAt = new Map((save.tx ?? []).filter((x) => x.kind === "release").map((x) => [(x as Extract<Tx, { kind: "release" }>).card, x.day]));
+  const t = table(save.season);
+  const rank = (club: string) => { const r = t.findIndex((x) => x.club === club); return r < 0 ? 99 : -r; };
+  let out = save;
+  for (const card of [...new Set(open.map((x) => x.card))]) {
+    const at = releasedAt.get(card) ?? -99;
+    if (at + WIRE_DAYS > day) continue;
+    const claims = open.filter((x) => x.card === card).sort((a, b) => rank(a.club) - rank(b.club) || a.at - b.at);
+    let won = false;
+    for (const c of claims) {
+      if (won) { out = fail(out, c, "A club with a worse record claimed him first."); continue; }
+      out = carryOut(out, pool, c);
+      won = (out.tx ?? []).some((x) => x.id === c.id && x.kind === "claim" && x.status === "won");
+    }
+  }
+  return out;
+}
+
+// --- Settling the log ----------------------------------------------------------
+
+/**
+ * Carry out everything in the log this copy hasn't: accepted trades, trades
+ * whose vote is over, releases and signings, and waiver claims that are due.
+ * Safe to run any time; runs before every game day and after copies merge.
+ */
+export function settle(save: LeagueSave, pool: Pool): LeagueSave {
+  if (!save.tx?.length) return save;
+  let out = save;
+  const day = gameDay(save);
+  for (const t of [...save.tx].sort((a, b) => a.at - b.at)) {
+    if ((out.done ?? []).includes(t.id)) continue;
+    if (t.kind === "trade") {
+      const cur = (out.tx ?? []).find((x) => x.id === t.id) as Trade;
+      if (cur.status === "accepted") out = execute(out, pool, cur);
+      else if (cur.status === "review" && out.settings.moves.tradeReview === "vote" && cur.reviewUntil !== undefined && day >= cur.reviewUntil) {
+        out = cur.objections.length >= vetoNeeded(out, cur) ? put(out, { ...cur, status: "vetoed", rev: cur.rev + 1, note: `Vetoed: ${cur.objections.length} manager${cur.objections.length === 1 ? "" : "s"} objected.` }) : execute(out, pool, { ...cur, status: "accepted", rev: cur.rev + 1, note: undefined });
+      } else if ((cur.status === "offered" || cur.status === "review") && out.phase !== "season") out = put(out, { ...cur, status: "failed", rev: cur.rev + 1, note: "The trade window closed." });
+    } else if (t.kind !== "claim") out = carryOut(out, pool, t);
+  }
+  return settleWaivers(out, pool);
+}
+
+/** Join two copies' logs (mergeLeague): every move from either; a trade's latest status wins; `done` stays the base copy's. */
+export function mergeTx(base: LeagueSave, other: LeagueSave): Tx[] | undefined {
+  if (!base.tx && !other.tx) return undefined;
+  const byId = new Map<string, Tx>();
+  for (const t of [...(base.tx ?? []), ...(other.tx ?? [])]) {
+    const have = byId.get(t.id);
+    if (!have) { byId.set(t.id, t); continue; }
+    if (t.kind === "trade" && have.kind === "trade") {
+      const win = t.rev > have.rev ? t : have;
+      byId.set(t.id, { ...win, objections: [...new Set([...have.objections, ...t.objections])] });
+    } else if ("status" in t && t.status && !("status" in have && have.status)) byId.set(t.id, t);
+  }
+  return [...byId.values()].sort((a, b) => a.at - b.at);
+}
+
+// --- Open spots before a game day --------------------------------------------------
+
+/**
+ * A club can't take the field short-handed: before each game day any open spot
+ * is filled the way the CPU would (best value that fits the cap). A person who
+ * releases someone and forgets to sign a replacement gets a sensible one.
+ */
+export function fillOpenSpots(save: LeagueSave, pool: Pool, teams: TeamIndex): LeagueSave {
+  let out = save;
+  out.clubs.forEach((c, i) => {
+    const open = slotsFor(out.settings, c).filter((x) => !c.slots[x.id]).map((x) => x.id);
+    if (!open.length) return;
+    const { club } = fillClub(out, i, pool, teams, { fill: open, seed: `${out.seed}|fill|${gameDay(out)}|${c.id}` });
+    const added = Object.entries(club.slots).filter(([k]) => open.includes(k)).map(([, v]) => v);
+    if (!added.length) return;
+    const clubs = [...out.clubs];
+    clubs[i] = club;
+    out = afterRosterChange({ ...out, clubs, news: [{ day: gameDay(out), kind: "league" as const, clubs: [c.id], text: `The ${c.name} fill ${added.length === 1 ? "an open spot" : `${added.length} open spots`}: ${names(pool, added)}.` }, ...out.news].slice(0, 300) }, pool, [c.id]);
+  });
+  return out;
+}
+
+/** Free agents for a club: in the pool, not on its roster (and, one-club-per-player, on nobody's). */
+export function freeAgents(save: LeagueSave, pool: Pool, club: string): Card[] {
+  const i = clubIdx(save, club);
+  const mine = new Set(Object.values(save.clubs[i]?.slots ?? {}).map((id) => pool.byId.get(id)?.person));
+  const elsewhere = new Set<string | undefined>();
+  if (save.settings.pool.duplicates === "perLeague") {
+    save.clubs.forEach((c, k) => { if (k !== i) for (const id of Object.values(c.slots)) elsewhere.add(pool.byId.get(id)?.person); });
+    for (const w of onWaivers(save)) elsewhere.add(pool.byId.get(w.card)?.person);
+  }
+  const dupOk = save.settings.pool.duplicates === "allowed";
+  return pool.cards.filter((c) => (dupOk || !mine.has(c.person)) && !elsewhere.has(c.person));
+}
+
+/** Offers that need this club's answer, and trades under review it can weigh in on. */
+export function pendingFor(save: LeagueSave, club: string): { answer: Trade[]; review: Trade[] } {
+  const trades = (save.tx ?? []).filter((x): x is Trade => x.kind === "trade");
+  return {
+    answer: trades.filter((t) => t.status === "offered" && t.to === club),
+    review: trades.filter((t) => t.status === "review" && t.from !== club && t.to !== club),
+  };
+}
+
+export { fieldPositions };

@@ -10,6 +10,8 @@ import { simulateGame, type BatLine, type GameResult, type LeagueContext, type M
 import type { Card, OrderStyle } from "@prime/draft";
 import { cpuDepth, newUse, planDay, type ClubSpec, type DayRules, type DepthChart, type PlayerUse } from "./manager.js";
 import { makeSchedule, type ScheduledGame } from "./schedule.js";
+import { INJURY_RATES, rollInjury, type Injury } from "./injury.js";
+import { Rng } from "@prime/engine";
 
 export interface SeasonSettings {
   games: number;
@@ -28,6 +30,8 @@ export interface SeasonSettings {
   extraInningsRunner?: boolean;
   /** Relievers face three batters or finish the inning (rules.threeBatterMin). */
   threeBatterMin?: boolean;
+  /** Players get hurt and miss games (rules.injuries, D-113). */
+  injuries?: boolean;
 }
 
 export interface SeasonClub extends ClubSpec {
@@ -79,7 +83,14 @@ export interface SeasonState {
   games: GameSummary[];
   /** The manager's log: [day, club, note]. */
   log: [number, string, string][];
+  /** Who is hurt now, by card id (D-113). */
+  injured?: Record<string, Injury>;
+  /** Every injury this season, oldest first. */
+  injuries?: (Injury & { id: string; club: string })[];
 }
+
+/** Hurt on this game day? */
+export const isInjured = (st: Pick<SeasonState, "injured">, id: string, day: number) => (st.injured?.[id]?.until ?? -1) > day;
 
 /**
  * A club's own copy of its cards (D-096). Stats, rest and playing time are kept
@@ -159,8 +170,9 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
     while (!isComplete(st) && st.schedule[st.next]!.day === day) today.push(st.schedule[st.next++]!);
     for (const [i, g] of today.entries()) {
       const seed = `${st.seed}|d${day}|g${i}`;
+      const out = new Set(Object.entries(st.injured ?? {}).filter(([, x]) => x.until > day).map(([id]) => id));
       const plan = (ci: number, oppSp: Card | undefined) => {
-        const p = planDay({
+        const p = planDay({ out,
           depth: st.depth[ci]!, cards, use: st.use, rotIdx: st.rotIdx[ci]!, day, teamGames: played[ci]!, rules,
           vsHand: oppSp?.throws, orderStyle: clubs[ci]!.orderStyle as OrderStyle | undefined, seed: `${seed}|${ci}`, plan: clubs[ci]!.plan,
         });
@@ -183,7 +195,9 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
         away: team(g.away, away), home: team(g.home, home), park: clubs[g.home]!.park ?? null,
         context: opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner, threeBatterMin: !!s.threeBatterMin }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay,
       });
-      record(st, g, r, day, [away, home].map((p) => new Set(p.lineup.filter((l) => l.pos !== 1).map((l) => l.player.id))) as [Set<string>, Set<string>]);
+      const started = [away, home].map((p) => new Set(p.lineup.filter((l) => l.pos !== 1).map((l) => l.player.id))) as [Set<string>, Set<string>];
+      if (s.injuries) hurt(st, r, day, `${seed}|inj`, started, [st.clubs[g.away]!, st.clubs[g.home]!]);
+      record(st, g, r, day, started);
       played[g.away]!++;
       played[g.home]!++;
       const sum: GameSummary = {
@@ -195,6 +209,36 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
     }
   }
   return st;
+}
+
+/** After a game: who got hurt (D-113). Reads workloads before the game is recorded. */
+function hurt(st: SeasonState, r: GameResult, day: number, seed: string, started: [Set<string>, Set<string>], clubs: [string, string]) {
+  const rng = new Rng(seed);
+  const R = INJURY_RATES;
+  const add = (id: string, club: string, p: number, pitcher: boolean) => {
+    const inj = rollInjury(rng, p, pitcher, day);
+    if (!inj) return;
+    (st.injured ??= {})[id] = inj;
+    (st.injuries ??= []).push({ ...inj, id, club });
+  };
+  ([r.away, r.home] as const).forEach((box, side) => {
+    const club = clubs[side]!;
+    const pitchers = new Set(box.pitching.map((l) => l.id));
+    for (const l of box.batting) {
+      if (pitchers.has(l.id)) continue;
+      const u = st.use[l.id];
+      const start = started[side]!.has(l.id);
+      // An everyday player deep into a run of starts (past his rest point) wears down.
+      const worn = start && st.settings.fatigue && (u?.streak ?? 0) >= 18;
+      add(l.id, club, (start ? R.hitterStart : R.hitterSub) * (worn ? R.overworked : 1), false);
+    }
+    for (const l of box.pitching) {
+      const u = st.use[l.id];
+      const short = l.GS > 0 && st.settings.fatigue && u && u.lastGs > -99 && day - u.lastGs < 5;
+      const p = (R.pitcherBase + R.perPitch * l.pitches + R.perPitchPast110 * Math.max(0, l.pitches - 110)) * (short ? R.overworked : 1);
+      add(l.id, club, p, true);
+    }
+  });
 }
 
 function record(st: SeasonState, g: ScheduledGame, r: GameResult, day: number, starters: [Set<string>, Set<string>]) {

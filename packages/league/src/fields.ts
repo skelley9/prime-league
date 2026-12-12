@@ -56,7 +56,7 @@ const bool = (path: string, label: string, help: string, more = false): Field =>
 export const FIELDS: Field[] = [
   // League
   { path: "basics.name", label: "League name", help: "Shown on invites, standings and the record book. Your own name, not a real league's.", kind: "text" },
-  { path: "basics.teams", label: "Clubs", help: "4 to 32. More clubs means a thinner talent pool per club and a harder pennant.", kind: "int", min: 4, max: 32 },
+  { path: "basics.teams", label: "Clubs", help: "2 to 32. More clubs means a thinner talent pool per club and a harder pennant; 2 is a head-to-head series.", kind: "int", min: 2, max: 32 },
   { path: "basics.humanSeats", label: "Seats for people", help: "How many clubs real people run. The rest are CPU clubs you can hand to a friend later.", kind: "int", min: 1, max: 32 },
   {
     path: "basics.visibility", label: "Who can join", help: "Private needs an invite; Link lets anyone with the link ask to join; Public lists the league in the lobby.", kind: "choice",
@@ -77,6 +77,7 @@ export const FIELDS: Field[] = [
     ],
   },
   bool("basics.coManagers", "Co-managers", "Two people can run one club together.", true),
+  bool("basics.multiClub", "One person, several clubs", "A person may run more than one club in this league: two friends splitting twelve clubs, or one manager running a rival on the side. Off: one club per person."),
   { path: "basics.divisions", label: "Divisions", help: "0 puts everyone in one table. Divisions need at least 3 clubs each.", kind: "int", min: 0, max: 8, more: true },
 
   // Player pool
@@ -176,7 +177,7 @@ export const FIELDS: Field[] = [
   { path: "draft.lockDate", label: "Roster lock date", help: "Open draft: the commissioner's lock date. Blank locks rosters when the season starts.", kind: "text", more: true },
 
   // Season
-  { path: "season.games", label: "Games", help: "Per club. 162 is a full season; 40 finishes in two weeks.", kind: "int", min: 10, max: 162 },
+  { path: "season.games", label: "Games", help: "Per club. 162 is a full season; 40 finishes in two weeks. 0 skips the regular season and goes straight to the playoffs: with two clubs, a single series.", kind: "int", min: 0, max: 162 },
   {
     path: "season.advance", label: "Season advance", help: "Who moves the calendar.", kind: "choice",
     choices: [
@@ -255,6 +256,7 @@ export const FIELDS: Field[] = [
   { path: "moves.tradeDeadline", label: "Trade deadline", help: "Share of the season after which trades stop. 0.67 is about August 1.", kind: "share", min: 0, max: 1, step: 0.05, more: true },
   bool("moves.waivers", "Waivers", "Released players pass through waivers, worst record claims first.", true),
   bool("moves.freeAgency", "Free agents", "Sign undrafted players during the season.", true),
+  bool("moves.selfTrades", "Trades between your own clubs", "When one person runs two clubs, they may trade between them. Off: your clubs trade only with other people's clubs and CPU clubs."),
   { path: "moves.movesPerWeek", label: "Moves per week", help: "Signings and releases per club per sim week. 0 = unlimited.", kind: "int", min: 0, max: 50, more: true },
 
   // Dynasty
@@ -267,7 +269,7 @@ export const FIELDS: Field[] = [
   bool("social.chat", "League chat", "A message board and draft-room chat."),
   bool("social.newspaper", "The newspaper", "Game stories and weekly columns written from the play-by-play."),
   bool("social.awards", "Awards", "MVP, Ace of the Year, Gold Gloves, Skipper and Executive of the Year."),
-  bool("social.hallOfFame", "Hall of Fame", "Players and managers voted in over the league's history.", true),
+  bool("social.hallOfFame", "Hall of Fame", "Great league careers go in when a season ends: players by WAR and awards with one club, managers by titles.", true),
   bool("social.publicBoxScores", "Public box scores", "Anyone with the link can read box scores and standings.", true),
 
   // Activity
