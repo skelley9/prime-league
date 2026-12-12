@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prime League style sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Silkscreen&family=VT323&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4E8C}a:hover{color:#163A69}
+.px{font-family:'Silkscreen',monospace;letter-spacing:.04em;text-transform:uppercase}
+.ls{border-collapse:separate;border-spacing:0;overflow:clip}
+.ls th,.ls td{border-bottom:1px solid #3C5E4F}
+.ls tbody tr:last-child th,.ls tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;height:1180px;box-sizing:border-box;background:#F3EEE2;color:#1B1D1A;font-family:'IBM Plex Sans Condensed',sans-serif;padding:56px 64px;display:flex;flex-direction:column;gap:40px">
+
+<header style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1B1D1A;padding-bottom:20px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<span class="px" style="font-size:12px;color:#6B675A">Style sheet · v0 · Scorecard &amp; Scoreboard</span>
+<h1 style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:96px;line-height:.9;letter-spacing:.01em;text-transform:uppercase">Prime League</h1>
+</div>
+<p style="margin:0;max-width:430px;font-size:17px;line-height:1.45;color:#4A4A42">A ballpark scorecard you can read at a glance, lit by a hand-operated scoreboard and an 8-bit game screen. Paper for reading, green boards for live moments, pixels only for labels.</p>
+</header>
+
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px">
+
+<section style="display:flex;flex-direction:column;gap:32px">
+<div style="display:flex;flex-direction:column;gap:14px">
+<h2 class="px" style="margin:0;font-size:14px;font-weight:400">01 Palette</h2>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px">
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:72px;background:#F3EEE2;border:2px solid #1B1D1A;border-radius:4px"></div><b style="font-size:14px">Scorecard</b><span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#6B675A">#F3EEE2</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:72px;background:#1B1D1A;border:2px solid #1B1D1A;border-radius:4px"></div><b style="font-size:14px">Pencil ink</b><span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#6B675A">#1B1D1A</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:72px;background:#1E3B2F;border:2px solid #1B1D1A;border-radius:4px"></div><b style="font-size:14px">Board green</b><span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#6B675A">#1E3B2F</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:72px;background:#F2B53A;border:2px solid #1B1D1A;border-radius:4px"></div><b style="font-size:14px">Bulb amber</b><span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#6B675A">#F2B53A</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:72px;background:#B3362B;border:2px solid #1B1D1A;border-radius:4px"></div><b style="font-size:14px">Seam red</b><span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#6B675A">#B3362B</span></div>
+</div>
+<p style="margin:0;font-size:14px;line-height:1.45;color:#4A4A42">Amber lives only on green boards. Seam red is reserved for problems (over the cap, an illegal roster) and always ships with a label.</p>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:14px">
+<h2 class="px" style="margin:0;font-size:14px;font-weight:400">02 The 20–80 scale</h2>
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;border:2px solid #1B1D1A;border-radius:4px;overflow:hidden">
+<div style="background:#E39A6B;padding:10px 8px;display:flex;flex-direction:column;gap:2px"><b style="font-family:'IBM Plex Mono',monospace;font-size:20px">20</b><span style="font-size:12px">Poor</span></div>
+<div style="background:#EDB894;padding:10px 8px;display:flex;flex-direction:column;gap:2px"><b style="font-family:'IBM Plex Mono',monospace;font-size:20px">30</b><span style="font-size:12px">Well below</span></div>
+<div style="background:#F3D5BE;padding:10px 8px;display:flex;flex-direction:column;gap:2px"><b style="font-family:'IBM Plex Mono',monospace;font-size:20px">40</b><span style="font-size:12px">Below avg</span></div>
+<div style="background:#E2DDCF;padding:10px 8px;display:flex;flex-direction:column;gap:2px"><b style="font-family:'IBM Plex Mono',monospace;font-size:20px">50</b><span style="font-size:12px">Average</span></div>
+<div style="background:#C4D6EC;padding:10px 8px;display:flex;flex-direction:column;gap:2px"><b style="font-family:'IBM Plex Mono',monospace;font-size:20px">60</b><span style="font-size:12px">Plus</span></div>
+<div style="background:#95B5DC;padding:10px 8px;display:flex;flex-direction:column;gap:2px"><b style="font-family:'IBM Plex Mono',monospace;font-size:20px">70</b><span style="font-size:12px">Plus-plus</span></div>
+<div style="background:#6E97CB;padding:10px 8px;display:flex;flex-direction:column;gap:2px"><b style="font-family:'IBM Plex Mono',monospace;font-size:20px">80</b><span style="font-size:12px">Elite</span></div>
+</div>
+<p style="margin:0;font-size:14px;line-height:1.45;color:#4A4A42">Orange below average, blue above, gray at 50, so the scale still reads in grayscale and for color-blind players. 10 points is one standard deviation among regulars of the same era.</p>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:14px">
+<h2 class="px" style="margin:0;font-size:14px;font-weight:400">03 Controls</h2>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+<button type="button" style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:20px;letter-spacing:.04em;text-transform:uppercase;background:#1E3B2F;color:#F3EEE2;border:2px solid #1B1D1A;border-radius:4px;padding:10px 22px;min-height:48px;box-shadow:4px 4px 0 #1B1D1A">Draft Ted Williams</button>
+<button type="button" style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:20px;letter-spacing:.04em;text-transform:uppercase;background:#F3EEE2;color:#1B1D1A;border:2px solid #1B1D1A;border-radius:4px;padding:10px 22px;min-height:48px">Add to queue</button>
+<button type="button" style="font-family:'IBM Plex Sans Condensed',sans-serif;font-weight:600;font-size:15px;background:#1B1D1A;color:#F3EEE2;border:2px solid #1B1D1A;border-radius:999px;padding:8px 16px;min-height:44px">LF</button>
+<button type="button" style="font-family:'IBM Plex Sans Condensed',sans-serif;font-weight:600;font-size:15px;background:transparent;color:#1B1D1A;border:2px solid #1B1D1A;border-radius:999px;padding:8px 16px;min-height:44px">CF</button>
+<button type="button" style="font-family:'IBM Plex Sans Condensed',sans-serif;font-weight:600;font-size:15px;background:transparent;color:#1B1D1A;border:2px solid #1B1D1A;border-radius:999px;padding:8px 16px;min-height:44px">Bats L</button>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;font-size:14px"><span>Cap used <b>$134.5M</b> of $250.0M</span><span style="color:#4A4A42">$5.25M per open spot</span></div>
+<div style="height:14px;border:2px solid #1B1D1A;border-radius:3px;background:#E9E2D0;display:flex;padding:2px;gap:2px;box-sizing:border-box">
+<div style="width:18.96%;background:#1E3B2F;border-radius:1px"></div><div style="width:14.08%;background:#1E3B2F;border-radius:1px"></div><div style="width:10.32%;background:#1E3B2F;border-radius:1px"></div><div style="width:10.44%;background:#1E3B2F;border-radius:1px"></div>
+</div>
+<span style="font-size:12px;color:#6B675A">One segment per signed card, so you can see where the money went. Example league: $250M cap, 26 roster spots.</span>
+</div>
+</div>
+</section>
+
+<section style="display:flex;flex-direction:column;gap:32px">
+<div style="display:flex;flex-direction:column;gap:14px">
+<h2 class="px" style="margin:0;font-size:14px;font-weight:400">04 Type</h2>
+<div style="display:flex;flex-direction:column;gap:14px;border-top:1px solid #CFC5AE;padding-top:14px">
+<div style="display:flex;gap:20px;align-items:baseline"><span class="px" style="width:96px;flex:none;font-size:11px;color:#6B675A">Display</span><span style="font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:44px;text-transform:uppercase;line-height:1">Ted Williams ’46</span></div>
+<div style="display:flex;gap:20px;align-items:baseline"><span class="px" style="width:96px;flex:none;font-size:11px;color:#6B675A">Label</span><span class="px" style="font-size:16px">Round 05 · Pick 07 · On the clock</span></div>
+<div style="display:flex;gap:20px;align-items:baseline"><span class="px" style="width:96px;flex:none;font-size:11px;color:#6B675A">Reading</span><span style="font-size:17px;line-height:1.45">Hit .342 with a .497 OBP in 672 PA. His card prices him at $53.3M.</span></div>
+<div style="display:flex;gap:20px;align-items:baseline"><span class="px" style="width:96px;flex:none;font-size:11px;color:#6B675A">Figures</span><span style="font-family:'IBM Plex Mono',monospace;font-size:17px">.342/.497/.667 · 38 HR · 9.2 WAR</span></div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:14px">
+<h2 class="px" style="margin:0;font-size:14px;font-weight:400">05 The scoreboard</h2>
+<div style="background:#1E3B2F;border:3px solid #1B1D1A;border-radius:6px;padding:20px 22px;color:#EDE6D3;box-shadow:6px 6px 0 #1B1D1A">
+<div style="display:flex;justify-content:space-between;margin-bottom:10px"><span class="px" style="font-size:12px">Final · Yankee Stadium</span><span class="px" style="font-size:12px">Sept. 30, 1927</span></div>
+<table class="ls" style="width:100%;font-family:'VT323',monospace;font-size:34px;line-height:1">
+<thead><tr>
+<th scope="col" style="width:22%;text-align:left;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400;padding:6px 0">Team</th>
+<th scope="col" style="width:6%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">1</th><th scope="col" style="width:6%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">2</th><th scope="col" style="width:6%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">3</th><th scope="col" style="width:6%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">4</th><th scope="col" style="width:6%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">5</th><th scope="col" style="width:6%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">6</th><th scope="col" style="width:6%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">7</th><th scope="col" style="width:6%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">8</th><th scope="col" style="width:6%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">9</th>
+<th scope="col" style="width:8%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400;color:#F2B53A">R</th><th scope="col" style="width:8%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">H</th><th scope="col" style="width:8%;font-family:'Silkscreen',monospace;font-size:12px;font-weight:400">E</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row" style="text-align:left;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:22px;padding:8px 0">Washington</th><td style="text-align:center">0</td><td style="text-align:center">0</td><td style="text-align:center">0</td><td style="text-align:center">2</td><td style="text-align:center">0</td><td style="text-align:center">0</td><td style="text-align:center">0</td><td style="text-align:center">0</td><td style="text-align:center">0</td><td style="text-align:center;color:#F2B53A">2</td><td style="text-align:center">5</td><td style="text-align:center">0</td></tr>
+<tr><th scope="row" style="text-align:left;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:22px;padding:8px 0">New York</th><td style="text-align:center">0</td><td style="text-align:center">0</td><td style="text-align:center">0</td><td style="text-align:center">1</td><td style="text-align:center">0</td><td style="text-align:center">1</td><td style="text-align:center">0</td><td style="text-align:center;color:#F2B53A">2</td><td style="text-align:center">x</td><td style="text-align:center;color:#F2B53A">4</td><td style="text-align:center">9</td><td style="text-align:center">1</td></tr>
+</tbody>
+</table>
+<p style="margin:12px 0 0;font-size:13px;line-height:1.4">Ruth’s 60th home run broke the 2–2 tie in the 8th. Line score from the Retrosheet game logs.</p>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<h2 class="px" style="margin:0;font-size:14px;font-weight:400">06 Rules of the house</h2>
+<ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.4">
+<li>Every number has a scale next to it: a 20–80 grade, a rank, or a league average.</li>
+<li>Hard 2px ink borders and offset shadows instead of blur and glow. Nothing floats.</li>
+<li>Pixels are for labels and live moments. Long reading stays in the condensed sans.</li>
+</ol>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

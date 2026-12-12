@@ -1,0 +1,15 @@
+{
+  "context": { "pack": 2019, "league": "AL", "dh": true },
+  "away": {
+    "id": "LAM", "name": "Lamplighters",
+    "lineup": [["hendegu01", 6], ["gwynnto01", 9], ["martied01", 10], ["willibe02", 8], ["hodgegi01", 3], ["carewro01", 4], ["traynpi01", 5], ["griffke01", 7], ["williea02", 2]],
+    "sp": "maddugr01",
+    "bullpen": [["riverma01", "CL"], ["suttebr01", "SU"], ["fingero01", "SU"], ["wilheho01", "LR"]]
+  },
+  "home": {
+    "id": "HAR", "name": "Harbor Hounds",
+    "lineup": [["henderi01", 7], ["robinja02", 4], ["wagneho01", 6], ["gibsojo99", 2], ["thomafr04", 10], ["leonabu99", 3], ["clemero01", 9], ["bellco99", 8], ["robinbr01", 5]],
+    "sp": "johnswa01",
+    "bullpen": [["hoffmtr01", "CL"], ["wagnebi02", "SU"], ["kimbrcr01", "SU"], ["eckerde01", "LR"]]
+  }
+}

@@ -1,0 +1,223 @@
+/**
+ * From league settings to the things the draft room and the season need: the
+ * league's run environment, its card pool and prices, the roster slots, the
+ * auto-fill rules, and whether a club is legal (with what to fix).
+ */
+import {
+  eligible, fieldPositions, isHitter, isPitcher, isStarter, leagueFamily, pacePa, paceOuts, Pool, repriceForSim, rosterSlots, translateCards, winsAt,
+  type Card, type RosterRules, type Slot, type SpreadTable, type TeamIndex, type TranslateTarget,
+} from "@prime/draft";
+import type { LeagueContext } from "@prime/engine";
+import type { LeagueSettings } from "@prime/league";
+import type { Env, GameData } from "../data/load.js";
+import type { ClubSave, LeagueSave } from "./model.js";
+
+export interface Environment {
+  ctx: LeagueContext;
+  rPerG: number;
+  label: string;
+  year: number;
+  /** Whose talent spread cards are translated into (D-098). */
+  target: TranslateTarget;
+}
+
+/** "All-time neutral" is the modern game (2019 AL, the environment the engine and prices are calibrated in); a real season uses the nearest one with a data pack. */
+export function environment(s: LeagueSettings, envs: GameData["envs"]): Environment {
+  const years = Object.keys(envs).map(Number).sort((a, b) => a - b);
+  const want = s.rules.environment === "season" ? s.rules.environmentYear : 2019;
+  const year = years.reduce((b, y) => (Math.abs(y - want) < Math.abs(b - want) ? y : b), years[years.length - 1]!);
+  const lgs = envs[year]!;
+  const pick = (s.rules.dh ? Object.entries(lgs).find(([, l]) => l.dh) : Object.entries(lgs).find(([, l]) => !l.dh)) ?? (lgs.AL ? ["AL", lgs.AL] : Object.entries(lgs)[0]!);
+  const [lgId, e] = pick as [string, Env];
+  const ctx: LeagueContext = {
+    rates: e.rates, pitRates: e.pitRates, pitcherBatRates: e.pitcherBatRates, roePerBipOut: e.roePerBipOut, wpPbBkPerPA: e.wpPbBkPerPA,
+    sbPerPA: e.sbPerPA, gidpPerPA: e.gidpPerPA, startOuts: e.startOuts, reliefOutsPerApp: e.reliefOutsPerApp, bfPerOut: e.bfPerOut,
+  };
+  const label = s.rules.environment === "neutral" ? "All-time neutral (the modern game)" : year === want ? `${year}` : `${year} (nearest season with a data pack to ${want})`;
+  const target: TranslateTarget = s.rules.environment === "neutral" ? "ref" : { lg: lgId, year };
+  return { ctx, rPerG: e.rPerG, label, year, target };
+}
+
+const NINETEENTH = new Set(["NA", "AA", "UA", "PL"]);
+
+/** Does a card belong in this league's pool? */
+export function inPool(c: Card, s: LeagueSettings): boolean {
+  const p = s.pool;
+  if (c.year < p.yearFrom || c.year > p.yearTo) return false;
+  const fam = leagueFamily(c.lg);
+  const ok = fam === "negro" ? p.includeNegroLeagues : c.lg === "FL" ? p.includeFederal : NINETEENTH.has(c.lg) ? p.include19th : p.includeMlb;
+  if (!ok) return false;
+  if ((c.careerG162 ?? 0) < p.minCareerGames) return false;
+  if (p.mode === "season" && (c.line?.ab ?? 0) < p.minSeasonAb && (c.ip ?? 0) < p.minSeasonIp) return false;
+  if (p.excluded.includes(c.person)) return false;
+  return true;
+}
+
+export const usageOf = (s: LeagueSettings, club?: Pick<ClubSave, "shape">) => (s.season.usageCap > 0 ? { cap: s.season.usageCap, games: s.season.games, rotation: club?.shape?.rotation ?? s.roster.rotation } : undefined);
+export const curveOf = (s: LeagueSettings): [number, number, number] => [s.economy.curveA, s.economy.curveB, s.economy.curveC];
+
+/**
+ * The league's pool, priced by what each card is worth in this league's sim
+ * (D-085/D-088/D-094): its environment, schedule, playing-time cap and size.
+ */
+export function leaguePool(cards: Card[], s: LeagueSettings, env: Environment, teams: TeamIndex, spread: SpreadTable): Pool {
+  // Every card moves into this league's talent spread first (D-098): a 1920s or Negro Leagues edge in modern units.
+  const keep = translateCards(cards.filter((c) => inPool(c, s)), spread, env.target);
+  if (s.economy.scale === "card") return new Pool(keep, teams);
+  const priced = repriceForSim(keep, env.ctx, { runsPerGame: env.rPerG, teams: s.basics.teams, curve: curveOf(s), usage: usageOf(s) });
+  // The league's minimum salary is a floor on every price.
+  for (const c of priced) if (c.salary < s.economy.minSalary) c.salary = s.economy.minSalary;
+  return new Pool(priced, teams);
+}
+
+/**
+ * How a club may split its roster (D-104). The lineup is fixed (9, or 8 with no
+ * DH); the rest is the club's call within the league's rules: how many pitchers
+ * (MLB: at most 13 of 26) and how many of them start. Every spot left over is
+ * a bench spot for any hitter; no spot is reserved for a backup catcher.
+ */
+export interface ShapeRange { lineup: number; pitchers: [number, number]; rotation: [number, number] }
+
+export function shapeRange(s: LeagueSettings): ShapeRange {
+  const lineup = s.rules.dh ? 9 : 8;
+  const hitters = Math.max(lineup, s.roster.minPositionPlayers);
+  const most = Math.max(2, Math.min(s.roster.maxPitchers > 0 ? s.roster.maxPitchers : Infinity, s.roster.active - hitters));
+  const least = Math.min(most, Math.max(s.roster.minPitchers, 4));
+  return { lineup, pitchers: [least, most], rotation: [Math.min(3, most - 1), Math.min(6, most - 1)] };
+}
+
+/** The league's default split: as many pitchers as it allows, the rest on the bench. */
+export function defaultShape(s: LeagueSettings): { pitchers: number; rotation: number } {
+  const r = shapeRange(s);
+  const pitchers = Math.min(r.pitchers[1], Math.max(r.pitchers[0], s.roster.active - Math.max(s.roster.minPositionPlayers, r.lineup + 4)));
+  return { pitchers, rotation: Math.min(r.rotation[1], Math.max(r.rotation[0], s.roster.rotation)) };
+}
+
+const clamp = (x: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, Math.round(x)));
+
+/** Roster shape: the bench, the rotation and the bullpen, for a club's chosen split (or the league default). */
+export function rosterShape(s: LeagueSettings, club?: Pick<ClubSave, "shape">): { bench: number; rotation: number; bullpen: number } {
+  const r = shapeRange(s), d = defaultShape(s);
+  const pitchers = clamp(club?.shape?.pitchers ?? d.pitchers, r.pitchers);
+  const rotation = Math.min(pitchers - 1, clamp(club?.shape?.rotation ?? d.rotation, r.rotation));
+  return { bench: Math.max(0, s.roster.active - pitchers - r.lineup), rotation, bullpen: pitchers - rotation };
+}
+
+export function rosterRules(s: LeagueSettings, club?: Pick<ClubSave, "shape">, opts: { backupC?: boolean } = {}): RosterRules {
+  const shape = rosterShape(s, club);
+  return {
+    dh: s.rules.dh, ...shape, backupC: opts.backupC ?? false, cap: s.economy.capType === "hard" ? s.economy.cap : s.economy.cap * 1.1, minSalary: s.economy.minSalary,
+    salaryCurve: curveOf(s), minPa: s.roster.minRealPa, minOuts: s.roster.minRealIp * 3, usage: usageOf(s, club),
+  };
+}
+
+/** A club's roster spots. Without a club, the league's default split. */
+export const slotsFor = (s: LeagueSettings, club?: Pick<ClubSave, "shape">): Slot[] => rosterSlots(rosterRules(s, club));
+
+/** Can this card fill this slot? Bench spots take any hitter. */
+export const fits = (c: Card, slot: Slot) => (slot.group === "bench" ? isHitter(c) : eligible(c, slot.pos) && winsAt(c, slot) !== null);
+
+/**
+ * Change a club's split. Pitchers stay pitchers and hitters stay hitters: the
+ * rotation keeps its order (a starter cut from it leads the bullpen), and a
+ * change that leaves no spot for someone already signed is refused with who
+ * to release.
+ */
+export function reshape(club: ClubSave, s: LeagueSettings, pool: Pool, shape: { pitchers: number; rotation: number }): { club: ClubSave } | { error: string } {
+  const next = { ...club, shape };
+  const before = slotsFor(s, club), after = slotsFor(s, next);
+  const ids = (grp: string[]) => before.filter((x) => grp.includes(x.group)).map((x) => club.slots[x.id]).filter((id): id is string => !!id && pool.byId.has(id));
+  const rot = before.filter((x) => x.group === "rotation").map((x) => club.slots[x.id]);
+  const pen = ids(["closer", "bullpen"]), bench = ids(["bench"]);
+  const rotSlots = after.filter((x) => x.group === "rotation"), penSlots = after.filter((x) => x.group === "closer" || x.group === "bullpen"), benchSlots = after.filter((x) => x.group === "bench");
+  const name = (id: string) => pool.byId.get(id)!.name;
+  const rotKeep = rot.slice(0, rotSlots.length);
+  const penAll = [...rot.slice(rotSlots.length).filter((id): id is string => !!id && pool.byId.has(id)), ...pen];
+  if (penAll.length > penSlots.length) {
+    const over = penAll.length - penSlots.length;
+    return { error: `That leaves ${penSlots.length} bullpen spot${penSlots.length === 1 ? "" : "s"} for ${penAll.length} relievers. Release ${over} first (${penAll.slice(-over).map(name).join(", ")}).` };
+  }
+  if (bench.length > benchSlots.length) {
+    const over = bench.length - benchSlots.length;
+    return { error: `That leaves ${benchSlots.length} bench spot${benchSlots.length === 1 ? "" : "s"} for ${bench.length} bench players. Release ${over} first (${bench.slice(-over).map(name).join(", ")}).` };
+  }
+  const slots: Record<string, string> = {};
+  for (const x of after.filter((x) => x.group === "lineup")) if (club.slots[x.id]) slots[x.id] = club.slots[x.id]!;
+  rotSlots.forEach((x, i) => { const id = rotKeep[i]; if (id) slots[x.id] = id; });
+  penSlots.forEach((x, i) => { const id = penAll[i]; if (id) slots[x.id] = id; });
+  benchSlots.forEach((x, i) => { const id = bench[i]; if (id) slots[x.id] = id; });
+  return { club: { ...next, slots } };
+}
+
+export interface Check {
+  ok: boolean;
+  label: string;
+  detail: string;
+  /** Blocks the season from starting. */
+  hard: boolean;
+}
+
+export function clubCards(club: ClubSave, pool: Pool): Card[] {
+  return Object.values(club.slots).map((id) => pool.byId.get(id)).filter((c): c is Card => !!c);
+}
+
+export const payroll = (cards: Card[]) => Math.round(cards.reduce((t, c) => t + c.salary, 0) * 100) / 100;
+
+/** People on other clubs (for one-club-per-player leagues). */
+export function takenElsewhere(save: LeagueSave, clubIdx: number): Set<string> {
+  const out = new Set<string>();
+  if (save.settings.pool.duplicates !== "perLeague") return out;
+  save.clubs.forEach((c, i) => {
+    if (i === clubIdx) return;
+    for (const id of Object.values(c.slots)) out.add(id.slice(0, id.lastIndexOf("-")));
+  });
+  return out;
+}
+
+/** Everything a legal club needs, each with a pass/fail and a plain fix. */
+export function legality(save: LeagueSave, clubIdx: number, pool: Pool): Check[] {
+  const s = save.settings;
+  const club = save.clubs[clubIdx]!;
+  const slots = slotsFor(s, club);
+  const cards = clubCards(club, pool);
+  const out: Check[] = [];
+  const filled = slots.filter((sl) => club.slots[sl.id] && pool.byId.has(club.slots[sl.id]!)).length;
+  out.push({ ok: filled === slots.length, hard: true, label: `Roster ${filled}/${slots.length}`, detail: filled === slots.length ? "Every spot is filled." : `${slots.length - filled} open spot${slots.length - filled === 1 ? "" : "s"}. Fill them yourself or let auto-fill finish the club.` });
+  const pay = payroll(cards);
+  const capOk = s.economy.capType === "soft" || pay <= s.economy.cap + 1e-9;
+  out.push({ ok: capOk, hard: true, label: `Payroll $${pay.toFixed(1)}M of $${s.economy.cap}M`, detail: capOk ? `$${(s.economy.cap - pay).toFixed(1)}M left.` : `$${(pay - s.economy.cap).toFixed(1)}M over the cap. Swap a star for a bargain.` });
+  if (s.roster.minRealPa > 0) {
+    const pa = Math.round(cards.filter(isHitter).reduce((t, c) => t + pacePa(c), 0));
+    out.push({ ok: pa >= s.roster.minRealPa, hard: true, label: `Real PA ${pa.toLocaleString("en-US")} / ${s.roster.minRealPa.toLocaleString("en-US")}`, detail: pa >= s.roster.minRealPa ? "Enough real playing time to cover the season." : "Add everyday players: the hitters' real seasons don't add up to a full season yet." });
+  }
+  if (s.roster.minRealIp > 0) {
+    const ip = Math.round(cards.filter(isPitcher).reduce((t, c) => t + paceOuts(c), 0) / 3);
+    out.push({ ok: ip >= s.roster.minRealIp, hard: true, label: `Real IP ${ip.toLocaleString("en-US")} / ${s.roster.minRealIp.toLocaleString("en-US")}`, detail: ip >= s.roster.minRealIp ? "Enough real innings to cover the season." : "Add workhorses: the staff's real innings don't cover a season yet." });
+  }
+  // A position player's mop-up innings don't make him a pitcher; a two-way season counts as both.
+  const hitters = cards.filter((c) => isHitter(c)).length, pitchers = cards.filter((c) => isPitcher(c) && (c.pos === "P" || c.twoWay)).length;
+  out.push({ ok: hitters >= s.roster.minPositionPlayers, hard: true, label: `Hitters ${hitters} / ${s.roster.minPositionPlayers}+`, detail: hitters >= s.roster.minPositionPlayers ? "Enough position players." : "Carry more position players." });
+  out.push({ ok: pitchers >= s.roster.minPitchers, hard: true, label: `Pitchers ${pitchers} / ${s.roster.minPitchers}+`, detail: pitchers >= s.roster.minPitchers ? "Enough pitchers." : "Carry more pitchers." });
+  if (s.roster.coverPositions) {
+    // Who can play a position is what the sim plays by: real games there, or a move down the defensive spectrum (a shortstop at second or third, a center fielder in a corner).
+    const missing = (["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"] as const).filter((p) => !cards.some((c) => isHitter(c) && fieldPositions(c).includes(p)));
+    out.push({ ok: !missing.length, hard: true, label: "Every position covered", detail: missing.length ? `Nobody can play ${missing.join(", ")}.` : "Someone can play each of the eight positions." });
+  }
+  if (s.rules.fatigue) {
+    const catchers = cards.filter((c) => isHitter(c) && fieldPositions(c).includes("C"));
+    if (catchers.length === 1) out.push({ ok: false, hard: false, label: "No backup catcher", detail: `${catchers[0]!.name} rests about one game in seven, and someone else catches out of position that day. Your call.` });
+  }
+  const people = new Map<string, number>();
+  for (const c of cards) people.set(c.person, (people.get(c.person) ?? 0) + 1);
+  const twice = [...people].filter(([, n]) => n > 1).map(([p]) => cards.find((c) => c.person === p)!.name);
+  if (s.pool.duplicates !== "allowed") out.push({ ok: !twice.length, hard: true, label: "One season per player", detail: twice.length ? `${twice.join(", ")} appear${twice.length === 1 ? "s" : ""} twice. Keep one season.` : "No player twice." });
+  const taken = takenElsewhere(save, clubIdx);
+  const clash = cards.filter((c) => taken.has(c.person));
+  if (clash.length) out.push({ ok: false, hard: true, label: "Players on other clubs", detail: `${clash.map((c) => c.name).join(", ")} already play for another club in this one-club-per-player league.` });
+  const rot = slots.filter((sl) => sl.group === "rotation").map((sl) => club.slots[sl.id]).map((id) => (id ? pool.byId.get(id) : undefined));
+  const notStarters = rot.filter((c) => c && !isStarter(c)).map((c) => c!.name);
+  if (notStarters.length) out.push({ ok: false, hard: false, label: "Relievers in the rotation", detail: `${notStarters.join(", ")} ${notStarters.length === 1 ? "was a reliever" : "were relievers"}: expect short starts.` });
+  return out;
+}
+
+export const isLegal = (save: LeagueSave, clubIdx: number, pool: Pool) => legality(save, clubIdx, pool).every((c) => c.ok || !c.hard);

@@ -1,0 +1,273 @@
+/**
+ * League settings: every option a commissioner can change.
+ *
+ * The type below is the shape a league stores. FIELDS (fields.ts) describes
+ * each leaf for the settings screen: label, one-line help, limits, choices,
+ * and whether it sits behind "More options". A test keeps the two in step,
+ * so a setting cannot exist without help text.
+ */
+
+export type CardMode = "prime" | "season" | "career";
+export type DraftType = "open" | "snake" | "auction" | "auto";
+export type Visibility = "private" | "link" | "public";
+export type SalaryScale = "card" | "sim";
+export type CapType = "hard" | "soft";
+export type TradeReview = "none" | "commissioner" | "vote";
+export type TiebreakRule = "game163" | "headToHead" | "runDiff";
+export type Environment = "neutral" | "season";
+export type HomePark = "choose" | "random" | "neutral";
+/**
+ * Who may hold the same real person (D-096). perClub: one season of a person
+ * per club, but rival clubs may take the same player, even the same season
+ * (the WhatIfSports way, and Standard's). perLeague: a person is on one club
+ * only. allowed: a club may even carry two seasons of one person.
+ */
+export type Duplicates = "perClub" | "perLeague" | "allowed";
+export type ParkLimit = "realRange" | "mild" | "off";
+
+export interface LeagueSettings {
+  /** Who and how many. */
+  basics: {
+    name: string;
+    teams: number;
+    /** Seats held for people; the rest are CPU clubs. */
+    humanSeats: number;
+    visibility: Visibility;
+    /** Join without the commissioner's approval. */
+    autoApprove: boolean;
+    /** Fill empty seats with CPU clubs when the draft starts. */
+    cpuFill: boolean;
+    cpuDifficulty: "rookie" | "pro" | "hof";
+    /** Two people may share one club. */
+    coManagers: boolean;
+    /** Divisions: 0 = one table. */
+    divisions: number;
+  };
+  /** Which cards exist in this league. */
+  pool: {
+    mode: CardMode;
+    yearFrom: number;
+    yearTo: number;
+    /** League families: MLB (AL/NL), 19th-century majors (NA, AA, UA, PL), Federal League, Negro Leagues. */
+    includeMlb: boolean;
+    include19th: boolean;
+    includeFederal: boolean;
+    includeNegroLeagues: boolean;
+    /** Career games at a 162-game pace; 0 = everyone. */
+    minCareerGames: number;
+    /** A season counts if the player had this many at-bats or this many innings. */
+    minSeasonAb: number;
+    minSeasonIp: number;
+    /** Who may hold the same real person (D-096). */
+    duplicates: Duplicates;
+    /** Specific people taken out of the pool. */
+    excluded: string[];
+  };
+  /** Money. */
+  economy: {
+    cap: number;
+    capType: CapType;
+    /** Soft cap: tax rate on payroll above the cap, in wins of draft priority per $10M (Phase 4). */
+    luxuryTax: number;
+    /** Payroll floor as a share of the cap. */
+    floor: number;
+    minSalary: number;
+    scale: SalaryScale;
+    /** $M = a + b W + c W^2. */
+    curveA: number;
+    curveB: number;
+    curveC: number;
+    /** Cash may be included in trades to stay under the cap. */
+    cashInTrades: boolean;
+  };
+  /** Roster shape. */
+  roster: {
+    active: number;
+    minPositionPlayers: number;
+    minPitchers: number;
+    /** Most pitchers a club may carry (MLB: 13 on a 26-man roster). 0 = no limit. */
+    maxPitchers: number;
+    /** At least one player who can play each of the 8 fielding positions (real games there, or a move down the defensive spectrum). */
+    coverPositions: boolean;
+    /** Real-life volume the drafted cards must add up to. */
+    minRealPa: number;
+    minRealIp: number;
+    rotation: number;
+    /** Reserve (AAA) slots outside the cap: 0 = off. */
+    reserve: number;
+  };
+  /** The draft. */
+  draft: {
+    type: DraftType;
+    /** Seconds per pick (snake and auction); 0 = no clock. */
+    pickClock: number;
+    /** Pause the clock overnight in the commissioner's time zone. */
+    overnightPause: boolean;
+    /** When the clock runs out, pick from the queue, then auto-fill in the club's style. */
+    autoPickOnTimeout: boolean;
+    /** Snake: order of the first round. */
+    order: "random" | "commissioner" | "reverseStandings";
+    /** Auction: starting budget is the cap; minimum raise in $M. */
+    minRaise: number;
+    /** Open draft: hours until the deadline after it opens; 0 = no deadline, rosters lock when the season starts (D-096). */
+    openHours: number;
+    /** Open draft: a commissioner's lock date (ISO, league time zone); "" = the season start. */
+    lockDate: string;
+    /**
+     * What managers see when they pick (D-100). "stats": the real record only
+     * (lines, league-adjusted stats, bio, fielding history), as in WhatIfSports;
+     * "grades": plus 20-80 scouting grades; "full": plus the sim's projected wins.
+     * Prices are always shown; they come from the sim.
+     */
+    scouting: Scouting;
+  };
+  /** The season. */
+  season: {
+    /** "scheduled": the league sims itself at its sim times (simsPerDay days per real day); "manual": the commissioner presses play. */
+    advance: "scheduled" | "manual";
+    games: number;
+    /** Simulated days per real day. */
+    simsPerDay: number;
+    /** Hours of the day the sims run (league time zone). */
+    simHours: number[];
+    seriesLength: number;
+    allStarBreak: boolean;
+    /**
+     * Playing-time cap (D-094): a card can play this share of its real PA or IP,
+     * at a 162-game pace and scaled to the schedule. 0 = no cap. Standard's 1.25
+     * is what lets the 4,800 PA / 1,200 IP minimums cover a full season.
+     */
+    usageCap: number;
+  };
+  /** The playoffs. */
+  playoffs: {
+    teams: number;
+    /** Games in each round, first round first. */
+    rounds: number[];
+    byes: number;
+    reseed: boolean;
+    tiebreak: TiebreakRule;
+  };
+  /** How the game is played. */
+  rules: {
+    dh: boolean;
+    extraInningsRunner: boolean;
+    /** Relievers face three batters or finish the inning (MLB from 2020). Unset in old leagues: off. */
+    threeBatterMin?: boolean;
+    /** League environment: a neutral all-time context or one real season's. */
+    environment: Environment;
+    environmentYear: number;
+    /** 0 = raw stat lines, 1 = fully era-adjusted. */
+    eraBlend: number;
+    /** Park effects strength, 0-1.5. */
+    parkStrength: number;
+    /** Game-to-game randomness, 0.5-1.5 (1 = calibrated to real seasons). */
+    chaos: number;
+    injuries: boolean;
+    fatigue: boolean;
+    platoon: boolean;
+  };
+  /** Ballparks. */
+  parks: {
+    home: HomePark;
+    customParks: boolean;
+    /** realRange: a custom park's factors stay inside real history; mild: half that; off: anything physics allows (D-096). */
+    customParkLimit: ParkLimit;
+  };
+  /** Moves during the season. */
+  moves: {
+    trades: boolean;
+    tradeReview: TradeReview;
+    /** Share of the season after which trades stop. */
+    tradeDeadline: number;
+    waivers: boolean;
+    /** Release and sign from the undrafted pool. */
+    freeAgency: boolean;
+    movesPerWeek: number;
+  };
+  /** Seasons after the first. */
+  dynasty: {
+    on: boolean;
+    keepers: number;
+    /** Keeper salary raise per season, as a share. */
+    keeperRaise: number;
+    /** A card's age advances: next season it becomes the player's next real season (Peak and Career cards stay the same). */
+    agingCards: boolean;
+  };
+  /** League life. */
+  social: {
+    chat: boolean;
+    newspaper: boolean;
+    awards: boolean;
+    hallOfFame: boolean;
+    publicBoxScores: boolean;
+  };
+  /** When a manager goes quiet. */
+  activity: {
+    /** Days without a visit before the CPU runs the club's lineup and moves. */
+    autopilotAfterDays: number;
+    /** The commissioner may hand an inactive club to a new person. */
+    replaceInactive: boolean;
+  };
+}
+
+/**
+ * Defaults are the Standard league, the main game (D-091, D-092): any real
+ * season of any player, 12 clubs, a 162-game season. Roster legality follows
+ * the format sim players know (25 active, all eight positions, 12 hitters and
+ * 6 pitchers, real seasons adding up to 4,800 PA and 1,200 IP).
+ */
+export const DEFAULTS: LeagueSettings = {
+  basics: { name: "", teams: 12, humanSeats: 12, visibility: "link", autoApprove: true, cpuFill: true, cpuDifficulty: "pro", coManagers: true, divisions: 2 },
+  pool: {
+    mode: "season", yearFrom: 1871, yearTo: 2025, includeMlb: true, include19th: true, includeFederal: true, includeNegroLeagues: true,
+    minCareerGames: 0, minSeasonAb: 50, minSeasonIp: 25, duplicates: "perClub", excluded: [],
+  },
+  economy: { cap: 200, capType: "hard", luxuryTax: 0, floor: 0, minSalary: 0.5, scale: "sim", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true },
+  roster: { active: 26, minPositionPlayers: 13, minPitchers: 6, maxPitchers: 13, coverPositions: true, minRealPa: 4800, minRealIp: 1200, rotation: 5, reserve: 0 },
+  draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "", scouting: "stats" },
+  season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },
+  playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "game163" },
+  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true },
+  parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
+  moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3 },
+  dynasty: { on: false, keepers: 5, keeperRaise: 0.1, agingCards: false },
+  social: { chat: true, newspaper: true, awards: true, hallOfFame: true, publicBoxScores: true },
+  activity: { autopilotAfterDays: 3, replaceInactive: true },
+};
+
+export type Scouting = "stats" | "grades" | "full";
+
+export type DeepPartial<T> = { [K in keyof T]?: T[K] extends (infer U)[] ? U[] : T[K] extends object ? DeepPartial<T[K]> : T[K] };
+
+/** Settings = defaults overlaid with a partial (arrays replace, objects merge). */
+export function withDefaults(over: DeepPartial<LeagueSettings> = {}, base: LeagueSettings = DEFAULTS): LeagueSettings {
+  const out = structuredClone(base) as unknown as Record<string, Record<string, unknown>>;
+  for (const [section, vals] of Object.entries(over)) {
+    if (!vals || !(section in out)) continue;
+    for (const [k, v] of Object.entries(vals as Record<string, unknown>)) {
+      if (v !== undefined && k in out[section]!) out[section]![k] = Array.isArray(v) ? [...v] : v;
+    }
+  }
+  return out as unknown as LeagueSettings;
+}
+
+/** Leaf paths like "economy.cap" and their values. */
+export function leaves(s: LeagueSettings): [string, unknown][] {
+  const out: [string, unknown][] = [];
+  for (const [section, vals] of Object.entries(s)) for (const [k, v] of Object.entries(vals as object)) out.push([`${section}.${k}`, v]);
+  return out;
+}
+
+export function getPath(s: LeagueSettings, path: string): unknown {
+  const [a, b] = path.split(".");
+  return (s as unknown as Record<string, Record<string, unknown>>)[a!]?.[b!];
+}
+
+export function setPath(s: LeagueSettings, path: string, value: unknown): LeagueSettings {
+  const [a, b] = path.split(".");
+  const out = structuredClone(s) as unknown as Record<string, Record<string, unknown>>;
+  if (!out[a!] || !(b! in out[a!]!)) throw new Error(`unknown setting ${path}`);
+  out[a!]![b!] = value;
+  return out as unknown as LeagueSettings;
+}

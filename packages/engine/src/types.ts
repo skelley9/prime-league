@@ -1,0 +1,272 @@
+import type { Rates } from "./outcomes.js";
+
+/** "?" = not recorded (common before 1900 and in the Negro Leagues): no platoon split. */
+export type Hand = "L" | "R" | "B" | "?";
+
+/** Batting card: park-neutral per-PA rates and the league baseline they were produced in. */
+export interface BattingCard {
+  rates: Rates;
+  base: Rates;
+  /** Speed score, roughly -2.5..2.5 (0 = league average runner). */
+  speed: number;
+  /** Steal attempts per time on first base. */
+  sbAtt: number;
+  /** Steal success probability. */
+  sbSucc: number;
+  /** Ground-into-double-play tendency relative to league (1 = average); null if unknown. */
+  gidp?: number | null;
+}
+
+export interface PitchingCard {
+  rates: Rates;
+  /** League pitching baseline (per batter faced). */
+  base: Rates;
+  /** Average outs per start (null for pure relievers). */
+  startOuts?: number | null;
+  /** Average outs per relief appearance. */
+  reliefOuts?: number | null;
+  bfPerOut: number;
+}
+
+export interface PlayerCard {
+  id: string;
+  name: string;
+  bats: Hand;
+  throws: Hand;
+  bat?: BattingCard | null;
+  pit?: PitchingCard | null;
+}
+
+/** League environment the game is played in (target context). */
+export interface LeagueContext {
+  rates: Rates;
+  pitRates?: Rates;
+  /** Typical pitcher batting rates (fallback when a pitcher has no batting card). */
+  pitcherBatRates?: Rates;
+  roePerBipOut: number;
+  wpPbBkPerPA: number;
+  sbPerPA: number;
+  gidpPerPA?: number | null;
+  startOuts: number;
+  reliefOutsPerApp: number;
+  bfPerOut: number;
+  /** Pitches-per-PA scale vs modern (1.0). */
+  pitchScale?: number;
+}
+
+export interface ParkFactors {
+  /** Multiplicative factor per outcome (OUTCOMES order). */
+  pf: Rates;
+}
+
+export interface Rules {
+  dh: boolean;
+  /** Runner on second to start extra innings (2020+ regular season). */
+  extraInningsRunner: boolean;
+  innings: number;
+  /** Hard cap on innings (ties allowed after it). */
+  maxInnings: number;
+  /** A reliever must face three batters or finish the inning (MLB from 2020). */
+  threeBatterMin?: boolean;
+}
+
+export interface ManagerSettings {
+  /** Multiplier on starter stamina before the hook (0.8 quick .. 1.2 long). */
+  hook: number;
+  /** Optional hard pitch-count limit for starters. */
+  pitchLimit: number | null;
+  /** Multiplier on steal attempt rates (0 = never, 1 = player's real tendency). */
+  steal: number;
+  /** Sacrifice bunt rate per eligible PA for non-pitchers; pitchers bunt 4x as often. */
+  bunt: number;
+  /** Use the closer in save situations. */
+  useCloser: boolean;
+  /**
+   * The in-game manager (D-105). Each is 0 = never, 1 = a typical modern
+   * manager, 2 = aggressive. Pinch hitting, pinch running and defensive
+   * replacements draw on the team's bench (TeamInput.bench).
+   */
+  pinchHit: number;
+  pinchRun: number;
+  defSubs: number;
+  /** Bring a left-handed reliever for a lefty bat late in close games (and the reverse). */
+  matchups: number;
+  /** Intentional walks with first base open, late and close, ahead of a much weaker hitter. */
+  ibb: number;
+  /** "save": the closer gets the ninth with a lead of three or less. "leverage": the closer also takes the biggest late spot, tied or a run either way, eighth inning on. */
+  closerMode: "save" | "leverage";
+  /** Hold the last catcher on the bench back from pinch hitting and running until the ninth. */
+  keepBackupC: boolean;
+}
+
+/** A bench player the manager can send in during a game (D-105). */
+export interface BenchEntry {
+  player: PlayerCard;
+  /** Position codes (2-9) he can field. */
+  positions: number[];
+  /** Fielding runs per 150 games at each position code he can field (missing: average). */
+  def?: Partial<Record<number, number>>;
+}
+
+/** A person's own order of who goes in first (ids, best first). Anyone left out comes after, by the manager's judgment. */
+export interface SubOrders {
+  ph?: string[];
+  pr?: string[];
+  def?: string[];
+}
+
+export type BullpenRole = "CL" | "SU" | "MR" | "LR";
+
+export interface BullpenEntry {
+  player: PlayerCard;
+  role: BullpenRole;
+  /** Relative selection weight within a role. */
+  weight: number;
+}
+
+export interface LineupSlot {
+  player: PlayerCard;
+  /** Position code 1-9 (1 = P, 2 = C, ... 9 = RF), 10 = DH. */
+  pos: number;
+  /** Fielding runs per 150 games at this position (D-105; missing = average). */
+  def?: number;
+}
+
+export interface TeamInput {
+  id: string;
+  lineup: LineupSlot[];
+  startingPitcher: PlayerCard;
+  bullpen: BullpenEntry[];
+  /** Fielding error tendency relative to league (1 = average). */
+  errFactor?: number;
+  manager?: Partial<ManagerSettings>;
+  /** Players available to come off the bench (D-105). None: no in-game substitutions but pitching changes. */
+  bench?: BenchEntry[];
+  subOrders?: SubOrders;
+}
+
+/** Per-outcome coefficients for the weighted odds-ratio model. */
+export interface EngineConfig {
+  /** Weight on era-adjusted (relative) talent vs raw rates, 0..1. */
+  eraWeight: number;
+  /** Batter exponent per outcome. */
+  batterWeights: Rates;
+  /** Pitcher exponent per outcome. */
+  pitcherWeights: Rates;
+  /** Log-scale platoon advantage per outcome. */
+  platoon: Rates;
+  /** Log-scale home advantage per outcome (applied +half home, -half road). */
+  home: Rates;
+  /** Fatigue: log-scale boost to batter outcomes per batter faced over stamina. */
+  fatiguePerBF: number;
+  /**
+   * Form layer (log-scale SDs): a pitcher's good or bad day (per appearance), a
+   * hitter's daily form (per game), and a game-day environment shared by both
+   * teams (wind, weather, umpire). Calibrated so game-level run distributions
+   * match real seasons; 0 disables.
+   */
+  formPitcherSd: number;
+  formBatterSd: number;
+  formDaySd: number;
+  /**
+   * Defense (D-105): the fielders' runs saved per 150 games, summed, turn
+   * balls in play into outs (or hits) at this many runs per hit. 0 turns
+   * team defense off.
+   */
+  defense: number;
+  /** Clamp for any single talent ratio. */
+  ratioMin: number;
+  ratioMax: number;
+}
+
+export interface GameInput {
+  away: TeamInput;
+  home: TeamInput;
+  park?: ParkFactors | null;
+  context: LeagueContext;
+  rules?: Partial<Rules>;
+  config?: Partial<EngineConfig>;
+  seed: string | number;
+  recordPlayByPlay?: boolean;
+}
+
+export interface BatLine {
+  id: string;
+  /** Batting-order spot (0-8) and how he entered, for box scores (D-105). */
+  slot?: number;
+  sub?: "PH" | "PR" | "DEF";
+  PA: number;
+  AB: number;
+  R: number;
+  H: number;
+  "2B": number;
+  "3B": number;
+  HR: number;
+  RBI: number;
+  BB: number;
+  HBP: number;
+  SO: number;
+  SB: number;
+  CS: number;
+  SH: number;
+  SF: number;
+  GIDP: number;
+  ROE: number;
+}
+
+export interface PitLine {
+  id: string;
+  BF: number;
+  outs: number;
+  H: number;
+  "2B": number;
+  "3B": number;
+  HR: number;
+  BB: number;
+  HBP: number;
+  SO: number;
+  R: number;
+  ER: number;
+  pitches: number;
+  GS: number;
+  W: number;
+  L: number;
+  SV: number;
+}
+
+export interface PbpEvent {
+  inning: number;
+  top: boolean;
+  outsBefore: number;
+  /** Bitmask of occupied bases before the event (1 = first, 2 = second, 4 = third). */
+  basesBefore: number;
+  batter: string;
+  pitcher: string;
+  /** Outcome code, e.g. "1B", "K", "OUT:GB", "DP", "ROE", "SB2", "CS2", "WP", "SH", "SUB:P". */
+  event: string;
+  runs: number;
+  /** Runner ids who scored on the event. */
+  scored?: string[];
+}
+
+export interface TeamBox {
+  id: string;
+  runs: number;
+  hits: number;
+  errors: number;
+  lineScore: number[];
+  batting: BatLine[];
+  pitching: PitLine[];
+}
+
+export interface GameResult {
+  away: TeamBox;
+  home: TeamBox;
+  innings: number;
+  winner: "away" | "home" | "tie";
+  winningPitcher: string | null;
+  losingPitcher: string | null;
+  savePitcher: string | null;
+  pbp?: PbpEvent[];
+  seed: string | number;
+}

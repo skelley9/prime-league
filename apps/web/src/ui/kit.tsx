@@ -1,0 +1,130 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { PENNANTS } from "../game/model.js";
+
+export function Sheet(p: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") p.onClose(); };
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("keydown", key); prev?.focus?.(); };
+  }, []);
+  return (
+    <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1} ref={ref} style={p.wide ? { width: "min(1000px,100%)" } : undefined}>
+        <button className="btn icon x" onClick={p.onClose} aria-label="Close">✕</button>
+        <h2 style={{ paddingRight: 52, marginBottom: 12 }}>{p.title}</h2>
+        {p.children}
+      </div>
+    </div>
+  );
+}
+
+/** An in-page confirmation (the frame refuses window.confirm). */
+export function Confirm(p: { title: string; body: ReactNode; yes: string; no?: string; danger?: boolean; onYes: () => void; onNo: () => void }) {
+  return (
+    <Sheet title={p.title} onClose={p.onNo}>
+      <div className="stack">{p.body}</div>
+      <div className="row" style={{ marginTop: 18 }}>
+        <button className={`btn ${p.danger ? "warn" : "go"}`} onClick={p.onYes}>{p.yes}</button>
+        <button className="btn" onClick={p.onNo}>{p.no ?? "Cancel"}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+const GRADE_TINT = ["--g20", "--g30", "--g40", "--g50", "--g60", "--g70", "--g80"];
+export function gradeColor(g: number): string {
+  const i = Math.max(0, Math.min(6, Math.round((g - 20) / 10)));
+  return `var(${GRADE_TINT[i]})`;
+}
+
+export function Grade({ g, title }: { g?: number | null; title?: string }) {
+  if (g === undefined || g === null) return <span className="grade" style={{ background: "var(--paper2)" }} title="Not recorded">–</span>;
+  return <span className="grade" style={{ background: gradeColor(g) }} title={title ?? `${g} on the 20-80 scale (50 is average)`}>{g}</span>;
+}
+
+export function Meter({ value, max, mark, label }: { value: number; max: number; mark?: number; label: string }) {
+  const pct = max > 0 ? Math.min(100, (100 * value) / max) : 0;
+  return (
+    <div className="meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(value)}>
+      <i className={mark !== undefined && value > mark ? "over" : ""} style={{ width: `${pct}%` }} />
+      {mark !== undefined && max > 0 && <b style={{ left: `${Math.min(100, (100 * mark) / max)}%` }} />}
+    </div>
+  );
+}
+
+export function Pennant({ color, abbr }: { color: number; abbr: string }) {
+  const [bg, fg] = PENNANTS[color % PENNANTS.length]!;
+  return <span className="pennant" style={{ background: bg, color: fg }} aria-hidden="true">{abbr.slice(0, 3)}</span>;
+}
+
+export function Seg<T extends string | number>(p: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="seg" role="group" aria-label={p.label}>
+      {p.options.map((o) => <button key={String(o.value)} aria-pressed={o.value === p.value} onClick={() => p.onChange(o.value)}>{o.label}</button>)}
+    </div>
+  );
+}
+
+export function Loading({ label, loaded, total }: { label: string; loaded?: number; total?: number }) {
+  const pct = total ? Math.min(100, Math.round((100 * (loaded ?? 0)) / total)) : null;
+  return (
+    <div className="wrap section" style={{ maxWidth: 560 }}>
+      <div className="board">
+        <div className="px">{label}</div>
+        {pct !== null && (
+          <>
+            <div className="vt" style={{ fontSize: 48 }}>{pct}%</div>
+            <div className="meter" style={{ marginTop: 6 }}><i style={{ width: `${pct}%` }} /></div>
+            <p className="muted small" style={{ marginTop: 8 }}>{((loaded ?? 0) / 1048576).toFixed(1)} of {((total ?? 0) / 1048576).toFixed(1)} MB. The player file is cached after the first visit.</p>
+          </>
+        )}
+        {pct === null && <div className="vt" style={{ fontSize: 36 }}>…</div>}
+      </div>
+    </div>
+  );
+}
+
+export const money = (x: number) => `$${x.toFixed(x >= 10 ? 1 : 2)}M`;
+export const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
+
+/** A labelled range slider with its value shown beside it. */
+export function Slider(p: { label: string; value: number; min: number; max: number; step: number; unit?: string; help?: string; fmt?: (v: number) => string; onChange: (v: number) => void }) {
+  return (
+    <div className="sl">
+      <span className="label">{p.label}</span>
+      <input type="range" min={p.min} max={p.max} step={p.step} value={p.value} onChange={(e) => p.onChange(Number(e.target.value))} aria-label={p.label} />
+      <output>{p.fmt ? p.fmt(p.value) : `${p.value.toLocaleString("en-US")}${p.unit ? ` ${p.unit}` : ""}`}</output>
+      {p.help && <span className="help" style={{ gridColumn: "1/-1", marginTop: 0 }}>{p.help}</span>}
+    </div>
+  );
+}
+
+/**
+ * Handedness, big enough to read at a glance (D-104). A hitter shows how he
+ * bats, a pitcher how he throws; `both` shows bats and throws. L is ink on
+ * amber, R plain paper, S (switch) field green.
+ */
+export function Hand({ bats, throws, role = "bat", both }: { bats?: string; throws?: string; role?: "bat" | "pit"; both?: boolean }) {
+  const one = (h: string | undefined, kind: "bat" | "pit") => {
+    const x = h === "B" ? "S" : h && h !== "?" ? h : "?";
+    const word = kind === "bat" ? (x === "S" ? "Switch hitter" : x === "?" ? "Bats: not recorded" : `Bats ${x === "L" ? "left" : "right"}`) : x === "?" ? "Throws: not recorded" : `Throws ${x === "L" ? "left" : "right"}`;
+    return <span className={`hand h${x === "?" ? "Q" : x}`} title={word} aria-label={word}>{kind === "pit" && both ? <small>T</small> : kind === "bat" && both ? <small>B</small> : null}{x}</span>;
+  };
+  if (both) return <span className="hands">{one(bats, "bat")}{one(throws, "pit")}</span>;
+  return role === "pit" ? one(throws, "pit") : one(bats, "bat");
+}
+
+/** A whole-number stepper with 44px buttons. */
+export function Stepper(p: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; unit?: (n: number) => string }) {
+  return (
+    <div className="stepper" role="group" aria-label={p.label}>
+      <span className="label">{p.label}</span>
+      <button className="btn icon" aria-label={`Fewer: ${p.label}`} disabled={p.value <= p.min} onClick={() => p.onChange(p.value - 1)}>−</button>
+      <output aria-live="polite">{p.value}<small>{p.unit ? ` ${p.unit(p.value)}` : ""}</small></output>
+      <button className="btn icon" aria-label={`More: ${p.label}`} disabled={p.value >= p.max} onClick={() => p.onChange(p.value + 1)}>+</button>
+    </div>
+  );
+}

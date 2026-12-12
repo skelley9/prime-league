@@ -1,0 +1,30 @@
+{
+  "name": "@prime/draft",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Draft tools: card search (names, team-seasons like \"1986 red sox\"), roster and lineup auto-fill with styles.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@prime/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "@prime/source": "./src/node.ts",
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "autofill": "tsx --conditions=@prime/source src/cli.ts"
+  },
+  "dependencies": {
+    "@prime/engine": "workspace:*"
+  }
+}

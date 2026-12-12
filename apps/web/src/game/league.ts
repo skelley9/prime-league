@@ -1,0 +1,435 @@
+/**
+ * The league's life cycle on one device: create, let the CPU build its clubs,
+ * build yours in the open draft, play the season a day or a week at a time,
+ * then the playoffs. Pure functions over a LeagueSave (copy in, copy out), so
+ * the same code can later run on the league server.
+ */
+import { autoFill, STYLES, styleById, type Card, type Filters, type Pool, type StylePick, type TeamIndex } from "@prime/draft";
+import type { GameResult } from "@prime/engine";
+import { suggestClubNames, type LeagueSettings } from "@prime/league";
+import type { RealPark } from "@prime/parks";
+import { cardIdOf, clubCards as scope, cpuDepth, createSeason, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState } from "@prime/season";
+import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
+import { enginePark } from "./parks.js";
+import { environment, legality, rosterRules, rosterShape, slotsFor, takenElsewhere } from "./rules.js";
+import type { GameData } from "../data/load.js";
+
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+export function abbr(name: string): string {
+  const words = name.replace(/[^A-Za-z ]/g, "").split(/\s+/).filter(Boolean);
+  if (words.length >= 3) return words.slice(0, 3).map((w) => w[0]).join("").toUpperCase();
+  if (words.length === 2) return (words[0]!.slice(0, 2) + words[1]![0]).toUpperCase();
+  return (words[0] ?? "CLB").slice(0, 3).toUpperCase();
+}
+
+/** Real parks a club can be handed: major-league parks with a few hundred games, in a seeded order. */
+function parkDeck(catalog: RealPark[], seed: string): RealPark[] {
+  const good = catalog.filter((p) => p.league === "mlb" && p.games >= 400 && p.to >= 1950);
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return good.map((p, i) => ({ p, k: ((i + 1) * 2654435761 + h) >>> 0 })).sort((a, b) => a.k - b.k).map((x) => x.p);
+}
+
+export interface NewLeagueArgs {
+  settings: LeagueSettings;
+  presetId: string;
+  /** People on this device, each with a club. */
+  people: { manager: string; club: string; home?: Place; park?: ParkChoice; color?: number }[];
+  data: GameData;
+  seed?: string;
+}
+
+/** CPU styles in a seeded order, so every league gets a mix. */
+const CPU_STYLES = ["balanced", "stars", "depth", "power", "obp", "speed", "ace", "pen", "contact", "control", "lefty", "gas"];
+
+export function newLeague(a: NewLeagueArgs): LeagueSave {
+  const seed = a.seed ?? uid();
+  const s = a.settings;
+  const n = s.basics.teams;
+  const humans = a.people.slice(0, n);
+  const names = suggestClubNames(seed, n + 4, humans.map((h) => h.club)).filter((x) => !humans.some((h) => h.club === x));
+  const deck = parkDeck(a.data.parks, seed);
+  const park = (i: number): ParkChoice => {
+    if (s.parks.home === "neutral") return { kind: "neutral" };
+    const p = deck[i % Math.max(1, deck.length)];
+    return p ? { kind: "real", key: p.key, name: p.name } : { kind: "neutral" };
+  };
+  const styles = STYLES.map((x) => x.id);
+  // A person's chosen pennant color is theirs; the other clubs take the rest in order.
+  const chosen = new Set(humans.map((h) => h.color).filter((c): c is number => c !== undefined));
+  const free = PENNANTS.map((_, i) => i).filter((i) => !chosen.has(i));
+  const clubs: ClubSave[] = Array.from({ length: n }, (_, i) => {
+    const h = humans[i];
+    const color = h?.color ?? free[i % Math.max(1, free.length)] ?? i % PENNANTS.length;
+    const style = CPU_STYLES.filter((x) => styles.includes(x))[i % CPU_STYLES.length] ?? "balanced";
+    const name = h?.club ?? names[i - humans.length] ?? `Club ${i + 1}`;
+    return {
+      id: `c${i}`, name, abbr: abbr(name), human: !!h, manager: h?.manager ?? `CPU · ${styleById(style).name}`, style, color,
+      park: h?.park ?? park(i), ...(h?.home ? { home: h.home } : {}), slots: {}, orderStyle: "modern", tactics: { hook: 1, steal: 1, bunt: 0.02 },
+    };
+  });
+  const now = Date.now();
+  return {
+    v: SAVE_VERSION, id: uid(), name: s.basics.name || "My League", presetId: a.presetId, settings: s, dataset: a.data.meta.dataset, seed,
+    created: now, updated: now, clubs, phase: "build", seasonNo: 1, history: [], active: Math.max(0, clubs.findIndex((c) => c.human)), news: [
+      { day: 0, kind: "league", clubs: [], text: `${s.basics.name || "The league"} is founded: ${n} clubs, ${s.season.games} games, a $${s.economy.cap}M cap.` },
+    ],
+  };
+}
+
+const personOf = (cardId: string) => cardId.slice(0, cardId.lastIndexOf("-"));
+
+/** Fill a club's open slots (all of them, or `fill`) in a style. Returns the new club and auto-fill's notes. */
+export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamIndex, opts: { styles?: StylePick[]; wildness?: number; fill?: string[]; filters?: Filters; seed?: string } = {}): { club: ClubSave; notes: string[] } {
+  const club = save.clubs[idx]!;
+  const locked: Record<string, Card> = {};
+  for (const [slot, id] of Object.entries(club.slots)) { const c = pool.byId.get(id); if (c) locked[slot] = c; }
+  const taken = takenElsewhere(save, idx);
+  // Auto-fill suggests a backup catcher only when the bench has none (D-104).
+  const benchC = Object.entries(club.slots).some(([k, id]) => k.startsWith("BN") && pool.byId.get(id)?.posG.C);
+  const r = autoFill({
+    pool, teams, rules: rosterRules(save.settings, club, { backupC: !benchC }), locked, fill: opts.fill, taken, styles: opts.styles ?? [{ id: club.style }],
+    wildness: opts.wildness ?? 0.35, seed: opts.seed ?? `${save.seed}:${club.id}:${Object.keys(club.slots).length}`, filters: opts.filters,
+  });
+  const slots = { ...club.slots };
+  for (const p of r.picks) slots[p.slot.id] = p.card.id;
+  return { club: { ...club, slots }, notes: r.notes };
+}
+
+/** CPU clubs build their rosters (instantly). In a one-club-per-player league they draft in turn, so nobody gets everyone. */
+export function cpuBuild(save: LeagueSave, pool: Pool, teams: TeamIndex): LeagueSave {
+  let out = { ...save, clubs: [...save.clubs] };
+  for (let i = 0; i < out.clubs.length; i++) {
+    const c = out.clubs[i]!;
+    if (c.human) continue;
+    const want = slotsFor(out.settings, c).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
+    if (!want.length) continue;
+    const { club } = fillClub(out, i, pool, teams, { fill: want, wildness: cpuWildness(out) });
+    out.clubs[i] = club;
+  }
+  return touch(out);
+}
+
+/** cpuBuild a club at a time, yielding to the screen between clubs. */
+export async function cpuBuildAsync(save: LeagueSave, pool: Pool, teams: TeamIndex, onClub?: (done: number, total: number) => void): Promise<LeagueSave> {
+  let out = { ...save, clubs: [...save.clubs] };
+  const cpu = out.clubs.map((c, i) => ({ c, i })).filter((x) => !x.c.human);
+  for (const [k, { i }] of cpu.entries()) {
+    onClub?.(k, cpu.length);
+    await new Promise((r) => setTimeout(r, 0));
+    const c = out.clubs[i]!;
+    const want = slotsFor(out.settings, c).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
+    if (!want.length) continue;
+    out.clubs[i] = fillClub(out, i, pool, teams, { fill: want, wildness: cpuWildness(out) }).club;
+  }
+  return touch(out);
+}
+
+const cpuWildness = (s: LeagueSave) => (s.settings.basics.cpuDifficulty === "rookie" ? 0.8 : s.settings.basics.cpuDifficulty === "hof" ? 0.15 : 0.35);
+
+export const touch = (s: LeagueSave): LeagueSave => ({ ...s, updated: Date.now() });
+
+export function setSlot(save: LeagueSave, idx: number, slot: string, cardId: string | null): LeagueSave {
+  const clubs = [...save.clubs];
+  const c = { ...clubs[idx]!, slots: { ...clubs[idx]!.slots } };
+  if (cardId) c.slots[slot] = cardId; else delete c.slots[slot];
+  clubs[idx] = c;
+  return touch({ ...save, clubs });
+}
+
+/** Swap two slots' cards (move a player from the bench to the lineup, etc.). */
+export function swapSlots(save: LeagueSave, idx: number, a: string, b: string): LeagueSave {
+  const clubs = [...save.clubs];
+  const c = { ...clubs[idx]!, slots: { ...clubs[idx]!.slots } };
+  const x = c.slots[a], y = c.slots[b];
+  if (y) c.slots[a] = y; else delete c.slots[a];
+  if (x) c.slots[b] = x; else delete c.slots[b];
+  clubs[idx] = c;
+  return touch({ ...save, clubs });
+}
+
+export function updateClub(save: LeagueSave, idx: number, patch: Partial<ClubSave>): LeagueSave {
+  const clubs = [...save.clubs];
+  clubs[idx] = { ...clubs[idx]!, ...patch };
+  return touch({ ...save, clubs });
+}
+
+// --- The season ------------------------------------------------------------
+
+function depthOf(club: ClubSave, s: LeagueSettings): Partial<DepthChart> {
+  const slots = slotsFor(s, club);
+  const id = (slot: string) => (club.slots[slot] ? `${club.slots[slot]}@${club.id}` : null);
+  const lineup = slots.filter((x) => x.group === "lineup").map((x) => ({ id: id(x.id), pos: x.pos as DepthChart["lineup"][number]["pos"] })).filter((x) => x.id) as DepthChart["lineup"];
+  const bench = slots.filter((x) => x.group === "bench").map((x) => id(x.id)).filter((x): x is string => !!x);
+  const rotation = slots.filter((x) => x.group === "rotation").map((x) => id(x.id)).filter((x): x is string => !!x);
+  const pen = slots.filter((x) => x.group === "closer" || x.group === "bullpen").map((x) => id(x.id)).filter((x): x is string => !!x);
+  // Roles a person set (D-105) win; otherwise the closer spot closes, the next two set up, the last pitches long.
+  const roles = club.plan?.roles ?? {};
+  const bullpen = pen.map((p, i) => ({ id: p, role: roles[cardIdOf(p)] ?? (i === 0 ? "CL" : i <= 2 ? "SU" : i === pen.length - 1 ? "LR" : "MR") })) as DepthChart["bullpen"];
+  const full = lineup.length === (s.rules.dh ? 9 : 8) && rotation.length === rosterShape(s, club).rotation;
+  return full ? { lineup, bench, rotation, bullpen } : {};
+}
+
+/** The clubs as the season package plays them: each club's own copy of its cards, its depth chart, park and tactics. */
+export function seasonClubs(save: LeagueSave, pool: Pool, data: GameData): SeasonClub[] {
+  return save.clubs.map((c) => {
+    const cards = Object.values(c.slots).map((id) => pool.byId.get(id)).filter((x): x is Card => !!x);
+    return {
+      id: c.id, name: c.name, roster: scope(c.id, cards), depth: depthOf(c, save.settings), orderStyle: c.orderStyle,
+      manager: { ...c.tactics }, plan: scopePlan(c), park: enginePark(c.park, save.settings, data.parks),
+    };
+  });
+}
+
+/** A club's plan with each card id made the club's own copy ("id@club"), as the season keeps them. */
+export function scopePlan(c: ClubSave): ManagerPlan | undefined {
+  const p = c.plan;
+  if (!p) return undefined;
+  const sc = (id: string) => (id.includes("@") ? id : `${id}@${c.id}`);
+  const list = (xs?: string[]) => xs?.map(sc);
+  return {
+    ...p,
+    platoons: p.platoons?.map((x) => ({ pos: x.pos, vsR: sc(x.vsR), vsL: sc(x.vsL) })),
+    orderR: list(p.orderR), orderL: list(p.orderL),
+    backups: p.backups ? Object.fromEntries(Object.entries(p.backups).map(([k, v]) => [k, list(v)])) : undefined,
+    restAfter: p.restAfter ? Object.fromEntries(Object.entries(p.restAfter).map(([k, v]) => [sc(k), v])) : undefined,
+    subs: p.subs ? { ph: list(p.subs.ph), pr: list(p.subs.pr), def: list(p.subs.def) } : undefined,
+  };
+}
+
+/** After a person changes a club's lineup, rotation or bullpen in season: the season plays the new depth chart from the next game. */
+export function applyDepth(save: LeagueSave, idx: number, pool: Pool): LeagueSave {
+  const club = save.clubs[idx]!;
+  const cards = scope(club.id, Object.values(club.slots).map((id) => pool.byId.get(id)).filter((x): x is Card => !!x));
+  const rules = { dh: save.settings.rules.dh, rotation: rosterShape(save.settings, club).rotation };
+  const out = { ...save };
+  for (const key of ["season", "post"] as const) {
+    const st = key === "season" ? out.season : out.post?.state;
+    if (!st) continue;
+    const ci = st.clubs.indexOf(club.id);
+    if (ci < 0) continue;
+    const next = structuredClone(st);
+    next.depth[ci] = cpuDepth(cards, rules, depthOf(club, save.settings));
+    if (key === "season") out.season = next; else out.post = { ...out.post!, state: next };
+  }
+  return touch(out);
+}
+
+export function seasonSettings(s: LeagueSettings) {
+  return { games: s.season.games, seriesLength: s.season.seriesLength, dh: s.rules.dh, usageCap: s.season.usageCap, fatigue: s.rules.fatigue, platoon: s.rules.platoon, rotation: s.roster.rotation, offDayEvery: 6, extraInningsRunner: s.rules.extraInningsRunner, threeBatterMin: !!s.rules.threeBatterMin };
+}
+
+export function canStart(save: LeagueSave, pool: Pool): { ok: boolean; problems: { club: string; issues: string[] }[] } {
+  const problems = save.clubs.map((c, i) => ({ club: c.name, issues: legality(save, i, pool).filter((x) => !x.ok && x.hard).map((x) => `${x.label}: ${x.detail}`) })).filter((p) => p.issues.length);
+  return { ok: !problems.length, problems };
+}
+
+export function startSeason(save: LeagueSave, pool: Pool, data: GameData): LeagueSave {
+  const clubs = seasonClubs(save, pool, data);
+  const season = createSeason({ clubs, settings: seasonSettings(save.settings), seed: save.seed });
+  const clock = save.settings.season.advance === "scheduled" ? { start: Date.now(), done: 0 } : undefined;
+  return touch({ ...save, phase: "season", season, clock, news: [{ day: 1, kind: "league", clubs: [], text: `Play ball! Opening Day for ${save.name}. Rosters are locked.` }, ...save.news] });
+}
+
+export interface StoredGame {
+  key: string;
+  summary: GameSummary;
+  box: Pick<GameResult, "away" | "home" | "innings" | "winner" | "winningPitcher" | "losingPitcher" | "savePitcher">;
+  pbp?: GameResult["pbp"];
+}
+
+/** Headlines from one game, in plain words. */
+function headlines(g: GameSummary, r: GameResult, save: LeagueSave, cardName: (id: string) => string): NewsItem[] {
+  const out: NewsItem[] = [];
+  const club = (id: string) => save.clubs.find((c) => c.id === id)!;
+  const A = club(g.away), H = club(g.home);
+  const winner = g.homeRuns > g.awayRuns ? H : A, loser = winner === H ? A : H;
+  const ws = Math.max(g.homeRuns, g.awayRuns), ls = Math.min(g.homeRuns, g.awayRuns);
+  const ids = [A.id, H.id];
+  // A walk-off: the home club was tied or behind when it came to bat in its last half-inning, and won in it.
+  const lastHalf = r.home.lineScore.length === r.innings ? r.home.lineScore[r.innings - 1] ?? 0 : 0;
+  if (winner === H && r.innings >= 9 && lastHalf > 0 && g.homeRuns - lastHalf <= g.awayRuns) out.push({ day: g.day, kind: "game", clubs: ids, text: `Walk-off! The ${H.name} beat the ${A.name} ${ws}-${ls}${r.innings > 9 ? ` in ${r.innings}` : ""}.` });
+  for (const [side, opp, me] of [[r.away, r.home, A], [r.home, r.away, H]] as const) {
+    if (side.hits === 0) {
+      const p = opp.pitching.length === 1 ? cardName(opp.pitching[0]!.id) : "a combined staff";
+      out.push({ day: g.day, kind: "milestone", clubs: ids, text: `No-hitter! ${p} holds the ${me.name} hitless.` });
+    }
+    for (const b of side.batting) if (b.HR >= 3) out.push({ day: g.day, kind: "milestone", clubs: ids, text: `${cardName(b.id)} hits ${b.HR} home runs for the ${me.name}.` });
+    for (const p of side.pitching) if (p.SO >= 14) out.push({ day: g.day, kind: "milestone", clubs: ids, text: `${cardName(p.id)} strikes out ${p.SO} for the ${me.name}.` });
+  }
+  if (ws - ls >= 12) out.push({ day: g.day, kind: "game", clubs: ids, text: `Rout: the ${winner.name} pound the ${loser.name} ${ws}-${ls}.` });
+  if (r.innings >= 14) out.push({ day: g.day, kind: "game", clubs: ids, text: `Marathon: ${winner.name} outlast the ${loser.name} in ${r.innings} innings.` });
+  return out;
+}
+
+export const nameOf = (pool: Pool) => (id: string) => {
+  const c = pool.byId.get(cardIdOf(id));
+  return c ? `${c.name} '${String(c.year).slice(2)}` : id;
+};
+
+export interface SimResult { save: LeagueSave; games: StoredGame[] }
+
+/** Play `days` days (Infinity: to the end of the regular season). Box scores come back for storing; play-by-play only for people's games. */
+export function simulate(save: LeagueSave, pool: Pool, data: GameData, days: number): SimResult {
+  if (save.phase !== "season" || !save.season) return { save, games: [] };
+  const st: SeasonState = structuredClone(save.season);
+  const clubs = seasonClubs(save, pool, data);
+  const env = environment(save.settings, data.envs);
+  const games: StoredGame[] = [];
+  const news: NewsItem[] = [];
+  const humanIds = new Set(save.clubs.filter((c) => c.human).map((c) => c.id));
+  const name = nameOf(pool);
+  simDays(st, {
+    clubs, context: env.ctx, days, recordPlayByPlay: true,
+    onGame: (g, r) => {
+      const keep = humanIds.has(g.away) || humanIds.has(g.home);
+      games.push({ key: `${save.id}:r:${st.games.length - 1}`, summary: g, box: { away: r.away, home: r.home, innings: r.innings, winner: r.winner, winningPitcher: r.winningPitcher, losingPitcher: r.losingPitcher, savePitcher: r.savePitcher }, pbp: keep ? r.pbp : undefined });
+      news.push(...headlines(g, r, save, name));
+    },
+  });
+  let next: LeagueSave = { ...save, season: st, news: [...news.reverse(), ...save.news].slice(0, 300) };
+  if (isComplete(st)) next = startPostseason(next, pool, data);
+  return { save: touch(next), games };
+}
+
+// --- The playoffs -----------------------------------------------------------
+
+/** Seeds: division winners first when there are divisions, then the best records. */
+export function seeds(save: LeagueSave): number[] {
+  const st = save.season!;
+  const t = table(st);
+  const idx = (club: string) => save.clubs.findIndex((c) => c.id === club);
+  const order = t.map((r) => idx(r.club));
+  const n = save.settings.playoffs.teams;
+  const d = save.settings.basics.divisions;
+  if (d > 0) {
+    const div = (ci: number) => ci % d;
+    const winners: number[] = [];
+    for (let k = 0; k < d; k++) { const w = order.find((ci) => div(ci) === k); if (w !== undefined) winners.push(w); }
+    const top = winners.slice(0, n);
+    return [...top, ...order.filter((ci) => !top.includes(ci))].slice(0, n);
+  }
+  return order.slice(0, n);
+}
+
+/** Bracket slots for a round: higher seeds meet lower ones; the top `byes` sit out the first round. */
+function pairings(alive: { club: number; seed: number }[], byes: number, round: number, reseed: boolean): [typeof alive[number], typeof alive[number]][] {
+  const list = [...alive].sort((a, b) => a.seed - b.seed);
+  const playing = round === 0 ? list.slice(byes) : reseed ? list : alive;
+  const out: [typeof alive[number], typeof alive[number]][] = [];
+  if (round === 0 || reseed) for (let i = 0; i < playing.length / 2; i++) out.push([playing[i]!, playing[playing.length - 1 - i]!]);
+  else for (let i = 0; i < playing.length; i += 2) {
+    const [x, y] = [playing[i]!, playing[i + 1]!];
+    out.push(x.seed < y.seed ? [x, y] : [y, x]);
+  }
+  return out;
+}
+
+function startPostseason(save: LeagueSave, pool: Pool, data: GameData): LeagueSave {
+  const p = save.settings.playoffs;
+  const sd = seeds(save);
+  const lead = save.clubs[sd[0]!]!;
+  if (p.teams < 2) {
+    return { ...save, phase: "done", news: [{ day: lastDay(save), kind: "league", clubs: [lead.id], text: `The ${lead.name} win the pennant with the best record.` }, ...save.news] };
+  }
+  const reg = save.season!;
+  const state = createSeason({ clubs: seasonClubs(save, pool, data), settings: seasonSettings(save.settings), seed: `${save.seed}:post` });
+  // Fatigue carries over from the regular season; the playoff stats start fresh.
+  state.use = structuredClone(reg.use);
+  state.rotIdx = [...reg.rotIdx];
+  state.depth = structuredClone(reg.depth);
+  state.schedule = [];
+  // A playoff is short: playing-time budgets don't apply.
+  state.settings = { ...state.settings, usageCap: 0 };
+  const alive = sd.map((club, i) => ({ club, seed: i + 1 }));
+  const series: SeriesState[] = pairings(alive, p.byes, 0, p.reseed).map(([a, b]) => ({ round: 0, a: a.club, b: b.club, seedA: a.seed, seedB: b.seed, bestOf: p.rounds[0] ?? 7, winsA: 0, winsB: 0, games: [] }));
+  const post: Postseason = { state, seeds: sd, series, round: 0 };
+  const names = sd.map((ci, i) => `${i + 1}. ${save.clubs[ci]!.name}`).join(", ");
+  return { ...save, phase: "post", post, news: [{ day: lastDay(save), kind: "league", clubs: sd.map((i) => save.clubs[i]!.id), text: `The regular season is over. Playoff seeds: ${names}.` }, ...save.news] };
+}
+
+const lastDay = (save: LeagueSave) => save.season?.games[save.season.games.length - 1]?.day ?? 0;
+
+/** Higher seed's home games in a best-of-n: 2-3-2, 2-2-1, 1-1-1. */
+const higherHome = (n: number, g: number) => (n >= 7 ? [0, 1, 5, 6] : n >= 5 ? [0, 1, 4] : n >= 3 ? [0, 2] : [0]).includes(g) || g >= n;
+
+/** Play one day of every live series. */
+export function simPostDay(save: LeagueSave, pool: Pool, data: GameData): SimResult {
+  if (save.phase !== "post" || !save.post) return { save, games: [] };
+  const post: Postseason = structuredClone(save.post);
+  const st = post.state;
+  const clubs = seasonClubs(save, pool, data);
+  const env = environment(save.settings, data.envs);
+  const live = post.series.filter((x) => x.round === post.round && x.winner === undefined);
+  const day = (st.games[st.games.length - 1]?.day ?? lastDay(save) + 1) + 1;
+  const start = st.games.length;
+  for (const x of live) {
+    const g = x.winsA + x.winsB;
+    const home = higherHome(x.bestOf, g) ? x.a : x.b;
+    st.schedule.push({ day, away: home === x.a ? x.b : x.a, home });
+  }
+  const games: StoredGame[] = [];
+  const news: NewsItem[] = [];
+  const name = nameOf(pool);
+  const roundName = roundLabel(save.settings.playoffs.rounds.length, post.round);
+  simDays(st, {
+    clubs, context: env.ctx, days: 1, recordPlayByPlay: true,
+    onGame: (g, r) => {
+      games.push({ key: `${save.id}:p:${st.games.length - 1}`, summary: g, box: { away: r.away, home: r.home, innings: r.innings, winner: r.winner, winningPitcher: r.winningPitcher, losingPitcher: r.losingPitcher, savePitcher: r.savePitcher }, pbp: r.pbp });
+      news.push(...headlines(g, r, save, name));
+    },
+  });
+  for (let k = start; k < st.games.length; k++) {
+    const g = st.games[k]!;
+    const ai = save.clubs.findIndex((c) => c.id === g.away), hi = save.clubs.findIndex((c) => c.id === g.home);
+    const x = live.find((s) => (s.a === ai && s.b === hi) || (s.a === hi && s.b === ai))!;
+    // A tie can't stand in October: replay it tomorrow.
+    if (g.homeRuns === g.awayRuns) continue;
+    const w = g.homeRuns > g.awayRuns ? hi : ai;
+    if (w === x.a) x.winsA++; else x.winsB++;
+    x.games.push(k);
+    const need = Math.ceil(x.bestOf / 2);
+    const A = save.clubs[x.a]!, B = save.clubs[x.b]!;
+    if (x.winsA >= need || x.winsB >= need) {
+      x.winner = x.winsA >= need ? x.a : x.b;
+      const W = save.clubs[x.winner]!, L = x.winner === x.a ? B : A;
+      news.push({ day, kind: "league", clubs: [A.id, B.id], text: `${W.name} win the ${roundName} over the ${L.name}, ${Math.max(x.winsA, x.winsB)}-${Math.min(x.winsA, x.winsB)}.` });
+    }
+  }
+  let phase: LeagueSave["phase"] = "post";
+  if (post.series.filter((x) => x.round === post.round).every((x) => x.winner !== undefined)) {
+    const winners = post.series.filter((x) => x.round === post.round).map((x) => ({ club: x.winner!, seed: x.winner === x.a ? x.seedA : x.seedB }));
+    const byes = post.round === 0 ? post.seeds.slice(0, save.settings.playoffs.byes).map((club, i) => ({ club, seed: i + 1 })) : [];
+    const alive = [...byes, ...winners];
+    if (alive.length === 1) {
+      post.champion = alive[0]!.club;
+      phase = "done";
+      news.push({ day, kind: "league", clubs: [save.clubs[post.champion]!.id], text: `CHAMPIONS! The ${save.clubs[post.champion]!.name} win the ${save.name} title.` });
+    } else {
+      post.round++;
+      for (const [a, b] of pairings(alive, 0, post.round, save.settings.playoffs.reseed)) post.series.push({ round: post.round, a: a.club, b: b.club, seedA: a.seed, seedB: b.seed, bestOf: save.settings.playoffs.rounds[post.round] ?? 7, winsA: 0, winsB: 0, games: [] });
+    }
+  }
+  return { save: touch({ ...save, post, phase, news: [...news.reverse(), ...save.news].slice(0, 300) }), games };
+}
+
+export function roundLabel(rounds: number, r: number): string {
+  const left = rounds - r;
+  return left === 1 ? "Championship Series" : left === 2 ? "Semifinal" : left === 3 ? "Quarterfinal" : `Round ${r + 1}`;
+}
+
+/** Sim the whole postseason. */
+export function simPostAll(save: LeagueSave, pool: Pool, data: GameData): SimResult {
+  let cur = save;
+  const games: StoredGame[] = [];
+  for (let i = 0; i < 60 && cur.phase === "post"; i++) {
+    const r = simPostDay(cur, pool, data);
+    cur = r.save;
+    games.push(...r.games);
+  }
+  return { save: cur, games };
+}
+
+export const humanClubs = (save: LeagueSave) => save.clubs.map((c, i) => ({ c, i })).filter((x) => x.c.human);
+export { personOf };

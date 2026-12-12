@@ -1,0 +1,23 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Data: raw downloads and builds are reproducible from etl/sources.lock.json
+data/raw/
+data/build/
+data/cache/
+
+# Validation run outputs (committed baselines live in validation/baselines/)
+validation/runs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+design/park-builder/index.html
+apps/web/public/data/

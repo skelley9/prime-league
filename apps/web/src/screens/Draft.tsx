@@ -1,0 +1,313 @@
+/**
+ * The draft room (Standard's open draft): take as long as you like. Pick a
+ * spot, search the whole pool, read the card, sign him; drop, swap and re-sign
+ * until Opening Day. The cap bar and the checklist say what's left to do.
+ */
+import { useMemo, useState } from "react";
+import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card } from "@prime/draft";
+import { useGame } from "../App.js";
+import { runs, commissioner } from "../online/merge.js";
+import { canStart, cpuBuild, fillClub, setSlot, startSeason, updateClub, abbr as makeAbbr } from "../game/league.js";
+import { PENNANTS, type ClubSave } from "../game/model.js";
+import { parkName } from "../game/parks.js";
+import { clubCards, fits, legality, payroll, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere } from "../game/rules.js";
+import { HomeFields } from "../ui/HomeFields.js";
+import { PlayerCard } from "../ui/PlayerCard.js";
+import { PlayerBrowser } from "../ui/PlayerBrowser.js";
+import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Stepper, money } from "../ui/kit.js";
+import { validateClubName } from "@prime/league";
+
+const r3 = (x?: number) => (x === undefined ? "–" : x.toFixed(3).replace(/^0/, ""));
+const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
+const WILD = [{ value: 0.15, label: "By the book" }, { value: 0.4, label: "Some flair" }, { value: 0.85, label: "Wild" }];
+
+export function line(c: Card): string {
+  if (isPitcher(c) && (c.pos === "P") && c.pline) return `${c.pline.era?.toFixed(2) ?? "–"} ERA · ${Math.round(c.ip ?? 0)} IP · ${c.pline.so ?? 0} K`;
+  if (c.line) return `${r3(c.line.avg)}/${r3(c.line.obp)}/${r3(c.line.slg)} · ${c.line.hr ?? 0} HR`;
+  return "";
+}
+
+export function Draft() {
+  const g = useGame();
+  const save = g.league!, pool = g.pool!, data = g.data!;
+  const [idx, setIdx] = useState(save.active);
+  const club = save.clubs[idx]!;
+  const s = save.settings;
+  const build = save.phase === "build";
+  const mine = runs(save, club, g.account?.id) && build;
+  const boss = commissioner(save, g.account?.id);
+  const slots = useMemo(() => slotsFor(s, club), [s, club]);
+  const [sel, setSel] = useState<string | null>(null);
+  const [card, setCard] = useState<Card | null>(null);
+  const [style, setStyle] = useState(club.style);
+  const [wild, setWild] = useState(0.4);
+  const [ask, setAsk] = useState<null | "clear" | "start">(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notes, setNotes] = useState<string[]>([]);
+
+  const cards = clubCards(club, pool);
+  const pay = payroll(cards);
+  const open = slots.filter((x) => !club.slots[x.id] || !pool.byId.has(club.slots[x.id]!));
+  const left = s.economy.cap - pay;
+  const pa = Math.round(cards.filter(isHitter).reduce((t, c) => t + pacePa(c), 0));
+  const ip = Math.round(cards.filter(isPitcher).reduce((t, c) => t + paceOuts(c), 0) / 3);
+  const checks = legality(save, idx, pool);
+  const selSlot = slots.find((x) => x.id === sel) ?? null;
+  const taken = useMemo(() => takenElsewhere(save, idx), [save, idx]);
+  const ownPeople = new Set(cards.map((c) => c.person));
+
+  const only = useMemo(() => selSlot ? {
+    test: (c: Card) => fits(c, selSlot),
+    positions: selSlot.pos === "BN" ? undefined : [selSlot.pos],
+    role: selSlot.pos === "BN" ? "hitter" as const : undefined,
+    note: <><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></>,
+  } : undefined, [selSlot]);
+  const room = Math.max(s.economy.minSalary, left + (selSlot && club.slots[selSlot.id] ? pool.byId.get(club.slots[selSlot.id]!)?.salary ?? 0 : 0));
+
+
+  const commit = (next: typeof save) => g.commit(next);
+  const whyNot = (c: Card): string | null => {
+    if (taken.has(c.person)) return "Another club has him (one club per player in this league).";
+    if (s.pool.duplicates !== "allowed" && ownPeople.has(c.person) && !cards.some((x) => x.id === c.id)) return "You already have another season of him. One per club.";
+    return null;
+  };
+  const place = (c: Card, slotId: string) => {
+    const dupe = cards.find((x) => x.person === c.person);
+    let next = save;
+    // Re-signing a different season of a player on the roster replaces it.
+    if (dupe && s.pool.duplicates !== "allowed") {
+      const at = Object.entries(club.slots).find(([, id]) => id === dupe.id)?.[0];
+      if (at) next = setSlot(next, idx, at, null);
+    }
+    next = setSlot(next, idx, slotId, c.id);
+    commit(next);
+    g.toast(`${c.name} '${String(c.year).slice(2)} signed at ${slots.find((x) => x.id === slotId)?.label}.`);
+    setCard(null);
+    const nextOpen = slots.find((x) => x.id !== slotId && !next.clubs[idx]!.slots[x.id]);
+    setSel(nextOpen?.id ?? null);
+  };
+  const fill = () => {
+    const r = fillClub(save, idx, pool, data.teams, { styles: [{ id: style }], wildness: wild, fill: open.map((x) => x.id), seed: `${save.seed}:${club.id}:${Date.now()}` });
+    commit(updateClub(save, idx, { slots: r.club.slots, style }));
+    setNotes(r.notes);
+    g.toast(open.length ? `Filled ${open.length} spot${open.length === 1 ? "" : "s"} in the ${styleById(style).name} style.` : "Nothing open to fill.");
+  };
+  const start = () => {
+    if (humanProblems.length || !boss) return;
+    // Online: the commissioner's start fills any open spots left on friends' clubs, in their club's style.
+    let base = save;
+    for (const p of startCheck.problems) {
+      const i = base.clubs.findIndex((c) => c.name === p.club);
+      const c = base.clubs[i];
+      if (!c?.human || runs(base, c, g.account?.id)) continue;
+      const openIds = slotsFor(base.settings, c).filter((x) => !c.slots[x.id]).map((x) => x.id);
+      if (openIds.length) base = updateClub(base, i, { slots: fillClub(base, i, pool, data.teams, { fill: openIds }).club.slots });
+    }
+    const ready = cpuBuild(base, pool, data.teams);
+    const cs = canStart(ready, pool);
+    if (!cs.ok) { g.toast(`Can't start yet: ${cs.problems[0]!.club} - ${cs.problems[0]!.issues[0]}`); return; }
+    commit(startSeason(ready, pool, data));
+    g.go("season");
+  };
+  const startCheck = canStart(save, pool);
+  const humanProblems = startCheck.problems.filter((p) => { const c = save.clubs.find((x) => x.name === p.club); return !!c && runs(save, c, g.account?.id); });
+  const friendsOpen = startCheck.problems.filter((p) => { const c = save.clubs.find((x) => x.name === p.club); return !!c?.human && !runs(save, c, g.account?.id); }).map((p) => p.club);
+
+  const slotFor = (c: Card) => Object.entries(club.slots).find(([, id]) => id === c.id)?.[0];
+  const fitting = (c: Card) => slots.filter((x) => fits(c, x));
+
+  return (
+    <div className="wrap">
+      <div className="spread" style={{ paddingTop: 16 }}>
+        <div className="row">
+          <Pennant color={club.color} abbr={club.abbr} />
+          <div>
+            <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{club.name}</h1>
+            <div className="muted small">{club.manager} · {parkName(club.park)}{club.home ? ` · ${club.home.name}${club.home.state ? `, ${club.home.state}` : ""}` : ""}</div>
+          </div>
+        </div>
+        <div className="row">
+          <label className="label" htmlFor="clubpick" style={{ margin: 0 }}>Club</label>
+          <select id="clubpick" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setSel(null); }} style={{ width: "auto", maxWidth: 260 }}>
+            {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
+          </select>
+          {mine && <button className="btn" onClick={() => setSettingsOpen(true)}>Club settings</button>}
+        </div>
+      </div>
+      {!build && <div className="note">The season has started: rosters are locked. Lineup and rotation changes are on My club.</div>}
+      {build && club.human && !mine && <div className="note">{club.manager} runs this club. You can look; only they can change it.</div>}
+      {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). You're looking; you can't change it.</div>}
+      {mine && <p className="muted" style={{ margin: "6px 0 0" }}>No clock, no deadline. Build at your own pace: sign, drop and swap as often as you like until the season starts. {s.pool.duplicates === "perClub" ? "Rivals can have the same players; you just can't carry one twice." : s.pool.duplicates === "perLeague" ? "Each player can be on one club only." : "Anything goes: even two seasons of one player."}</p>}
+
+      <div className="capbar" style={{ marginTop: 12 }} aria-label="Payroll and playing time">
+        <div><div className="k">Payroll</div><div className={`v ${pay > s.economy.cap ? "bad" : ""}`}>{money(pay)}</div><div className="s">of a {money(s.economy.cap)} {s.economy.capType} cap</div></div>
+        <div><div className="k">Left</div><div className={`v ${left < 0 ? "bad" : ""}`}>{money(Math.abs(left))}{left < 0 ? " over" : ""}</div><div className="s">{open.length ? `${money(Math.max(0, left) / open.length)} per open spot` : "Roster full"}</div></div>
+        <div><div className="k">Roster</div><div className="v">{slots.length - open.length}/{slots.length}</div><div className="s">{open.length ? `${open.length} open` : "Every spot filled"}</div></div>
+        {s.roster.minRealPa > 0 && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</div></div>}
+        {s.roster.minRealIp > 0 && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</div></div>}
+      </div>
+
+      <div className="room">
+        <section aria-label="Player search">
+          <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} onOpen={setCard} exclude={taken} only={only} room={room}
+            rowClass={(c) => (slotFor(c) ? "me" : whyNot(c) ? "off" : "")}
+            heading={<div className="tabs" role="tablist"><button role="tab" aria-selected="true">{selSlot ? `Players for ${selSlot.label}` : "All players"}</button></div>} />
+        </section>
+
+        <section aria-label="Your roster">
+          {mine && (
+            <div className="card flat" style={{ marginBottom: 12 }}>
+              <div className="spread"><b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Auto-fill</b><span className="help" style={{ margin: 0 }}>Fills only the open spots. Your picks stay.</span></div>
+              <div className="row" style={{ marginTop: 8 }}>
+                <select aria-label="Style" value={style} onChange={(e) => setStyle(e.target.value)} style={{ flex: "1 1 160px", width: "auto" }}>
+                  {STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}
+                </select>
+                <Seg label="Wildness" value={wild} onChange={setWild} options={WILD} />
+              </div>
+              <p className="help">{styleById(style).help}</p>
+              <div className="row">
+                <button className="btn go" onClick={fill} disabled={!open.length}>Fill {open.length || ""} open spot{open.length === 1 ? "" : "s"}</button>
+                <button className="btn warn" onClick={() => setAsk("clear")} disabled={!cards.length}>Clear roster</button>
+              </div>
+              {notes.length > 0 && <ul className="help" style={{ margin: "8px 0 0", paddingLeft: 18 }}>{notes.slice(0, 4).map((n) => <li key={n}>{n}</li>)}</ul>}
+            </div>
+          )}
+          {mine && <ShapeCard />}
+          {(["lineup", "bench", "rotation", "closer", "bullpen"] as const).map((grp) => {
+            const list = slots.filter((x) => x.group === grp);
+            if (!list.length) return null;
+            return (
+              <div key={grp}>
+                <div className="groupname">{GROUP_NAME[grp]}</div>
+                <div className="slots">
+                  {list.map((sl) => {
+                    const c = club.slots[sl.id] ? pool.byId.get(club.slots[sl.id]!) : undefined;
+                    return (
+                      <div key={sl.id} className={`slot ${c ? "" : "empty"} ${sel === sl.id ? "sel" : ""}`}>
+                        <span className="pos">{sl.label}</span>
+                        <button className="who" onClick={() => (c ? setCard(c) : mine && setSel(sel === sl.id ? null : sl.id))} aria-label={c ? `${c.name}, ${sl.label}: open card` : `Open spot ${sl.label}${mine ? ": find a player" : ""}`}>
+                          {c ? <><b><Hand bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
+                        </button>
+                        <span className="end">
+                          {c && <span className="price">{money(c.salary)}</span>}
+                          {mine && c && <button className="btn small icon" aria-label={`Find a replacement for ${sl.label}`} title="Replace" onClick={() => setSel(sl.id)}>⇄</button>}
+                          {mine && c && <button className="btn small icon warn" aria-label={`Drop ${c.name}`} title="Drop" onClick={() => commit(setSlot(save, idx, sl.id, null))}>✕</button>}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+          <div className="card flat" style={{ marginTop: 16 }}>
+            <b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Checklist</b>
+            <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }}>
+              {checks.map((x) => (
+                <li key={x.label} className={`note ${x.ok ? "ok" : x.hard ? "err" : "warn"}`} style={{ margin: "6px 0" }}>
+                  <b>{x.ok ? "✓" : x.hard ? "✗" : "!"} {x.label}</b><br /><span className="small">{x.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {build && (
+            <div className="board" style={{ marginTop: 16 }}>
+              <div className="px">Opening Day</div>
+              <p style={{ margin: "6px 0 10px" }}>{humanProblems.length ? `${humanProblems.map((p) => p.club).join(" and ")} ${humanProblems.length === 1 ? "isn't" : "aren't"} ready yet. Finish the checklist${humanProblems.length > 1 ? "s" : ""}, or let auto-fill do it.` : "Every club is legal. When you start, rosters lock for the season."}</p>
+              {friendsOpen.length > 0 && <p className="small muted" style={{ margin: "0 0 10px" }}>Still building: {friendsOpen.join(", ")}. {boss ? "If you start now, auto-fill finishes their open spots." : ""}</p>}
+              {boss
+                ? <button className="btn big" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season</button>
+                : <p className="small" style={{ margin: 0 }}>The commissioner starts the season. Your club saves as you go; keep building until then.</p>}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {card && (
+        <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}>
+          <PlayerCard card={card} settings={s} teams={data.teams} pool={pool} onPick={setCard} actions={mine ? <CardActions card={card} /> : undefined} />
+        </Sheet>
+      )}
+      {settingsOpen && <ClubSettings club={club} customParks={save.settings.parks.customParks && save.settings.parks.home !== "neutral"} onClose={() => setSettingsOpen(false)} onSave={(patch) => { commit(updateClub(save, idx, patch)); setSettingsOpen(false); }} others={save.clubs.filter((_, i) => i !== idx).map((c) => c.name)} />}
+      {ask === "clear" && <Confirm title="Clear the roster?" body="Every player leaves the club. You can rebuild or auto-fill right after." yes="Clear it" danger onYes={() => { commit(updateClub(save, idx, { slots: {} })); setAsk(null); }} onNo={() => setAsk(null)} />}
+      {ask === "start" && <Confirm title="Start the season?" body={<>Rosters lock for the whole season. {save.clubs.filter((c) => !c.human).length} CPU clubs will finish any open spots. {s.season.games} games, then the playoffs.</>} yes="Play ball" onYes={() => { setAsk(null); start(); }} onNo={() => setAsk(null)} />}
+    </div>
+  );
+
+  /** The club's roster split (D-104): pitchers vs bench bats, and how many start. */
+  function ShapeCard() {
+    const range = shapeRange(s), shape = rosterShape(s, club);
+    const pitchers = shape.rotation + shape.bullpen;
+    const set = (next: { pitchers: number; rotation: number }) => {
+      const r = reshape(club, s, pool, next);
+      if ("error" in r) { g.toast(r.error); return; }
+      commit(updateClub(save, idx, { shape: r.club.shape, slots: r.club.slots }));
+    };
+    const lineup = range.lineup, starts = Math.round(s.season.games / shape.rotation);
+    const w = (n: number) => `${(n / s.roster.active) * 100}%`;
+    return (
+      <details className="card flat shapecard" style={{ marginBottom: 12 }}>
+        <summary><b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Roster split</b> <span className="muted small">{lineup} starters · {shape.bench} bench · {shape.rotation} SP · {shape.bullpen} RP</span></summary>
+        <div className="split" aria-hidden="true">
+          <span className="s-l" style={{ width: w(lineup) }}>Lineup {lineup}</span>
+          <span className="s-b" style={{ width: w(shape.bench) }}>{shape.bench ? `Bench ${shape.bench}` : ""}</span>
+          <span className="s-r" style={{ width: w(shape.rotation) }}>SP {shape.rotation}</span>
+          <span className="s-p" style={{ width: w(shape.bullpen) }}>RP {shape.bullpen}</span>
+        </div>
+        <div className="stack" style={{ marginTop: 8 }}>
+          <Stepper label="Pitchers" value={pitchers} min={range.pitchers[0]} max={range.pitchers[1]} unit={() => `${shape.bench} bench bats`} onChange={(v) => set({ pitchers: v, rotation: Math.min(shape.rotation, v - 1) })} />
+          <Stepper label="Starting rotation" value={shape.rotation} min={range.rotation[0]} max={Math.min(range.rotation[1], pitchers - 1)} unit={() => `${starts} starts each`} onChange={(v) => set({ pitchers, rotation: v })} />
+        </div>
+        <p className="help">Spend your {s.roster.active} spots how you like{s.roster.maxPitchers > 0 ? ` (this league allows up to ${s.roster.maxPitchers} pitchers, the MLB rule)` : ""}. Workhorse starters and long relievers let you carry a short bullpen and more bats for pinch hitting, platoons and rest days. No spot is reserved for a backup catcher; the checklist warns you if you have none.</p>
+        {shape.rotation <= 4 && s.rules.fatigue && <p className="note warn small" style={{ margin: 0 }}>A {shape.rotation}-man rotation: starters often go on three days' rest, at about 85% of their usual length, and burn through their real innings faster.</p>}
+        {shape.bullpen <= 5 && <p className="note warn small" style={{ margin: "6px 0 0" }}>{shape.bullpen} relievers: with fatigue on, a few long games in a row can leave tired arms pitching. Long relievers help.</p>}
+      </details>
+    );
+  }
+
+  function CardActions({ card: c }: { card: Card }) {
+    const on = slotFor(c);
+    const why = whyNot(c);
+    if (on) return <><span className="tag">On your roster: {slots.find((x) => x.id === on)?.label}</span><button className="btn warn" onClick={() => { commit(setSlot(save, idx, on, null)); setCard(null); }}>Drop</button></>;
+    if (why) return <span className="note warn" style={{ margin: 0 }}>{why}</span>;
+    const fitsSel = selSlot && fits(c, selSlot);
+    const opens = fitting(c).filter((x) => !club.slots[x.id]);
+    const fulls = fitting(c).filter((x) => club.slots[x.id]);
+    const over = c.salary - (fitsSel && club.slots[selSlot!.id] ? pool.byId.get(club.slots[selSlot!.id]!)?.salary ?? 0 : 0) > left + 1e-9 && s.economy.capType === "hard";
+    return (
+      <div className="stack" style={{ width: "100%" }}>
+        {over && <div className="note warn" style={{ margin: 0 }}>He'd put you {money(c.salary - left)} over the cap. You can still sign him and make room later.</div>}
+        <div className="row">
+          {fitsSel && <button className="btn go" onClick={() => place(c, selSlot!.id)}>{club.slots[selSlot!.id] ? "Replace" : "Sign"} at {selSlot!.label}</button>}
+          {opens.filter((x) => x.id !== sel).slice(0, 4).map((x) => <button key={x.id} className="btn" onClick={() => place(c, x.id)}>Sign at {x.label}</button>)}
+          {!fitsSel && !opens.length && fulls.slice(0, 3).map((x) => <button key={x.id} className="btn" onClick={() => place(c, x.id)}>Replace {pool.byId.get(club.slots[x.id]!)?.name} ({x.label})</button>)}
+          {!fitting(c).length && <span className="muted">No spot on this roster fits him.</span>}
+        </div>
+      </div>
+    );
+  }
+}
+
+function ClubSettings({ club, onClose, onSave, others, customParks }: { club: ClubSave; onClose: () => void; onSave: (p: Partial<ClubSave>) => void; others: string[]; customParks: boolean }) {
+  const [name, setName] = useState(club.name);
+  const [ab, setAb] = useState(club.abbr);
+  const [color, setColor] = useState(club.color);
+  const [home, setHome] = useState(club.home);
+  const [park, setPark] = useState(club.park);
+  const err = validateClubName(name, others);
+  return (
+    <Sheet title="Club settings" onClose={onClose}>
+      <div className="stack">
+        <div><label className="label" htmlFor="cn">Club name</label><input id="cn" type="text" value={name} maxLength={32} onChange={(e) => { setName(e.target.value); setAb(makeAbbr(e.target.value)); }} />{err && <div className="note err">{err}</div>}</div>
+        <div><label className="label" htmlFor="ca">Scoreboard letters</label><input id="ca" type="text" value={ab} maxLength={4} onChange={(e) => setAb(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} style={{ maxWidth: 120 }} /></div>
+        <div>
+          <span className="label">Pennant</span>
+          <div className="row">{PENNANTS.map((_, i) => <button key={i} className="chip" aria-pressed={color === i} aria-label={`Color ${i + 1}`} onClick={() => setColor(i)}><Pennant color={i} abbr={ab} /></button>)}</div>
+        </div>
+        <HomeFields id="cs" home={home} park={park} onHome={setHome} onPark={setPark} customParks={customParks} />
+        <p className="note">Batting orders, platoons, the bench, rest days, the rotation and every in-game strategy are in the <b>Manager's office</b> (the Manager tab).</p>
+        <div className="row"><button className="btn go" disabled={!!err} onClick={() => onSave({ name: name.trim(), abbr: ab || makeAbbr(name), color, home, park })}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
+      </div>
+    </Sheet>
+  );
+}

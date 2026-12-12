@@ -1,0 +1,221 @@
+# Handoff: read this first
+
+You are picking up a historical baseball sim league. This file covers the
+vision, where things stand, how to work in this repo, and what to do first,
+in priority order. The owner is the product lead. You are the lead engineer
+and product partner: make sound calls, write them down, keep going.
+
+## The vision
+
+A web game where you draft real major-league player-seasons (1871 to now,
+Negro Leagues included) under a salary cap and play full simulated seasons
+against friends and CPU clubs. It should beat WhatIfSports SimLeague Baseball
+in every way.
+
+- **Main game: the Standard league.** 12 clubs, 162 games, 25-man rosters, a
+  salary cap, any real season of any player. It mirrors the WhatIfSports
+  format and should be far better. The "Peak season" league (internal mode
+  value `prime`, each player's best season) is a side mode.
+- **Real stats at the core,** regularized over years and eras so a 30-PA hot
+  streak or a 1884 workload doesn't break the game.
+- **Realistic sim, no meta.** Many builds, parks and strategies can win. A
+  little randomness.
+- **Look and feel:** retro baseball, retro baseball cards, retro 80s pixel
+  video games, and modern, fun and smooth. Distinctly human and artistic. Never
+  generic AI UI: no gradient blobs, no emoji. Mobile first. Dense, beautiful
+  stat tables (Savant / FanGraphs level). Great data visualization everywhere.
+- **Easy and deep.** Creating, inviting and joining a league is effortless.
+  Every league setting is customizable. Every control has inline help.
+  Consequences are shown before saving.
+- **Seasons and leagues are saved** and resumable, and the game is ready for
+  online multiplayer.
+
+## Hard rules
+
+- **Data:** Lahman (CC BY-SA 3.0), Retrosheet (its notice must be shown
+  prominently) and Chadwick (ODC-BY) only; see `DATA_LICENSE.md`. Do **not**
+  scrape Baseball-Reference, FanGraphs or any site whose terms forbid it.
+- **No MLB or team logos, no player photos, no real franchise names for user
+  clubs** (`packages/league` refuses them).
+- **No paid-entry cash contests.** Auth and payments stay stubbed until the
+  owner says otherwise.
+- **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
+  reproducible and pinned in `etl/sources.lock.json`.
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-106 so far; continue
+  the numbering). Keep `README.md` and the `docs/` files current.
+- **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
+  engine changes.
+- **Validation runs on every engine change** (`pnpm validate`) and in CI. Don't
+  regress it. Never skip or disable a test to get green.
+
+## Repo map
+
+| Path | What |
+|---|---|
+| `etl/` | Python ETL: fetch (checksum-locked), build the versioned dataset, checks and audits (`python3 -m etl.prime_etl.cli all`, about 4 minutes) |
+| `packages/engine` | TypeScript sim engine: odds-ratio plate-appearance model, era blending, park, platoon, home, fatigue, baserunning, bullpens, box scores, play-by-play. Seeded and deterministic. |
+| `packages/validation` | Season replays against reality, with an error report and gates |
+| `packages/draft` | Card pool, search ("1986 red sox"), auto-fill in 19 styles, lineups, sim value and pricing, playing-time rules (`usage.ts`) |
+| `packages/league` | Every league setting with help text, presets, validation with one-tap fixes, create/invite/join |
+| `packages/season` | Season simulator: schedule, CPU depth charts, daily manager (rest, rotation, bullpen), playing-time budgets, standings, JSON save/resume |
+| `packages/parks` | Ballpark builder model, SVG field, archetypes, "plays most like" |
+| `apps/web` | The playable game (D-097): Vite + React static app. New-league wizard, open draft room with the GM player browser, club, season with its calendar, live game, playoffs, stats and award races, park builder and park library, U.S. town picker; saves in IndexedDB. `pnpm --filter @prime/web data` exports the data, then `build` |
+| `design/canvas` | Design prototype boards (title screen, player card, draft board, box score and more) |
+| `design/park-builder` | Interactive park builder page (`npx tsx design/park-builder/build.ts`) |
+| `docs/` | `DESIGN.md` (tokens, type, rules), `SEASON.md`, `PARK_BUILDER.md`, `PARK_FACTORS.md`, `RATINGS.md`, `REGULARIZATION.md`, `VALUE_METRIC.md`, `LEAGUES.md`, `DRAFT.md`, `BALANCE.md`, `VALIDATION.md`, `GAME_DESIGN.md`, `PRODUCT.md`, `PLAN.md` |
+
+**Stack:** pnpm 10 monorepo, TypeScript strict, Vitest, tsx. Packages
+resolve each other's source through the `@prime/source` export condition.
+`apps/web` is a static single-page game today (D-097); the online server
+(Postgres, a typed ORM, a job queue, accounts) comes next and reuses its game code.
+
+## Setup
+
+```sh
+pnpm install
+pip install -r etl/requirements.txt
+pnpm etl            # builds data/build/<version>/ (git-ignored; ~135 MB download)
+python3 -m etl.prime_etl.cli places   # U.S. towns + weather (~250 MB download, 1 min)
+pnpm --filter @prime/web data && pnpm --filter @prime/web build   # the playable app in apps/web/dist
+pnpm typecheck && pnpm test
+pnpm validate       # engine vs real seasons
+pnpm --filter @prime/season bench -- --cap 1.25          # one real season
+npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 6   # balance by style
+```
+
+## Where things stand
+
+- **Data.** 117,786 playable player-seasons; dataset
+  `pl1-lahman2025-b2975ddb044d-45b8619d`. Park factors cover 3,181
+  major-league and 990 Negro Leagues park-seasons; 75% of Negro Leagues
+  plate appearances use a real or borrowed park (D-093). Fielding grades by
+  position (D-090) are on the cards; the engine doesn't use them yet.
+- **Cards.** True-talent regularization (D-049), 20-80 ratings (D-045), and
+  sim-value salaries (D-085/D-088).
+- **Engine.** Validated on 12 seasons from 1894 to 2025. Known misses: team
+  RS/RA RMSE (42/38 vs a target of 30), ERA MAE, home field.
+- **League settings.** Standard is the default (D-091/D-092): open draft with
+  no clock or deadline (rosters lock at the season start), rivals may share a player but a club can't carry one twice (D-096), 4,800 PA / 1,200 IP real minimums, playing-time cap 1.25.
+- **Season sim and stamina (D-094).** Fatigue on/off; per-card playing-time
+  budgets; priced shortfall; CPU fill meets the minimums. Open item: a priced
+  win buys about 0.5 real wins in the season sim (`docs/SEASON.md`).
+- **Park builder (D-095, D-099).** Physics model held to the real 1st-99th
+  percentile (or mild, or off); 11 archetypes; an unlimited park library in
+  the app; any U.S. town (83,134 places with real elevation and NOAA
+  game-time weather) or a made-up place, and a park orientation that turns
+  the town's wind into a field direction.
+- **Era translation (D-098).** Cards are translated outcome by outcome to a
+  league's environment, so dead-ball and Negro Leagues sluggers play great,
+  not cartoonish.
+- **Web app (D-097).** Playable end to end on one device: create (with home
+  towns and parks), draft with no clock, season, live games, playoffs,
+  stats, save codes. Balance open item: in the season sim the CPU style
+  spread is about 5 wins RMS at 16 seeds (Control, Pen, Stars lead; Speed,
+  Lefty trail), and priced value doesn't separate CPU clubs (D-102,
+  docs/BALANCE.md). The style tournament is 18 of 19 in band, spread .057.
+- **Standard as a GM game (D-100).** Real stats only on screen by default
+  (`draft.scouting`: stats / grades / full); full real lines, OPS+, ERA+,
+  FIP and bios on every card; a virtualized player browser with every stat
+  sortable and filterable; MLB 26-man rosters (13 pitchers at most), DH
+  toggle; a league calendar (scheduled N game days a day, or manual day /
+  week / month / rest); our own WAR, wRC+, OPS+, FIP, ERA+ from the league's
+  box scores, with award races. Open items: league scoring runs about 5.8
+  R/G; club WAR vs wins r = 0.70-0.77 until the sim plays defense.
+- **Many leagues and many seasons (D-101).** The My leagues hub (cards
+  with record, phase and next action; search, sort, rename, "new league like
+  this one", save codes), a local manager profile with a career, "Start
+  season N" with an archive in the save (v3), and a record book (champions,
+  all-time club lines, single-season records). Ideas backlog:
+  `docs/IDEAS.md`.
+- **Online and the manager (D-104 to D-109).** Per-club roster split with no
+  forced backup catcher; an in-game manager in the engine (pinch hitters and
+  runners, defensive subs, matchup relievers, IBB) and team defense from the
+  fielding grades; the Manager's office (philosophies, lineups vs R/L,
+  platoons, bench orders, rest, rotation, bullpen roles); online leagues on
+  Supabase with email-and-password accounts, invite links and codes and live
+  sync (`docs/ONLINE.md`, `supabase/schema.sql`); a help hub; park art v3 and
+  the live game in the home park; Manager of the Year from beating the
+  projection. Deploys to GitHub Pages from `main` (`.github/workflows/pages.yml`).
+  Balance open item: closer leverage is 1.8 in the engine and unpriced
+  (D-108); Stars, Pen and Contact lead the CPU styles by up to 15 wins at 8
+  seeds; priced value doesn't predict club wins (r about -0.1 to -0.2).
+- **Not built yet:** chat, server-run scheduled sims, trades, waivers, AAA,
+  injuries, Hall of Fame.
+
+## Priorities, in order
+
+### 1. Make the park builder much better
+- Even better visuals: a richer field and stadium drawing (stands, scoreboard,
+  skyline, lights, day/night), smooth and pixel-art touches, true to
+  `docs/DESIGN.md`.
+- More, and more interesting, customizations: more fence points, wall
+  segments and shapes, bullpens in play, terraces and hills, a roof that opens
+  by weather, seating that blocks the wind, unusual walls.
+- **The "held to history" limits become a league option:** on, mild or off.
+  Today `parks.customParkLimit` has "realRange" and "mild"; add "off" and make
+  the model respect it. With limits off, extreme parks must still be
+  numerically sane in the engine (rates stay valid probabilities).
+- **Pick a city: any U.S. city, town or ZIP code.** Fill in elevation and
+  climate (game-time temperature, humidity, prevailing wind) from an openly
+  licensed source: check terms first and pin a versioned snapshot in the ETL;
+  no scraping. Census gazetteer places and ZIP areas plus a climate-normals
+  dataset are likely candidates.
+
+### 2. Fix the Standard league draft
+Standard means **unlimited time to build your team**: no clock, no timed
+online snake. Pick players, drop them, swap them and change things as much as
+you like until the season starts, within the cap and roster rules, the way
+WhatIfSports works.
+- Set Standard's draft to the open draft with no deadline. The "lock" is the
+  season start, or a commissioner's date if the league sets one.
+- Snake, auction and timed drafts stay as league options, not the default.
+- Update `packages/league` (`draft.openHours` = 0 means no deadline), the
+  presets, the consequences text, the tests and `docs/LEAGUES.md`.
+
+### 3. Keep raising the look, feel and UX
+Retro baseball meets retro baseball cards meets 80s pixel games meets modern
+fun. Follow and extend `docs/DESIGN.md`:
+- paper and scoreboard-green palette with amber numerals;
+- Big Shoulders Display, Silkscreen, IBM Plex Sans Condensed / Mono, VT323;
+- hard 2px ink borders and offset shadows;
+- 44px touch targets and 4.5:1 contrast.
+
+Be creative, artistic and human. No generic AI look.
+
+### 4. Get it ready for online play
+Build `apps/web` (Next.js), accounts (stubbed provider is fine), Postgres
+persistence, and a job queue for scheduled sims (the league's sim hours).
+Create, invite by link or code, join, chat, and live standings.
+
+### 5. Saves
+Every league and season persists and resumes exactly. The season state is
+already plain JSON (`packages/season`, tested). Store it with versioned
+migrations.
+
+### 6. Audit everything and improve
+- **Every player, park, stat and rating:** extend the ETL audit gates
+  (`etl/prime_etl/audit.py`, `docs/DATA_AUDIT.md`).
+- **The sim:** close the validation misses.
+- **The balance engine:** fix the sim-value vs season-sim slope; rerun
+  `pnpm balance:styles` and `style-check.ts`.
+- **The engine:** use the fielding grades (balls-in-play defense) and take
+  defense out of pitcher cards.
+
+### 7. Stamina and the WhatIfSports comparison
+Keep refining fatigue and playing-time rules against how WhatIfSports handles
+them, using its public player guide and FAQ, read but not scraped. Tune with
+the season benches, not by feel.
+
+### 8. Optimize everything
+- Performance: about 12-14k games per second today; a 162-game, 12-club season
+  takes about 1 second.
+- Bundle size, mobile smoothness, accessibility, test coverage.
+
+## How to work
+
+- Small, verified steps. After any change: `pnpm typecheck`, `pnpm test`, and
+  `pnpm validate` if the engine changed.
+- Run the ETL if the data changed. Audit failures block a build.
+- Write the why in `DECISIONS.md`. Update the docs you touched.
+- Prefer measured tuning (benches, validation, seeded seasons) over guesses,
+  and report numbers honestly, including misses.

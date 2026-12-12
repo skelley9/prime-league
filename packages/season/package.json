@@ -1,0 +1,26 @@
+{
+  "name": "@prime/season",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Season simulator: schedule, playing-time budgets, rest and fatigue between games, the CPU manager's daily lineup, rotation and bullpen, standings and stats.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@prime/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "bench": "tsx --conditions @prime/source bench/real-season.ts"
+  },
+  "dependencies": {
+    "@prime/draft": "workspace:*",
+    "@prime/engine": "workspace:*"
+  }
+}

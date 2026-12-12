@@ -1,0 +1,27 @@
+{
+  "name": "prime-league",
+  "private": true,
+  "description": "Historical baseball simulation league: draft real player-seasons, manage, simulate.",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "etl": "python3 -m etl.prime_etl.cli all",
+    "validate": "pnpm --filter @prime/validation run validate",
+    "validate:quick": "pnpm --filter @prime/validation run validate -- --suite quick",
+    "bench": "pnpm --filter @prime/engine run bench",
+    "exhibition": "pnpm --filter @prime/validation exhibition",
+    "autofill": "pnpm --filter @prime/draft autofill",
+    "balance:styles": "pnpm --filter @prime/validation balance:styles"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.0"
+  }
+}

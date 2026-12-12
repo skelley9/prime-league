@@ -1,0 +1,143 @@
+/**
+ * Presets: a whole league in one tap. Creating a league is three steps
+ * (pick a preset, name it, invite people); every preset is a starting point
+ * the commissioner can change field by field, and the screen shows what was
+ * changed from it.
+ */
+import { DEFAULTS, withDefaults, type DeepPartial, type LeagueSettings } from "./settings.js";
+
+export interface Preset {
+  id: string;
+  name: string;
+  /** One line on the preset card. */
+  tagline: string;
+  /** Two or three lines: what playing it is like. */
+  pitch: string;
+  /** Rough time to a finished season at its default pace. */
+  length: string;
+  over: DeepPartial<LeagueSettings>;
+}
+
+export const PRESETS: Preset[] = [
+  {
+    id: "standard",
+    name: "Standard",
+    tagline: "The full season. Any player, any year, 162 games.",
+    pitch: "Twelve clubs draft from every real season since 1871, Negro Leagues included. Rosters follow MLB: 26 players, at most 13 of them pitchers, a designated hitter (or turn it off). A legal club covers all eight positions and its real seasons add up to 4,800 plate appearances and 1,200 innings. You scout from the real stats, like a GM. Build your club at your own pace: add, drop and swap players as often as you like until the season starts. Rival clubs can take the same player; you can't carry him twice. Then a 162-game season and a playoff.",
+    length: "About 8 weeks",
+    over: {},
+  },
+  {
+    id: "peak",
+    name: "Peak League",
+    tagline: "Every player once, at his best season.",
+    pitch: "Each career becomes one card: the player's peak season, and each player goes to one club only. 11,261 careers of 100+ games, a snake draft with no clock (you're told when it's your turn), 26-man rosters and a six-club playoff.",
+    length: "About 8 weeks",
+    over: {
+      pool: { mode: "prime", minCareerGames: 100, minSeasonAb: 0, minSeasonIp: 0, duplicates: "perLeague" },
+      roster: { active: 26, minPositionPlayers: 13, minPitchers: 13, minRealPa: 0, minRealIp: 0 },
+      draft: { type: "snake", pickClock: 0 },
+      playoffs: { teams: 6, rounds: [3, 5, 7], byes: 2 },
+    },
+  },
+  {
+    id: "quick",
+    name: "Quick Play",
+    tagline: "Draft tonight, champion in two weeks.",
+    pitch: "Eight clubs, a 40-game season at four sim days a day, a short playoff. Build your club tonight: the open draft locks after 24 hours.",
+    length: "About 2 weeks",
+    over: {
+      basics: { teams: 8, humanSeats: 8, divisions: 0 },
+      draft: { type: "open", openHours: 24 },
+      season: { games: 40, simsPerDay: 4, simHours: [9, 13, 17, 21], seriesLength: 2, allStarBreak: false },
+      playoffs: { teams: 4, rounds: [3, 5], byes: 0 },
+      moves: { tradeDeadline: 0.5 },
+    },
+  },
+  {
+    id: "dynasty",
+    name: "Dynasty",
+    tagline: "A league that lasts for years.",
+    pitch: "Keep five players each spring; draft the rest again in a snake in reverse order of the standings, each player to one club. Kept players age into their next real season and kept salaries rise 10%. Awards, records and a Hall of Fame build a real history.",
+    length: "Seasons of about 8 weeks, forever",
+    over: {
+      dynasty: { on: true, keepers: 5, keeperRaise: 0.1, agingCards: true },
+      pool: { duplicates: "perLeague" },
+      draft: { type: "snake", pickClock: 0, order: "reverseStandings" },
+      roster: { reserve: 5 },
+    },
+  },
+  {
+    id: "deadball",
+    name: "Dead Ball Era",
+    tagline: "1901-1919. Bunts, steals and Walter Johnson.",
+    pitch: "Only seasons from 1901 to 1919, played in 1908's environment with no DH. Speed and contact rule; a 10-homer season leads the league.",
+    length: "About 8 weeks",
+    over: {
+      pool: { yearFrom: 1901, yearTo: 1919 },
+      rules: { dh: false, environment: "season", environmentYear: 1908 },
+      economy: { cap: 180 },
+    },
+  },
+  {
+    id: "golden",
+    name: "Golden Age",
+    tagline: "1920-1960, integrated: the Negro Leagues meet the majors.",
+    pitch: "Ruth and Gibson, Paige and Grove, Williams and Charleston. Seasons from 1920 to 1960, the Negro Leagues included, in 1930's high-scoring world.",
+    length: "About 8 weeks",
+    over: {
+      pool: { yearFrom: 1920, yearTo: 1960 },
+      rules: { dh: false, environment: "season", environmentYear: 1930 },
+    },
+  },
+  {
+    id: "hardcore",
+    name: "Hall of Fame Difficulty",
+    tagline: "Tight cap, real wear and tear, smart rivals.",
+    pitch: "A $160M cap, injuries and fatigue on, playing-time capped at each card's real season (so the real-volume minimums rise to 5,600 PA and 1,350 innings), and Hall of Fame CPU clubs filling every empty seat.",
+    length: "About 8 weeks",
+    over: {
+      basics: { cpuDifficulty: "hof" },
+      economy: { cap: 160 },
+      rules: { injuries: true, fatigue: true },
+      // At 100% of real playing time the minimums have to cover a whole season themselves.
+      roster: { minRealPa: 5600, minRealIp: 1350 },
+      season: { usageCap: 1.0 },
+    },
+  },
+  {
+    id: "solo",
+    name: "Solo Season",
+    tagline: "You against 11 CPU clubs. No waiting on anyone.",
+    pitch: "Build your club at your own pace while the CPU clubs draft in an instant, then sim a day, a week or the whole season whenever you press play.",
+    length: "As fast as you like",
+    over: {
+      basics: { humanSeats: 1, visibility: "private", cpuDifficulty: "pro" },
+      season: { advance: "manual", simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },
+      social: { chat: false },
+    },
+  },
+];
+
+export const PRESET_BY_ID = new Map(PRESETS.map((p) => [p.id, p]));
+
+export function fromPreset(id: string, name = ""): LeagueSettings {
+  const p = PRESET_BY_ID.get(id);
+  if (!p) throw new Error(`unknown preset ${id}`);
+  const s = withDefaults(p.over, DEFAULTS);
+  s.basics.name = name;
+  return s;
+}
+
+/** Settings that differ from a preset, as [path, preset value, current value]. */
+export function changedFrom(s: LeagueSettings, presetId: string): [string, unknown, unknown][] {
+  const base = fromPreset(presetId, s.basics.name);
+  const out: [string, unknown, unknown][] = [];
+  for (const [section, vals] of Object.entries(s)) {
+    for (const [k, v] of Object.entries(vals as Record<string, unknown>)) {
+      const b = (base as unknown as Record<string, Record<string, unknown>>)[section]![k];
+      if (JSON.stringify(b) !== JSON.stringify(v)) out.push([`${section}.${k}`, b, v]);
+    }
+  }
+  return out;
+}

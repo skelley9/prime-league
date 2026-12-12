@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rng > pins the stream so cross-platform replays stay identical 1`] = `
+[
+  2969433802,
+  3952706974,
+  3528375381,
+]
+`;

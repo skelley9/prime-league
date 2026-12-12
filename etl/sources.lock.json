@@ -1,0 +1,215 @@
+{
+  "files": {
+    "census/2024_Gaz_cousubs_national.zip": {
+      "bytes": 1491107,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "5b9404979bdd978f6eaf6b37dc2bd995f9aedbdbfac1fe7c98c407bc1a337f75",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_cousubs_national.zip"
+    },
+    "census/2024_Gaz_place_national.zip": {
+      "bytes": 1221402,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "cf262fc92b2326f7a8c62a89d156a60eb17d64d6d35f7a62310c43bb08972c06",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip"
+    },
+    "census/2024_Gaz_zcta_national.zip": {
+      "bytes": 1013803,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "7b85c04a131672f58b38a950eb82855d5fd4054f0bd9bc3f69aa28897a714e3d",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"
+    },
+    "census/sub-est2024.csv": {
+      "bytes": 7087080,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "af9cd4835c93552a2161fc88bf4d7aa31e81b4f16f7457980b95295cf91e49e9",
+      "url": "https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/cities/totals/sub-est2024.csv"
+    },
+    "chadwick/people-0.csv": {
+      "bytes": 4271763,
+      "license": "ODC-BY 1.0",
+      "sha256": "e8836c40889a5ed598c38768ea89a3bee48cce1ce60f9b65f6e5c3faae8fce96",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-0.csv"
+    },
+    "chadwick/people-1.csv": {
+      "bytes": 4278019,
+      "license": "ODC-BY 1.0",
+      "sha256": "0980bde52cc8250de13b4494306f3bfc03f8c31c9c9ec932a51ee85b7f54232d",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-1.csv"
+    },
+    "chadwick/people-2.csv": {
+      "bytes": 4244330,
+      "license": "ODC-BY 1.0",
+      "sha256": "84f7ba43f41935159ae3cbc4ef6bf65e595aecd8f2e49ca081d570a00431c875",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-2.csv"
+    },
+    "chadwick/people-3.csv": {
+      "bytes": 4276476,
+      "license": "ODC-BY 1.0",
+      "sha256": "e784bd70ef7c89f5864d2dac1a847b8f2bffbaea792de2eb83f5a40884e437b6",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-3.csv"
+    },
+    "chadwick/people-4.csv": {
+      "bytes": 4267416,
+      "license": "ODC-BY 1.0",
+      "sha256": "654cc9346656cc5801a661d928f5e46247f75816ad91c4d627b49a3582002dfa",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-4.csv"
+    },
+    "chadwick/people-5.csv": {
+      "bytes": 4275627,
+      "license": "ODC-BY 1.0",
+      "sha256": "4ea551119893908d057b60cd30e1ac789bff32bb5ceef5dd9879797fa54db39b",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-5.csv"
+    },
+    "chadwick/people-6.csv": {
+      "bytes": 4248934,
+      "license": "ODC-BY 1.0",
+      "sha256": "5808e9cb345cb1f45ab830141feb69b801e06f6902ab5472cfcf9a7a97baeb0c",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-6.csv"
+    },
+    "chadwick/people-7.csv": {
+      "bytes": 4277585,
+      "license": "ODC-BY 1.0",
+      "sha256": "37fd5d0eae133369523597aadd65b28daab2b2497f833e3c90d345f55d1b12ea",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-7.csv"
+    },
+    "chadwick/people-8.csv": {
+      "bytes": 4235549,
+      "license": "ODC-BY 1.0",
+      "sha256": "229bfd7d130350beb7eaf56ef485f9c164e18bd325917836c86aa219b137a9a8",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-8.csv"
+    },
+    "chadwick/people-9.csv": {
+      "bytes": 4256676,
+      "license": "ODC-BY 1.0",
+      "sha256": "47d2e4b0e325af949a8db5c93b0d40101ee004800c938507b13519d000d63579",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-9.csv"
+    },
+    "chadwick/people-a.csv": {
+      "bytes": 4319000,
+      "license": "ODC-BY 1.0",
+      "sha256": "11273c3ccf690b01430ea94e48cd4c8a5ab496e16b1a5213506d6ecbbbece890",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-a.csv"
+    },
+    "chadwick/people-b.csv": {
+      "bytes": 4284972,
+      "license": "ODC-BY 1.0",
+      "sha256": "7d70e52787209621f5209e3da989e0d398d0467d4a68c4a84e42322334540821",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-b.csv"
+    },
+    "chadwick/people-c.csv": {
+      "bytes": 4266441,
+      "license": "ODC-BY 1.0",
+      "sha256": "180aed099ccfb23fa8a70da5698bc25470392b28f8c01113687e09d2e6877543",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-c.csv"
+    },
+    "chadwick/people-d.csv": {
+      "bytes": 4294578,
+      "license": "ODC-BY 1.0",
+      "sha256": "9ee6d5371b3e3228c584af599cf977ecfe77a252ac7d66dd9ef8d4a1824e3451",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-d.csv"
+    },
+    "chadwick/people-e.csv": {
+      "bytes": 4263921,
+      "license": "ODC-BY 1.0",
+      "sha256": "7dec37e6c5a9a9569f98204bfc41b41d19b19f704484fba193be5877b2798b7d",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-e.csv"
+    },
+    "chadwick/people-f.csv": {
+      "bytes": 4334022,
+      "license": "ODC-BY 1.0",
+      "sha256": "e83fbf90393a94c66ac6969db70bb40fcb50b5fa423b20b87149e3953c860803",
+      "url": "https://raw.githubusercontent.com/chadwickbureau/register/master/data/people-f.csv"
+    },
+    "lahman/Appearances.csv": {
+      "bytes": 7833413,
+      "license": "CC BY-SA 3.0",
+      "sha256": "4aa1883276a86b9b8ceaa08b3d030044d187766fb758fc973ec12d3a24f6fe08",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084267195632"
+    },
+    "lahman/Batting.csv": {
+      "bytes": 7999073,
+      "license": "CC BY-SA 3.0",
+      "sha256": "007551e2fe3072aff396a8573de61dceabe14dbf8de20038c8b60e2abe16978f",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084272468053"
+    },
+    "lahman/Fielding.csv": {
+      "bytes": 8767478,
+      "license": "CC BY-SA 3.0",
+      "sha256": "0b4dc11fab05f59fd281ea716c9b1f9ead3fe6b838a33914998d1727d31e0135",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084272585201"
+    },
+    "lahman/HomeGames.csv": {
+      "bytes": 178043,
+      "license": "CC BY-SA 3.0",
+      "sha256": "40b73165b9b38c55ccedab05841982ec8eaa5316b61a79adab3ff5ae13d264c3",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084264259926"
+    },
+    "lahman/Parks.csv": {
+      "bytes": 22638,
+      "license": "CC BY-SA 3.0",
+      "sha256": "788dfee98c41e80d95e7bbbe1a90a8be2aa6d958701433ab896f9747384f992b",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084275487842"
+    },
+    "lahman/People.csv": {
+      "bytes": 3223128,
+      "license": "CC BY-SA 3.0",
+      "sha256": "9ee97110fc88b2c4ad72684577d696875035049e74a45cb93238458df8563c58",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084263017537"
+    },
+    "lahman/Pitching.csv": {
+      "bytes": 5112472,
+      "license": "CC BY-SA 3.0",
+      "sha256": "dbbe1baeb0a0fd81c1843a19eb4967e3d86c073fbe51bf96581bfd9faae35951",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084261668691"
+    },
+    "lahman/Teams.csv": {
+      "bytes": 701384,
+      "license": "CC BY-SA 3.0",
+      "sha256": "0e7afdd8b837d0edaca770a28817eec6613bd8255979c1be6e3f5827f4b88fd6",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084266946255"
+    },
+    "lahman/TeamsFranchises.csv": {
+      "bytes": 5610,
+      "license": "CC BY-SA 3.0",
+      "sha256": "fc58735a8f767f11c27bccbbee38ea850a00e27c0216fb2a60cc4185a99bf398",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084266696141"
+    },
+    "lahman/readme2025.txt": {
+      "bytes": 47976,
+      "license": "CC BY-SA 3.0",
+      "sha256": "b5e8251deebce363d583cd94bddd6fd134c6589ecfc64e13f11f8ba0dcd09e3a",
+      "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084259918153"
+    },
+    "noaa/ghcnd-stations.txt": {
+      "bytes": 11441526,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "c0269123866a93632092b211a78aa8263a48ebcf8636e361b80351d1b6822056",
+      "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt"
+    },
+    "noaa/hourly_by_station.tar.gz": {
+      "bytes": 232303441,
+      "license": "Public domain (U.S. Government work)",
+      "sha256": "57cc42fda0b8fa02764999c9fd2377948af03b1d22518eb6fcac1adfe54a4552",
+      "url": "https://www.ncei.noaa.gov/data/normals-hourly/1991-2020/archive/us-climate-normals_1991-2020_v1.0.0_hourly_multivariate_by-station_c20210423.tar.gz"
+    },
+    "retrosheet/biodata.zip": {
+      "bytes": 1430600,
+      "license": "Retrosheet notice",
+      "sha256": "d1ee712a17d079b5c27e58d7cfc636ee77bc78222ae8f4c4b790ebc9e58cbba5",
+      "url": "https://www.retrosheet.org/downloads/biodata.zip"
+    },
+    "retrosheet/gl1871_2025.zip": {
+      "bytes": 34280338,
+      "license": "Retrosheet notice",
+      "sha256": "5d596ac912c1c02dcc5604bd858acd52eaaff5edbbdfdd4359bc0f44eec2f40d",
+      "url": "https://www.retrosheet.org/gamelogs/gl1871_2025.zip"
+    },
+    "retrosheet/negroleagues.zip": {
+      "bytes": 8630305,
+      "license": "Retrosheet notice",
+      "sha256": "0104eb9bf8fccedd79d69c19d551f6ef3f6c06babe07a7be7ddf6d9943c26f20",
+      "url": "https://www.retrosheet.org/downloads/negroleagues.zip"
+    }
+  },
+  "updated": "2026-12-12"
+}

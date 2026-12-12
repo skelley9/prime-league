@@ -1,0 +1,41 @@
+{
+  "suite": "full",
+  "years": [
+    1894,
+    1908,
+    1912,
+    1927,
+    1930,
+    1950,
+    1968,
+    1987,
+    2000,
+    2019,
+    2023,
+    2025
+  ],
+  "reps": 10,
+  "seed": "validation",
+  "dataset": "pl1-lahman2025-75eb073d28bb-c11a08ba",
+  "created": "2026-12-11T22:53:45.066Z",
+  "summary": {
+    "league.rpgErrPct": 1.7742239960891348,
+    "league.kErrPct": 2.960799132324096,
+    "league.bbErrPct": 0.7462840092159313,
+    "league.hrErrPct": 4.759830541177887,
+    "team.rsRmse162": 41.951061318937306,
+    "team.raRmse162": 37.271390622435234,
+    "team.wpctRmse": 0.04109123185546309,
+    "batters.obpMae": 0.005987545101966539,
+    "batters.slgMae": 0.010790549695414486,
+    "pitchers.eraMae": 0.5557553511919952,
+    "pitchers.ra9Mae": 0.43955798560295056,
+    "league.sbRatio": 0.8988734469206371,
+    "league.shRatio": 0.9599986719331262,
+    "league.gidpRatio": 0.9975251876409698,
+    "league.homeWinPctSim": 0.5138877336388966,
+    "dist.runsSdErrPct": 3.1715850059867248,
+    "dist.shutoutErrPts": 0.5437269147326148,
+    "dist.oneRunErrPts": 2.2013527600696503
+  }
+}

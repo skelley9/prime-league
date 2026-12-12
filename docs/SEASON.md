@@ -1,0 +1,201 @@
+# The season: schedule, playing time, stamina (D-094)
+
+`packages/season` plays a league's whole season with the engine. It handles the
+schedule, depth charts, who starts each day, rest and fatigue, and a
+playing-time budget for every card. It also keeps standings and season totals.
+The whole state is plain JSON, so a season can be stored after any day and
+resumed exactly (tested).
+
+```
+createSeason(clubs, settings, seed)  ->  state
+simDays(state, { days, context })     ->  state (plays the next N days)
+table(state)                          ->  standings with games behind
+runSeason(...)                        ->  a whole season in one call
+```
+
+## The question this answers
+
+> Will a 900-PA season or a hot 30-PA season be unfairly good?
+
+The answer has three parts. Each fixes a different half of the problem.
+
+1. **Talent: every card is regularized** (D-041, D-049). A 30-PA hot streak is
+   shrunk toward the player's neighboring seasons and then toward average. The
+   less we saw, the harder it is shrunk. So a .450 hitter in 30 PA plays like
+   the hitter he probably was, not like a .450 hitter. This was already true.
+
+2. **Volume: every card has a playing-time budget.** Talent alone is not enough.
+   A regularized 30-PA card can still be a good hitter, and without limits he
+   would play 162 games, which the real player never did. With the league's
+   playing-time cap, a card may play its real workload:
+   - converted to a 162-game pace, so a 60-game Negro Leagues season or a
+     60-game 2020 season is not punished;
+   - capped at 750 PA and 260 innings, so a 1884 workload is not either;
+   - multiplied by the cap (Standard: 1.25, so 25% over the real season);
+   - scaled to the league's schedule.
+
+   | Card | Real | Budget at 162 games, cap 1.25 |
+   |---|---:|---:|
+   | Everyday player | 650 PA | 812 PA (plays every day) |
+   | 900-PA leadoff man (19th century) | 750 PA cap | 937 PA |
+   | Half-time platoon bat | 300 PA | 375 PA (about 88 starts) |
+   | 30-PA call-up | 30 PA | 37 PA (about 9 starts) |
+   | Workhorse starter | 260 IP cap | 325 IP |
+   | 70-inning reliever | 70 IP | 87 IP |
+
+   A 900-PA season gains nothing past the cap: its rates are its rates, and the
+   card can't play more than every game.
+
+3. **Price: a card costs what it can actually give a club.** With a cap on,
+   sim value counts only the share of a full job the card's budget fills. It
+   also charges for the rest of that job. A 25-man roster has no free
+   replacement waiting: the missing time goes to a bench bat or a tired arm
+   playing past his own budget. That charge is `SHORTFALL` wins per full
+   season of a job (hitters 2, starters 3, relievers 1.5; see the calibration
+   below). So a 30-PA card
+   with an MVP-level rate is priced near the minimum, as a pinch hitter. An
+   everyday regular keeps his full price.
+
+The 30-PA card is still useful, as a pinch hitter or a platoon bat for a week.
+He just isn't a free MVP, and he isn't worthless either.
+
+## Playing time in the game
+
+**The manager.** Each day the manager fills the depth chart from who is
+available (`planDay`):
+
+- **Budget.** A part-timer starts in proportion to his budget, spread over the
+  season. He doesn't start while he is ahead of pace, and never past his budget
+  while anyone else can play the spot. Pinch and platoon use comes out of the
+  same budget.
+- **Soft cap.** When no one else can play a spot, the player goes past his
+  budget and plays tired: about 10% worse (more strikeouts, fewer walks, hits
+  and homers; mirrored for a pitcher). The log notes it. Drafting a thin bench
+  or thin bullpen therefore costs games, not legality.
+- **Platoons.** A bench bat replaces the starter against a pitcher's hand only
+  when he is clearly better that day (a win per 162 games).
+
+**Roster minimums.** Standard keeps the familiar 4,800 real PA and 1,200 real
+innings. They are counted at a 162-game pace, so short-schedule seasons are
+not punished. At a 125% cap they cover a season: 4,800 × 1.25 = 6,000 PA
+against the roughly 6,200 a club bats in 162 games, and 1,500 innings against
+1,458. Validation warns when the minimums and the cap can't cover a season,
+and offers the cap that would. Hall of Fame Difficulty plays at 100% of real
+playing time, so its minimums rise to 5,600 PA and 1,350 innings.
+
+**CPU clubs** draft to the same rules:
+- Auto-fill meets the minimums. It swaps in the cards that add the most real
+  playing time for the least value until the club is legal, and its upgrades
+  never drop the club below a minimum.
+- A style's lean counts only for the share of the job a card can fill. A
+  30-PA slugger brings his power to a week of games, not a season.
+- A reliever stretched into the rotation is valued at half, as a starter in
+  relief always was.
+
+## Stamina and fatigue (on/off)
+
+`rules.fatigue` is a league setting, on in Standard.
+
+- **Starters** need four days of rest for a full start. On three days' rest
+  one can go at 85% of his usual length, if no one else is rested. Otherwise
+  the longest-rested reliever makes a spot start of 3 to 5 innings. Each
+  card's stamina, its real innings per start, sets how deep he goes (D-085),
+  and the engine's hook takes over from there.
+- **Relievers** are unavailable after 30+ pitches yesterday, after pitching on
+  each of the last two days, or after 60+ pitches in three days. The engine
+  picks among the rest by role. A reliever ahead of his budget's pace is used
+  less within his role.
+- **Position players** need days off: catchers after six straight starts,
+  everyone else after eighteen. An off day counts as rest.
+
+With fatigue off nobody needs rest, a pure ratings game. With the cap at 0
+nobody runs out of playing time. The two switches are independent. "No cap,
+no fatigue" is the classic tabletop game where cards play every day.
+
+## Schedule
+
+`makeSchedule` builds a balanced schedule for any number of clubs (odd counts
+get a bye each round). It works in series of the league's length, alternates
+home and away, plays one game per club per day, and adds an off day after
+every two series. Home games differ by at most one between clubs.
+
+## The calendar (D-100)
+
+A scheduled league plays one game day at each sim time, `simsPerDay` a day
+([apps/web/src/game/clock.ts](../apps/web/src/game/clock.ts)). The save keeps
+`clock: { start, done }`: when the calendar started and how many sim times
+have been played. Opening the league (and every 30 seconds while it is open)
+plays `slotsBetween(start, now, simHours) - done` game days, then playoff days.
+Buttons still play a day, a week, a month or the rest at once. Paces offered
+in one tap: Real season (1 a day), Three a day, A week a day (7), Every hour
+(24), or Manual.
+
+## League analytics (D-100)
+
+Every number on the Stats page comes from this league's own box scores
+([apps/web/src/game/analytics.ts](../apps/web/src/game/analytics.ts)):
+
+- **Batting runs**: linear weights (BB .33, HBP .34, 1B .47, 2B .78, 3B 1.09,
+  HR 1.40) with the value of an out fit so the league's total equals its
+  runs; above average they sum to zero in any run environment.
+- **Park factors**: each club's home runs per game over its road runs per
+  game, regressed toward neutral by home games / (home games + 81), applied
+  half home, half road.
+- **wOBA** (scaled to league OBP), **wRC+** and **OPS+** (park-adjusted).
+- **FIP** with the league's constant, **ERA+**, **FIP-**, LOB%, BABIP.
+- **WAR**, FanGraphs-style, sized to the league: 1,000 WAR per 2,430 games,
+  57% to hitters; runs per win = 9 x R/IP x 1.5 + 3. Hitters: batting +
+  stolen-base runs + positional adjustment + replacement. Pitchers: FIP-based
+  with a dynamic runs per win and replacement at .12 (starters) / .03
+  (relievers) wins per nine. There are no fielding runs, because the sim
+  doesn't play defense yet.
+- **Award races**, live all season: MVP (WAR, nudged a tenth of a win per 100
+  points of the club's winning percentage), Cy Young (half FIP WAR, half
+  runs-allowed WAR), Reliever of the Year, Rookie of the Year (cards from a
+  player's debut season), the Time Traveler Award (best card from 1919 or
+  before), Silver Sluggers by position, the Triple Crown, Manager and
+  Executive of the Year.
+
+Measured over three seeded Standard seasons (`m1`-`m3`): total WAR is 0.965,
+0.968 and 0.970 of the 1,000-per-2,430 target, with 55% to hitters; runs per
+win 11.7-12.0; park factors 0.83-1.22. Club WAR correlates with wins at
+r = 0.70-0.77, lower than real MLB, because the sim has no fielding yet and a
+season's luck is included. MVP winners had 10.0-13.0 WAR in a league scoring
+5.7-6.0 runs a game.
+
+## Checks
+
+- Unit tests (`packages/season/test`): schedule balance for 4, 7 and 12 clubs;
+  budgets; a 30-PA star capped against uncapped; starters on short rest under
+  5% of starts; no reliever three days running; catchers rest; R/G in range;
+  JSON resume equals a straight run; better clubs finish higher.
+- `packages/draft/test/usage.test.ts`: budgets, pace scaling, the shortfall
+  charge, hitters' mop-up innings not charged, and auto-fill meeting the
+  minimums.
+- `bench/real-season.ts` plays a full season on the real pool with
+  auto-filled clubs. It prints scoring, the most-used players against their
+  budgets, and how often a manager had to break a rule.
+- `bench/style-check.ts` runs several seeded seasons per shortfall setting. It
+  prints wins by auto-fill style, past-budget events per game, and how well
+  priced value predicts wins.
+
+## Calibration of the shortfall charge
+
+`bench/style-check.ts`, 6 seeded seasons per setting, 12 auto-filled clubs in 12
+styles, real pool, Standard rules (162 games, cap 1.25, fatigue on):
+
+| Shortfall (bat / starter / reliever) | Past-budget plays per team-game | Spread of wins by style (RMS) |
+|---|---:|---:|
+| 0 / 0 / 0 (availability only) | 0.84 | 7.5 |
+| 1 / 1 / 0.7 | 0.40 | 6.3 |
+| 1.5 / 2 / 1 | 0.40 | 5.5 |
+| **2 / 3 / 1.5 (chosen)** | **0.31** | **5.3** |
+
+Before this work, auto-filled clubs started 3-PA cards for 700 PA. Now every
+club meets the minimums, and the remaining past-budget plays come almost all
+from deliberately thin rosters (Stars and Scrubs, Ace Rotation).
+
+**Open item.** Across those seasons a priced win buys about half a real win
+(slope 0.43-0.72). The value model spreads clubs further apart than the
+season sim does. That is a calibration of sim value (D-085) for usage leagues,
+next on the balance list.

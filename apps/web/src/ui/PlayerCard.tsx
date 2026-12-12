@@ -1,0 +1,163 @@
+/**
+ * The player card: who he was, his whole real season, what he costs and how
+ * much he can play, and every other season of his career in the pool.
+ * Grades and the sim's own value appear only when the league's scouting
+ * report allows them (D-100). Every number has a scale beside it (DESIGN.md rule 1).
+ */
+import { fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
+import type { LeagueSettings, Scouting } from "@prime/league";
+import type { WebCard } from "../data/compact.js";
+import { COL, fmt } from "../game/columns.js";
+import { usageOf } from "../game/rules.js";
+import { Grade, gradeColor, Hand, money } from "./kit.js";
+
+const HIT = [["contact", "Contact"], ["power", "Power"], ["eye", "Eye"], ["avoid_k", "Avoid K"], ["speed", "Speed"]] as const;
+const PIT = [["stuff", "Stuff"], ["control", "Control"], ["hr_avoid", "HR avoid"], ["contact_mgmt", "Contact mgmt"], ["stamina", "Stamina"]] as const;
+const LEAGUE_NAME: Record<string, string> = { AL: "American League", NL: "National League", NA: "National Association", AA: "American Association", UA: "Union Association", PL: "Players' League", FL: "Federal League" };
+const DEF_LABEL = ["Range", "Hands", "Arm", "Overall"];
+const BAT_LINE = ["g", "pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "sb", "cs", "bb", "so", "hbp", "avg", "obp", "slg", "ops", "opsPlus", "tb", "iso", "babip", "kPct", "bbPct"];
+const PIT_LINE = ["w", "l", "era", "pg", "gs", "cg", "sho", "sv", "ip", "ph", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "so9", "bb9", "hr9", "pkPct", "pbbPct"];
+
+function Bars({ items, ratings }: { items: readonly (readonly [string, string])[]; ratings: Partial<Record<string, number>> }) {
+  return (
+    <div className="bars">
+      {items.map(([k, label]) => {
+        const g = ratings[k];
+        const pct = g === undefined ? 0 : ((g - 20) / 60) * 100;
+        return (
+          <div className="b" key={k}>
+            <span>{label}</span>
+            <span className="track" aria-hidden="true"><i style={{ width: `${pct}%`, background: g === undefined ? "transparent" : gradeColor(g) }} /><b /></span>
+            <Grade g={g} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function StatRow({ card, keys }: { card: Card; keys: string[] }) {
+  const cols = keys.map((k) => COL.get(k)!);
+  return (
+    <div className="scroll">
+      <table className="t statline">
+        <thead><tr>{cols.map((c) => <th key={c.key} title={c.title}>{c.label}</th>)}</tr></thead>
+        <tbody><tr>{cols.map((c) => <td key={c.key}>{fmt(c, c.get(card))}</td>)}</tr></tbody>
+      </table>
+    </div>
+  );
+}
+
+const ft = (inches?: number) => (inches ? `${Math.floor(inches / 12)}'${inches % 12}"` : "");
+
+export function PlayerCard({ card, settings, teams, actions, scouting, pool, onPick }: {
+  card: Card; settings?: LeagueSettings; teams?: TeamIndex; actions?: React.ReactNode;
+  /** Defaults to the league's; real stats only outside a league. */
+  scouting?: Scouting;
+  /** With a pool, the card lists his other seasons; tapping one opens it. */
+  pool?: Pool; onPick?: (c: Card) => void;
+}) {
+  const c = card as WebCard;
+  const see = scouting ?? settings?.draft.scouting ?? "stats";
+  const grades = see !== "stats", full = see === "full";
+  const hp = hitterProfile(c), pp = pitcherProfile(c);
+  const usage = settings ? usageOf(settings) : undefined;
+  const club = teams?.teams.find((t) => t.year === c.year && t.id === (c.team ?? c.stints[0]?.[0]));
+  const fam = leagueFamily(c.lg);
+  const nat = naturalPositions(c), field = fieldPositions(c);
+  const pitcher = isPitcher(c) && (c.pos === "P" || c.twoWay);
+  const hitter = !!c.bat && (c.pos !== "P" || c.twoWay);
+  const avail = usage ? (pitcher ? pitcherAvailability(c, usage, isStarter(c)) : hitterAvailability(c, usage)) : null;
+  const plus = pitcher && !c.twoWay ? c.pline?.eraPlus : c.line?.opsPlus;
+  const career = pool?.byPerson.get(c.person)?.slice().sort((a, b) => a.year - b.year) ?? [];
+  const games = Object.entries(c.posG).filter(([, g]) => (g ?? 0) > 0).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
+  return (
+    <div className="pcard">
+      <div className="head">
+        {grades ? (
+          <div className="ovr" title="Overall, 20-80 (50 is an average regular)">{c.ovr ?? "–"}<small>OVR</small></div>
+        ) : (
+          <div className="ovr" title={pitcher && !c.twoWay ? "ERA+ that season: 100 is league average, higher is better" : "OPS+ that season: 100 is league average"}>{plus ?? "–"}<small>{pitcher && !c.twoWay ? "ERA+" : "OPS+"}</small></div>
+        )}
+        <div>
+          <h2 style={{ fontSize: 30 }}>{c.name}</h2>
+          <div className="muted">
+            {c.year} · {club ? club.name : c.stints.map((s) => s[0]).join("/")} · {LEAGUE_NAME[c.lg] ?? (fam === "negro" ? `Negro Leagues (${c.lg})` : c.lg)}
+            {c.age !== undefined && <> · age {c.age}</>}
+          </div>
+          <div className="row small" style={{ marginTop: 4 }}>
+            <span className="bt"><Hand bats={c.bats} throws={c.throws} role="bat" /><span>Bats {c.bats === "B" ? "both" : c.bats === "L" ? "left" : c.bats === "R" ? "right" : "?"}</span><Hand bats={c.bats} throws={c.throws} role="pit" /><span>Throws {c.throws === "L" ? "left" : c.throws === "R" ? "right" : "?"}</span></span>
+            <span className="tag">{c.pos}</span>
+            {c.twoWay && <span className="tag">Two-way</span>}
+            {pitcher && <span className="tag">{isStarter(c) ? "Starter" : "Reliever"}</span>}
+            {!pitcher && field.length > 0 && <span className="muted">Plays {nat.join(", ")}{field.length > nat.length ? `; can move to ${field.filter((p) => !nat.includes(p)).join(", ")}` : ""}</span>}
+          </div>
+        </div>
+      </div>
+      <dl>
+        <div><dt>Salary</dt><dd>{money(c.salary)}</dd></div>
+        {full && <div><dt>Sim value</dt><dd title="Wins above replacement in this league's sim, per its playing-time rules">{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)} W</dd></div>}
+        {c.pa !== undefined && <div><dt>Real PA</dt><dd>{c.pa}</dd></div>}
+        {c.ip !== undefined && <div><dt>Real IP</dt><dd>{c.ip.toFixed(1)}</dd></div>}
+        {avail !== null && <div><dt>Can play</dt><dd title="Share of a full job this card's playing-time budget covers">{Math.round(avail * 100)}%</dd></div>}
+        {c.bio?.born && <div><dt>Born</dt><dd>{c.bio.born}</dd></div>}
+        {(c.bio?.ht || c.bio?.wt) && <div><dt>Size</dt><dd>{ft(c.bio.ht)}{c.bio.ht && c.bio.wt ? ", " : ""}{c.bio.wt ? `${c.bio.wt} lb` : ""}</dd></div>}
+        {c.bio?.debut && <div><dt>Debut</dt><dd>{c.bio.debut}{c.year > c.bio.debut ? ` (year ${c.year - c.bio.debut + 1})` : " (rookie)"}</dd></div>}
+      </dl>
+      {actions && <div className="row">{actions}</div>}
+      {hitter && (
+        <section>
+          <h3>Hitting</h3>
+          {grades && c.bat && <Bars items={HIT} ratings={c.bat.ratings} />}
+          {c.line && c.pa ? <><span className="label" style={{ marginTop: 8 }}>{c.year} season</span><StatRow card={c} keys={BAT_LINE} /></> : null}
+          {hp && <p className="small"><span className="label">Plays in a modern league like, per 600 PA</span><span className="mono">{hp.obp.toFixed(3).replace(/^0/, "")} OBP · {hp.slg.toFixed(3).replace(/^0/, "")} SLG · {hp.hr600.toFixed(0)} HR · {hp.bb600.toFixed(0)} BB · {hp.k600.toFixed(0)} K</span></p>}
+        </section>
+      )}
+      {c.pit && pitcher && (
+        <section>
+          <h3>Pitching</h3>
+          {grades && <Bars items={PIT} ratings={c.pit.ratings} />}
+          {c.pline && c.ip ? <><span className="label" style={{ marginTop: 8 }}>{c.year} season</span><StatRow card={c} keys={PIT_LINE} /></> : null}
+          {pp && <p className="small"><span className="label">Plays in a modern league like, per 9</span><span className="mono">{pp.k9.toFixed(1)} K · {pp.bb9.toFixed(1)} BB · {pp.hr9.toFixed(2)} HR</span></p>}
+        </section>
+      )}
+      {(games.length > 0 || c.fldRuns !== undefined) && (
+        <section>
+          <h3>Fielding</h3>
+          {games.length > 0 && <p className="small" style={{ margin: "4px 0" }}><span className="label">Games by position</span><span className="mono">{games.map(([p, g]) => `${p} ${g}`).join(" · ")}</span></p>}
+          {c.fldRuns !== undefined && <p className="small" style={{ margin: "4px 0" }}><span className="label">Fielding runs</span><span className="mono">{c.fldRuns >= 0 ? "+" : ""}{c.fldRuns.toFixed(1)}</span> <span className="muted">above an average fielder, from the real season</span></p>}
+          {grades && c.def && Object.keys(c.def).length > 0 && (
+            <div className="scroll">
+              <table className="t" style={{ maxWidth: 420 }}>
+                <thead><tr><th className="l">Pos</th>{DEF_LABEL.map((l) => <th key={l}>{l}</th>)}<th>G</th></tr></thead>
+                <tbody>{Object.entries(c.def).map(([p, g]) => <tr key={p}><td className="l">{p}</td>{g.map((x, i) => <td key={i}><Grade g={x} /></td>)}<td>{c.posG[p as keyof typeof c.posG] ?? 0}</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+          <p className="help">The engine doesn't use fielding yet: defense is still inside the pitchers' cards.</p>
+        </section>
+      )}
+      {career.length > 1 && (
+        <section>
+          <h3>Every season of his in the pool</h3>
+          <div className="scroll">
+            <table className="t career">
+              <thead><tr><th className="l">Year</th><th className="l">Tm</th><th>$</th>{hitter ? <><th>PA</th><th>HR</th><th>AVG</th><th>OBP</th><th>SLG</th><th>OPS+</th></> : null}{pitcher ? <><th>IP</th><th>W-L</th><th>ERA</th><th>SO</th><th>ERA+</th></> : null}</tr></thead>
+              <tbody>
+                {career.map((x) => (
+                  <tr key={x.id} className={x.id === c.id ? "me" : ""} onClick={() => x.id !== c.id && onPick?.(x)} style={{ cursor: onPick && x.id !== c.id ? "pointer" : undefined }}>
+                    <td className="l">{onPick && x.id !== c.id ? <button className="rowbtn" onClick={(e) => { e.stopPropagation(); onPick(x); }}>{x.year}</button> : x.year}</td>
+                    <td className="l">{x.team ?? x.stints[0]?.[0]}</td><td className="price">{money(x.salary)}</td>
+                    {hitter ? ["pa", "hr", "avg", "obp", "slg", "opsPlus"].map((k) => <td key={k}>{fmt(COL.get(k)!, COL.get(k)!.get(x))}</td>) : null}
+                    {pitcher ? <><td>{fmt(COL.get("ip")!, COL.get("ip")!.get(x))}</td><td>{x.pline ? `${x.pline.w ?? 0}-${x.pline.l ?? 0}` : ""}</td>{["era", "pso", "eraPlus"].map((k) => <td key={k}>{fmt(COL.get(k)!, COL.get(k)!.get(x))}</td>)}</> : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      <p className="help">The card plays as the real season regularized for sample size and era: a 40-PA hot streak plays like the hitter he was over his career, not like an all-time great.{grades ? " Ratings are 20-80; 50 is average." : ""} OPS+ and ERA+ compare him with his own league that season (100 is average).</p>
+    </div>
+  );
+}

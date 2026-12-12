@@ -1,0 +1,157 @@
+/**
+ * The league server (D-106): accounts and online leagues on Supabase.
+ *
+ * Off unless the site was built with VITE_SUPABASE_URL and
+ * VITE_SUPABASE_ANON_KEY (docs/ONLINE.md). The anon key is public by design:
+ * row-level security in supabase/schema.sql decides who reads and writes what.
+ * The client library loads only when online play is on.
+ */
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import type { LeagueSave } from "../game/model.js";
+import { inviteCode, mergeLeague } from "./merge.js";
+
+const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+export const onlineEnabled = !!(URL_ && KEY);
+
+let client: Promise<SupabaseClient> | null = null;
+export function sb(): Promise<SupabaseClient> {
+  if (!onlineEnabled) return Promise.reject(new Error("Online play isn't switched on for this site."));
+  client ??= import("@supabase/supabase-js").then(({ createClient }) => createClient(URL_!, KEY!, { auth: { flowType: "pkce", persistSession: true, detectSessionInUrl: true } }));
+  return client;
+}
+
+export interface Account { id: string; email: string; name: string; color: number }
+
+const account = async (u: User | null): Promise<Account | null> => {
+  if (!u) return null;
+  const db = await sb();
+  const { data } = await db.from("profiles").select("name,color").eq("id", u.id).maybeSingle();
+  return { id: u.id, email: u.email ?? "", name: data?.name ?? (typeof u.user_metadata?.name === "string" && u.user_metadata.name.trim() ? u.user_metadata.name.trim().slice(0, 40) : "Manager"), color: data?.color ?? 0 };
+};
+
+/** The signed-in account now, and on every change (sign in, sign out). Returns an unsubscribe. */
+export async function watchAccount(cb: (a: Account | null) => void): Promise<() => void> {
+  if (!onlineEnabled) { cb(null); return () => {}; }
+  const db = await sb();
+  const { data } = await db.auth.getSession();
+  cb(await account(data.session?.user ?? null));
+  const { data: sub } = db.auth.onAuthStateChange((_e, s) => { void account(s?.user ?? null).then(cb); });
+  return () => sub.subscription.unsubscribe();
+}
+
+/**
+ * Make an account or sign in: an email and a password, nothing else. No email
+ * is sent (docs/ONLINE.md turns confirmation off), so it works the moment you
+ * press the button, on any device.
+ */
+export async function signIn(email: string, password: string, mode: "new" | "back", name?: string): Promise<void> {
+  const db = await sb();
+  const e = email.trim().toLowerCase();
+  if (mode === "back") {
+    const { error } = await db.auth.signInWithPassword({ email: e, password });
+    if (error) throw new Error(/invalid/i.test(error.message) ? "That email and password don't match. New here? Pick Create an account." : error.message);
+    return;
+  }
+  const { data, error } = await db.auth.signUp({ email: e, password, options: { data: { name } } });
+  if (error) throw new Error(/registered|exists/i.test(error.message) ? "That email already has an account. Pick I have an account." : error.message);
+  if (!data.session) throw new Error("Almost there: this site asks new accounts to confirm their email. Check your inbox, then sign in.");
+  if (name?.trim()) await db.from("profiles").upsert({ id: data.session.user.id, name: name.trim().slice(0, 40), color: 0 });
+}
+
+export async function signOut(): Promise<void> { await (await sb()).auth.signOut(); }
+
+export async function saveProfile(a: Account, name: string, color: number): Promise<void> {
+  const db = await sb();
+  const { error } = await db.from("profiles").upsert({ id: a.id, name: name.trim().slice(0, 40) || "Manager", color, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+}
+
+/** Put a league online: the server keeps the copy everyone plays, under a fresh invite code. */
+export async function publishLeague(s: LeagueSave, me: Account): Promise<LeagueSave> {
+  const db = await sb();
+  // The creator runs the clubs this device ran.
+  const clubs = s.clubs.map((c) => (c.human ? { ...c, uid: c.uid ?? me.id } : c));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = inviteCode();
+    const save: LeagueSave = { ...s, clubs, online: { id: s.id, code, owner: me.id, version: 1 } };
+    const { error } = await db.from("leagues").insert({ id: s.id, name: s.name, code, owner: me.id, save, version: 1 });
+    if (error?.code === "23505" && error.message.includes("code")) continue;
+    if (error?.code === "23505") throw new Error("This league is already online. Open it from Join, Your online leagues.");
+    if (error) throw new Error(error.message);
+    // The server makes the commissioner a member (a trigger in schema.sql).
+    return save;
+  }
+  throw new Error("Couldn't make an invite code. Try again.");
+}
+
+export async function myLeagues(me: Account): Promise<{ id: string; name: string; updated: string; owner: string }[]> {
+  const db = await sb();
+  const { data, error } = await db.from("members").select("league_id, leagues(id,name,updated_at,owner)").eq("user_id", me.id);
+  if (error) throw new Error(error.message);
+  return (data ?? []).flatMap((r) => {
+    const l = (r as unknown as { leagues: { id: string; name: string; updated_at: string; owner: string } | null }).leagues;
+    return l ? [{ id: l.id, name: l.name, updated: l.updated_at, owner: l.owner }] : [];
+  });
+}
+
+export async function fetchLeague(id: string): Promise<LeagueSave> {
+  const db = await sb();
+  const { data, error } = await db.from("leagues").select("save,version,code,owner").eq("id", id).single();
+  if (error) throw new Error(error.message);
+  return { ...(data.save as LeagueSave), online: { id, code: data.code, owner: data.owner, version: data.version } };
+}
+
+/**
+ * Send this device's copy. If someone else changed the league since (the
+ * version moved), merge (merge.ts) and try again. Returns the copy that is
+ * now on the server.
+ */
+export async function pushLeague(s: LeagueSave, me: Account): Promise<LeagueSave> {
+  if (!s.online) return s;
+  const db = await sb();
+  let cur = s;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const v = cur.online!.version;
+    const next = { ...cur, online: { ...cur.online!, version: v + 1 } };
+    const { data, error } = await db.from("leagues").update({ save: next, name: next.name, version: v + 1, updated_at: new Date().toISOString() }).eq("id", cur.online!.id).eq("version", v).select("version");
+    if (error) throw new Error(error.message);
+    if (data && data.length) return next;
+    const remote = await fetchLeague(cur.online!.id);
+    cur = mergeLeague(cur, remote, me.id);
+  }
+  throw new Error("The league kept changing while saving. Try again in a moment.");
+}
+
+export interface Peek { id: string; name: string; commissioner: string; phase: string; clubs: { id: string; name: string; taken: boolean }[] }
+
+export async function peekLeague(code: string): Promise<Peek | null> {
+  const db = await sb();
+  const { data, error } = await db.rpc("peek_league", { p_code: code });
+  if (error) throw new Error(error.message);
+  const row = (data as Peek[] | null)?.[0];
+  return row ?? null;
+}
+
+export async function joinLeague(code: string): Promise<string> {
+  const db = await sb();
+  const { data, error } = await db.rpc("join_league", { p_code: code });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
+
+export async function leaveLeague(id: string, me: Account): Promise<void> {
+  const db = await sb();
+  const { error } = await db.from("members").delete().eq("league_id", id).eq("user_id", me.id);
+  if (error) throw new Error(error.message);
+}
+
+/** Call `cb` whenever the league changes on the server. Returns an unsubscribe. */
+export async function watchLeague(id: string, cb: (version: number) => void): Promise<() => void> {
+  const db = await sb();
+  const ch = db.channel(`league:${id}`).on("postgres_changes", { event: "UPDATE", schema: "public", table: "leagues", filter: `id=eq.${id}` }, (p) => cb((p.new as { version: number }).version)).subscribe();
+  return () => { void db.removeChannel(ch); };
+}
+
+/** The invite link for a code: opens the site straight on the join screen. */
+export const inviteLink = (code: string) => `${location.origin}${location.pathname}?join=${code}#join`;

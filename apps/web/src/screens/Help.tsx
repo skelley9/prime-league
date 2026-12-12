@@ -1,0 +1,135 @@
+/**
+ * The help hub: how to play in a few steps, the questions people ask, and a
+ * searchable glossary of every stat and term on screen. Plain words first,
+ * the math after.
+ */
+import { useMemo, useState } from "react";
+import { useGame } from "../App.js";
+import { Seg } from "../ui/kit.js";
+
+type Tab = "start" | "faq" | "terms";
+
+const STEPS: { h: string; p: string }[] = [
+  { h: "Start a league", p: "Tap New league. Standard is the main game: 12 clubs, 162 games, a $200M cap, 26-man rosters. Name your club and pick a home town. Empty seats go to CPU clubs that build in their own styles." },
+  { h: "Build your club, no clock", p: "In the draft room, tap an open spot to see who fits, or search any season: \"1986 red sox\", \"Gibson\", \"1927\". Sign, drop and swap as often as you like until Opening Day. Rivals can have the same players you do; you just can't carry one twice." },
+  { h: "Mind the cap and the playing time", p: "Every card is priced by what it's worth in this league's sim. A card plays about as much as he really did (125% in Standard), so your club needs 4,800 real plate appearances and 1,200 real innings in all. The bar at the top keeps score." },
+  { h: "Set your roster split", p: "13 pitchers at most. Workhorse starters and long men? Carry 11 pitchers and two more bats. No backup catcher is forced on you; the game warns you and lets you choose." },
+  { h: "Run the club in the Manager's office", p: "Pick a philosophy (or keep Recommended), then go as deep as you like: batting orders vs righties and lefties, platoons, pinch-hit and pinch-run order, defensive subs, rest days, the rotation, bullpen roles, the hook." },
+  { h: "Pick a park", p: "Any real park since 1871, or build one: fences, walls, altitude, wind. Parks matter, but not too much." },
+  { h: "Play ball", p: "Play a day, a week, a month or the rest at once, or put the league on a calendar (one or more game days a day). Watch your next game live, pitch by pitch." },
+  { h: "Win in October, then run it back", p: "The best records make the playoffs. Awards come from the league's own WAR. Start the next season with the same clubs; every season goes in the record book." },
+  { h: "Bring friends", p: "Tap Invite friends at the top of any league. Share the link or the 6-letter code. Friends make a free account (email and password, ten seconds) and pick a club." },
+];
+
+const FAQ: { q: string; a: string; tags?: string }[] = [
+  { q: "Is it free? Do I need an account?", a: "Free, no ads. You only need an account to play online with friends. Everything else works without one, and your leagues are saved on your device after every move." },
+  { q: "How do I invite friends?", a: "Open your league and tap Invite friends at the top. The first time, make an account and put the league online. Then share the link or the code. Friends tap the link, make an account, and pick a club. You stay the commissioner." },
+  { q: "How do I make an account?", a: "Tap Sign in (top right), pick Create an account, and type a manager name, your email and a password. That's it: there's no email to confirm. Sign in with the same email and password on any phone or computer." },
+  { q: "Who plays the games in an online league?", a: "The commissioner (whoever made the league) starts the season and plays the days, by hand or on the league calendar. Everyone sees results the moment they happen. Each manager runs their own club: roster, lineups, rest and bullpen." },
+  { q: "My friend hasn't finished their roster. Can we start?", a: "Yes. When the commissioner starts the season, auto-fill finishes any open spots on every club, in that club's style. Rosters then lock until the season ends." },
+  { q: "Why can my rival have the same player as me?", a: "Standard works like WhatIfSports: every club drafts from the whole history of baseball. Two clubs can each have 1927 Lou Gehrig; one club can't carry him twice. A league can switch to one-club-per-player in its settings." },
+  { q: "Why did my 1884 pitcher's numbers come down?", a: "Cards are true talent, not raw lines. A season is blended with the player's career and his era, and translated into your league's environment, so 678 innings or 30 hot at-bats can't break the game. Dead-ball and Negro Leagues stars still play great." },
+  { q: "What's a card's price based on?", a: "Its wins above replacement in this league's sim, with its playing time, run environment and schedule, on a salary curve. Change the league's rules and prices change with them. Price is a guide, not destiny: many builds can win." },
+  { q: "What do the playing-time minimums mean?", a: "Your hitters' real plate appearances must add up to 4,800, and your pitchers' real innings to 1,200 (Standard). A card can play about 125% of his real season. Fall short and your bench plays more, or tired players play worse." },
+  { q: "Do I have to carry a backup catcher?", a: "No. The game reminds you that without one your starter wears down faster and a replacement plays out of position, then lets you choose. Same with the bullpen: carry 11 to 13 pitchers, your call." },
+  { q: "What does Recommended do in the Manager's office?", a: "It manages the way a sound modern skipper would: rests tired players, follows the platoon advantage, uses the closer in saves, pinch-hits for the pitcher. Every section can go back to Recommended with one tap." },
+  { q: "Is there a best strategy?", a: "We test that it isn't. 19 CPU styles (power, speed, pitching, defense, platoons and more) play many seeded seasons, and we tune until no style runs away with it. Parks, eras and your manager settings all shift what works." },
+  { q: "Does fielding matter?", a: "Yes. Every card has fielding grades by position from real data. A great shortstop turns more balls in play into outs; a slugger at short gives them back. Glove value is in each card's price." },
+  { q: "Can I play on my phone?", a: "Yes, it's built phone first. On iPhone or Android, use Share, then Add to Home Screen, and it opens like an app." },
+  { q: "How do I move a league to another device?", a: "Online leagues follow your account: sign in on the other device. Any league also has a save code (My leagues, More, Save code) you can paste on another device." },
+  { q: "Where does the data come from?", a: "The Lahman Baseball Database (with Negro Leagues statistics from Seamheads), Retrosheet and the Chadwick Register; ballpark towns and weather from the U.S. Census and NOAA. No logos, no photos, no real franchise names for your clubs." },
+  { q: "I found a bug. What now?", a: "Open an issue on the project's GitHub page with what you tapped and what you saw. A save code helps a lot." },
+];
+
+const TERMS: { t: string; d: string; k?: string }[] = [
+  { t: "AVG / OBP / SLG", d: "Batting average (hits per at-bat), on-base percentage (times on base per plate appearance), slugging (total bases per at-bat). .300 / .380 / .500 is a star line in most eras." },
+  { t: "OPS", d: "OBP plus SLG. A quick read on a hitter. .900 is excellent." },
+  { t: "OPS+", d: "OPS against the league and park, where 100 is average. 150 means 50% better than a league-average hitter. Lets you compare 1908 to 2001." },
+  { t: "wRC+", d: "Weighted runs created plus: runs a hitter creates per plate appearance, against the league, where 100 is average. Weighs a walk, single, double and homer by what each is really worth." },
+  { t: "ERA", d: "Earned runs per nine innings." },
+  { t: "ERA+", d: "ERA against the league and park, where 100 is average and higher is better. 150 is an ace." },
+  { t: "FIP", d: "Fielding-independent pitching: an ERA built from strikeouts, walks, hit batters and homers only, the things a pitcher controls most. Scaled to look like ERA." },
+  { t: "WHIP", d: "Walks plus hits per inning pitched. 1.00 is elite." },
+  { t: "K% / BB%", d: "Strikeouts and walks per plate appearance (batters faced, for pitchers)." },
+  { t: "BABIP", d: "Batting average on balls in play: hits on balls that aren't homers, over balls put in play. Luck, speed, defense and the park all move it." },
+  { t: "WAR", d: "Wins above replacement: all of a player's value (hitting, running, fielding, pitching) in wins over a freely available fill-in. Ours is computed from your league's own box scores." },
+  { t: "PA / IP", d: "Plate appearances and innings pitched. The playing-time currency of the game." },
+  { t: "Salary cap", d: "The most a club can spend on its roster. $200M in Standard. Each card's price comes from the sim." },
+  { t: "Sim value", d: "What a card is worth in this league: its wins above replacement given its playing time, the run environment and the schedule. Prices come from it." },
+  { t: "Open draft", d: "Standard's draft: no clock, no turns. Sign, drop and swap any time until the season starts." },
+  { t: "Usage cap", d: "How much a card may play compared with his real season: 125% in Standard. A 40-game call-up can't play 162." },
+  { t: "Playing-time minimums", d: "Real plate appearances and innings a roster must add up to: 4,800 PA and 1,200 IP in Standard." },
+  { t: "Roster split", d: "How your 26 spots divide between pitchers and bench bats, and how many starters are in the rotation." },
+  { t: "Platoon", d: "Two players sharing a position: one starts against right-handed pitchers, the other against lefties. Hitters usually hit better against the opposite hand." },
+  { t: "Bats / Throws (L, R, S)", d: "Left, right or switch. Shown as a badge on every card: amber L, paper R, green S." },
+  { t: "Pinch hitter (PH)", d: "A bench bat sent up for someone in a big spot, often for the pitcher in a league without the DH." },
+  { t: "Pinch runner (PR)", d: "A faster player put on base in a late, close game." },
+  { t: "Defensive sub", d: "A better glove sent in late to protect a lead." },
+  { t: "DH", d: "Designated hitter: bats for the pitcher. A league setting." },
+  { t: "Three-batter minimum", d: "A reliever must face three batters (or finish the inning) before he can come out. A league setting, on by default." },
+  { t: "Closer / Setup / Middle / Long", d: "Bullpen roles. Closer gets the 9th with a lead (or the highest-leverage spot, if you choose); setup men the 7th and 8th; long men soak up innings early." },
+  { t: "Hook", d: "How quickly the manager pulls a starter who's struggling or tiring." },
+  { t: "Fatigue and wear", d: "Pitchers tire within a game and need rest between starts and relief days. Everyday players wear down over a long streak, catchers fastest. Rest days reset it." },
+  { t: "Park factor", d: "How much a park lifts or lowers runs, homers and hits against an average park. 105 means 5% more." },
+  { t: "Leverage", d: "How much a moment can swing the game. A one-run lead in the 9th is high leverage; a 9-run lead isn't." },
+  { t: "Pythagorean record", d: "The record a club \"should\" have from its runs scored and allowed. Managers who beat it, with good decisions, get noticed for Manager of the Year." },
+  { t: "Regularization", d: "Blending a season with the player's career and his era, so small samples and odd years don't make cartoon cards." },
+  { t: "Era translation", d: "Converting a player's rates from his league's environment to yours, outcome by outcome: strikeouts, walks, homers and balls in play." },
+  { t: "20-80 grades", d: "Scouting scale: 50 is average, 60 plus, 70 star, 80 legendary. Shown when a league turns grades on." },
+  { t: "Commissioner", d: "Whoever made an online league. Starts the season and plays the days." },
+  { t: "Invite code", d: "Six letters and numbers that let a friend find and join your online league." },
+];
+
+export function Help() {
+  const g = useGame();
+  const [tab, setTab] = useState<Tab>(() => (location.hash.includes("faq") ? "faq" : "start"));
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const faq = useMemo(() => FAQ.filter((x) => !needle || (x.q + x.a).toLowerCase().includes(needle)), [needle]);
+  const terms = useMemo(() => TERMS.filter((x) => !needle || (x.t + x.d).toLowerCase().includes(needle)), [needle]);
+  return (
+    <div className="wrap section narrow help-hub">
+      <h1>Help</h1>
+      <p className="lead">New here? Read the nine steps and you're ready. Stuck on a word? It's in the glossary.</p>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <Seg label="Help section" value={tab} onChange={setTab} options={[{ value: "start", label: "How to play" }, { value: "faq", label: "FAQ" }, { value: "terms", label: "Glossary" }]} />
+        {tab !== "start" && <input type="search" placeholder={tab === "faq" ? "Search questions" : "Search terms: OPS+, platoon, cap…"} aria-label="Search help" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: "1 1 200px" }} />}
+      </div>
+
+      {tab === "start" && (
+        <>
+          <ol className="howsteps">
+            {STEPS.map((s, i) => (
+              <li key={s.h}><span className="stepn" aria-hidden="true">{i + 1}</span><div><h3>{s.h}</h3><p>{s.p}</p></div></li>
+            ))}
+          </ol>
+          <div className="row" style={{ marginTop: 16 }}>
+            <button className="btn go big" onClick={() => g.go("new")}>Start a league</button>
+            <button className="btn big" onClick={() => g.go("join")}>Join a friend's league</button>
+          </div>
+        </>
+      )}
+
+      {tab === "faq" && (
+        <div className="stack">
+          {faq.map((x) => (
+            <details key={x.q} className="card faq">
+              <summary>{x.q}</summary>
+              <p>{x.a}</p>
+            </details>
+          ))}
+          {!faq.length && <p className="muted">Nothing matches “{q}”. Try the glossary.</p>}
+        </div>
+      )}
+
+      {tab === "terms" && (
+        <dl className="glossary">
+          {terms.map((x) => (
+            <div key={x.t}><dt>{x.t}</dt><dd>{x.d}</dd></div>
+          ))}
+          {!terms.length && <p className="muted">No term matches “{q}”.</p>}
+        </dl>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,62 @@
+/** A box score: line score on the scoreboard, then batting and pitching lines. */
+import type { BatLine, PitLine, TeamBox } from "@prime/engine";
+import type { LeagueSave } from "../game/model.js";
+import type { StoredGame } from "../game/league.js";
+import { fmtIp } from "../game/stats.js";
+
+export function LineScore({ box, save }: { box: StoredGame["box"]; save: LeagueSave }) {
+  const n = Math.max(9, box.innings);
+  const name = (id: string) => save.clubs.find((c) => c.id === id)?.abbr ?? id;
+  const row = (t: TeamBox) => (
+    <tr>
+      <td className="team">{name(t.id)}</td>
+      {Array.from({ length: n }, (_, i) => <td key={i}>{t.lineScore[i] ?? (i < box.innings ? "x" : "")}</td>)}
+      <td style={{ borderLeftWidth: 2 }}>{t.runs}</td><td>{t.hits}</td><td>{t.errors}</td>
+    </tr>
+  );
+  return (
+    <div className="board scroll" style={{ padding: "8px 10px" }}>
+      <table className="linescore">
+        <thead><tr><th />{Array.from({ length: n }, (_, i) => <th key={i}>{i + 1}</th>)}<th>R</th><th>H</th><th>E</th></tr></thead>
+        <tbody>{row(box.away)}{row(box.home)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export function BoxScore({ game, save, name }: { game: StoredGame; save: LeagueSave; name: (id: string) => string }) {
+  const { box } = game;
+  const club = (id: string) => save.clubs.find((c) => c.id === id)!;
+  const dec = (id: string | null, tag: string) => (id ? <span key={tag}><b>{tag}</b> {name(id)} </span> : null);
+  return (
+    <div className="stack">
+      <LineScore box={box} save={save} />
+      <p className="small" style={{ margin: 0 }}>{dec(box.winningPitcher, "W")}{dec(box.losingPitcher, "L")}{dec(box.savePitcher, "SV")}</p>
+      {[box.away, box.home].map((t) => (
+        <div key={t.id} className="stack">
+          <h3>{club(t.id).name}</h3>
+          <div className="scroll"><Batting rows={t.batting} name={name} /></div>
+          <div className="scroll"><Pitching rows={t.pitching} name={name} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Batting({ rows, name }: { rows: BatLine[]; name: (id: string) => string }) {
+  return (
+    <table className="t">
+      <thead><tr><th className="l">Batting</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>SO</th><th>SB</th></tr></thead>
+      <tbody>{rows.map((b) => <tr key={b.id}><td className="name">{name(b.id)}</td><td>{b.AB}</td><td>{b.R}</td><td>{b.H}</td><td>{b["2B"]}</td><td>{b["3B"]}</td><td>{b.HR}</td><td>{b.RBI}</td><td>{b.BB}</td><td>{b.SO}</td><td>{b.SB}</td></tr>)}</tbody>
+    </table>
+  );
+}
+
+function Pitching({ rows, name }: { rows: PitLine[]; name: (id: string) => string }) {
+  return (
+    <table className="t">
+      <thead><tr><th className="l">Pitching</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th><th>HR</th><th>PC</th></tr></thead>
+      <tbody>{rows.map((p) => <tr key={p.id}><td className="name">{name(p.id)}{p.W ? " (W)" : p.L ? " (L)" : p.SV ? " (S)" : ""}</td><td>{fmtIp(p.outs)}</td><td>{p.H}</td><td>{p.R}</td><td>{p.ER}</td><td>{p.BB}</td><td>{p.SO}</td><td>{p.HR}</td><td>{p.pitches}</td></tr>)}</tbody>
+    </table>
+  );
+}

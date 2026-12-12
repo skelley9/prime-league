@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Player card: Ted Williams 1946</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Silkscreen&family=VT323&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4E8C}a:hover{color:#163A69}
+.px{font-family:'Silkscreen',monospace;letter-spacing:.04em;text-transform:uppercase}
+.sl{border-collapse:separate;border-spacing:0;overflow:clip}
+.sl th,.sl td{border-bottom:1px solid #CFC5AE;padding:6px 0;text-align:center}
+.sl tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:390px;height:1700px;box-sizing:border-box;background:#F3EEE2;color:#1B1D1A;font-family:'IBM Plex Sans Condensed',sans-serif;display:flex;flex-direction:column">
+
+<nav style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:2px solid #1B1D1A">
+<a href="DraftBoard.dc.html" style="font-weight:600;font-size:15px;text-decoration:none;min-height:44px;display:flex;align-items:center;gap:6px;color:#1B1D1A"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="#1B1D1A" stroke-width="2"/></svg>Draft board</a>
+<span class="px" style="font-size:11px;color:#6B675A">Prime card · 1 of 23,668</span>
+</nav>
+
+<section style="margin:16px 18px 0;background:#1E3B2F;border:3px solid #1B1D1A;border-radius:6px;box-shadow:5px 5px 0 #1B1D1A;color:#EDE6D3;padding:16px;display:flex;gap:14px;align-items:flex-start">
+<div style="flex:none;width:76px;height:84px;border:2px solid #F2B53A;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">
+<span class="px" style="font-size:10px;color:#F2B53A">OVR</span>
+<span style="font-family:'VT323',monospace;font-size:58px;line-height:.8;color:#F2B53A">80</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+<h1 style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:34px;line-height:.92;text-transform:uppercase">Ted Williams</h1>
+<span style="font-size:14px;line-height:1.35">1946 Boston · American League<br>Left field · Bats L · Throws R</span>
+</div>
+</section>
+
+<section style="margin:18px 18px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid #1B1D1A;border-radius:4px;overflow:hidden;gap:2px;background:#1B1D1A">
+<div style="background:#F3EEE2;padding:10px;display:flex;flex-direction:column;gap:2px"><span class="px" style="font-size:10px;color:#6B675A">Salary</span><b style="font-family:'IBM Plex Mono',monospace;font-size:22px">$53.3M</b></div>
+<div style="background:#F3EEE2;padding:10px;display:flex;flex-direction:column;gap:2px"><span class="px" style="font-size:10px;color:#6B675A">WAR/162</span><b style="font-family:'IBM Plex Mono',monospace;font-size:22px">9.2</b></div>
+<div style="background:#F3EEE2;padding:10px;display:flex;flex-direction:column;gap:2px"><span class="px" style="font-size:10px;color:#6B675A">Per $1M</span><b style="font-family:'IBM Plex Mono',monospace;font-size:22px">0.17</b></div>
+</section>
+
+<section style="margin:22px 18px 0;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="px" style="margin:0;font-size:13px;font-weight:400">Tools</h2><span style="font-size:12px;color:#6B675A">20–80 vs regulars, era-adjusted</span></div>
+<div style="display:flex;justify-content:space-between;padding-left:84px;padding-right:34px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6B675A"><span>20</span><span>50</span><span>80</span></div>
+<sc-for list="{{tools}}" as="t" hint-placeholder-count="5">
+<div style="display:flex;align-items:center;gap:10px;min-height:28px">
+<span style="width:74px;flex:none;font-size:14px;font-weight:500">{{t.label}}</span>
+<div style="flex:1;position:relative;height:16px;background:#E9E2D0;border-radius:2px">
+<div style="position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#6B675A"></div>
+<div style="{{t.bar}}"></div>
+</div>
+<b style="width:24px;flex:none;text-align:right;font-family:'IBM Plex Mono',monospace;font-size:15px">{{t.v}}</b>
+</div>
+</sc-for>
+<p style="margin:2px 0 0;font-size:13px;line-height:1.4;color:#4A4A42">Elite power and eye; makes contact a bit better than average; below-average runner. Ratings come from his card, not his raw line.</p>
+</section>
+
+<section style="margin:22px 18px 0;display:flex;flex-direction:column;gap:8px">
+<h2 class="px" style="margin:0;font-size:13px;font-weight:400">1946 season, as played</h2>
+<table class="sl" style="width:100%;font-family:'IBM Plex Mono',monospace;font-size:15px">
+<thead><tr>
+<th scope="col" style="width:17%;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400;color:#6B675A">PA</th>
+<th scope="col" style="width:17%;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400;color:#6B675A">AVG</th>
+<th scope="col" style="width:17%;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400;color:#6B675A">OBP</th>
+<th scope="col" style="width:17%;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400;color:#6B675A">SLG</th>
+<th scope="col" style="width:16%;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400;color:#6B675A">HR</th>
+<th scope="col" style="width:16%;font-family:'Silkscreen',monospace;font-size:10px;font-weight:400;color:#6B675A">SB</th>
+</tr></thead>
+<tbody><tr><td>672</td><td>.342</td><td>.497</td><td>.667</td><td>38</td><td>0</td></tr></tbody>
+</table>
+</section>
+
+<section style="margin:22px 18px 0;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="px" style="margin:0;font-size:13px;font-weight:400">Real line → card</h2><span style="font-size:12px;color:#6B675A">per 600 PA</span></div>
+<div style="display:flex;gap:14px;font-size:12px;color:#4A4A42;flex-wrap:wrap">
+<span style="display:flex;align-items:center;gap:5px"><i style="display:inline-block;width:10px;height:10px;border:2px solid #1B1D1A;border-radius:50%;box-sizing:border-box"></i>1946 actual</span>
+<span style="display:flex;align-items:center;gap:5px"><i style="display:inline-block;width:10px;height:10px;background:#1E3B2F"></i>His card</span>
+<span style="display:flex;align-items:center;gap:5px"><i style="display:inline-block;width:2px;height:14px;background:#C8692F"></i>1946 AL average</span>
+</div>
+<sc-for list="{{mix}}" as="m" hint-placeholder-count="6">
+<div style="display:flex;align-items:center;gap:10px;min-height:28px">
+<span style="width:84px;flex:none;font-size:14px">{{m.label}}</span>
+<div style="flex:1;position:relative;height:16px">
+<div style="position:absolute;left:0;right:0;top:7px;height:2px;background:#E2DACA"></div>
+<div style="{{m.link}}"></div>
+<div style="{{m.tick}}"></div>
+<div style="{{m.real}}"></div>
+<div style="{{m.card}}"></div>
+</div>
+<span style="width:40px;flex:none;text-align:right;font-family:'IBM Plex Mono',monospace;font-size:14px"><b>{{m.c}}</b></span>
+</div>
+</sc-for>
+<p style="margin:2px 0 0;font-size:13px;line-height:1.4;color:#4A4A42">The sim draws from the green squares. His real 1946 is the start, then two adjustments pull it in a little: a season is a sample, and the 1940s AL had a wider talent gap than today's game.</p>
+</section>
+
+<section style="margin:22px 18px 0;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="px" style="margin:0;font-size:13px;font-weight:400">How the card was made</h2><span style="font-size:12px;color:#6B675A">batting runs vs avg</span></div>
+<ol style="margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid #1B1D1A;border-radius:4px;overflow:hidden;gap:2px;background:#1B1D1A">
+<li style="background:#F3EEE2;padding:10px 8px;display:flex;flex-direction:column;gap:4px"><span class="px" style="font-size:9px;color:#6B675A">1 · As played</span><b style="font-family:'IBM Plex Mono',monospace;font-size:20px">+80.2</b><span style="font-size:12px;line-height:1.3;color:#4A4A42">672 PA, 1946</span></li>
+<li style="background:#F3EEE2;padding:10px 8px;display:flex;flex-direction:column;gap:4px"><span class="px" style="font-size:9px;color:#6B675A">2 · Sample</span><b style="font-family:'IBM Plex Mono',monospace;font-size:20px">+76.9</b><span style="font-size:12px;line-height:1.3;color:#4A4A42">Weighed with his 1941–49</span></li>
+<li style="background:#1E3B2F;color:#EDE6D3;padding:10px 8px;display:flex;flex-direction:column;gap:4px"><span class="px" style="font-size:9px;color:#F2B53A">3 · Era ×0.87</span><b style="font-family:'IBM Plex Mono',monospace;font-size:20px;color:#F2B53A">+67.0</b><span style="font-size:12px;line-height:1.3">The card</span></li>
+</ol>
+<p style="margin:0;font-size:13px;line-height:1.4;color:#4A4A42">Still the 19th-best card of 23,668. Adjustments trim stars from every era by a similar share, so no decade owns the top of the board.</p>
+</section>
+
+<section style="margin:22px 18px 0;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="px" style="margin:0;font-size:13px;font-weight:400">Runs vs average</h2><span style="font-size:12px;color:#6B675A">per 162 games</span></div>
+<div style="display:flex;align-items:center;gap:10px;min-height:26px"><span style="width:92px;flex:none;font-size:14px">Batting</span><div style="flex:1;position:relative;height:14px"><div style="position:absolute;left:10%;top:-3px;bottom:-3px;width:1px;background:#6B675A"></div><div style="position:absolute;left:10%;width:80.4%;top:0;bottom:0;background:#1F4E8C;border-radius:0 3px 3px 0"></div></div><b style="width:48px;flex:none;text-align:right;font-family:'IBM Plex Mono',monospace;font-size:14px">+67.0</b></div>
+<div style="display:flex;align-items:center;gap:10px;min-height:26px"><span style="width:92px;flex:none;font-size:14px">Position</span><div style="flex:1;position:relative;height:14px"><div style="position:absolute;left:10%;top:-3px;bottom:-3px;width:1px;background:#6B675A"></div><div style="position:absolute;left:1.6%;width:8.4%;top:0;bottom:0;background:#C8692F;border-radius:3px 0 0 3px"></div></div><b style="width:48px;flex:none;text-align:right;font-family:'IBM Plex Mono',monospace;font-size:14px">−7.0</b></div>
+<div style="display:flex;align-items:center;gap:10px;min-height:26px"><span style="width:92px;flex:none;font-size:14px">Over replacement</span><div style="flex:1;position:relative;height:14px"><div style="position:absolute;left:10%;top:-3px;bottom:-3px;width:1px;background:#6B675A"></div><div style="position:absolute;left:10%;width:24.5%;top:0;bottom:0;background:#1F4E8C;border-radius:0 3px 3px 0"></div></div><b style="width:48px;flex:none;text-align:right;font-family:'IBM Plex Mono',monospace;font-size:14px">+20.4</b></div>
+<p style="margin:0;font-size:13px;line-height:1.4;color:#4A4A42">80.4 runs over replacement ÷ 8.76 runs per win in his league = 9.2 WAR.</p>
+</section>
+
+<section style="margin:22px 18px 18px;margin-top:auto;display:flex;flex-direction:column;gap:12px;border-top:2px solid #1B1D1A;padding-top:16px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="px" style="margin:0;font-size:13px;font-weight:400">If you draft him</h2><span style="font-family:'IBM Plex Mono',monospace;font-size:13px">$187.8M of $250M</span></div>
+<div role="img" aria-label="Cap after signing: $134.5M on four players, $53.3M Williams, $62.2M left" style="display:flex;height:22px;border:2px solid #1B1D1A;border-radius:3px;overflow:hidden;background:repeating-linear-gradient(135deg,#F3EEE2 0 5px,#E2DACA 5px 7px)">
+<div style="width:53.8%;background:#1B1D1A"></div>
+<div style="width:21.3%;background:#1E3B2F;border-left:2px solid #F3EEE2"></div>
+</div>
+<div style="display:flex;gap:14px;font-size:12px;color:#4A4A42;flex-wrap:wrap"><span style="display:flex;align-items:center;gap:5px"><i style="display:inline-block;width:10px;height:10px;background:#1B1D1A"></i>4 signed · $134.5M</span><span style="display:flex;align-items:center;gap:5px"><i style="display:inline-block;width:10px;height:10px;background:#1E3B2F"></i>Williams · $53.3M</span><span>Left · $62.2M</span></div>
+<p style="margin:0;font-size:14px;line-height:1.4">That leaves <b>$62.2M for 21 open spots</b>, about $3.0M each: the price of a 0.8-WAR regular. Stars cost the depth around them.</p>
+<div style="display:flex;gap:10px">
+<button type="button" style="flex:1;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:19px;letter-spacing:.04em;text-transform:uppercase;background:#F3EEE2;color:#1B1D1A;border:2px solid #1B1D1A;border-radius:4px;min-height:50px">Queue</button>
+<button type="button" style="flex:2;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:19px;letter-spacing:.04em;text-transform:uppercase;background:#1E3B2F;color:#F3EEE2;border:2px solid #1B1D1A;border-radius:4px;min-height:50px;box-shadow:4px 4px 0 #1B1D1A">Draft for $53.3M</button>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1700}}'>
+class Component extends DCLogic {
+renderVals() {
+const pos = (v) => (v - 20) / 60 * 100;
+const tool = (label, v) => {
+const up = v >= 50;
+const left = up ? 50 : pos(v);
+const w = Math.max(Math.abs(v - 50) / 60 * 100, 0.6);
+const bar = 'position:absolute;top:0;bottom:0;left:' + left + '%;width:' + w + '%;background:' + (up ? '#1F4E8C' : '#C8692F') + ';border-radius:' + (up ? '0 3px 3px 0' : '3px 0 0 3px');
+return { label, v, bar };
+};
+const max = 360;
+const pct = (v) => (v / max * 100);
+const mix = [['Strikeouts',41.5,45.1,67.0],['Walks',139.4,126.0,56.4],['Singles',80.1,86.8,101.5],['Doubles',31.8,29.4,23.4],['Home runs',33.2,29.6,8.4],['Outs in play',264.4,275.4,336.3]].map(([label,r,c,l]) => {
+const lo = Math.min(pct(r), pct(c)), hi = Math.max(pct(r), pct(c));
+return {
+label, c: Math.round(c),
+link: 'position:absolute;top:6px;height:4px;left:' + lo + '%;width:' + (hi - lo) + '%;background:#1E3B2F;opacity:.35',
+tick: 'position:absolute;top:0;bottom:0;width:2px;left:calc(' + pct(l) + '% - 1px);background:#C8692F',
+real: 'position:absolute;top:2px;width:12px;height:12px;box-sizing:border-box;border:2px solid #1B1D1A;border-radius:50%;background:#F3EEE2;left:calc(' + pct(r) + '% - 6px)',
+card: 'position:absolute;top:3px;width:10px;height:10px;background:#1E3B2F;left:calc(' + pct(c) + '% - 5px)'
+};
+});
+return {
+tools: [tool('Contact',64), tool('Power',76), tool('Eye',75), tool('Avoid K',57), tool('Speed',44)],
+mix
+};
+}
+}
+</script>
+</body>
+</html>
