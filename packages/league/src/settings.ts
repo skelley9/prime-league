@@ -152,6 +152,8 @@ export interface LeagueSettings {
   rules: {
     dh: boolean;
     extraInningsRunner: boolean;
+    /** Relievers face three batters or finish the inning (MLB from 2020). Unset in old leagues: off. */
+    threeBatterMin?: boolean;
     /** League environment: a neutral all-time context or one real season's. */
     environment: Environment;
     environmentYear: number;
@@ -226,7 +228,7 @@ export const DEFAULTS: LeagueSettings = {
   draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "", scouting: "stats" },
   season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },
   playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "game163" },
-  rules: { dh: true, extraInningsRunner: false, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true },
+  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true },
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3 },
   dynasty: { on: false, keepers: 5, keeperRaise: 0.1, agingCards: false },

@@ -26,6 +26,8 @@ export interface SeasonSettings {
   offDayEvery?: number;
   /** A runner starts on second in extra innings (rules.extraInningsRunner). */
   extraInningsRunner?: boolean;
+  /** Relievers face three batters or finish the inning (rules.threeBatterMin). */
+  threeBatterMin?: boolean;
 }
 
 export interface SeasonClub extends ClubSpec {
@@ -160,7 +162,7 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
       const plan = (ci: number, oppSp: Card | undefined) => {
         const p = planDay({
           depth: st.depth[ci]!, cards, use: st.use, rotIdx: st.rotIdx[ci]!, day, teamGames: played[ci]!, rules,
-          vsHand: oppSp?.throws, orderStyle: clubs[ci]!.orderStyle as OrderStyle | undefined, seed: `${seed}|${ci}`,
+          vsHand: oppSp?.throws, orderStyle: clubs[ci]!.orderStyle as OrderStyle | undefined, seed: `${seed}|${ci}`, plan: clubs[ci]!.plan,
         });
         return p;
       };
@@ -174,12 +176,12 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
       for (const n of away.notes) st.log.push([day, st.clubs[g.away]!, n]);
       for (const n of home.notes) st.log.push([day, st.clubs[g.home]!, n]);
       const team = (ci: number, p: typeof away) => ({
-        id: st.clubs[ci]!, lineup: p.lineup, startingPitcher: p.startingPitcher, bullpen: p.bullpen,
-        manager: clubs[ci]!.manager as Partial<ManagerSettings> | undefined,
+        id: st.clubs[ci]!, lineup: p.lineup, startingPitcher: p.startingPitcher, bullpen: p.bullpen, bench: p.bench,
+        manager: clubs[ci]!.manager as Partial<ManagerSettings> | undefined, subOrders: clubs[ci]!.plan?.subs,
       });
       const r = simulateGame({
         away: team(g.away, away), home: team(g.home, home), park: clubs[g.home]!.park ?? null,
-        context: opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay,
+        context: opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner, threeBatterMin: !!s.threeBatterMin }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay,
       });
       record(st, g, r, day, [away, home].map((p) => new Set(p.lineup.filter((l) => l.pos !== 1).map((l) => l.player.id))) as [Set<string>, Set<string>]);
       played[g.away]!++;

@@ -53,3 +53,28 @@ export function eligible(c: Card, pos: SlotPos): boolean {
 
 /** True when the card plays the position only via a downhill move. */
 export const isDownhill = (c: Card, pos: Pos) => !naturalPositions(c).includes(pos) && fieldPositions(c).includes(pos);
+
+/**
+ * One standard deviation of fielding runs per 150 games among regulars at each
+ * position (D-090, docs/RATINGS.md). The outfield grade is pooled in Lahman;
+ * center field gets a little more of it and the corners a little less.
+ */
+const DEF_SD: Partial<Record<Pos, number>> = { C: 3.5, "1B": 4.5, "2B": 10.7, "3B": 7.2, SS: 10.6, LF: 8.8, CF: 10.8, RF: 8.8 };
+
+/**
+ * Fielding runs per 150 games a card saves at a position (D-105), from its
+ * Defense grade there: 50 is average, 10 points one standard deviation. A
+ * position he reaches by a move down the spectrum (a shortstop at second)
+ * keeps his best grade's standing, less a run. A card without grades fields
+ * like an average player. Null: he can't play it (the engine charges an
+ * out-of-position cost).
+ */
+export function defRuns(c: Card, pos: Pos): number | null {
+  if (pos === "DH" || pos === "P") return 0;
+  if (!fieldPositions(c).includes(pos)) return null;
+  const sd = DEF_SD[pos] ?? 8;
+  const g = c.def?.[pos]?.[0];
+  if (typeof g === "number") return ((g - 50) / 10) * sd;
+  const zs = Object.values(c.def ?? {}).map((x) => x?.[0]).filter((x): x is number => typeof x === "number").map((x) => (x - 50) / 10);
+  return zs.length ? Math.max(...zs) * sd - 1 : 0;
+}

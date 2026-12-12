@@ -6,7 +6,8 @@
 import type { LeagueSettings } from "@prime/league";
 import type { ParkSpec } from "@prime/parks";
 import type { OrderStyle } from "@prime/draft";
-import type { SeasonState } from "@prime/season";
+import type { ManagerPlan, SeasonState } from "@prime/season";
+import type { BullpenRole, ManagerSettings } from "@prime/engine";
 import type { SeasonRecord } from "./history.js";
 
 export const SAVE_VERSION = 4;
@@ -72,8 +73,14 @@ export interface ClubSave {
   /** Roster by slot id (C, 1B ... SP1, CL, RP1, BN1) -> card id. */
   slots: Record<string, string>;
   orderStyle: OrderStyle;
-  /** Manager tendencies: hook, steal, bunt (engine ManagerSettings). */
-  tactics: { hook: number; steal: number; bunt: number };
+  /** In-game tendencies (engine ManagerSettings, D-105): hook, steals, bunts, and the newer ones when set. */
+  tactics: { hook: number; steal: number; bunt: number } & Partial<Omit<ManagerSettings, "hook" | "steal" | "bunt">>;
+  /**
+   * The person's plan (D-105): platoons, batting orders, backups, rest, the
+   * bench order, pitching rules and bullpen roles. Card ids as in `slots`.
+   * Anything unset is the manager's call (recommended).
+   */
+  plan?: ManagerPlan & { roles?: Record<string, BullpenRole> };
 }
 
 export interface SeriesState {

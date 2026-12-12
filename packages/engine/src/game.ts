@@ -8,6 +8,7 @@ import { Rng } from "./rng.js";
 import type {
   BatLine,
   BattingCard,
+  BenchEntry,
   BullpenEntry,
   EngineConfig,
   GameInput,
@@ -19,12 +20,26 @@ import type {
   PitLine,
   PlayerCard,
   Rules,
+  SubOrders,
   TeamBox,
   TeamInput,
 } from "./types.js";
 
 export const DEFAULT_RULES: Rules = { dh: false, extraInningsRunner: false, innings: 9, maxInnings: 25 };
-export const DEFAULT_MANAGER: ManagerSettings = { hook: 1.0, pitchLimit: null, steal: 1.0, bunt: 0.0, useCloser: true };
+export const DEFAULT_MANAGER: ManagerSettings = {
+  hook: 1.0, pitchLimit: null, steal: 1.0, bunt: 0.0, useCloser: true,
+  pinchHit: 1, pinchRun: 1, defSubs: 1, matchups: 1, ibb: 1, closerMode: "save", keepBackupC: true,
+};
+
+/**
+ * Fielding runs per 150 games a player gives up at a position he has never
+ * played (D-105): a catcher's job is the hardest to fake, a first baseman's the
+ * easiest.
+ */
+export const OUT_OF_POSITION_DEF: Record<number, number> = { 2: -15, 3: -4, 4: -10, 5: -10, 6: -12, 7: -6, 8: -12, 9: -6 };
+
+/** Linear weights the manager judges a matchup by (runs vs an average PA): K BB HBP 1B 2B 3B HR OUT. */
+const MANAGER_LW = [-0.29, 0.32, 0.35, 0.47, 0.77, 1.04, 1.4, -0.27];
 
 /** Baserunning constants (modern-average baselines; Phase 1 fits them per era from play-by-play). */
 export const RUNNING = {
@@ -53,6 +68,10 @@ export const RUNNING = {
   buntLeadRunnerOut: 0.2,
   // Wild pitch / passed ball / balk only happen with runners on (~45% of PAs).
   wpRunnersOnShare: 0.45,
+  // Defense (D-105): a hit turned into an out is worth about 0.75 runs; a club
+  // puts about 26 balls in play a game.
+  defRunsPerHit: 0.75,
+  bipPerTeamGame: 26,
 };
 
 const PITCHES_PER_OUTCOME = [4.8, 5.7, 3.6, 3.3, 3.4, 3.4, 3.3, 3.4];
@@ -75,6 +94,8 @@ interface PitcherState {
   isStarter: boolean;
   enteredInning: number;
   enteredLead: number; // lead when entering (for saves)
+  /** Brought in for a platoon matchup: leaves once the hands no longer favor him. */
+  specialist?: boolean;
 }
 
 interface TeamState {
@@ -91,6 +112,20 @@ interface TeamState {
   bullpen: BullpenEntry[];
   errFactor: number;
   pitchersInOrder: PitcherState[];
+  /** Position code of each batting-order spot (1 = P, 10 = DH) and its fielding runs per 150 games. */
+  pos: number[];
+  defs: number[];
+  /** Sum of the fielders' runs (positions 2-9). */
+  defTotal: number;
+  /** Bench players not yet used, and every bench entry by id. */
+  benchLeft: BenchEntry[];
+  entries: Map<string, BenchEntry>;
+  /** Spots where a pinch hitter or runner went in and the position needs settling at the next fielding half. */
+  pendingDef: Set<number>;
+  /** The pitcher was pinch-hit for: a new one must take the mound. */
+  needPitcher: boolean;
+  defSubsMade: number;
+  orders: SubOrders;
 }
 
 function newBat(id: string): BatLine {
@@ -190,9 +225,22 @@ class GameSim {
       bullpen: t.bullpen.filter((b) => b.player.id !== t.startingPitcher.id),
       errFactor: t.errFactor ?? 1,
       pitchersInOrder: [],
+      pos: t.lineup.map((s) => s.pos),
+      defs: t.lineup.map((s) => (s.pos >= 2 && s.pos <= 9 ? s.def ?? 0 : 0)),
+      defTotal: 0,
+      benchLeft: [],
+      entries: new Map(),
+      pendingDef: new Set(),
+      needPitcher: false,
+      defSubsMade: 0,
+      orders: t.subOrders ?? {},
     };
-    if (pitcherSlot >= 0) lineup[pitcherSlot] = t.startingPitcher;
-    for (const p of lineup) this.batLine(st, p.id);
+    if (pitcherSlot >= 0) { lineup[pitcherSlot] = t.startingPitcher; st.pos[pitcherSlot] = 1; st.defs[pitcherSlot] = 0; }
+    const inGame = new Set([...lineup.map((p) => p.id), t.startingPitcher.id]);
+    st.benchLeft = (t.bench ?? []).filter((b) => !inGame.has(b.player.id));
+    for (const b of st.benchLeft) st.entries.set(b.player.id, b);
+    this.sumDefense(st);
+    lineup.forEach((p, i) => { this.batLine(st, p.id).slot = i; });
     st.pitcher = this.enterPitcher(st, t.startingPitcher, true, 0);
     st.pitcher.line.GS = 1;
     return st;
@@ -265,6 +313,7 @@ class GameSim {
     this.outs = 0;
     this.bases = [null, null, null];
     const runsBefore = bat.box.runs;
+    this.fieldingChanges(fld);
     this.considerPitchingChange(fld, true);
     if (this.rules.extraInningsRunner && this.inning > this.rules.innings) {
       // Placed runner: the batter who made the last out of the previous inning.
@@ -289,6 +338,7 @@ class GameSim {
 
   /** Steals, wild pitches, bunts. Returns true if the PA was consumed (bunt). */
   private preAtBatEvents(bat: TeamState, fld: TeamState): boolean {
+    this.considerPinchRun(bat, fld);
     const b = this.bases;
     const rng = this.rng;
     if (b[0] || b[1] || b[2]) {
@@ -317,11 +367,13 @@ class GameSim {
     }
     }
     if (this.outs >= 3) return true;
+    this.considerPinchHit(bat, fld);
+    if (this.considerIbb(bat, fld)) return true;
     // Sacrifice bunt.
     const bb = this.bases;
     if (this.outs < 2 && (bb[0] || bb[1]) && !bb[2] && bat.mgr.bunt > 0) {
       const batter = bat.lineup[bat.next]!;
-      const isPitcher = bat.pitcherSlot === bat.next;
+      const isPitcher = batter.id === bat.pitcher.card.id;
       const close = Math.abs(this.lead(1 - (this.top ? 0 : 1))) <= 2 || this.inning <= 6;
       const p = bat.mgr.bunt * (isPitcher ? 4 : 1) * (close ? 1 : 0.3) * (this.outs === 0 ? 1 : 0.4);
       if (rng.chance(p)) {
@@ -409,7 +461,8 @@ class GameSim {
     const pHand = ps.card.throws === "L" ? "L" : ps.card.throws === "?" ? "?" : "R";
     const form = this.formOf(batter.id, this.cfg.formBatterSd) - this.formOf(`p:${ps.card.id}`, this.cfg.formPitcherSd) + this.dayForm;
     paProbabilities(bc, pc, this.ctx, { park: this.park, batterHand: bHand, pitcherHand: pHand, homeSign, overStamina: Math.max(0, pl.BF - ps.stamina), form }, this.cfg, this.probs);
-    const o = this.rng.pick(this.probs, 1);
+    let o = this.rng.pick(this.probs, 1);
+    o = this.defend(fld, o);
     this.advanceBatter(bat);
     line.PA++;
     pl.BF++;
@@ -734,43 +787,90 @@ class GameSim {
     const ps = fld.pitcher;
     const line = ps.line;
     const fieldIdx = fld === this.teams[0] ? 0 : 1;
+    const bat = this.teams[1 - fieldIdx]!;
     const lead = this.lead(fieldIdx);
+    // A reliever faces three batters or finishes the inning (2020+ rule).
+    const locked = !inningStart && !ps.isStarter && !!this.rules.threeBatterMin && line.BF < 3;
     let pull = false;
-    if (ps.isStarter) {
+    let hand: "L" | "R" | null = null;
+    if (fld.needPitcher) pull = true;
+    else if (ps.isStarter) {
       if (line.BF >= ps.hookAt) pull = true;
       if (fld.mgr.pitchLimit && line.pitches >= fld.mgr.pitchLimit) pull = true;
       // Getting hammered early.
       if (line.R >= 6 && line.BF >= 12) pull = true;
       // Late and close: bring the closer at the start of the final inning.
       if (inningStart && fld.mgr.useCloser && this.inning >= this.rules.innings && lead > 0 && lead <= 3 && line.BF >= ps.stamina * 0.75) pull = true;
-    } else {
+    } else if (!locked) {
       if (inningStart && line.BF >= ps.hookAt * 0.6) pull = true;
       if (line.BF >= ps.hookAt * 1.35) pull = true;
       if (line.R >= 4) pull = true;
+      // A matchup arm leaves once the hands stop favoring him.
+      if (ps.specialist && line.BF >= (this.rules.threeBatterMin ? 3 : 1)) {
+        const next = bat.lineup[bat.next]!;
+        if (!this.platoonEdge(ps.card.throws, next.bats)) pull = true;
+      }
+    }
+    // Matchups (D-105): late and close, a reliever of the other hand for a batter with the platoon edge.
+    if (!pull && !locked && fld.mgr.matchups > 0 && this.inning >= this.rules.innings - 2 && Math.abs(lead) <= 2 && (!ps.isStarter || line.BF >= ps.stamina * 0.6)) {
+      const next = bat.lineup[bat.next]!;
+      if ((next.bats === "L" || next.bats === "R") && !this.platoonEdge(ps.card.throws, next.bats) && !(ps.line.SV === 0 && this.inning >= this.rules.innings && lead > 0 && fld.input.bullpen.some((b) => b.role === "CL" && b.player.id === ps.card.id))) {
+        // The manager's go-to arm of that hand: setup men first, then middle relief.
+        let cand: BullpenEntry | undefined;
+        for (const role of ["SU", "MR", "LR"]) {
+          for (const b of fld.bullpen) if (b.role === role && b.player.throws === next.bats && !fld.used.has(b.player.id) && (!cand || b.weight > cand.weight)) cand = b;
+          if (cand) break;
+        }
+        if (cand) {
+          const gain = this.batValue(next, ps.card, bat, fld) - this.batValue(next, cand.player, bat, fld);
+          if (gain > 0.012 / fld.mgr.matchups && this.rng.chance(Math.min(1, 0.6 * fld.mgr.matchups))) { pull = true; hand = next.bats; }
+        }
+      }
     }
     if (!pull) return;
-    const next = this.chooseReliever(fld, lead);
-    if (!next) return;
+    const next = this.chooseReliever(fld, lead, hand);
+    if (!next) { fld.needPitcher = false; return; }
     const nps = this.enterPitcher(fld, next, false, lead);
+    if (hand) nps.specialist = true;
     fld.pitcher = nps;
-    if (fld.pitcherSlot >= 0) fld.lineup[fld.pitcherSlot] = next;
-    this.batLine(fld, next.id);
+    fld.needPitcher = false;
+    if (fld.pitcherSlot >= 0) { fld.lineup[fld.pitcherSlot] = next; fld.pos[fld.pitcherSlot] = 1; }
+    this.batLine(fld, next.id).slot ??= fld.pitcherSlot >= 0 ? fld.pitcherSlot : undefined;
     this.mark();
     this.log(fieldIdx === 0 ? this.teams[1] : this.teams[0], fld, next.id, "SUB:P", 0);
   }
 
-  private chooseReliever(fld: TeamState, lead: number): PlayerCard | null {
-    const avail = fld.bullpen.filter((b) => !fld.used.has(b.player.id));
+  private reliefPool(fld: TeamState): BullpenEntry[] {
+    return fld.bullpen.filter((b) => !fld.used.has(b.player.id));
+  }
+
+  /** Does a pitcher throwing `throws` have the platoon edge on a batter who bats `bats`? */
+  private platoonEdge(throws: string, bats: string): boolean {
+    if (bats === "B" || bats === "?" || throws === "?") return true;
+    return throws === bats;
+  }
+
+  private chooseReliever(fld: TeamState, lead: number, hand: "L" | "R" | null = null): PlayerCard | null {
+    const avail = this.reliefPool(fld);
     if (!avail.length) return null;
     const late = this.inning >= this.rules.innings - 1;
     const save = this.inning >= this.rules.innings && lead > 0 && lead <= 3;
-    const pickRole = (roles: string[]): PlayerCard | null => {
-      const c = avail.filter((b) => roles.includes(b.role));
+    const pickRole = (roles: string[], h: string | null = null): PlayerCard | null => {
+      const c = avail.filter((b) => roles.includes(b.role) && (!h || b.player.throws === h));
       if (!c.length) return null;
       const w = c.map((x) => Math.max(1e-6, x.weight));
       return c[this.rng.pick(w)]!.player;
     };
+    if (hand) {
+      const m = pickRole(["MR", "SU", "LR"], hand);
+      if (m) return m;
+    }
     if (save && fld.mgr.useCloser) {
+      const cl = pickRole(["CL"]);
+      if (cl) return cl;
+    }
+    // Leverage mode: the closer also takes the eighth or ninth with the game tied or a run either way.
+    if (late && fld.mgr.useCloser && fld.mgr.closerMode === "leverage" && Math.abs(lead) <= 1) {
       const cl = pickRole(["CL"]);
       if (cl) return cl;
     }
@@ -783,6 +883,211 @@ class GameSim {
       if (lr) return lr;
     }
     return pickRole(["MR", "LR", "SU"]) ?? pickRole(["CL"]);
+  }
+
+  // --- The in-game manager (D-105) ---------------------------------------------
+
+  /** Expected runs of a PA (linear weights) for this batter against this pitcher, here, without form. */
+  private batValue(batter: PlayerCard, pitcher: PlayerCard, bat: TeamState, _fld: TeamState): number {
+    const key = `${batter.id}|${pitcher.id}`;
+    const hit = this.valueCache.get(key);
+    if (hit !== undefined) return hit;
+    const bc = battingCard(batter, this.ctx);
+    const pc = pitchingCard(pitcher, this.ctx);
+    const pHand = pitcher.throws === "L" ? "L" : pitcher.throws === "?" ? "?" : "R";
+    paProbabilities(bc, pc, this.ctx, { park: this.park, batterHand: batter.bats, pitcherHand: pHand, homeSign: bat === this.teams[1] ? 1 : -1, overStamina: 0, form: 0 }, this.cfg, this.scratch);
+    let v = 0;
+    for (let i = 0; i < N_OUTCOMES; i++) v += this.scratch[i]! * MANAGER_LW[i]!;
+    this.valueCache.set(key, v);
+    return v;
+  }
+  private scratch = new Float64Array(N_OUTCOMES);
+  private valueCache = new Map<string, number>();
+
+  private sumDefense(t: TeamState): void {
+    let d = 0;
+    for (let i = 0; i < t.pos.length; i++) if (t.pos[i]! >= 2 && t.pos[i]! <= 9) d += t.defs[i]!;
+    t.defTotal = d;
+  }
+
+  private defAt(e: BenchEntry | undefined, pos: number): number {
+    if (!e || !e.positions.includes(pos)) return OUT_OF_POSITION_DEF[pos] ?? -10;
+    return e.def?.[pos] ?? 0;
+  }
+
+  /** Bench players the manager will use now. The last catcher waits until the ninth. */
+  private benchFor(t: TeamState, kind: keyof SubOrders): BenchEntry[] {
+    let list = t.benchLeft;
+    if (t.mgr.keepBackupC && this.inning < this.rules.innings) {
+      const catchers = list.filter((b) => b.positions.includes(2));
+      if (catchers.length === 1) list = list.filter((b) => b !== catchers[0]);
+    }
+    const order = t.orders[kind];
+    if (!order?.length) return list;
+    const rank = (b: BenchEntry) => { const i = order.indexOf(b.player.id); return i < 0 ? order.length : i; };
+    return [...list].sort((a, b) => rank(a) - rank(b));
+  }
+
+  private enterSub(t: TeamState, slot: number, e: BenchEntry, how: "PH" | "PR" | "DEF"): void {
+    const out = t.lineup[slot]!;
+    t.benchLeft = t.benchLeft.filter((b) => b !== e);
+    t.lineup[slot] = e.player;
+    t.used.add(out.id);
+    const line = this.batLine(t, e.player.id);
+    line.slot = slot;
+    line.sub = how;
+    if (how === "DEF") { t.defs[slot] = this.defAt(e, t.pos[slot]!); this.sumDefense(t); }
+  }
+
+  /** Pinch hit: for the pitcher when his day is done or the game calls for it, and late in close games for a better bat. */
+  private considerPinchHit(bat: TeamState, fld: TeamState): void {
+    const m = bat.mgr.pinchHit;
+    if (m <= 0 || !bat.benchLeft.length) return;
+    const i = bat.next, cur = bat.lineup[i]!, pos = bat.pos[i]!;
+    const lead = bat.box.runs - fld.box.runs;
+    const late = this.inning >= this.rules.innings - 2;
+    const value = (c: PlayerCard) => this.batValue(c, fld.pitcher.card, bat, fld);
+    const pool = this.benchFor(bat, "ph");
+    if (!pool.length) return;
+    let pick: BenchEntry | null = null;
+    if (pos === 1) {
+      // Hit for the pitcher only if someone can take the mound next inning.
+      if (!this.reliefPool(bat).length) return;
+      const ps = bat.pitcher;
+      const starter = ps.isStarter && ps.card.id === cur.id;
+      let p = 0;
+      if (!starter) p = this.inning >= 3 ? 0.9 : 0.3;
+      else if (late && (ps.line.BF >= ps.hookAt * 0.8 || lead <= 0)) p = 0.85;
+      else if (this.inning >= 5 && lead < 0 && (this.bases[1] || this.bases[2]) && ps.line.BF >= ps.hookAt * 0.6) p = 0.6;
+      if (!p || !this.rng.chance(Math.min(1, p * m))) return;
+      // A user order goes first; otherwise the best bat against this pitcher.
+      pick = bat.orders.ph?.length ? pool[0]! : pool.map((e) => ({ e, v: value(e.player) })).sort((a, b) => b.v - a.v)[0]!.e;
+      this.enterSub(bat, i, pick, "PH");
+      bat.needPitcher = true;
+    } else {
+      if (!late || Math.abs(lead) > 3) return;
+      const now = value(cur);
+      const need = 0.03 / m;
+      // A pinch hitter at a fielding spot must be able to play it, or leave someone who can.
+      const covers = (e: BenchEntry) => pos === 10 || e.positions.includes(pos) || pool.some((o) => o !== e && o.positions.includes(pos)) || (this.inning >= this.rules.innings && lead < 0);
+      const ranked = pool.filter(covers).map((e) => ({ e, v: value(e.player) })).filter((x) => x.v - now > need);
+      if (!ranked.length) return;
+      ranked.sort((a, b) => b.v - a.v);
+      const ord = bat.orders.ph;
+      pick = ord?.length ? ranked.sort((a, b) => (ord.indexOf(a.e.player.id) + 1 || 99) - (ord.indexOf(b.e.player.id) + 1 || 99))[0]!.e : ranked[0]!.e;
+      this.enterSub(bat, i, pick, "PH");
+      if (pos !== 10) bat.pendingDef.add(i);
+    }
+    this.mark();
+    this.log(bat, fld, pick.player.id, "SUB:PH", 0);
+  }
+
+  /** Pinch run: eighth inning on, the tying or go-ahead run on base and a slow runner carrying it. */
+  private considerPinchRun(bat: TeamState, fld: TeamState): void {
+    const m = bat.mgr.pinchRun;
+    if (m <= 0 || !bat.benchLeft.length || this.inning < this.rules.innings - 1) return;
+    const lead = bat.box.runs - fld.box.runs;
+    if (lead > 0 || lead < -2) return;
+    for (const base of [2, 1, 0]) {
+      const r = this.bases[base];
+      if (!r || r.speed > -0.3) continue;
+      const slot = bat.lineup.findIndex((p) => p.id === r.id);
+      if (slot < 0 || bat.pos[slot] === 1) continue;
+      const fast = this.benchFor(bat, "pr").map((e) => ({ e, s: battingCard(e.player, this.ctx).speed })).filter((x) => x.s >= Math.max(0.6, r.speed + 1.2));
+      if (!fast.length) return;
+      if (!bat.orders.pr?.length) fast.sort((a, b) => b.s - a.s);
+      if (!this.rng.chance(Math.min(1, 0.6 * m))) return;
+      const { e, s } = fast[0]!;
+      this.enterSub(bat, slot, e, "PR");
+      this.bases[base] = { ...r, id: e.player.id, speed: s, card: e.player };
+      if (bat.pos[slot] !== 10) bat.pendingDef.add(slot);
+      this.mark();
+      this.log(bat, fld, e.player.id, "SUB:PR", 0);
+      return;
+    }
+  }
+
+  /** At the start of a fielding half: settle positions after pinch hitters and runners, then late defensive replacements. */
+  private fieldingChanges(t: TeamState): void {
+    for (const i of t.pendingDef) {
+      const pos = t.pos[i]!;
+      if (pos === 1 || pos === 10) continue;
+      const e = t.entries.get(t.lineup[i]!.id);
+      if (e && e.positions.includes(pos)) { t.defs[i] = this.defAt(e, pos); continue; }
+      const glove = this.benchFor(t, "def").filter((b) => b.positions.includes(pos));
+      if (glove.length) {
+        if (!t.orders.def?.length) glove.sort((a, b) => this.defAt(b, pos) - this.defAt(a, pos));
+        this.enterSub(t, i, glove[0]!, "DEF");
+        this.mark();
+        this.log(t, t, glove[0]!.player.id, "SUB:DEF", 0);
+      } else t.defs[i] = this.defAt(e, pos);
+    }
+    t.pendingDef.clear();
+    const fieldIdx = t === this.teams[0] ? 0 : 1;
+    const lead = this.lead(fieldIdx);
+    const m = t.mgr.defSubs;
+    if (m > 0 && this.inning >= this.rules.innings - 1 && lead >= 1 && lead <= 3) {
+      const most = m >= 2 ? 3 : 2;
+      while (t.defSubsMade < most) {
+        let best: { i: number; e: BenchEntry; gain: number } | null = null;
+        for (let i = 0; i < t.pos.length; i++) {
+          const pos = t.pos[i]!;
+          if (pos < 2 || pos > 9) continue;
+          for (const e of this.benchFor(t, "def")) {
+            if (!e.positions.includes(pos)) continue;
+            const gain = this.defAt(e, pos) - t.defs[i]!;
+            if (gain >= 6 / m && (!best || gain > best.gain)) best = { i, e, gain };
+          }
+        }
+        if (!best) break;
+        this.enterSub(t, best.i, best.e, "DEF");
+        t.defSubsMade++;
+        this.mark();
+        this.log(t, t, best.e.player.id, "SUB:DEF", 0);
+      }
+    }
+    this.sumDefense(t);
+  }
+
+  /** Intentional walk: late and close, first base open, a runner in scoring position and a much weaker hitter on deck. */
+  private considerIbb(bat: TeamState, fld: TeamState): boolean {
+    const m = fld.mgr.ibb;
+    const b = this.bases;
+    if (m <= 0 || b[0] || !(b[1] || b[2]) || this.inning < this.rules.innings - 2) return false;
+    const lead = fld.box.runs - bat.box.runs;
+    if (lead < -1 || lead > 2) return false;
+    // Never walk the winning run aboard in the home half.
+    if (!this.top && this.inning >= this.rules.innings && lead <= 0) return false;
+    const cur = bat.lineup[bat.next]!, deck = bat.lineup[(bat.next + 1) % 9]!;
+    const gap = this.batValue(cur, fld.pitcher.card, bat, fld) - this.batValue(deck, fld.pitcher.card, bat, fld);
+    if (gap < 0.09 / m || !this.rng.chance(Math.min(1, 0.5 * m))) return false;
+    this.mark();
+    const line = this.batLine(bat, cur.id);
+    line.PA++;
+    line.BB++;
+    fld.pitcher.line.BF++;
+    fld.pitcher.line.BB++;
+    this.advanceBatter(bat);
+    const scored = this.forceAdvance(this.runnerFor(cur, fld, true));
+    this.score(bat, fld, scored, line, true);
+    this.log(bat, fld, cur.id, "IBB", scored.length, scored);
+    return true;
+  }
+
+  /** Team defense (D-105): good gloves turn some hits into outs, bad ones the reverse. */
+  private defend(fld: TeamState, o: number): number {
+    const d = fld.defTotal * this.cfg.defense;
+    if (d === 0) return o;
+    const r = this.ctx.rates;
+    const hits = r[S1]! + r[D2]! + r[T3]!, outs = r[OUT]!;
+    if (!(hits > 0 && outs > 0)) return o;
+    const shift = d / (RUNNING.defRunsPerHit * 150 * RUNNING.bipPerTeamGame);
+    if (shift > 0 && (o === S1 || o === D2 || o === T3)) {
+      if (this.rng.chance(Math.min(0.3, (shift * (hits + outs)) / hits))) return OUT;
+    } else if (shift < 0 && o === OUT) {
+      if (this.rng.chance(Math.min(0.3, (-shift * (hits + outs)) / outs))) return this.rng.chance(0.85) ? S1 : this.rng.chance(0.85) ? D2 : T3;
+    }
+    return o;
   }
 
   /** Snapshot of the base-out state before the event being resolved (for play-by-play). */

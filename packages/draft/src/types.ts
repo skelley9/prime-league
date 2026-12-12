@@ -85,6 +85,10 @@ export interface Card {
   bio?: Bio;
   bat?: BatSide;
   pit?: PitSide;
+  /** 20-80 fielding grades at each position played: [Defense, Range, Hands, Arm] (D-090). */
+  def?: Partial<Record<Pos, (number | null)[]>>;
+  /** Fielding runs above average that season (D-090). */
+  fldRuns?: number;
 }
 
 export interface TeamSeason {

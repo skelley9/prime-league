@@ -29,6 +29,7 @@ export const DEFAULT_CONFIG: EngineConfig = {
   formPitcherSd: 0.07,
   formBatterSd: 0.03,
   formDaySd: 0.02,
+  defense: 1,
   ratioMin: 0.05,
   ratioMax: 20,
 };

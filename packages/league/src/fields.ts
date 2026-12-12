@@ -207,6 +207,7 @@ export const FIELDS: Field[] = [
   // Rules
   bool("rules.dh", "Designated hitter", "Pitchers don't bat. Off plays the pre-1973 (NL pre-2022) game."),
   bool("rules.extraInningsRunner", "Runner on second in extras", "The 2020s rule that ends extra innings sooner.", true),
+  bool("rules.threeBatterMin", "Three-batter minimum", "A reliever faces three batters or finishes the inning (MLB since 2020). Off brings back the one-batter lefty specialist.", true),
   {
     path: "rules.environment", label: "League environment", help: "The run-scoring world your league plays in.", kind: "choice",
     choices: [

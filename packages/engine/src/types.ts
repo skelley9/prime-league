@@ -66,6 +66,8 @@ export interface Rules {
   innings: number;
   /** Hard cap on innings (ties allowed after it). */
   maxInnings: number;
+  /** A reliever must face three batters or finish the inning (MLB from 2020). */
+  threeBatterMin?: boolean;
 }
 
 export interface ManagerSettings {
@@ -79,6 +81,38 @@ export interface ManagerSettings {
   bunt: number;
   /** Use the closer in save situations. */
   useCloser: boolean;
+  /**
+   * The in-game manager (D-105). Each is 0 = never, 1 = a typical modern
+   * manager, 2 = aggressive. Pinch hitting, pinch running and defensive
+   * replacements draw on the team's bench (TeamInput.bench).
+   */
+  pinchHit: number;
+  pinchRun: number;
+  defSubs: number;
+  /** Bring a left-handed reliever for a lefty bat late in close games (and the reverse). */
+  matchups: number;
+  /** Intentional walks with first base open, late and close, ahead of a much weaker hitter. */
+  ibb: number;
+  /** "save": the closer gets the ninth with a lead of three or less. "leverage": the closer also takes the biggest late spot, tied or a run either way, eighth inning on. */
+  closerMode: "save" | "leverage";
+  /** Hold the last catcher on the bench back from pinch hitting and running until the ninth. */
+  keepBackupC: boolean;
+}
+
+/** A bench player the manager can send in during a game (D-105). */
+export interface BenchEntry {
+  player: PlayerCard;
+  /** Position codes (2-9) he can field. */
+  positions: number[];
+  /** Fielding runs per 150 games at each position code he can field (missing: average). */
+  def?: Partial<Record<number, number>>;
+}
+
+/** A person's own order of who goes in first (ids, best first). Anyone left out comes after, by the manager's judgment. */
+export interface SubOrders {
+  ph?: string[];
+  pr?: string[];
+  def?: string[];
 }
 
 export type BullpenRole = "CL" | "SU" | "MR" | "LR";
@@ -94,6 +128,8 @@ export interface LineupSlot {
   player: PlayerCard;
   /** Position code 1-9 (1 = P, 2 = C, ... 9 = RF), 10 = DH. */
   pos: number;
+  /** Fielding runs per 150 games at this position (D-105; missing = average). */
+  def?: number;
 }
 
 export interface TeamInput {
@@ -104,6 +140,9 @@ export interface TeamInput {
   /** Fielding error tendency relative to league (1 = average). */
   errFactor?: number;
   manager?: Partial<ManagerSettings>;
+  /** Players available to come off the bench (D-105). None: no in-game substitutions but pitching changes. */
+  bench?: BenchEntry[];
+  subOrders?: SubOrders;
 }
 
 /** Per-outcome coefficients for the weighted odds-ratio model. */
@@ -129,6 +168,12 @@ export interface EngineConfig {
   formPitcherSd: number;
   formBatterSd: number;
   formDaySd: number;
+  /**
+   * Defense (D-105): the fielders' runs saved per 150 games, summed, turn
+   * balls in play into outs (or hits) at this many runs per hit. 0 turns
+   * team defense off.
+   */
+  defense: number;
   /** Clamp for any single talent ratio. */
   ratioMin: number;
   ratioMax: number;
@@ -147,6 +192,9 @@ export interface GameInput {
 
 export interface BatLine {
   id: string;
+  /** Batting-order spot (0-8) and how he entered, for box scores (D-105). */
+  slot?: number;
+  sub?: "PH" | "PR" | "DEF";
   PA: number;
   AB: number;
   R: number;

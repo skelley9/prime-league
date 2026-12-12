@@ -29,7 +29,7 @@
  */
 import { DEFAULT_CONFIG, paProbabilities, type BattingCard, type EngineConfig, type LeagueContext, type PitchingCard } from "@prime/engine";
 import { hitterAvailability, pitcherAvailability, type UsageRules } from "./usage.js";
-import { isStarter } from "./positions.js";
+import { defRuns, isStarter } from "./positions.js";
 import type { Card, Pos } from "./types.js";
 
 /** Linear weights, runs relative to an average PA (modern scale), K BB HBP 1B 2B 3B HR OUT. */
@@ -202,7 +202,9 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
     const running = 2.0 * (c.bat.speed ?? 0) * scale;
     const pos = Object.entries(positionShare(c)).reduce((s, [k, v]) => s + (POS_RUNS[k] ?? 0) * v, 0) * scale;
     const repl = 20 * (REG_PA / 600) * scale;
-    out.bat = (runs + steals + running + pos + repl) / rpw;
+    // The engine plays defense (D-105): fielding runs at the positions he played, per 162 games.
+    const glove = Object.entries(positionShare(c)).reduce((s, [k, v]) => s + (k === "DH" ? 0 : (defRuns(c, k as Pos) ?? 0)) * v, 0) * (162 / 150) * scale;
+    out.bat = (runs + steals + running + pos + glove + repl) / rpw;
   }
   if (c.pit) {
     const p = paProbabilities({ rates: L, base: L, speed: 0, sbAtt: 0, sbSucc: 0.7 }, c.pit, ctx, MODS, cfg);

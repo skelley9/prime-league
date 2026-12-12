@@ -177,3 +177,35 @@ describe("state", () => {
     expect(table(st)[0]!.club).toBe("Good");
   });
 });
+
+describe("the manager's plan (D-105)", () => {
+  it("plays a hand-set platoon, batting order, and rest plan; the bench pinch-hits", () => {
+    const a = club("A"), b = club("B");
+    // Make the other club's rotation all lefties on even slots so both platoon sides play.
+    b.roster.filter((c) => c.pos === "P").forEach((c, i) => { c.throws = i % 2 ? "L" : "R"; });
+    const st0 = createSeason({ clubs: [a, b], settings: { ...SETTINGS, games: 40, usageCap: 0 }, seed: "plan" });
+    const d = st0.depth[0]!;
+    const firstBase = d.lineup.find((l) => l.pos === "1B")!.id;
+    const other = d.bench.find((id) => a.roster.find((c) => c.id === id)!.pos === "1B")!;
+    const order = [...d.lineup.map((l) => l.id)].reverse();
+    const catcher = d.lineup.find((l) => l.pos === "C")!.id;
+    a.plan = { platoons: [{ pos: "1B", vsR: firstBase, vsL: other }], orderR: order, orderL: order, restAfter: { [catcher]: 0 } };
+    const st = simDays(createSeason({ clubs: [a, b], settings: { ...SETTINGS, games: 40, usageCap: 0 }, seed: "plan" }), { clubs: [a, b], context: CTX, days: Infinity, onGame: (g, r) => {
+      const box = g.away === "A" ? r.away : g.home === "A" ? r.home : null;
+      if (!box) return;
+      const starters = box.batting.filter((l) => !l.sub && l.slot !== undefined).sort((x, y) => x.slot! - y.slot!).map((l) => l.id);
+      // Hand-set order: the starters appear in the plan's order (the fill-in takes his man's spot).
+      const want = order.filter((id) => starters.includes(id));
+      expect(starters.filter((id) => want.includes(id))).toEqual(want);
+    } });
+    // The platoon split the first-base starts between the two.
+    expect(st.bat[firstBase]!.GS).toBeGreaterThan(8);
+    expect(st.bat[other]!.GS).toBeGreaterThan(8);
+    // A catcher set to never rest starts every game, and wears down (the log says so).
+    expect(st.bat[catcher]!.GS).toBe(40);
+    expect(st.log.some(([, c, n]) => c === "A" && n.includes("worn down"))).toBe(true);
+    // The bench comes off it: somebody pinch-hit or pinch-ran.
+    const benchPA = d.bench.reduce((t, id) => t + (st.bat[id]?.PA ?? 0), 0);
+    expect(benchPA).toBeGreaterThan(0);
+  });
+});

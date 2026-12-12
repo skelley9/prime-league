@@ -8,7 +8,7 @@ import { autoFill, STYLES, styleById, type Card, type Filters, type Pool, type S
 import type { GameResult } from "@prime/engine";
 import { suggestClubNames, type LeagueSettings } from "@prime/league";
 import type { RealPark } from "@prime/parks";
-import { cardIdOf, clubCards as scope, cpuDepth, createSeason, isComplete, simDays, table, type DepthChart, type GameSummary, type SeasonClub, type SeasonState } from "@prime/season";
+import { cardIdOf, clubCards as scope, cpuDepth, createSeason, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState } from "@prime/season";
 import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
 import { enginePark } from "./parks.js";
 import { environment, legality, rosterRules, rosterShape, slotsFor, takenElsewhere } from "./rules.js";
@@ -164,7 +164,9 @@ function depthOf(club: ClubSave, s: LeagueSettings): Partial<DepthChart> {
   const bench = slots.filter((x) => x.group === "bench").map((x) => id(x.id)).filter((x): x is string => !!x);
   const rotation = slots.filter((x) => x.group === "rotation").map((x) => id(x.id)).filter((x): x is string => !!x);
   const pen = slots.filter((x) => x.group === "closer" || x.group === "bullpen").map((x) => id(x.id)).filter((x): x is string => !!x);
-  const bullpen = pen.map((p, i) => ({ id: p, role: i === 0 ? "CL" : i <= 2 ? "SU" : i === pen.length - 1 ? "LR" : "MR" })) as DepthChart["bullpen"];
+  // Roles a person set (D-105) win; otherwise the closer spot closes, the next two set up, the last pitches long.
+  const roles = club.plan?.roles ?? {};
+  const bullpen = pen.map((p, i) => ({ id: p, role: roles[cardIdOf(p)] ?? (i === 0 ? "CL" : i <= 2 ? "SU" : i === pen.length - 1 ? "LR" : "MR") })) as DepthChart["bullpen"];
   const full = lineup.length === (s.rules.dh ? 9 : 8) && rotation.length === rosterShape(s, club).rotation;
   return full ? { lineup, bench, rotation, bullpen } : {};
 }
@@ -175,9 +177,25 @@ export function seasonClubs(save: LeagueSave, pool: Pool, data: GameData): Seaso
     const cards = Object.values(c.slots).map((id) => pool.byId.get(id)).filter((x): x is Card => !!x);
     return {
       id: c.id, name: c.name, roster: scope(c.id, cards), depth: depthOf(c, save.settings), orderStyle: c.orderStyle,
-      manager: { hook: c.tactics.hook, steal: c.tactics.steal, bunt: c.tactics.bunt }, park: enginePark(c.park, save.settings, data.parks),
+      manager: { ...c.tactics }, plan: scopePlan(c), park: enginePark(c.park, save.settings, data.parks),
     };
   });
+}
+
+/** A club's plan with each card id made the club's own copy ("id@club"), as the season keeps them. */
+export function scopePlan(c: ClubSave): ManagerPlan | undefined {
+  const p = c.plan;
+  if (!p) return undefined;
+  const sc = (id: string) => (id.includes("@") ? id : `${id}@${c.id}`);
+  const list = (xs?: string[]) => xs?.map(sc);
+  return {
+    ...p,
+    platoons: p.platoons?.map((x) => ({ pos: x.pos, vsR: sc(x.vsR), vsL: sc(x.vsL) })),
+    orderR: list(p.orderR), orderL: list(p.orderL),
+    backups: p.backups ? Object.fromEntries(Object.entries(p.backups).map(([k, v]) => [k, list(v)])) : undefined,
+    restAfter: p.restAfter ? Object.fromEntries(Object.entries(p.restAfter).map(([k, v]) => [sc(k), v])) : undefined,
+    subs: p.subs ? { ph: list(p.subs.ph), pr: list(p.subs.pr), def: list(p.subs.def) } : undefined,
+  };
 }
 
 /** After a person changes a club's lineup, rotation or bullpen in season: the season plays the new depth chart from the next game. */
@@ -199,7 +217,7 @@ export function applyDepth(save: LeagueSave, idx: number, pool: Pool): LeagueSav
 }
 
 export function seasonSettings(s: LeagueSettings) {
-  return { games: s.season.games, seriesLength: s.season.seriesLength, dh: s.rules.dh, usageCap: s.season.usageCap, fatigue: s.rules.fatigue, platoon: s.rules.platoon, rotation: s.roster.rotation, offDayEvery: 6, extraInningsRunner: s.rules.extraInningsRunner };
+  return { games: s.season.games, seriesLength: s.season.seriesLength, dh: s.rules.dh, usageCap: s.season.usageCap, fatigue: s.rules.fatigue, platoon: s.rules.platoon, rotation: s.roster.rotation, offDayEvery: 6, extraInningsRunner: s.rules.extraInningsRunner, threeBatterMin: !!s.rules.threeBatterMin };
 }
 
 export function canStart(save: LeagueSave, pool: Pool): { ok: boolean; problems: { club: string; issues: string[] }[] } {
