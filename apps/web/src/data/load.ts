@@ -65,17 +65,19 @@ async function json<T>(name: string, onBytes?: (n: number, total: number) => voi
 }
 
 /** Unpacked sizes, for the progress bar when the host compresses (the stream then counts unpacked bytes). */
-const SEASON_RAW = 30_700_000, PRIME_BYTES = 7_900_000;
+const SEASON_RAW = 24_800_000, PRIME_BYTES = 8_630_000;
 
 let cache: Promise<GameData> | null = null;
 
 export function loadGame(progress?: Progress): Promise<GameData> {
   cache ??= (async () => {
     const meta = await json<Meta>("meta.json");
-    // The season pool is most of the download; report its bytes (about 7 MB).
+    // The season pool is most of the download; report its bytes (about 6 MB compressed).
     const SEASON_BYTES = SEASON_RAW;
-    const [packed, teams, envs, parkRows, spread] = await Promise.all([
+    const [packed, lines, teams, envs, parkRows, spread] = await Promise.all([
       json<PackedPool>("pool-season.json", (n, t) => progress?.({ label: "Player cards", loaded: n, total: t && n <= t ? t : SEASON_BYTES })),
+      // Stat lines and fielding grades: a second file, merged column by column.
+      json<{ dataset: string; n: number; cols: Record<string, unknown[]> }>("pool-season-lines.json"),
       json<TeamSeason[]>("teams.json"),
       json<Record<string, Record<string, Env>>>("environments.json"),
       json<(string | number)[][]>("parks.json"),
@@ -83,7 +85,8 @@ export function loadGame(progress?: Progress): Promise<GameData> {
     ]);
     progress?.({ label: "Unpacking 117,786 player-seasons", loaded: 1, total: 1 });
     await new Promise((r) => setTimeout(r, 0));
-    const season = decodePool(packed);
+    if (lines.dataset !== packed.dataset || lines.n !== packed.n) throw new Error("The player data files don't match. Reload the page.");
+    const season = decodePool({ ...packed, cols: { ...packed.cols, ...lines.cols } });
     const parks: RealPark[] = parkRows.map(([key, name, city, league, from, to, games, R, HR, D, T, S, K, BB]) => ({
       key: key as string, name: name as string, city: (city as string) || undefined, league: league as "mlb" | "nel",
       from: from as number, to: to as number, games: games as number,

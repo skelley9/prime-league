@@ -32,7 +32,12 @@ const season = JSON.parse(readFileSync(join(dir, "season_pool.json"), "utf8")).c
 const prime = JSON.parse(readFileSync(join(dir, "prime_pool.json"), "utf8")).cards as WebCard[];
 const persons = new Map<string, number>();
 const personRows: PackedPool["persons"] = [];
-write("pool-season.json", encodePool(season, { dataset, mode: "season", persons, personRows }));
+// The display-only stat lines and fielding grades ship as a second file, so
+// neither file passes a static host's per-file limit (32 MiB on the artifact host).
+const packedSeason = encodePool(season, { dataset, mode: "season", persons, personRows });
+const { line, pline, def, ...core } = packedSeason.cols;
+write("pool-season.json", { ...packedSeason, cols: core });
+write("pool-season-lines.json", { dataset, n: packedSeason.n, cols: { line, pline, def } });
 // Peak cards share the season file's people (every person has a season card).
 const packedPrime = encodePool(prime, { dataset, mode: "prime", persons, personRows: [...personRows] });
 if (packedPrime.persons.length !== personRows.length) throw new Error("a Peak card's person has no season card");
