@@ -7,7 +7,8 @@ const prime = loadPool("prime");
 const d = prime ? describe : describe.skip;
 
 d("search on the real pool (skipped without a data build)", () => {
-  const { pool, teams } = prime!;
+  // describe.skip still runs this body to collect tests, so do not assume a build here.
+  const { pool, teams } = prime ?? ({} as NonNullable<typeof prime>);
 
   it('"1986 red sox" is the 1986 Boston club', () => {
     const r = pool.search({ text: "1986 red sox" });
