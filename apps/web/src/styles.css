@@ -361,3 +361,19 @@ table.t td.txt{font-family:var(--read);text-align:left;white-space:nowrap}
 .wind-pad button:hover{border-color:var(--amber)}
 .wind-pad .calm{font:12px var(--pixel);text-transform:uppercase}
 .pad-home{position:absolute;bottom:3px;left:0;right:0;text-align:center;font:10px var(--pixel);text-transform:uppercase;color:var(--chalk);letter-spacing:.04em}
+/* Handedness badges (D-104) */
+.hand{display:inline-flex;align-items:center;justify-content:center;gap:1px;min-width:20px;height:20px;padding:0 3px;font:400 12px/1 var(--pixel);border:2px solid var(--ink);border-radius:3px;vertical-align:middle;margin-right:6px;background:var(--paper);color:var(--ink)}
+.hand small{font-size:9px;opacity:.75}
+.hand.hL{background:var(--amber);color:#1B1D1A}
+.hand.hS{background:var(--board);color:var(--chalk)}
+.hand.hQ{border-style:dashed;color:var(--ink3)}
+.hands{display:inline-flex;gap:3px;margin-right:6px}.hands .hand{margin-right:0}
+.stepper{display:grid;grid-template-columns:1fr 44px 76px 44px;align-items:center;gap:6px}
+.stepper .label{margin:0}
+.stepper output{font:700 24px var(--mono);text-align:center}
+.stepper output small{font:400 11px var(--read);display:block;color:var(--ink3)}
+.split{display:flex;height:22px;border:2px solid var(--ink);margin:8px 0 2px}
+.split span{display:flex;align-items:center;justify-content:center;font:400 11px var(--pixel);border-right:2px solid var(--ink);overflow:hidden;white-space:nowrap}
+.split span:last-child{border-right:0}
+.split .s-l{background:var(--paper2)}.split .s-b{background:var(--paper)}.split .s-r{background:var(--board);color:var(--chalk)}.split .s-p{background:#2F6B5A;color:#F3EEE2}
+.bt{display:inline-flex;align-items:center;gap:2px;font:600 13px var(--read);margin-right:6px}.bt span{margin-right:8px}

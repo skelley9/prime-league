@@ -9,7 +9,7 @@ import type { LeagueSettings, Scouting } from "@prime/league";
 import type { WebCard } from "../data/compact.js";
 import { COL, fmt } from "../game/columns.js";
 import { usageOf } from "../game/rules.js";
-import { Grade, gradeColor, money } from "./kit.js";
+import { Grade, gradeColor, Hand, money } from "./kit.js";
 
 const HIT = [["contact", "Contact"], ["power", "Power"], ["eye", "Eye"], ["avoid_k", "Avoid K"], ["speed", "Speed"]] as const;
 const PIT = [["stuff", "Stuff"], ["control", "Control"], ["hr_avoid", "HR avoid"], ["contact_mgmt", "Contact mgmt"], ["stamina", "Stamina"]] as const;
@@ -83,9 +83,10 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
           <h2 style={{ fontSize: 30 }}>{c.name}</h2>
           <div className="muted">
             {c.year} · {club ? club.name : c.stints.map((s) => s[0]).join("/")} · {LEAGUE_NAME[c.lg] ?? (fam === "negro" ? `Negro Leagues (${c.lg})` : c.lg)}
-            {c.age !== undefined && <> · age {c.age}</>} · bats {c.bats === "?" ? "unknown" : c.bats} / throws {c.throws === "?" ? "unknown" : c.throws}
+            {c.age !== undefined && <> · age {c.age}</>}
           </div>
           <div className="row small" style={{ marginTop: 4 }}>
+            <span className="bt"><Hand bats={c.bats} throws={c.throws} role="bat" /><span>Bats {c.bats === "B" ? "both" : c.bats === "L" ? "left" : c.bats === "R" ? "right" : "?"}</span><Hand bats={c.bats} throws={c.throws} role="pit" /><span>Throws {c.throws === "L" ? "left" : c.throws === "R" ? "right" : "?"}</span></span>
             <span className="tag">{c.pos}</span>
             {c.twoWay && <span className="tag">Two-way</span>}
             {pitcher && <span className="tag">{isStarter(c) ? "Starter" : "Reliever"}</span>}

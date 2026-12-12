@@ -11,7 +11,7 @@ import { parkName } from "../game/parks.js";
 import { placeLabel } from "../data/places.js";
 import { fits, payroll, clubCards, slotsFor, usageOf } from "../game/rules.js";
 import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
-import { Meter, Pennant, Sheet, money } from "../ui/kit.js";
+import { Hand, Meter, Pennant, Sheet, money } from "../ui/kit.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
@@ -24,7 +24,7 @@ export function Club() {
   const [card, setCard] = useState<Card | null>(null);
   const club = save.clubs[idx]!;
   const s = save.settings;
-  const slots = useMemo(() => slotsFor(s), [s]);
+  const slots = useMemo(() => slotsFor(s, club), [s, club]);
   const st = save.post?.state && save.phase !== "season" ? save.post.state : save.season;
   const reg = save.season;
   const usage = usageOf(s);
@@ -90,7 +90,7 @@ export function Club() {
                     return (
                       <tr key={sl.id} className={move === sl.id ? "me" : ""}>
                         <td className="l">{sl.label}</td>
-                        <td className="name">{c ? <button style={{ all: "unset", cursor: "pointer" }} onClick={() => setCard(c)}>{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)}</span></button> : <span className="muted">Open</span>}</td>
+                        <td className="name">{c ? <button style={{ all: "unset", cursor: "pointer" }} onClick={() => setCard(c)}><Hand bats={c.bats} throws={c.throws} role={showPit ? "pit" : "bat"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)}</span></button> : <span className="muted">Open</span>}</td>
                         {showPit ? <><td>{p?.G ?? 0}</td><td>{p?.GS ?? 0}</td><td>{p ? `${p.W}-${p.L}` : "0-0"}</td><td>{p?.SV ?? 0}</td><td>{fmtIp(p?.outs ?? 0)}</td><td>{p?.outs ? era(p).toFixed(2) : "–"}</td><td>{p?.outs ? whip(p).toFixed(2) : "–"}</td><td>{p?.SO ?? 0}</td></>
                           : <><td>{b?.G ?? 0}</td><td>{b?.PA ?? 0}</td><td>{b?.AB ? rate3(avg(b)) : "–"}</td><td>{b?.PA ? rate3(obp(b)) : "–"}</td><td>{b?.AB ? rate3(slg(b)) : "–"}</td><td>{b?.HR ?? 0}</td><td>{b?.RBI ?? 0}</td><td>{b?.SB ?? 0}</td></>}
                         <td className="l">{c && budget > 0 ? <><Meter value={used} max={budget} label={`${used} of ${Math.round(budget)} ${showPit ? "outs" : "PA"}`} /><span className="help" style={{ margin: 0 }}>{showPit ? `${fmtIp(used)} of ${fmtIp(Math.round(budget))} IP` : `${used} of ${Math.round(budget)} PA`}</span></> : <span className="muted">{usage ? "–" : "No cap"}</span>}</td>

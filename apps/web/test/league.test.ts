@@ -13,7 +13,7 @@ import { analyze, races } from "../src/game/analytics.js";
 import { awards } from "../src/game/stats.js";
 import { nextSeason, recordBook } from "../src/game/history.js";
 import { summarize } from "../src/game/store.js";
-import { environment, isLegal, leaguePool, legality, rosterShape, slotsFor } from "../src/game/rules.js";
+import { environment, isLegal, leaguePool, legality, reshape, rosterShape, slotsFor } from "../src/game/rules.js";
 
 const dir = buildDir();
 
@@ -58,6 +58,26 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(save.clubs[0]!.slots.RF).toBe(star.id);
     const issues = legality(save, 0, pool).filter((c) => !c.ok && c.hard);
     expect(issues, JSON.stringify(issues)).toEqual([]);
+    // Roster split (D-104): 11 pitchers and 6 bench bats. Two relievers must go first.
+    const full = save.clubs[0]!;
+    const refused = reshape(full, settings, pool, { pitchers: 11, rotation: 5 });
+    expect("error" in refused && refused.error).toMatch(/Release 2 first/);
+    const lighter = { ...full, slots: Object.fromEntries(Object.entries(full.slots).filter(([k]) => k !== "RP6" && k !== "RP7")) };
+    const ok = reshape(lighter, settings, pool, { pitchers: 11, rotation: 4 });
+    expect("club" in ok).toBe(true);
+    if ("club" in ok) {
+      const sl = slotsFor(settings, ok.club);
+      expect(sl).toHaveLength(26);
+      expect(sl.filter((x) => x.group === "bench")).toHaveLength(6);
+      expect(sl.filter((x) => x.group === "rotation")).toHaveLength(4);
+      // The fifth starter heads the bullpen; nobody was lost.
+      expect(Object.keys(ok.club.slots)).toHaveLength(24);
+      expect(Object.values(ok.club.slots)).toContain(full.slots.SP5);
+      // Two bench bats later, the 11-pitcher club is legal.
+      const more = fillClub({ ...save, clubs: [ok.club, ...save.clubs.slice(1)] }, 0, pool, data.teams, { styles: [{ id: "balanced" }] }).club;
+      expect(Object.keys(more.slots)).toHaveLength(26);
+      expect(legality({ ...save, clubs: [more, ...save.clubs.slice(1)] }, 0, pool).filter((c) => !c.ok && c.hard)).toEqual([]);
+    }
     for (let i = 0; i < 12; i++) expect(isLegal(save, i, pool), `${save.clubs[i]!.name}: ${JSON.stringify(legality(save, i, pool).filter((c) => !c.ok))}`).toBe(true);
     save = startSeason(save, pool, data);
     expect(save.phase).toBe("season");

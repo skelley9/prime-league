@@ -50,7 +50,7 @@ describe("save migrations", () => {
     delete s.season!.advance;
     const old = { v: 1, id: "x", name: "Old", clubs: [], settings: s, news: [] };
     const m = migrate(old);
-    expect(m.v).toBe(3);
+    expect(m.v).toBe(4);
     expect(m.settings.roster.maxPitchers).toBe(0);
     expect(m.settings.draft.scouting).toBe("stats");
     expect(m.settings.season.advance).toBe("manual");
@@ -58,5 +58,15 @@ describe("save migrations", () => {
     // 2 -> 3 (D-101): the season counter and an empty archive.
     expect(m.seasonNo).toBe(1);
     expect(m.history).toEqual([]);
+  });
+
+  it("3 -> 4 (D-104): the reserved backup-catcher spot becomes an ordinary bench spot", () => {
+    const s = fromPreset("standard", "Old");
+    const old = { v: 3, id: "x", name: "Old", settings: s, news: [], seasonNo: 1, history: [], clubs: [
+      { id: "c0", slots: { C: "a", "BN-C": "c2", BN1: "b1", BN3: "b3" } },
+    ] };
+    const m = migrate(old);
+    expect(m.v).toBe(4);
+    expect(m.clubs[0]!.slots).toEqual({ C: "a", BN1: "c2", BN2: "b1", BN3: "b3" });
   });
 });

@@ -9,7 +9,7 @@ import type { OrderStyle } from "@prime/draft";
 import type { SeasonState } from "@prime/season";
 import type { SeasonRecord } from "./history.js";
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export type ParkChoice =
   | { kind: "neutral" }
@@ -67,6 +67,8 @@ export interface ClubSave {
   park: ParkChoice;
   /** The club's home town (real or made up). */
   home?: Place;
+  /** How the club splits its roster (D-104): pitchers carried and starters among them. Unset: the league default. */
+  shape?: { pitchers: number; rotation: number };
   /** Roster by slot id (C, 1B ... SP1, CL, RP1, BN1) -> card id. */
   slots: Record<string, string>;
   orderStyle: OrderStyle;

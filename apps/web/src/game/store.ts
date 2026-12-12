@@ -55,7 +55,7 @@ export function summarize(s: LeagueSave): LeagueSummary {
   const me = s.clubs.find((c) => c.human);
   let mine: LeagueSummary["mine"];
   let next = "";
-  const need = slotsFor(s.settings).length;
+  const need = me ? slotsFor(s.settings, me).length : slotsFor(s.settings).length;
   if (me) {
     const t = st ? table(st) : [];
     const rank = t.findIndex((r) => r.club === me.id);
@@ -104,6 +104,17 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
   },
   // 2 -> 3 (D-101): leagues keep an archive of finished seasons and count them.
   2: (s) => ({ ...s, v: 3, seasonNo: (s.seasonNo as number) ?? 1, history: (s.history as unknown[]) ?? [] }),
+  // 3 -> 4 (D-104): no bench spot is reserved for a catcher. "BN-C" and BN1..BNn
+  // become BN1..BN(n+1), in the same order.
+  3: (s) => ({
+    ...s, v: 4,
+    clubs: (s.clubs as { slots: Record<string, string> }[]).map((c) => {
+      const bench = ["BN-C", ...Object.keys(c.slots).filter((k) => /^BN\d+$/.test(k)).sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)))];
+      const slots = Object.fromEntries(Object.entries(c.slots).filter(([k]) => k !== "BN-C" && !/^BN\d+$/.test(k)));
+      bench.forEach((k, i) => { if (c.slots[k]) slots[`BN${i + 1}`] = c.slots[k]!; });
+      return { ...c, slots };
+    }),
+  }),
 };
 
 export function migrate(raw: unknown): LeagueSave {

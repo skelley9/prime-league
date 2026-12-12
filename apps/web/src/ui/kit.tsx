@@ -101,3 +101,30 @@ export function Slider(p: { label: string; value: number; min: number; max: numb
     </div>
   );
 }
+
+/**
+ * Handedness, big enough to read at a glance (D-104). A hitter shows how he
+ * bats, a pitcher how he throws; `both` shows bats and throws. L is ink on
+ * amber, R plain paper, S (switch) field green.
+ */
+export function Hand({ bats, throws, role = "bat", both }: { bats?: string; throws?: string; role?: "bat" | "pit"; both?: boolean }) {
+  const one = (h: string | undefined, kind: "bat" | "pit") => {
+    const x = h === "B" ? "S" : h && h !== "?" ? h : "?";
+    const word = kind === "bat" ? (x === "S" ? "Switch hitter" : x === "?" ? "Bats: not recorded" : `Bats ${x === "L" ? "left" : "right"}`) : x === "?" ? "Throws: not recorded" : `Throws ${x === "L" ? "left" : "right"}`;
+    return <span className={`hand h${x === "?" ? "Q" : x}`} title={word} aria-label={word}>{kind === "pit" && both ? <small>T</small> : kind === "bat" && both ? <small>B</small> : null}{x}</span>;
+  };
+  if (both) return <span className="hands">{one(bats, "bat")}{one(throws, "pit")}</span>;
+  return role === "pit" ? one(throws, "pit") : one(bats, "bat");
+}
+
+/** A whole-number stepper with 44px buttons. */
+export function Stepper(p: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; unit?: (n: number) => string }) {
+  return (
+    <div className="stepper" role="group" aria-label={p.label}>
+      <span className="label">{p.label}</span>
+      <button className="btn icon" aria-label={`Fewer: ${p.label}`} disabled={p.value <= p.min} onClick={() => p.onChange(p.value - 1)}>−</button>
+      <output aria-live="polite">{p.value}<small>{p.unit ? ` ${p.unit(p.value)}` : ""}</small></output>
+      <button className="btn icon" aria-label={`More: ${p.label}`} disabled={p.value >= p.max} onClick={() => p.onChange(p.value + 1)}>+</button>
+    </div>
+  );
+}

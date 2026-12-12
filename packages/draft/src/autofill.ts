@@ -24,8 +24,14 @@ import { hitterAvailability, paceOuts, pacePa, pitcherAvailability, type UsageRu
 
 export interface RosterRules {
   dh: boolean;
-  /** Bench hitters, including the backup catcher. */
+  /** Bench hitters. */
   bench: number;
+  /**
+   * Auto-fill puts a catcher on the first bench spot (default true). It is a
+   * suggestion only (D-104): a person may carry any hitter there, and a club
+   * with no backup catcher plays someone out of position when its catcher rests.
+   */
+  backupC?: boolean;
   rotation: number;
   /** Relievers, including the closer. */
   bullpen: number;
@@ -76,9 +82,9 @@ export function rosterSlots(r: RosterRules = DEFAULT_RULES): Slot[] {
   if (r.bullpen > 0) out.push({ id: "CL", pos: "RP", group: "closer", label: "CL", importance: 1.15 });
   for (let i = 1; i < r.bullpen; i++) out.push({ id: `RP${i}`, pos: "RP", group: "bullpen", label: `RP${i}`, importance: i <= 2 ? 0.8 : 0.6 });
   for (let i = 0; i < r.bench; i++)
-    out.push(i === 0
-      ? { id: "BN-C", pos: "C", group: "bench", label: "Backup C", importance: 0.2 }
-      : { id: `BN${i}`, pos: "BN", group: "bench", label: `Bench ${i}`, importance: 0.25 });
+    out.push(i === 0 && r.backupC !== false
+      ? { id: "BN1", pos: "C", group: "bench", label: "Bench 1", importance: 0.2 }
+      : { id: `BN${i + 1}`, pos: "BN", group: "bench", label: `Bench ${i + 1}`, importance: 0.25 });
   return out;
 }
 

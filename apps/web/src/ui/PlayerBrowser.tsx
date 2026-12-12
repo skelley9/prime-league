@@ -8,7 +8,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import type { Card, Filters, Hand, Pool, SlotPos } from "@prime/draft";
 import type { Scouting } from "@prime/league";
 import { COL, COLUMNS, fmt, passes, SAMPLE, sortBy, VIEWS, visible, type Column, type StatRule } from "../game/columns.js";
-import { Grade, money, Seg } from "./kit.js";
+import { Grade, Hand as HandBadge, money, Seg } from "./kit.js";
 
 export interface Query {
   text: string;
@@ -275,7 +275,7 @@ export function PlayerBrowser(p: {
             {first > 0 && <tr aria-hidden="true" style={{ height: first * ROW }}><td colSpan={cols.length + 1} /></tr>}
             {rows.map((c) => (
               <tr key={c.id} className={p.rowClass?.(c) ?? ""} style={{ height: ROW }} onClick={() => p.onOpen(c)}>
-                <td className="name stick"><button className="rowbtn" onClick={(e) => { e.stopPropagation(); p.onOpen(c); }}>{c.name}</button></td>
+                <td className="name stick"><button className="rowbtn" onClick={(e) => { e.stopPropagation(); p.onOpen(c); }}><HandBadge bats={c.bats} throws={c.throws} role={q.view === "pit" ? "pit" : "bat"} both={q.view === "bio"} />{c.name}</button></td>
                 {cols.map((col) => <Cell key={col.key} col={col} c={c} sorted={col.key === sortKey} />)}
               </tr>
             ))}

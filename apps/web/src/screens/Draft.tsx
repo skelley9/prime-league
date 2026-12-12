@@ -9,11 +9,11 @@ import { useGame } from "../App.js";
 import { canStart, cpuBuild, fillClub, setSlot, startSeason, updateClub, abbr as makeAbbr } from "../game/league.js";
 import { PENNANTS, type ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
-import { clubCards, fits, legality, payroll, slotsFor, takenElsewhere } from "../game/rules.js";
+import { clubCards, fits, legality, payroll, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere } from "../game/rules.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
-import { Confirm, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
+import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Stepper, money } from "../ui/kit.js";
 import { validateClubName } from "@prime/league";
 
 const r3 = (x?: number) => (x === undefined ? "–" : x.toFixed(3).replace(/^0/, ""));
@@ -34,7 +34,7 @@ export function Draft() {
   const s = save.settings;
   const build = save.phase === "build";
   const mine = club.human && build;
-  const slots = useMemo(() => slotsFor(s), [s]);
+  const slots = useMemo(() => slotsFor(s, club), [s, club]);
   const [sel, setSel] = useState<string | null>(null);
   const [card, setCard] = useState<Card | null>(null);
   const [style, setStyle] = useState(club.style);
@@ -159,6 +159,7 @@ export function Draft() {
               {notes.length > 0 && <ul className="help" style={{ margin: "8px 0 0", paddingLeft: 18 }}>{notes.slice(0, 4).map((n) => <li key={n}>{n}</li>)}</ul>}
             </div>
           )}
+          {mine && <ShapeCard />}
           {(["lineup", "bench", "rotation", "closer", "bullpen"] as const).map((grp) => {
             const list = slots.filter((x) => x.group === grp);
             if (!list.length) return null;
@@ -172,7 +173,7 @@ export function Draft() {
                       <div key={sl.id} className={`slot ${c ? "" : "empty"} ${sel === sl.id ? "sel" : ""}`}>
                         <span className="pos">{sl.label}</span>
                         <button className="who" onClick={() => (c ? setCard(c) : mine && setSel(sel === sl.id ? null : sl.id))} aria-label={c ? `${c.name}, ${sl.label}: open card` : `Open spot ${sl.label}${mine ? ": find a player" : ""}`}>
-                          {c ? <><b>{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
+                          {c ? <><b><Hand bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
                         </button>
                         <span className="end">
                           {c && <span className="price">{money(c.salary)}</span>}
@@ -216,6 +217,37 @@ export function Draft() {
       {ask === "start" && <Confirm title="Start the season?" body={<>Rosters lock for the whole season. {save.clubs.filter((c) => !c.human).length} CPU clubs will finish any open spots. {s.season.games} games, then the playoffs.</>} yes="Play ball" onYes={() => { setAsk(null); start(); }} onNo={() => setAsk(null)} />}
     </div>
   );
+
+  /** The club's roster split (D-104): pitchers vs bench bats, and how many start. */
+  function ShapeCard() {
+    const range = shapeRange(s), shape = rosterShape(s, club);
+    const pitchers = shape.rotation + shape.bullpen;
+    const set = (next: { pitchers: number; rotation: number }) => {
+      const r = reshape(club, s, pool, next);
+      if ("error" in r) { g.toast(r.error); return; }
+      commit(updateClub(save, idx, { shape: r.club.shape, slots: r.club.slots }));
+    };
+    const lineup = range.lineup, starts = Math.round(s.season.games / shape.rotation);
+    const w = (n: number) => `${(n / s.roster.active) * 100}%`;
+    return (
+      <details className="card flat shapecard" style={{ marginBottom: 12 }}>
+        <summary><b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Roster split</b> <span className="muted small">{lineup} starters · {shape.bench} bench · {shape.rotation} SP · {shape.bullpen} RP</span></summary>
+        <div className="split" aria-hidden="true">
+          <span className="s-l" style={{ width: w(lineup) }}>Lineup {lineup}</span>
+          <span className="s-b" style={{ width: w(shape.bench) }}>{shape.bench ? `Bench ${shape.bench}` : ""}</span>
+          <span className="s-r" style={{ width: w(shape.rotation) }}>SP {shape.rotation}</span>
+          <span className="s-p" style={{ width: w(shape.bullpen) }}>RP {shape.bullpen}</span>
+        </div>
+        <div className="stack" style={{ marginTop: 8 }}>
+          <Stepper label="Pitchers" value={pitchers} min={range.pitchers[0]} max={range.pitchers[1]} unit={() => `${shape.bench} bench bats`} onChange={(v) => set({ pitchers: v, rotation: Math.min(shape.rotation, v - 1) })} />
+          <Stepper label="Starting rotation" value={shape.rotation} min={range.rotation[0]} max={Math.min(range.rotation[1], pitchers - 1)} unit={() => `${starts} starts each`} onChange={(v) => set({ pitchers, rotation: v })} />
+        </div>
+        <p className="help">Spend your {s.roster.active} spots how you like{s.roster.maxPitchers > 0 ? ` (this league allows up to ${s.roster.maxPitchers} pitchers, the MLB rule)` : ""}. Workhorse starters and long relievers let you carry a short bullpen and more bats for pinch hitting, platoons and rest days. No spot is reserved for a backup catcher; the checklist warns you if you have none.</p>
+        {shape.rotation <= 4 && s.rules.fatigue && <p className="note warn small" style={{ margin: 0 }}>A {shape.rotation}-man rotation: starters often go on three days' rest, at about 85% of their usual length, and burn through their real innings faster.</p>}
+        {shape.bullpen <= 5 && <p className="note warn small" style={{ margin: "6px 0 0" }}>{shape.bullpen} relievers: with fatigue on, a few long games in a row can leave tired arms pitching. Long relievers help.</p>}
+      </details>
+    );
+  }
 
   function CardActions({ card: c }: { card: Card }) {
     const on = slotFor(c);

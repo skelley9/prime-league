@@ -11,7 +11,7 @@ import type { RealPark } from "@prime/parks";
 import { cardIdOf, clubCards as scope, cpuDepth, createSeason, isComplete, simDays, table, type DepthChart, type GameSummary, type SeasonClub, type SeasonState } from "@prime/season";
 import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
 import { enginePark } from "./parks.js";
-import { environment, legality, rosterRules, slotsFor, takenElsewhere } from "./rules.js";
+import { environment, legality, rosterRules, rosterShape, slotsFor, takenElsewhere } from "./rules.js";
 import type { GameData } from "../data/load.js";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -86,8 +86,10 @@ export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamI
   const locked: Record<string, Card> = {};
   for (const [slot, id] of Object.entries(club.slots)) { const c = pool.byId.get(id); if (c) locked[slot] = c; }
   const taken = takenElsewhere(save, idx);
+  // Auto-fill suggests a backup catcher only when the bench has none (D-104).
+  const benchC = Object.entries(club.slots).some(([k, id]) => k.startsWith("BN") && pool.byId.get(id)?.posG.C);
   const r = autoFill({
-    pool, teams, rules: rosterRules(save.settings), locked, fill: opts.fill, taken, styles: opts.styles ?? [{ id: club.style }],
+    pool, teams, rules: rosterRules(save.settings, club, { backupC: !benchC }), locked, fill: opts.fill, taken, styles: opts.styles ?? [{ id: club.style }],
     wildness: opts.wildness ?? 0.35, seed: opts.seed ?? `${save.seed}:${club.id}:${Object.keys(club.slots).length}`, filters: opts.filters,
   });
   const slots = { ...club.slots };
@@ -101,7 +103,7 @@ export function cpuBuild(save: LeagueSave, pool: Pool, teams: TeamIndex): League
   for (let i = 0; i < out.clubs.length; i++) {
     const c = out.clubs[i]!;
     if (c.human) continue;
-    const want = slotsFor(out.settings).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
+    const want = slotsFor(out.settings, c).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
     if (!want.length) continue;
     const { club } = fillClub(out, i, pool, teams, { fill: want, wildness: cpuWildness(out) });
     out.clubs[i] = club;
@@ -117,7 +119,7 @@ export async function cpuBuildAsync(save: LeagueSave, pool: Pool, teams: TeamInd
     onClub?.(k, cpu.length);
     await new Promise((r) => setTimeout(r, 0));
     const c = out.clubs[i]!;
-    const want = slotsFor(out.settings).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
+    const want = slotsFor(out.settings, c).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
     if (!want.length) continue;
     out.clubs[i] = fillClub(out, i, pool, teams, { fill: want, wildness: cpuWildness(out) }).club;
   }
@@ -156,14 +158,14 @@ export function updateClub(save: LeagueSave, idx: number, patch: Partial<ClubSav
 // --- The season ------------------------------------------------------------
 
 function depthOf(club: ClubSave, s: LeagueSettings): Partial<DepthChart> {
-  const slots = slotsFor(s);
+  const slots = slotsFor(s, club);
   const id = (slot: string) => (club.slots[slot] ? `${club.slots[slot]}@${club.id}` : null);
   const lineup = slots.filter((x) => x.group === "lineup").map((x) => ({ id: id(x.id), pos: x.pos as DepthChart["lineup"][number]["pos"] })).filter((x) => x.id) as DepthChart["lineup"];
   const bench = slots.filter((x) => x.group === "bench").map((x) => id(x.id)).filter((x): x is string => !!x);
   const rotation = slots.filter((x) => x.group === "rotation").map((x) => id(x.id)).filter((x): x is string => !!x);
   const pen = slots.filter((x) => x.group === "closer" || x.group === "bullpen").map((x) => id(x.id)).filter((x): x is string => !!x);
   const bullpen = pen.map((p, i) => ({ id: p, role: i === 0 ? "CL" : i <= 2 ? "SU" : i === pen.length - 1 ? "LR" : "MR" })) as DepthChart["bullpen"];
-  const full = lineup.length === (s.rules.dh ? 9 : 8) && rotation.length === s.roster.rotation;
+  const full = lineup.length === (s.rules.dh ? 9 : 8) && rotation.length === rosterShape(s, club).rotation;
   return full ? { lineup, bench, rotation, bullpen } : {};
 }
 
@@ -182,7 +184,7 @@ export function seasonClubs(save: LeagueSave, pool: Pool, data: GameData): Seaso
 export function applyDepth(save: LeagueSave, idx: number, pool: Pool): LeagueSave {
   const club = save.clubs[idx]!;
   const cards = scope(club.id, Object.values(club.slots).map((id) => pool.byId.get(id)).filter((x): x is Card => !!x));
-  const rules = { dh: save.settings.rules.dh, rotation: save.settings.roster.rotation };
+  const rules = { dh: save.settings.rules.dh, rotation: rosterShape(save.settings, club).rotation };
   const out = { ...save };
   for (const key of ["season", "post"] as const) {
     const st = key === "season" ? out.season : out.post?.state;
