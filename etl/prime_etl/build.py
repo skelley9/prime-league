@@ -3,7 +3,8 @@
 Outputs (CSV unless noted):
   people.csv              person IDs crosswalk (Lahman, Retrosheet, BBRef key, MLBAM, Chadwick)
   league_contexts.csv     per league-season outcome rates and secondary rates
-  park_factors.csv        per park-season factors by outcome (regressed)
+  park_factors.csv        per park-season factors by outcome (regressed); league = mlb | nel
+  team_park_factors.csv   per team-season home-park factors used to neutralize cards (pf_how = logged | borrowed)
   parks.csv               ballpark catalog (names/locations; dimensions in Phase 2)
   batting_seasons.csv     person-season batting cards + value
   pitching_seasons.csv    person-season pitching cards + value
@@ -71,7 +72,9 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     _log("loaded lahman + chadwick", t0)
 
     gl = load.gamelogs()
-    _log(f"loaded {len(gl)} game logs", t0)
+    nel = load.nel_games()
+    rparks = load.retro_ballparks()
+    _log(f"loaded {len(gl)} game logs, {len(nel)} Negro Leagues games", t0)
 
     ctx = contexts.league_contexts(bat, pit, teams, fld)
     ctx = contexts.add_dh_usage(ctx, apps)
@@ -80,8 +83,24 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
 
     pf = parks.park_factors(gl)
     tpf = parks.team_park_factors(gl, pf)
-    pfl = cards._pf_lookup(tpf, teams)
-    _log(f"park factors: {len(pf)} park-seasons", t0)
+    # Negro Leagues (D-093): their own games, normalized within the Negro Leagues, regressed
+    # toward the MLB factor where they shared a park; unlogged team-seasons borrow their park's
+    # factor from the nearest season.
+    npf = parks.nel_park_factors(nel, pf)
+    ntpf = parks.team_park_factors(nel, npf)
+    pf_all = pd.concat([pf.assign(league="mlb"), npf.assign(league="nel")], ignore_index=True)
+    # Lahman lacks a Retrosheet code for a few Negro Leagues club-seasons; key those by Lahman's own.
+    teams_pf = teams.assign(teamIDretro=teams["teamIDretro"].fillna("L:" + teams["teamID"].astype(str)))
+    logged = pd.concat([tpf, ntpf], ignore_index=True)
+    # Only outside the majors: a major-league club with no logged home games had no home park (1884 St. Paul).
+    nonmlb = teams_pf[~teams_pf["lgID"].isin(["NL", "AL", "AA", "UA", "PL", "FL", "NA"])]
+    fb = parks.fallback_team_factors(nonmlb, set(zip(logged["year"], logged["team_retro"])), pf_all, rparks, lparks,
+                                     pd.concat([parks.team_home_parks(gl), parks.team_home_parks(nel)], ignore_index=True))
+    keep = ["year", "team_retro", "park"] + [f"pf_{o}" for o in parks.PF_OUTCOMES]
+    tpf_all = pd.concat([tpf[keep].assign(pf_how="logged", league="mlb"), ntpf[keep].assign(pf_how="logged", league="nel"),
+                         fb.assign(pf_how="borrowed", league="nel")], ignore_index=True)
+    pfl = cards._pf_lookup(tpf_all, teams_pf)
+    _log(f"park factors: {len(pf)} MLB + {len(npf)} Negro Leagues park-seasons; {len(fb)} team-seasons borrowed", t0)
 
     bcards, bstints = cards.build_batter_cards(bat, ctx, pfl, people)
     bcards = cards.speed_and_steals(bcards, ctx)
@@ -154,8 +173,11 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     ppl["wikidata"] = ppl["bbrefID"].map(ch["key_wikidata"])
 
     # Ballpark catalog (Lahman Parks keyed by Retrosheet park code) + games hosted.
-    pcount = gl.groupby("park").agg(first_year=("year", "min"), last_year=("year", "max"), games=("year", "size")).reset_index()
-    catalog = lparks.merge(pcount, left_on="parkkey", right_on="park", how="left").drop(columns=["park"])
+    # Retrosheet's ballpark list is the authority for park codes; Lahman adds aliases (parks.catalog).
+    both = pd.concat([gl[["park", "year"]].assign(lg="mlb"), nel[["park", "year"]].assign(lg="nel")], ignore_index=True)
+    pcount = both.groupby("park").agg(first_year=("year", "min"), last_year=("year", "max"), games=("year", "size"),
+                                      nel_games=("lg", lambda x: int((x == "nel").sum()))).reset_index()
+    catalog = parks.catalog(rparks, lparks, set(gl["park"])).merge(pcount, left_on="parkkey", right_on="park", how="left").drop(columns=["park"])
     for dim in ["lf_ft", "lcf_ft", "cf_ft", "rcf_ft", "rf_ft", "fence_lf_ft", "fence_cf_ft", "fence_rf_ft", "altitude_ft", "foul_territory"]:
         catalog[dim] = np.nan
 
@@ -165,7 +187,8 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
 
     w(ppl, "people.csv")
     w(ctx, "league_contexts.csv")
-    w(pf, "park_factors.csv")
+    w(pf_all, "park_factors.csv")
+    w(tpf_all, "team_park_factors.csv")
     w(catalog, "parks.csv")
     w(lw, "linear_weights.csv")
     w(spread, "talent_spread.csv")
@@ -203,7 +226,7 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
         "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "sources": sources.load_lock()["files"],
         "rows": {
-            "people": len(ppl), "talent_spread": len(spread), "era_scale": len(era), "league_contexts": len(ctx), "park_factors": len(pf), "batting_seasons": len(bval),
+            "people": len(ppl), "talent_spread": len(spread), "era_scale": len(era), "league_contexts": len(ctx), "park_factors": len(pf_all), "team_park_factors": len(tpf_all), "batting_seasons": len(bval),
             "pitching_seasons": len(pval), "player_seasons": len(ps),
             "prime_pool": len(prime["cards"]), "season_pool": len(season["cards"]), "teams": len(tix["teams"]),
         },

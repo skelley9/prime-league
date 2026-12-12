@@ -46,9 +46,49 @@ check rather than a target (Lahman uses a different, runs-only method):
 1871-89 0.67, 1890-1919 0.87, 1920-59 0.89, 1960-2025 0.93. The audit fails a
 build below 0.6 ([docs/DATA_AUDIT.md](DATA_AUDIT.md)).
 
-Gaps: 83 catalog parks never appear in the logs, mostly Negro Leagues home
-grounds. Their games are not in Retrosheet's logs, so they play neutral (1.0)
-and are flagged.
+## Negro Leagues (D-093)
+
+Retrosheet publishes game-level data for the Negro Leagues (5,565 league games
+with a park, most of them 1933-1949, with partial box totals). The same method
+runs on those games, separately:
+
+- **Normalized within the Negro Leagues.** Negro Leagues clubs never played
+  major-league clubs in these records, so the two are separate networks of
+  parks; each is normalized to its own league average.
+- **The majors' run-to-outcome slopes** are reused (Negro Leagues samples are
+  too small to fit them).
+- **Shared parks lean on the majors.** Where the park also hosted major-league
+  games within three seasons (Griffith Stadium, Forbes Field, Yankee Stadium,
+  Comiskey Park, Sportsman's Park and ten more), the small Negro Leagues sample
+  is regressed toward that park's MLB factor instead of toward 1.0
+  (`pf_source = "shared"`). Griffith Stadium's home-run factor comes out at
+  0.46, which is why Josh Gibson's 1942-46 Homestead Grays cards rose about one
+  win each.
+- **Borrowed factors for unlogged seasons.** A club-season with no logged home
+  games (most of 1905-1932) borrows its home park's factor from the nearest
+  season with one, regressed toward 1.0 by 0.85 per year, for at most ten
+  years. The park comes from Lahman's park name, matched in Retrosheet's
+  ballpark list: exact name, then a Lahman alias, then the name without a
+  Roman numeral, and must be in the club's city (New York boroughs and a few
+  suburbs count as their city). A name Retrosheet does not know falls back to
+  the park where the club hosted the most logged games within three seasons,
+  in its city.
+
+Coverage of Negro Leagues plate appearances: own games 45.0%, borrowed 30.3%,
+neutral 24.7%. Neutral club-seasons are almost all 1905-1932 clubs whose parks
+have no game data anywhere; 1.0 is the honest value for them.
+
+**Park codes.** Retrosheet owns its park codes, and Lahman's Parks.csv numbers
+about twenty Negro Leagues grounds differently (Lahman's DET06 is Mack Park,
+Retrosheet's is Hamtramck Stadium). The catalog therefore takes code, name and
+city from Retrosheet's ballpark list, and uses Lahman's row for a code only
+when it names the same park, or when the code hosted major-league games, where
+the two agree up to renames (AT&T Park / Oracle Park). 671 parks in all.
+
+The audit gates on: the share of Negro Leagues PA left neutral (30%), every
+borrowed park in the club's own city, no major-league club borrowing, the
+season mean factor within 0.97-1.03 in seasons with 10+ parks, and Griffith
+Stadium's HR factor below 0.8.
 
 Ranges in the current build (1st/99th percentile of park-seasons): runs
 .87/1.20, HR .42/1.88, 2B .81/1.23, 3B .57/1.64, 1B .95/1.08, K .88/1.12,

@@ -144,3 +144,39 @@ def gamelogs(years: list[int] | None = None) -> pd.DataFrame:
         if c not in ("game_num",):
             df.loc[df[c] < 0, c] = np.nan
     return df
+
+
+# Retrosheet's Negro Leagues team box totals, mapped onto game-log column names.
+NEL_TEAM_COLS = {"b_ab": "AB", "b_h": "H", "b_d": "2B", "b_t": "3B", "b_hr": "HR", "b_sf": "SF", "b_hbp": "HBP", "b_w": "BB", "b_k": "SO", "b_sh": "SH"}
+
+
+def nel_games(gametypes: tuple[str, ...] = ("regular",)) -> pd.DataFrame:
+    """Negro Leagues games in game-log shape (year, park, vis, home, scores, v_/h_ box totals).
+
+    Only league games by default: exhibitions were often against semi-pro clubs at
+    barnstorming stops. Where Retrosheet gives a value and lower/upper bounds, the
+    value line is used; a stat Retrosheet could not determine stays missing.
+    """
+    with zipfile.ZipFile(raw_path("retrosheet", "negroleagues.zip")) as z:
+        gi = pd.read_csv(z.open("gameinfo.csv"), low_memory=False, dtype={"site": str})
+        ts = pd.read_csv(z.open("teamstats.csv"), low_memory=False, usecols=["gid", "team", "stattype", "vishome", *NEL_TEAM_COLS])
+    gi = gi[gi["gametype"].isin(gametypes) & gi["site"].notna()]
+    ts = ts[ts["stattype"] == "value"].drop_duplicates(["gid", "vishome"])
+    out = pd.DataFrame({
+        "gid": gi["gid"], "year": gi["season"].astype(int), "park": gi["site"], "vis": gi["visteam"], "home": gi["hometeam"],
+        "vis_lg": "NEL", "home_lg": "NEL",
+        "vis_score": pd.to_numeric(gi["vruns"], errors="coerce"), "home_score": pd.to_numeric(gi["hruns"], errors="coerce"),
+    })
+    for side, flag in (("v", "v"), ("h", "h")):
+        part = ts[ts["vishome"] == flag].set_index("gid")[list(NEL_TEAM_COLS)].rename(columns={k: f"{side}_{v}" for k, v in NEL_TEAM_COLS.items()})
+        out = out.join(part, on="gid")
+    for c in [c for c in out.columns if c[:2] in ("v_", "h_")] + ["vis_score", "home_score"]:
+        out[c] = pd.to_numeric(out[c], errors="coerce")
+        out.loc[out[c] < 0, c] = np.nan
+    return out.reset_index(drop=True)
+
+
+def retro_ballparks() -> pd.DataFrame:
+    """Retrosheet's ballpark list: site code, name, city, state, first and last game."""
+    with zipfile.ZipFile(raw_path("retrosheet", "biodata.zip")) as z:
+        return pd.read_csv(z.open("ballparks0.csv"), encoding="latin-1", dtype=str)

@@ -47,10 +47,11 @@ pnpm balance:styles                                        # one club per style,
 
 ## Where things stand
 
-**Dataset** (`pl1-lahman2025-75eb073d28bb-7101c46e`): every one of the 117,786 playable
+**Dataset** (`pl1-lahman2025-b2975ddb044d-d4e254bf`): every one of the 117,786 playable
 person-seasons from 1871 to 2025 (National Association and Negro Leagues
 included) is carded, for 23,882 people; 396 league-season contexts, 3,181
-park-season factor sets (every park that hosted a logged game, 264 in all),
+major-league and 990 Negro Leagues park-season factor sets (every park that
+hosted a logged game),
 fielding grades at every position played, 12 replay packs. Each build is audited against the
 source: every counting stat matches Lahman exactly, 39 record-book benchmarks
 pass, and club totals reconcile. See [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md).

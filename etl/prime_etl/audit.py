@@ -15,7 +15,9 @@ Four kinds of evidence, written to <build>/audit.json and docs/DATA_AUDIT.md:
    figures in the published record.
 5. Ballparks. Every park that hosted a game in the Retrosheet logs has park
    factors for every season it was used, and our run factors agree with
-   Lahman's independently computed ones (BPF/PPF) era by era.
+   Lahman's independently computed ones (BPF/PPF) era by era. Negro Leagues
+   club-seasons are covered by their own games or a borrowed factor, and the
+   share of Negro Leagues plate appearances left neutral is reported and gated.
 6. Fielding. Every player-season-position in Lahman's fielding table has a
    fielding line whose games and chances equal the source, and grades put
    famous defenders where the record does.
@@ -250,10 +252,60 @@ KNOWN_CODE_DIFFERENCES = {
 }
 
 
+MLB_LEAGUES = {"NL", "AL", "AA", "UA", "PL", "FL", "NA"}
+
+
+def nel_parks(d: Path, teams: pd.DataFrame, bat: pd.DataFrame) -> dict:
+    """Negro Leagues park coverage, weighted by the plate appearances that a factor neutralizes."""
+    pf, tpf = _read(d / "park_factors.csv"), _read(d / "team_park_factors.csv")
+    t = teams[~teams["lgID"].isin(MLB_LEAGUES)].copy()
+    t["team_retro"] = t["teamIDretro"].fillna("L:" + t["teamID"].astype(str))
+    b = bat.copy()
+    b["PA"] = pd.to_numeric(b["AB"], errors="coerce").fillna(0) + pd.to_numeric(b["BB"], errors="coerce").fillna(0) + pd.to_numeric(b["HBP"], errors="coerce").fillna(0)
+    pa = b.groupby(["yearID", "teamID"])["PA"].sum()
+    t["PA"] = [float(pa.get((y, tm), 0.0)) for y, tm in zip(t["yearID"], t["teamID"])]
+    how = tpf.drop_duplicates(["year", "team_retro"]).set_index(["year", "team_retro"])["pf_how"]
+    t["how"] = [how.get((y, r), "neutral") for y, r in zip(t["yearID"], t["team_retro"])]
+    by = t.groupby("how").agg(team_seasons=("PA", "size"), pa=("PA", "sum"))
+    total = float(t["PA"].sum()) or 1.0
+    shares = {k: {"team_seasons": int(v.team_seasons), "pa_share": round(float(v.pa) / total, 3)} for k, v in by.iterrows()}
+    borrowed_mlb = tpf[(tpf["pf_how"] == "borrowed")].merge(teams.assign(team_retro=teams["teamIDretro"]), left_on=["year", "team_retro"], right_on=["yearID", "team_retro"])
+    # Every borrowed park is in the club's city when the club's name carries a city.
+    cat = _read(d / "parks.csv").drop_duplicates("parkkey").set_index("parkkey")
+    from . import parks as _parks
+    cities = {_parks._city(c) for c in cat["city"].dropna()} | _parks._BOROUGHS
+    bor = tpf[tpf["pf_how"] == "borrowed"].merge(t[["yearID", "team_retro", "name"]], left_on=["year", "team_retro"], right_on=["yearID", "team_retro"])
+    mismatch = []
+    for r in bor.itertuples(index=False):
+        n_ = " " + _parks._norm(r.name) + " "
+        hits = [c for c in cities if len(c) > 3 and f" {c} " in n_]
+        if hits and _parks._city(max(hits, key=len)) != _parks._city(cat["city"].get(r.park, "")):
+            mismatch.append(f"{r.year} {r.name} -> {r.park}")
+    n = pf[pf["league"] == "nel"]
+    # Within-league normalization: the games-weighted mean factor per season is about 1
+    # (only seasons with 10+ parks: a season with one or two logged parks cannot be normalized).
+    big = n.groupby("year")["park"].transform("size") >= 10
+    means = n[big].assign(w=n["games"]).groupby("year").apply(lambda g: float((g["pf_R"] * g["w"]).sum() / g["w"].sum()), include_groups=False)
+    gr = n[(n["park"] == "WAS09") & n["year"].between(1938, 1948)]
+    anchors = [{"label": "Griffith Stadium 1938-48 (Homestead Grays) HR factor", "expected": "< 0.8",
+                "got": round(float(gr["pf_HR"].mean()), 3) if len(gr) else None, "ok": bool(len(gr) and gr["pf_HR"].mean() < 0.8)}]
+    return {
+        "park_seasons": int(len(n)), "parks": int(n["park"].nunique()), "games_source": "Retrosheet Negro Leagues game data",
+        "source": {k: int(v) for k, v in n["pf_source"].value_counts().to_dict().items()},
+        "coverage": shares, "neutral_pa_share": shares.get("neutral", {}).get("pa_share", 0.0),
+        "borrowed_in_mlb_leagues": int(borrowed_mlb["lgID"].isin(MLB_LEAGUES).sum()),
+        "borrowed_city_mismatches": mismatch[:10], "borrowed_city_mismatch_count": len(mismatch),
+        "season_mean_R_range": [round(float(means.min()), 3), round(float(means.max()), 3)] if len(means) else None,
+        "anchors": anchors,
+    }
+
+
 def ballparks(d: Path, teams: pd.DataFrame) -> dict:
     pf, cat = _read(d / "park_factors.csv"), _read(d / "parks.csv")
+    pf_all = pf
+    pf = pf[pf["league"] == "mlb"] if "league" in pf else pf
     hosted = cat[cat["games"].fillna(0) > 0]
-    without = sorted(set(hosted["parkkey"]) - set(pf["park"]))
+    without = sorted(set(hosted["parkkey"]) - set(pf_all["park"]))
     hg = load.home_games()
     hg = hg.rename(columns={"yearkey": "year", "teamkey": "teamID", "parkkey": "park"})
     used = hg[hg["games"] > 0][["year", "park"]].drop_duplicates()
@@ -277,7 +329,7 @@ def ballparks(d: Path, teams: pd.DataFrame) -> dict:
     src = pf["pf_source"].value_counts().to_dict() if "pf_source" in pf else {}
     return {
         "parks_in_catalog": int(len(cat)), "parks_hosting_logged_games": int(len(hosted)),
-        "parks_with_factors": int(pf["park"].nunique()), "park_seasons": int(len(pf)),
+        "parks_with_factors": int(pf_all["park"].nunique()), "park_seasons": int(len(pf)), "nel_park_seasons": int(len(pf_all) - len(pf)),
         "hosting_parks_without_factors": without[:20], "hosting_parks_without_factors_count": len(without),
         "park_seasons_used_without_factors": int(len(gaps)), "park_seasons_used_without_factors_examples": gaps.head(10).to_dict("records"),
         "code_differences": [{"year": int(y), "park": p, "why": KNOWN_CODE_DIFFERENCES[(int(y), p)]} for y, p in zip(explained["year"], explained["park"])],
@@ -363,6 +415,7 @@ def audit(build: Path | None = None) -> int:
         "fields": field_coverage(bseas, bat_src, people_b),
         "depth": depth(pl, apps, bseas, pseas),
         "ballparks": ballparks(d, teams),
+        "nel_parks": nel_parks(d, teams, bat_src),
         "fielding": fielding_audit(d, fld),
     }
     (d / "audit.json").write_text(json.dumps(rep, indent=1, default=lambda o: None if isinstance(o, float) and np.isnan(o) else str(o)))
@@ -394,6 +447,21 @@ def audit(build: Path | None = None) -> int:
     for era, v in bp["lahman_agreement"].items():
         if v["corr"] is not None and v["corr"] < 0.6:
             fails.append(f"park factors {era}: correlation with Lahman {v['corr']} < 0.6")
+    nl = rep["nel_parks"]
+    # Regression gate. The neutral share is 24.7% on dataset d4e254bf: mostly 1905-1932 clubs whose
+    # parks have no game data anywhere, for which neutral is the honest value.
+    if nl["neutral_pa_share"] > 0.30:
+        fails.append(f"Negro Leagues: {nl['neutral_pa_share']:.0%} of plate appearances have no park factor (gate 30%)")
+    if nl["borrowed_in_mlb_leagues"]:
+        fails.append(f"{nl['borrowed_in_mlb_leagues']} major-league team-seasons borrowed a park factor (all should have logged games)")
+    if nl["borrowed_city_mismatch_count"]:
+        fails.append(f"{nl['borrowed_city_mismatch_count']} borrowed park factors come from another city, e.g. {nl['borrowed_city_mismatches'][:3]}")
+    rng = nl["season_mean_R_range"]
+    if rng and (rng[0] < 0.97 or rng[1] > 1.03):
+        fails.append(f"Negro Leagues park factors are not normalized within the league: season means {rng}")
+    for a in nl["anchors"]:
+        if not a["ok"]:
+            fails.append(f"Negro Leagues park anchor {a['label']}: expected {a['expected']}, got {a['got']}")
     fa = rep["fielding"]
     if fa["missing_count"]:
         fails.append(f"{fa['missing_count']} fielding player-season-positions missing, e.g. {fa['missing'][:3]}")
@@ -533,8 +601,7 @@ def render(rep: dict) -> str:
         "logs have only final scores (all of the 1880s, most of the 1870s and 1890s): the run factor comes",
         "from scores and the outcome factors from how outcomes move with runs at parks with full box data.",
         "",
-        f"{bp['never_logged_count']} catalog parks never appear in the logs (Negro Leagues and other grounds with",
-        "no game-level data). Negro Leagues clubs play in a neutral park until game data exists.",
+        f"{bp['never_logged_count']} catalog parks never appear in any Retrosheet game data.",
         "",
         "Agreement with Lahman's own park factors ((BPF + PPF) / 200), by team-season:",
         "",
@@ -543,6 +610,24 @@ def render(rep: dict) -> str:
     ]
     for era, v in bp["lahman_agreement"].items():
         L.append(f"| {era} | {v['team_seasons']:,} | {v['corr']} |")
+    nl = rep["nel_parks"]
+    L += [
+        "",
+        "### Negro Leagues parks",
+        "",
+        f"{nl['park_seasons']:,} park-seasons across {nl['parks']} parks from Retrosheet's Negro Leagues game data, normalized",
+        "within the Negro Leagues (games-weighted mean run factor in seasons with 10+ parks: " + (f"{nl['season_mean_R_range'][0]}-{nl['season_mean_R_range'][1]}" if nl["season_mean_R_range"] else "n/a") + "). Source: "
+        + ", ".join(f"{k} {v:,}" for k, v in nl["source"].items()) + " (\"shared\" = regressed toward the MLB factor of a park both used).",
+        "",
+        "| Club-seasons covered by | Club-seasons | Share of Negro Leagues PA |",
+        "|---|---:|---:|",
+        *[f"| {k} | {v['team_seasons']:,} | {v['pa_share']:.1%} |" for k, v in nl["coverage"].items()],
+        "",
+        "\"borrowed\": no logged home games that season, so the club's home park (matched by name) lends its factor",
+        "from the nearest season, regressed toward 1.0 by 0.85 per year. \"neutral\": no park could be matched.",
+        "",
+        *[f"- {a['label']}: expected {a['expected']}, got {a['got']} ({'ok' if a['ok'] else 'FAIL'})" for a in nl["anchors"]],
+    ]
     L += [
         "",
         "## Fielding",

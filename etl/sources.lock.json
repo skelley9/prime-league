@@ -156,12 +156,24 @@
       "sha256": "b5e8251deebce363d583cd94bddd6fd134c6589ecfc64e13f11f8ba0dcd09e3a",
       "url": "https://sabr.box.com/index.php?rm=box_download_shared_file&shared_name=y1prhc795jk8zvmelfd3jq7tl389y6cd&file_id=f_2084259918153"
     },
+    "retrosheet/biodata.zip": {
+      "bytes": 1430600,
+      "license": "Retrosheet notice",
+      "sha256": "d1ee712a17d079b5c27e58d7cfc636ee77bc78222ae8f4c4b790ebc9e58cbba5",
+      "url": "https://www.retrosheet.org/downloads/biodata.zip"
+    },
     "retrosheet/gl1871_2025.zip": {
       "bytes": 34280338,
       "license": "Retrosheet notice",
       "sha256": "5d596ac912c1c02dcc5604bd858acd52eaaff5edbbdfdd4359bc0f44eec2f40d",
       "url": "https://www.retrosheet.org/gamelogs/gl1871_2025.zip"
+    },
+    "retrosheet/negroleagues.zip": {
+      "bytes": 8630305,
+      "license": "Retrosheet notice",
+      "sha256": "0104eb9bf8fccedd79d69c19d551f6ef3f6c06babe07a7be7ddf6d9943c26f20",
+      "url": "https://www.retrosheet.org/downloads/negroleagues.zip"
     }
   },
-  "updated": "2026-12-11"
+  "updated": "2026-12-12"
 }

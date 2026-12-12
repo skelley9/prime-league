@@ -70,6 +70,10 @@ def all_sources() -> list[SourceFile]:
             "Retrosheet notice",
         )
     )
+    # Negro Leagues game-level data (game info and team box totals, 1903-1962) and the
+    # ballpark list (names and cities for every Retrosheet park code, Negro Leagues included).
+    for name in ("negroleagues.zip", "biodata.zip"):
+        files.append(SourceFile("retrosheet", name, f"https://www.retrosheet.org/downloads/{name}", "Retrosheet notice"))
     for shard in CHADWICK_SHARDS:
         files.append(
             SourceFile(

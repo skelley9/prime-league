@@ -15,7 +15,10 @@ This notice must appear prominently anywhere Retrosheet-derived data is shown,
 including the app footer, box scores, play-by-play pages, park factor pages and
 any data export. Retrosheet-derived data in this project: game logs (schedules,
 starting lineups, park IDs, per-game team totals) used for park factors and the
-validation harness; Phase 1 adds play-by-play event data for splits.
+validation harness; the Negro Leagues game data (game information and per-game
+team totals, 1903-1962) used for Negro Leagues park factors; and the ballpark
+list (park names and cities by park code) used for the ballpark catalog.
+Phase 1 adds play-by-play event data for splits.
 
 ## Lahman Baseball Database: CC BY-SA 3.0
 
