@@ -11,8 +11,11 @@ import { environment, leaguePool } from "./game/rules.js";
 import { makeStore, persistent, type LeagueSummary, type SaveStore } from "./game/store.js";
 import type { StoredGame } from "./game/league.js";
 import { Loading } from "./ui/kit.js";
-import { fetchLeague, onlineEnabled, pushLeague, watchAccount, watchLeague, type Account } from "./online/cloud.js";
+import { fetchLeague, onlineEnabled, pushLeague, putBoxes, watchAccount, watchLeague, type Account } from "./online/cloud.js";
 import { settle } from "./game/moves.js";
+import { compactBox } from "./game/boxes.js";
+import { Moves } from "./screens/Moves.js";
+import { Chat } from "./screens/Chat.js";
 import { mergeLeague } from "./online/merge.js";
 import { InviteSheet, Join, pendingCode } from "./screens/Join.js";
 import { Help } from "./screens/Help.js";
@@ -31,9 +34,9 @@ import { Manager } from "./screens/Manager.js";
 
 export const APP_NAME = "Pennant Chase";
 
-export type View = "title" | "new" | "saves" | "draft" | "season" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help";
-const VIEWS: View[] = ["join", "help", "title", "new", "saves", "draft", "season", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live"];
-const LEAGUE_VIEWS = new Set<View>(["draft", "season", "club", "manager", "leaders", "live"]);
+export type View = "title" | "new" | "saves" | "draft" | "season" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat";
+const VIEWS: View[] = ["join", "help", "title", "new", "saves", "draft", "season", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat"];
+const LEAGUE_VIEWS = new Set<View>(["draft", "season", "club", "manager", "leaders", "live", "moves", "chat"]);
 
 export interface Game {
   store: SaveStore;
@@ -177,7 +180,11 @@ export function App() {
     if (!store) return;
     try {
       await store.save(s);
-      if (games?.length) await store.putGames(games);
+      if (games?.length) {
+        await store.putGames(games);
+        // Online: everyone in the league gets the box scores for game logs (D-117).
+        if (s.online && accountRef.current) void putBoxes(s.online.id, games.map((x) => ({ key: x.key, box: compactBox(x) }))).catch(() => {});
+      }
       localStorage.setItem(LAST, s.id);
     } catch (e) {
       toast(`Couldn't save: ${e instanceof Error ? e.message : e}`);
@@ -290,6 +297,8 @@ export function App() {
       {view === "about" && <About />}
       {view === "join" && <Join />}
       {view === "help" && <Help />}
+      {view === "moves" && <Moves />}
+      {view === "chat" && <Chat />}
     </>
   );
   return (
@@ -308,7 +317,13 @@ function TopBar() {
   const l = g.league;
   const [invite, setInvite] = useState(false);
   const tabs: [View, string][] = l
-    ? [["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["manager", "Manager"], ["leaders", "Stats"], ["parks", "Parks"], ["saves", "My leagues"]]
+    ? [
+        ["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["manager", "Manager"],
+        ...(l.phase !== "build" && (l.settings.moves.trades || l.settings.moves.freeAgency || l.settings.rules.injuries) ? [["moves", "Moves"] as [View, string]] : []),
+        ["leaders", "Stats"],
+        ...(l.settings.social.chat ? [["chat", "Chat"] as [View, string]] : []),
+        ["parks", "Parks"], ["saves", "My leagues"],
+      ]
     : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
   return (
     <header className="top">

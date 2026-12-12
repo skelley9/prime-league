@@ -55,7 +55,7 @@ export function claimClub(s: LeagueSave, clubId: string, me: string, manager: st
   if (!c) throw new Error("That club isn't in this league.");
   if (c.uid && c.uid !== me) throw new Error("Somebody already runs that club.");
   // One club per person unless the league lets a person run several (D-112): then taking a club keeps the others.
-  const multi = !!s.settings.basics.multiClub;
+  const multi = !!s.settings?.basics?.multiClub;
   const clubs = s.clubs.map((x) => (!multi && x.uid === me && x.id !== clubId ? { ...x, uid: undefined, human: false, manager: `CPU · ${x.style}` } : x));
   clubs[i] = { ...c, uid: me, human: true, manager, ...(name ? { name } : {}) };
   return { ...s, clubs, updated: Date.now(), news: [...s.news, { day: 0, kind: "league", clubs: [clubId], text: `${manager} takes over the ${clubs[i]!.name}.` }] };

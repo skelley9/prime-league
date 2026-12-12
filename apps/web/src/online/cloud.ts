@@ -157,3 +157,72 @@ export async function watchLeague(id: string, cb: (version: number) => void): Pr
 
 /** The invite link for a code: opens the site straight on the join screen. */
 export const inviteLink = (code: string) => `${location.origin}${location.pathname}?join=${code}#join`;
+
+// --- League chat (D-116) -----------------------------------------------------------
+
+export interface ChatMessage { id: number; user_id: string; name: string; body: string; created_at: string }
+
+/** The latest messages, oldest first. */
+export async function loadChat(leagueId: string, limit = 100): Promise<ChatMessage[]> {
+  const db = await sb();
+  const { data, error } = await db.from("chat").select("id,user_id,name,body,created_at").eq("league_id", leagueId).order("id", { ascending: false }).limit(limit);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as ChatMessage[]).reverse();
+}
+
+export async function sendChat(leagueId: string, me: Account, body: string): Promise<void> {
+  const text = body.trim().slice(0, 1000);
+  if (!text) return;
+  const db = await sb();
+  const { error } = await db.from("chat").insert({ league_id: leagueId, user_id: me.id, name: (me.name || "Manager").slice(0, 40), body: text });
+  if (error) throw new Error(error.message.includes("Slow down") ? "Slow down: 20 messages a minute at most." : error.message);
+}
+
+export async function deleteChat(id: number): Promise<void> {
+  const db = await sb();
+  const { error } = await db.from("chat").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/** New and deleted messages as they happen. Returns an unsubscribe. */
+export async function watchChat(leagueId: string, on: { add: (m: ChatMessage) => void; remove: (id: number) => void }): Promise<() => void> {
+  const db = await sb();
+  const ch = db.channel(`chat:${leagueId}`)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat", filter: `league_id=eq.${leagueId}` }, (p) => on.add(p.new as ChatMessage))
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "chat" }, (p) => on.remove((p.old as { id: number }).id))
+    .subscribe();
+  return () => { void db.removeChannel(ch); };
+}
+
+// --- Box scores for game logs (D-117) -------------------------------------------------
+
+/** A game's lines, compact: what a game log needs and no more. */
+export interface CompactBox {
+  day: number; away: string; home: string; ar: number; hr: number;
+  /** [card id@club, PA, AB, R, H, 2B, 3B, HR, RBI, BB, SO, SB, HBP] */
+  bat: (string | number)[][];
+  /** [card id@club, outs, H, R, ER, BB, SO, HR, pitches, GS, W, L, SV] */
+  pit: (string | number)[][];
+}
+
+export async function putBoxes(leagueId: string, rows: { key: string; box: CompactBox }[]): Promise<void> {
+  if (!rows.length) return;
+  const db = await sb();
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error } = await db.from("boxes").upsert(rows.slice(i, i + 200).map((r) => ({ league_id: leagueId, key: r.key, day: r.box.day, box: r.box })));
+    if (error) throw new Error(error.message);
+  }
+}
+
+/** Every stored box for a league (a season is about a thousand games). */
+export async function loadBoxes(leagueId: string, prefix: string): Promise<{ key: string; box: CompactBox }[]> {
+  const db = await sb();
+  const out: { key: string; box: CompactBox }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("boxes").select("key,box").eq("league_id", leagueId).like("key", `${prefix}%`).range(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...((data ?? []) as { key: string; box: CompactBox }[]));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
