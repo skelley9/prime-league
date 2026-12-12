@@ -127,3 +127,11 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   old bat + arm sum scored better (RMS 3.1, slope 0.18) only because cheap
   two-way 1870s aces were underpriced. Next: price relievers by leverage and
   starters by the innings they actually take from a bullpen, then rerun.
+- **Reliever usage is not the lever (measured, D-097).** In the season sim a
+  reliever card pitches 217 outs on average (3 seeds, 288 relievers), not
+  the 140 sim value assumes; starters 520. Pricing relievers at 180 or 210
+  outs did not tighten the styles (style RMS 4.5 and 4.8 vs 4.6; past-budget
+  notes rose to 0.28-0.29). With 6 seeds a style's mean has about 2.5 wins
+  of noise, so the real style spread is about 3.8 wins: Pen and Stars lead,
+  Speed trails. Next candidates: baserunning value (Speed is last in every
+  run) and how the daily manager spreads innings when starters are short.

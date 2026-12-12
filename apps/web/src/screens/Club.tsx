@@ -8,6 +8,7 @@ import { table } from "@prime/season";
 import { useGame } from "../App.js";
 import { applyDepth, swapSlots } from "../game/league.js";
 import { parkName } from "../game/parks.js";
+import { placeLabel } from "../data/places.js";
 import { fits, payroll, clubCards, slotsFor, usageOf } from "../game/rules.js";
 import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
 import { Meter, Pennant, Sheet, money } from "../ui/kit.js";
@@ -52,7 +53,7 @@ export function Club() {
           <Pennant color={club.color} abbr={club.abbr} />
           <div>
             <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{club.name}</h1>
-            <div className="muted small">{club.manager} · {parkName(club.park)} · payroll {money(payroll(cards))}{rec ? ` · ${rec.w}-${rec.l}, ${rec.rs} RS ${rec.ra} RA` : ""}</div>
+            <div className="muted small">{club.manager}{club.home ? ` · ${placeLabel(club.home)}` : ""} · {parkName(club.park)} · payroll {money(payroll(cards))}{rec ? ` · ${rec.w}-${rec.l}, ${rec.rs} RS ${rec.ra} RA` : ""}</div>
           </div>
         </div>
         <select aria-label="Club" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setMove(null); }} style={{ width: "auto", maxWidth: 260 }}>
