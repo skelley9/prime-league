@@ -1,6 +1,7 @@
 import type { Rates } from "./outcomes.js";
 
-export type Hand = "L" | "R" | "B";
+/** "?" = not recorded (common before 1900 and in the Negro Leagues): no platoon split. */
+export type Hand = "L" | "R" | "B" | "?";
 
 /** Batting card: park-neutral per-PA rates and the league baseline they were produced in. */
 export interface BattingCard {

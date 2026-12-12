@@ -15,6 +15,7 @@ def main() -> None:
     b = sub.add_parser("build", help="build the versioned dataset from raw sources")
     b.add_argument("--out", default=None)
     sub.add_parser("check", help="integrity checks on the latest build")
+    sub.add_parser("audit", help="completeness and accuracy audit of the latest build")
     a = sub.add_parser("all", help="fetch + build + check")
     a.add_argument("--update-lock", action="store_true")
     args = ap.parse_args()
@@ -28,7 +29,13 @@ def main() -> None:
     if args.cmd in ("check", "all"):
         from .check import check
 
-        raise SystemExit(check())
+        rc = check()
+        if rc or args.cmd == "check":
+            raise SystemExit(rc)
+    if args.cmd in ("audit", "all"):
+        from .audit import audit
+
+        raise SystemExit(audit())
 
 
 if __name__ == "__main__":

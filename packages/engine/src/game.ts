@@ -405,8 +405,8 @@ class GameSim {
     const line = this.batLine(bat, batter.id);
     const pl = ps.line;
     const homeSign = this.top ? -1 : 1;
-    const bHand = batter.bats === "B" ? "B" : batter.bats;
-    const pHand = ps.card.throws === "L" ? "L" : "R";
+    const bHand = batter.bats;
+    const pHand = ps.card.throws === "L" ? "L" : ps.card.throws === "?" ? "?" : "R";
     const form = this.formOf(batter.id, this.cfg.formBatterSd) - this.formOf(`p:${ps.card.id}`, this.cfg.formPitcherSd) + this.dayForm;
     paProbabilities(bc, pc, this.ctx, { park: this.park, batterHand: bHand, pitcherHand: pHand, homeSign, overStamina: Math.max(0, pl.BF - ps.stamina), form }, this.cfg, this.probs);
     const o = this.rng.pick(this.probs, 1);

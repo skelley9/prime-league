@@ -17,7 +17,13 @@ PIT_COUNT_COLS = [
 
 
 def _csv(name: str, **kw) -> pd.DataFrame:
-    return pd.read_csv(raw_path("lahman", name), encoding="utf-8-sig", low_memory=False, **kw)
+    # Only an empty field is missing. Lahman's league code for the National
+    # Association (1871-75) is the literal "NA", which pandas would otherwise
+    # read as a null and silently drop five seasons.
+    return pd.read_csv(
+        raw_path("lahman", name), encoding="utf-8-sig", low_memory=False,
+        keep_default_na=False, na_values=[""], **kw,
+    )
 
 
 def people() -> pd.DataFrame:
@@ -50,6 +56,10 @@ def appearances() -> pd.DataFrame:
 
 def teams() -> pd.DataFrame:
     return _csv("Teams.csv")
+
+
+def franchises() -> pd.DataFrame:
+    return _csv("TeamsFranchises.csv")
 
 
 def parks() -> pd.DataFrame:

@@ -74,8 +74,9 @@ export function paProbabilities(
   const { ratioMin: lo, ratioMax: hi } = cfg;
 
   // Platoon: advantage when hands differ; switch hitters always have it.
+  // An unrecorded hand on either side gets no adjustment.
   let platoonSign = 0;
-  if (mods.batterHand !== "B") {
+  if (mods.batterHand !== "B" && mods.batterHand !== "?" && mods.pitcherHand !== "?") {
     const adv = mods.batterHand !== mods.pitcherHand ? 1 : 0;
     const hand = mods.batterHand;
     platoonSign = (adv - TYPICAL_ADV_SHARE[hand]) * PLATOON_SCALE[hand];

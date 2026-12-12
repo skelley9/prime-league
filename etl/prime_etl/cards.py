@@ -62,8 +62,10 @@ def build_batter_cards(bat: pd.DataFrame, ctx: pd.DataFrame, pfl: dict, people: 
     rows = []
     for idx, r in b.iterrows():
         c = cl.get((r.yearID, r.lgID))
-        if c is None or r.PAr <= 0:
+        if c is None:
             continue
+        # Stints without a rate-model PA (pinch running, a sacrifice bunt) still
+        # count toward the season's games, runs and steals.
         row = {o: float(r[o]) for o in OUTCOMES}
         row["_k_missing"] = bool(r["_k_missing"])
         row["_hbp_missing"] = bool(r["_hbp_missing"]) and c.cov_HBP < 0.95
@@ -72,7 +74,7 @@ def build_batter_cards(bat: pd.DataFrame, ctx: pd.DataFrame, pfl: dict, people: 
         pf = pfl.get((r.yearID, r.teamID), {})
         neutral = {o: row[o] / (pf.get(o, 1.0) ** HOME_SHARE) for o in OUTCOMES}
         nsum = sum(neutral.values())
-        neutral = {o: neutral[o] * pa / nsum for o in OUTCOMES}
+        neutral = {o: (neutral[o] * pa / nsum if nsum > 0 else 0.0) for o in OUTCOMES}
         rec = {
             "playerID": r.playerID, "yearID": int(r.yearID), "stint": int(r.stint), "teamID": r.teamID, "lgID": r.lgID,
             "G": float(r.G), "PA": float(r.PA), "PAr": pa, "AB": float(r.AB), "H": float(r.H), "R": float(r.R),
@@ -99,10 +101,12 @@ def build_batter_cards(bat: pd.DataFrame, ctx: pd.DataFrame, pfl: dict, people: 
         CS_known=("CS_known", "all"),
         K_missing=("K_missing", "any"),
     ).reset_index()
+    # A season needs at least one rate-model PA (AB, BB, HBP or SF) for a card.
+    agg = agg[agg["PAr"] > 0].reset_index(drop=True)
     for o in OUTCOMES:
         agg[f"rate_{o}"] = agg[f"x_{o}"] / agg["PAr"]
         agg[f"base_{o}"] = agg[f"b_{o}"] / agg["PAr"]
-    return agg, st
+    return agg, st[st["PAr"] > 0].reset_index(drop=True)
 
 
 def speed_and_steals(cards: pd.DataFrame, ctx: pd.DataFrame) -> pd.DataFrame:

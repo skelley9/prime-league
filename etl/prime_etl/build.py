@@ -9,6 +9,8 @@ Outputs (CSV unless noted):
   pitching_seasons.csv    person-season pitching cards + value
   player_seasons.csv      combined person-season value, salary, prime flag
   prime_pool.json         engine-ready draft pool (one true-talent card per person)
+  season_pool.json        every carded person-season (Any-season mode, team filters)
+  teams.json              every club-season: record, finish, ids for search
   talent_spread.csv       per league-decade outcome talent variance (regularization)
   era_scale.csv           per league-decade talent-spread factor
   packs/<year>.json       validation replay packs (suite seasons)
@@ -26,7 +28,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import DATASET_SCHEMA_VERSION, cards, contexts, load, packs, parks, regularize, sources, value
+from . import DATASET_SCHEMA_VERSION, cards, contexts, load, packs, parks, pools, regularize, sources, value
 from .contexts import OUTCOMES
 
 REPO = sources.REPO_ROOT
@@ -49,75 +51,6 @@ def code_fingerprint() -> str:
 
 def dataset_version() -> str:
     return f"pl{DATASET_SCHEMA_VERSION}-lahman2025-{sources.sources_fingerprint()}-{code_fingerprint()}"
-
-
-def _r6(x: float) -> float | None:
-    x = float(x)
-    return None if not np.isfinite(x) else float(f"{x:.6g}")
-
-
-def _name(first, last) -> str:
-    parts = [str(v) for v in (first, last) if isinstance(v, str) and v.strip()]
-    return " ".join(parts)
-
-
-def prime_pool(ps: pd.DataFrame, bval: pd.DataFrame, pval: pd.DataFrame, ppl: pd.DataFrame) -> dict:
-    """Engine-ready draft pool: one true-talent card per person (the Prime season)."""
-    pr = ps[ps["prime"]].merge(ppl[["playerID", "nameFirst", "nameLast", "bats", "throws"]], on="playerID", how="left")
-    b = bval.drop_duplicates(["playerID", "yearID"]).set_index(["playerID", "yearID"])
-    p = pval.drop_duplicates(["playerID", "yearID"]).set_index(["playerID", "yearID"])
-    cards = []
-    for r in pr.itertuples(index=False):
-        key = (r.playerID, r.yearID)
-        c = {
-            "id": f"{r.playerID}-{r.yearID}", "person": r.playerID, "year": int(r.yearID),
-            "name": _name(r.nameFirst, r.nameLast), "bats": r.bats if isinstance(r.bats, str) else "R",
-            "throws": r.throws if isinstance(r.throws, str) else "R", "pos": r.pos, "lg": r.lgID,
-            "war": _r6(r.prime_value), "salary": _r6(r.salary_m),
-            "ovr": None if pd.isna(r.rt_overall) else int(r.rt_overall), "twoWay": bool(r.two_way),
-        }
-        if key in b.index and b.loc[key, "PAr"] > 0:
-            x = b.loc[key]
-            c["team"] = x["teams"]
-            c["pa"] = int(x["PA"])
-            c["bat"] = {
-                "rates": [_r6(x[f"card_{o}"]) for o in OUTCOMES], "base": [_r6(x[f"base_{o}"]) for o in OUTCOMES],
-                "speed": _r6(x["speed"]) or 0.0, "sbAtt": _r6(x["sb_att_rate"]) or 0.0, "sbSucc": _r6(x["sb_success"]) or 0.68,
-                "ratings": {k: (None if pd.isna(x[f"rt_{k}"]) else int(x[f"rt_{k}"])) for k in ["contact", "power", "eye", "avoid_k", "speed"]},
-            }
-        if key in p.index and p.loc[key, "IPouts"] > 0:
-            x = p.loc[key]
-            c.setdefault("team", x["teams"])
-            c["ip"] = _r6(x["IPouts"] / 3)
-            c["pit"] = {
-                "rates": [_r6(x[f"card_{o}"]) for o in OUTCOMES], "base": [_r6(x[f"base_{o}"]) for o in OUTCOMES],
-                "startOuts": None if pd.isna(x["start_outs"]) else _r6(x["start_outs"]),
-                "reliefOuts": None if pd.isna(x["relief_outs"]) else _r6(x["relief_outs"]),
-                "bfPerOut": _r6(x["bf_per_out"]) if not pd.isna(x["bf_per_out"]) else 1.4,
-                "ratings": {k: (None if pd.isna(x[f"rt_{k}"]) else int(x[f"rt_{k}"])) for k in ["stuff", "control", "hr_avoid", "contact_mgmt", "stamina"]},
-            }
-        cards.append(c)
-    bad = [c["id"] for c in cards if not _finite_card(c)]
-    if bad:
-        print(f"prime pool: dropping {len(bad)} cards with missing rates, e.g. {bad[:3]}", file=sys.stderr)
-    return {"outcomes": OUTCOMES, "cards": [_clean(c) for c in cards if c["id"] not in set(bad)]}
-
-
-def _clean(v):
-    if isinstance(v, dict):
-        return {k: _clean(x) for k, x in v.items()}
-    if isinstance(v, list):
-        return [_clean(x) for x in v]
-    if isinstance(v, float) and not np.isfinite(v):
-        return None
-    return v
-
-
-def _finite_card(c: dict) -> bool:
-    for side in ("bat", "pit"):
-        if side in c and any(v is None for v in c[side]["rates"] + c[side]["base"]):
-            return False
-    return c["war"] is not None and c["salary"] is not None
 
 
 def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
@@ -245,8 +178,11 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
                 "pit_rar", "pit_rar162", "rt_stuff", "rt_control", "rt_hr_avoid", "rt_contact_mgmt", "rt_stamina"]
     w(pval[pit_cols], "pitching_seasons.csv")
     w(ps, "player_seasons.csv")
-    pool = prime_pool(ps, bval, pval, ppl)
-    (out_dir / "prime_pool.json").write_text(json.dumps(pool, separators=(",", ":"), allow_nan=False))
+    prime, season = pools.build_pools(ps, bval, pval, ppl, apps, sched)
+    (out_dir / "prime_pool.json").write_text(json.dumps(prime, separators=(",", ":"), allow_nan=False))
+    (out_dir / "season_pool.json").write_text(json.dumps(season, separators=(",", ":"), allow_nan=False))
+    tix = pools.teams_index(teams, load.franchises(), ctx, season["cards"])
+    (out_dir / "teams.json").write_text(json.dumps(tix, separators=(",", ":"), allow_nan=False))
     _log("tables written", t0)
 
     suites = json.loads((REPO / "validation" / "suites.json").read_text())
@@ -265,6 +201,7 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
         "rows": {
             "people": len(ppl), "talent_spread": len(spread), "era_scale": len(era), "league_contexts": len(ctx), "park_factors": len(pf), "batting_seasons": len(bval),
             "pitching_seasons": len(pval), "player_seasons": len(ps),
+            "prime_pool": len(prime["cards"]), "season_pool": len(season["cards"]), "teams": len(tix["teams"]),
         },
         "packs": years,
         "license": "Derived database: CC BY-SA 3.0 (share-alike of the Lahman Database). See ATTRIBUTION.txt.",

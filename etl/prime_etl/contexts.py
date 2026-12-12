@@ -38,6 +38,29 @@ def batting_counts(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+# A league-season needs this many PA to stand as its own run environment.
+MIN_CONTEXT_PA = 500
+# Early independent Black baseball "leagues" in Lahman: short, loosely organized
+# schedules that are pooled together when one year alone is too thin.
+INDEPENDENT_FAMILY = ("EAS", "WES", "IND", "NAC", "INT")
+
+
+def _pool_years(bat: pd.DataFrame, year: int, lg: str) -> tuple[list[int], tuple[str, ...]]:
+    """Years (and leagues) to pool for a thin league-season: widen the window
+    around it in the same league, then fall back to its league family."""
+    same = bat[bat.lgID == lg]
+    for k in (1, 2, 3, 5):
+        yrs = list(range(year - k, year + k + 1))
+        if same[same.yearID.isin(yrs)]["PAr"].sum() >= MIN_CONTEXT_PA:
+            return yrs, (lg,)
+    fam = INDEPENDENT_FAMILY if lg in INDEPENDENT_FAMILY else (lg,)
+    for k in (3, 5, 8):
+        yrs = list(range(year - k, year + k + 1))
+        if bat[bat.lgID.isin(fam) & bat.yearID.isin(yrs)]["PAr"].sum() >= MIN_CONTEXT_PA:
+            return yrs, fam
+    return [], ()
+
+
 def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, fld: pd.DataFrame) -> pd.DataFrame:
     rows = []
     bat = batting_counts(bat)
@@ -45,8 +68,18 @@ def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, f
         p = pit[(pit.yearID == year) & (pit.lgID == lg)]
         t = teams[(teams.yearID == year) & (teams.lgID == lg)]
         f = fld[(fld.yearID == year) & (fld.lgID == lg)]
-        if b["PAr"].sum() < 500 or len(t) == 0:
-            continue
+        n_teams = len(t) if len(t) else int(b.teamID.nunique())
+        own_games = max(float(p["IPouts"].fillna(0).sum()) / 26.6, 1.0) / 2
+        pooled = ""
+        if b["PAr"].sum() < MIN_CONTEXT_PA:
+            yrs, lgs = _pool_years(bat, year, lg)
+            if not yrs:
+                continue
+            b = bat[bat.lgID.isin(lgs) & bat.yearID.isin(yrs)]
+            p = pit[pit.lgID.isin(lgs) & pit.yearID.isin(yrs)]
+            t = teams[teams.lgID.isin(lgs) & teams.yearID.isin(yrs)]
+            f = fld[fld.lgID.isin(lgs) & fld.yearID.isin(yrs)]
+            pooled = f"{'+'.join(lgs)} {min(yrs)}-{max(yrs)}"
         w = b["AB"].fillna(0)
         cov = {c: _cov(b[c], w) for c in ["SO", "HBP", "SF", "SH", "CS", "GIDP", "IBB"]}
 
@@ -79,7 +112,10 @@ def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, f
         # count league games only while player lines cover all games, so derive from player data.
         tg = max(p_ipouts / 26.6, 1.0)
         r_tot = tot["R"]
-        e_tot = float(t["E"].fillna(0).sum())
+        if len(t):
+            e_tot, team_g = float(t["E"].fillna(0).sum()), float(t["G"].fillna(0).sum())
+        else:  # no team rows: errors from player fielding, team-games from innings
+            e_tot, team_g = float(f["E"].fillna(0).sum()), tg
         bip_outs = max(out, 1.0)
 
         # Pitcher-side rates (what pitcher cards are measured against).
@@ -114,8 +150,9 @@ def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, f
             {
                 "year": int(year),
                 "lg": lg,
-                "teams": int(len(t)),
-                "games": tg / 2,
+                "teams": n_teams,
+                "games": own_games if pooled else tg / 2,
+                "pooled": pooled,
                 "pa": pa_r,
                 "r_per_g": r_tot / tg,
                 "r_per_pa": r_tot / pa_r,
@@ -125,8 +162,8 @@ def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, f
                 "cs_per_pa": tot["CS"] / pa_r if cov["CS"] >= COVERAGE_MIN else np.nan,
                 "sh_per_pa": tot["SH"] / pa_r if cov["SH"] >= 0.5 else np.nan,
                 "gidp_per_pa": tot["GIDP"] / pa_r if cov["GIDP"] >= COVERAGE_MIN else np.nan,
-                "roe_per_bipout": ROE_SHARE_OF_ERRORS * (e_tot / max(float(t["G"].sum()), 1.0)) * tg / bip_outs,
-                "e_per_g": e_tot / max(float(t["G"].sum()), 1.0),
+                "roe_per_bipout": ROE_SHARE_OF_ERRORS * (e_tot / max(team_g, 1.0)) * tg / bip_outs,
+                "e_per_g": e_tot / max(team_g, 1.0),
                 "wp_pb_bk_per_pa": (wp + pb) / pa_r,
                 "start_outs": start_outs,
                 "relief_outs_per_app": relief_outs_per_app,
