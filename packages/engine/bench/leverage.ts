@@ -18,7 +18,7 @@ function better(p: PlayerCard): PlayerCard {
   r[0]! *= 1.3; r[1]! *= 0.75; r[3]! *= 0.9; r[4]! *= 0.88; r[6]! *= 0.7;
   const sum = r.slice(0, 7).reduce((a, b) => a + b, 0);
   r[7] = 1 - sum;
-  return { ...p, pit: { ...p.pit!, rates: r as typeof p.pit.rates } };
+  return { ...p, pit: { ...p.pit!, rates: r as unknown as NonNullable<PlayerCard["pit"]>["rates"] } };
 }
 type Group = "none" | "SP" | "CL" | "SU" | "MR+LR" | "pen";
 function team(g: Group): TeamInput {

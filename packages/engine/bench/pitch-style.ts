@@ -23,7 +23,7 @@ function variant(p: PlayerCard, k: number, bb: number): PlayerCard {
     if (lw(q) > target) hi = m; else lo = m;
   }
   r[3]! *= lo; r[4]! *= lo; r[5]! *= lo; r[7] = 1 - r.slice(0, 7).reduce((a, b) => a + b, 0);
-  return { ...p, pit: { ...p.pit!, rates: r as typeof p.pit.rates } };
+  return { ...p, pit: { ...p.pit!, rates: r as unknown as NonNullable<PlayerCard["pit"]>["rates"] } };
 }
 for (const [name, k, bb] of [["average", 1, 1], ["power (K x1.4, BB x1.3)", 1.4, 1.3], ["control (K x0.8, BB x0.6)", 0.8, 0.6]] as const) {
   let w = 0, ra = 0, outs = 0, pitches = 0;
