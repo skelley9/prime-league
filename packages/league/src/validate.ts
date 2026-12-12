@@ -1,0 +1,229 @@
+/**
+ * Validation and consequences. Before a commissioner saves, the screen shows
+ * (1) problems, each with a one-tap fix where there is one, and (2) what the
+ * settings mean in plain English: how long the season runs, how deep the
+ * pool is, what the cap buys, how the playoffs work.
+ */
+import { FIELDS } from "./fields.js";
+import { getPath, setPath, type LeagueSettings } from "./settings.js";
+import { isRealClubName } from "./names.js";
+
+export type Level = "error" | "warning" | "info";
+
+export interface Fix {
+  label: string;
+  set: [string, unknown][];
+}
+
+export interface Issue {
+  level: Level;
+  path: string;
+  message: string;
+  fix?: Fix;
+}
+
+/** Real pool counts, when the app has them; otherwise estimates are used. */
+export interface PoolStats {
+  cards: number;
+  /** People with a regular's season (300+ PA or 100+ IP) among the cards. */
+  regulars?: number;
+}
+
+/** Peak-mode pool size by career games at a 162 pace (docs/DRAFT.md; career counts do not change between builds). */
+const PRIME_DEPTH: [number, number][] = [[0, 23882], [50, 13973], [100, 11261], [250, 7427], [500, 4357], [1000, 2091], [3000, 0]];
+const ALL_SEASONS = 117786;
+/** Share of seasons kept by a season minimum, as [AB, share] with the IP minimum about half the AB one (measured on dataset 7101c46e). */
+const SEASON_SHARE: [number, number][] = [[0, 1], [25, 0.838], [50, 0.73], [100, 0.6], [200, 0.409], [400, 0.195], [700, 0]];
+
+function interp(table: [number, number][], x: number): number {
+  for (let i = 1; i < table.length; i++) {
+    const [x0, y0] = table[i - 1]!, [x1, y1] = table[i]!;
+    if (x <= x1) return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+  }
+  return table[table.length - 1]![1];
+}
+
+export function estimatePool(s: LeagueSettings): number {
+  const people = interp(PRIME_DEPTH, s.pool.minCareerGames);
+  const years = Math.max(0, Math.min(s.pool.yearTo, 2025) - Math.max(s.pool.yearFrom, 1871) + 1) / 155;
+  const share = Math.min(1, years * 1.15);
+  const seasonMin = Math.max(s.pool.minSeasonAb, 2 * s.pool.minSeasonIp);
+  const base = s.pool.mode === "season" ? ALL_SEASONS * (people / 23882) * interp(SEASON_SHARE, seasonMin) : people;
+  return Math.round(base * share);
+}
+
+/** Rounds a bracket needs: clubs left after each round must halve to one. */
+export function bracketRounds(teams: number, byes: number): number | null {
+  if (teams <= 1) return 0;
+  const first = teams - byes;
+  if (byes < 0 || byes >= teams || first % 2 !== 0) return null;
+  let left = first / 2 + byes;
+  let rounds = 1;
+  while (left > 1) {
+    if (left % 2 !== 0) return null;
+    left /= 2;
+    rounds++;
+  }
+  return rounds;
+}
+
+function spreadHours(n: number): number[] {
+  if (n >= 24) return Array.from({ length: 24 }, (_, i) => i);
+  const start = 9, span = 12;
+  return Array.from({ length: n }, (_, i) => Math.round(start + (n === 1 ? 0 : (span * i) / (n - 1))));
+}
+
+export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
+  const out: Issue[] = [];
+  const err = (path: string, message: string, fix?: Fix) => out.push({ level: "error", path, message, fix });
+  const warn = (path: string, message: string, fix?: Fix) => out.push({ level: "warning", path, message, fix });
+  const info = (path: string, message: string) => out.push({ level: "info", path, message });
+
+  // Limits and choices from the field list.
+  for (const f of FIELDS) {
+    const v = getPath(s, f.path);
+    if (typeof v === "number") {
+      if (!Number.isFinite(v)) err(f.path, `${f.label} must be a number.`);
+      else if (f.min !== undefined && v < f.min) err(f.path, `${f.label} must be at least ${f.min}.`, { label: `Set to ${f.min}`, set: [[f.path, f.min]] });
+      else if (f.max !== undefined && v > f.max) err(f.path, `${f.label} can be at most ${f.max}.`, { label: `Set to ${f.max}`, set: [[f.path, f.max]] });
+      if (f.kind === "int" && Number.isFinite(v) && !Number.isInteger(v)) err(f.path, `${f.label} must be a whole number.`, { label: `Round to ${Math.round(v)}`, set: [[f.path, Math.round(v)]] });
+    }
+    if (f.kind === "choice" && f.choices && !f.choices.some((c) => c.value === v)) err(f.path, `${f.label}: choose one of ${f.choices.map((c) => c.label).join(", ")}.`);
+  }
+
+  // League.
+  const name = s.basics.name.trim();
+  if (!name) err("basics.name", "Give the league a name.");
+  else if (name.length > 40) err("basics.name", "Keep the name to 40 characters.");
+  else if (isRealClubName(name)) err("basics.name", "That is a real club's name. Pick one of your own: real names appear only as historical labels.");
+  if (s.basics.humanSeats > s.basics.teams) err("basics.humanSeats", `There are only ${s.basics.teams} clubs.`, { label: `Set to ${s.basics.teams}`, set: [["basics.humanSeats", s.basics.teams]] });
+  if (s.basics.humanSeats < s.basics.teams && !s.basics.cpuFill) info("basics.cpuFill", `${s.basics.teams - s.basics.humanSeats} seats are for CPU clubs, but CPU fill is off: the draft waits until a person takes each seat.`);
+  if (s.basics.divisions > 0) {
+    const per = s.basics.teams / s.basics.divisions;
+    if (per < 3) err("basics.divisions", `${s.basics.divisions} divisions of ${s.basics.teams} clubs leaves fewer than 3 per division.`, { label: "One table", set: [["basics.divisions", 0]] });
+    else if (!Number.isInteger(per)) warn("basics.divisions", `${s.basics.teams} clubs don't split evenly into ${s.basics.divisions} divisions; some will have one more club.`);
+  }
+
+  // Pool.
+  if (s.pool.yearFrom > s.pool.yearTo) err("pool.yearFrom", "The first year is after the last year.", { label: "Swap them", set: [["pool.yearFrom", s.pool.yearTo], ["pool.yearTo", s.pool.yearFrom]] });
+  if (!s.pool.includeMlb && !s.pool.include19th && !s.pool.includeFederal && !s.pool.includeNegroLeagues) err("pool.includeMlb", "Include at least one league.", { label: "Include the AL and NL", set: [["pool.includeMlb", true]] });
+  if (s.pool.includeNegroLeagues && (s.pool.yearTo < 1920 || s.pool.yearFrom > 1948)) info("pool.includeNegroLeagues", "The recognized Negro Leagues seasons are 1920-1948, outside these years, so none are in the pool.");
+  if (s.pool.includeFederal && (s.pool.yearTo < 1914 || s.pool.yearFrom > 1915)) info("pool.includeFederal", "The Federal League played in 1914 and 1915, outside these years.");
+  const pool = stats?.cards ?? estimatePool(s);
+  const need = s.basics.teams * (s.roster.active + s.roster.reserve);
+  if (s.pool.uniquePeople && need > pool * 0.85) {
+    err("pool.minCareerGames", `${s.basics.teams} clubs need ${need} players, and the pool has about ${pool.toLocaleString("en-US")}. Widen the pool or shrink the league.`,
+      s.pool.minCareerGames > 0 ? { label: "Include everyone", set: [["pool.minCareerGames", 0]] } : undefined);
+  } else if (s.pool.uniquePeople && need > pool * 0.4) {
+    warn("pool.minCareerGames", `Clubs will draft ${Math.round((100 * need) / pool)}% of the pool. Late rounds will be thin.`);
+  }
+
+  // Money.
+  const floorCost = s.roster.active * s.economy.minSalary;
+  if (s.economy.cap < floorCost) err("economy.cap", `A ${s.roster.active}-man roster at the $${s.economy.minSalary}M minimum costs $${floorCost.toFixed(1)}M, more than the cap.`, { label: `Set the cap to $${Math.ceil(floorCost * 2)}M`, set: [["economy.cap", Math.ceil(floorCost * 2)]] });
+  const perPlayer = s.economy.cap / s.roster.active;
+  if (perPlayer < 3) warn("economy.cap", `$${perPlayer.toFixed(1)}M a player is tight: expect one or two stars and a lot of bargain hunting.`);
+  if (perPlayer > 25) warn("economy.cap", `$${perPlayer.toFixed(0)}M a player is loose: most clubs can afford most stars, so the draft order matters more than the budget.`);
+  if (s.economy.capType === "hard" && s.economy.luxuryTax > 0) info("economy.luxuryTax", "The luxury tax only applies with a soft cap.");
+  if (s.economy.scale === "card") info("economy.scale", "Real-season prices failed the balance test (12 of 19 strategies in band); sim value passes (17 of 19).");
+
+  // Roster.
+  const r = s.roster;
+  if (r.minPositionPlayers + r.minPitchers > r.active) err("roster.active", `${r.minPositionPlayers} hitters and ${r.minPitchers} pitchers need ${r.minPositionPlayers + r.minPitchers} spots; the roster has ${r.active}.`, { label: `Roster of ${r.minPositionPlayers + r.minPitchers}`, set: [["roster.active", r.minPositionPlayers + r.minPitchers]] });
+  const lineup = s.rules.dh ? 9 : 8;
+  if (r.minPositionPlayers < lineup) err("roster.minPositionPlayers", `A lineup needs ${lineup} position players.`, { label: `Set to ${lineup}`, set: [["roster.minPositionPlayers", lineup]] });
+  if (r.rotation > r.minPitchers) err("roster.rotation", `A ${r.rotation}-man rotation needs at least ${r.rotation} pitchers.`, { label: `Pitchers at least ${r.rotation}`, set: [["roster.minPitchers", r.rotation]] });
+  if (r.minRealPa > (r.active - r.minPitchers) * 600) warn("roster.minRealPa", `${r.minRealPa.toLocaleString("en-US")} real PA from at most ${r.active - r.minPitchers} hitters means nearly all of them must be full-time regulars.`);
+  // Measured against the most pitchers a legal roster can carry, not the minimum.
+  const maxPitchers = r.active - r.minPositionPlayers;
+  if (r.minRealIp > maxPitchers * 180) warn("roster.minRealIp", `${r.minRealIp.toLocaleString("en-US")} real innings from at most ${maxPitchers} pitchers means a staff of workhorses.`);
+  if (r.rotation === 4 && s.rules.fatigue) info("roster.rotation", "A four-man rotation with fatigue on: starters tire by August unless they were real workhorses.");
+
+  // Draft.
+  if (s.draft.type === "auction" && s.economy.capType === "soft") warn("draft.type", "An auction with a soft cap lets one club outbid everyone by paying the tax.");
+  if (s.draft.type === "open" && !s.pool.uniquePeople) info("draft.type", "With people allowed on several clubs, an open draft is just everyone building at once.");
+
+  // Season.
+  if (s.season.games % s.season.seriesLength !== 0) info("season.seriesLength", `${s.season.games} games don't split into ${s.season.seriesLength}-game series; a few series will be shorter.`);
+  if (s.season.simHours.length !== Math.min(s.season.simsPerDay, 24)) {
+    warn("season.simHours", `${s.season.simsPerDay} sim days a day needs ${s.season.simsPerDay} sim times; there are ${s.season.simHours.length}.`, { label: "Spread them evenly", set: [["season.simHours", spreadHours(s.season.simsPerDay)]] });
+  }
+  if (s.season.simHours.some((h) => !Number.isInteger(h) || h < 0 || h > 23)) err("season.simHours", "Sim times are hours from 0 to 23.");
+
+  // Playoffs.
+  const p = s.playoffs;
+  if (p.teams > s.basics.teams) err("playoffs.teams", `Only ${s.basics.teams} clubs in the league.`, { label: `Top ${Math.floor(s.basics.teams / 2)}`, set: [["playoffs.teams", Math.floor(s.basics.teams / 2)]] });
+  else if (p.teams > 1) {
+    const rounds = bracketRounds(p.teams, p.byes);
+    if (rounds === null) {
+      const fixByes = [0, 1, 2, 3, 4, 5, 6, 7, 8].find((b) => bracketRounds(p.teams, b) !== null);
+      err("playoffs.byes", `${p.teams} playoff clubs with ${p.byes} byes doesn't make an even bracket.`, fixByes !== undefined ? { label: `${fixByes} byes`, set: [["playoffs.byes", fixByes]] } : undefined);
+    } else if (rounds !== p.rounds.length) {
+      const fixed = Array.from({ length: rounds }, (_, i) => p.rounds[i] ?? p.rounds[p.rounds.length - 1] ?? 7);
+      err("playoffs.rounds", `This bracket has ${rounds} rounds; ${p.rounds.length} series lengths are set.`, { label: `Use ${fixed.join(", ")}`, set: [["playoffs.rounds", fixed]] });
+    }
+    if (p.rounds.some((g) => g < 1 || g % 2 === 0)) err("playoffs.rounds", "Series lengths must be odd (best of 1, 3, 5, 7...).");
+    if (p.teams > s.basics.teams / 2) warn("playoffs.teams", `${p.teams} of ${s.basics.teams} clubs make it: the regular season matters less.`);
+  }
+  if (p.teams === 1) err("playoffs.teams", "One playoff club is just the best record: set 0.", { label: "No playoffs", set: [["playoffs.teams", 0]] });
+
+  // Rules.
+  if (s.rules.environment === "season" && (s.rules.environmentYear < 1871 || s.rules.environmentYear > 2025)) err("rules.environmentYear", "Pick a season from 1871 to 2025.");
+  if (s.rules.eraBlend < 0.5) info("rules.eraBlend", "Low era adjustment plays raw stat lines: hitters from 1930 and 2000 grow, dead-ball hitters shrink.");
+
+  // Moves and dynasty.
+  if (!s.moves.trades && s.moves.tradeReview !== "none") info("moves.tradeReview", "Trades are off, so trade review does nothing.");
+  if (s.dynasty.on && s.dynasty.keepers >= s.roster.active) err("dynasty.keepers", "Keepers must be fewer than the roster.", { label: `Keep ${Math.floor(s.roster.active / 4)}`, set: [["dynasty.keepers", Math.floor(s.roster.active / 4)]] });
+  if (s.dynasty.agingCards && s.pool.mode !== "season") info("dynasty.agingCards", "Players age only in Any-season leagues; Peak and Career cards stay the same.");
+  return out;
+}
+
+export function applyFix(s: LeagueSettings, fix: Fix): LeagueSettings {
+  return fix.set.reduce((acc, [path, v]) => setPath(acc, path, v), s);
+}
+
+export const isValid = (s: LeagueSettings, stats?: PoolStats) => !validate(s, stats).some((i) => i.level === "error");
+
+const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
+
+/** What the settings mean, in plain English, for the review step before saving. */
+export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date): string[] {
+  const out: string[] = [];
+  const pool = stats?.cards ?? estimatePool(s);
+  const drafted = s.basics.teams * s.roster.active;
+  const cpu = s.basics.teams - s.basics.humanSeats;
+  out.push(`${plural(s.basics.teams, "club")}${cpu > 0 ? ` (${plural(s.basics.humanSeats, "seat")} for people, ${cpu} CPU)` : ""}, ${s.roster.active} players each: ${drafted.toLocaleString("en-US")} of about ${pool.toLocaleString("en-US")} cards get drafted (${Math.max(1, Math.round((100 * drafted) / pool))}%).`);
+  out.push(`The $${s.economy.cap}M cap is $${(s.economy.cap / s.roster.active).toFixed(1)}M a player on average. A 5-win star costs about $${(s.economy.curveA + s.economy.curveB * 5 + s.economy.curveC * 25).toFixed(0)}M.`);
+  if (s.roster.minRealPa || s.roster.minRealIp) out.push(`A legal club's real seasons add up to at least ${s.roster.minRealPa.toLocaleString("en-US")} plate appearances and ${s.roster.minRealIp.toLocaleString("en-US")} innings.`);
+
+  // Draft length.
+  const picks = drafted;
+  if (s.draft.type === "snake" && s.draft.pickClock > 0) {
+    const hours = (picks * s.draft.pickClock) / 3600;
+    out.push(`Snake draft: ${picks} picks. At most ${hours.toFixed(1)} hours if every pick used the full ${s.draft.pickClock}-second clock; most finish in a third of that${s.draft.autoPickOnTimeout ? ", and nobody can stall it" : ""}.`);
+  } else if (s.draft.type === "snake") out.push(`Snake draft with no clock: ${picks} picks at everyone's own pace; the next manager is notified on their turn.`);
+  else if (s.draft.type === "open") out.push(`Open draft: everyone builds at once for ${s.draft.openHours} hours. First come, first served${s.pool.uniquePeople ? " — a player you want can be gone in a minute" : ""}.`);
+  else if (s.draft.type === "auction") out.push(`Auction: ${picks} players nominated in turn; each club bids from a $${s.economy.cap}M budget, raises of $${s.draft.minRaise}M.`);
+  else out.push("Instant draft: every club auto-drafts in its chosen style. Play starts today.");
+
+  // Season length.
+  const days = Math.ceil(s.season.games / s.season.simsPerDay);
+  const rounds = s.playoffs.teams > 1 ? s.playoffs.rounds : [];
+  const playoffDays = Math.ceil(rounds.reduce((a, g) => a + g, 0) / Math.max(1, s.season.simsPerDay)) + rounds.length;
+  const total = days + playoffDays + (s.season.allStarBreak ? 1 : 0);
+  const end = start ? new Date(start.getTime() + total * 86400000) : null;
+  out.push(`${s.season.games} games at ${s.season.simsPerDay} a day: the regular season takes ${plural(days, "day")}; with the playoffs, about ${plural(total, "day")}${end ? `, ending around ${end.toLocaleDateString("en-US", { month: "long", day: "numeric" })}` : ""}.`);
+  if (s.playoffs.teams > 1) {
+    const series = s.playoffs.rounds.map((g) => `best of ${g}`).join(", then ");
+    out.push(`Playoffs: top ${s.playoffs.teams}${s.playoffs.byes ? `, the top ${s.playoffs.byes} skip round one` : ""}; ${series}.`);
+  } else out.push("No playoffs: the best record wins the pennant.");
+
+  // Play.
+  const env = s.rules.environment === "neutral" ? "an all-time neutral run environment" : `${s.rules.environmentYear}'s run environment`;
+  out.push(`Games are played in ${env}, ${s.rules.dh ? "with" : "without"} the DH. Era adjustment ${Math.round(s.rules.eraBlend * 100)}%: ${s.rules.eraBlend >= 0.7 ? "a player is judged against his own league, so every era competes" : "raw stat lines carry more weight, so high-scoring eras gain"}.`);
+  if (s.rules.parkStrength !== 1) out.push(`Park effects at ${Math.round(s.rules.parkStrength * 100)}% of real.`);
+  if (s.rules.chaos !== 1) out.push(s.rules.chaos < 1 ? "Less luck than real baseball: the better club wins more often." : "More luck than real baseball: upsets come more often.");
+  if (s.season.usageCap > 0) out.push(`Playing-time cap: a card can play ${Math.round(s.season.usageCap * 100)}% of its real season, scaled to ${s.season.games} games. A 120-inning reliever can't start every fifth day.`);
+  if (s.dynasty.on) out.push(`Dynasty: keep ${s.dynasty.keepers} each spring; kept salaries rise ${Math.round(s.dynasty.keeperRaise * 100)}% a season.`);
+  return out;
+}

@@ -1,0 +1,24 @@
+{
+  "name": "@prime/league",
+  "version": "0.1.0",
+  "private": true,
+  "description": "League settings (every option, with help text), presets, validation and consequence previews, invites and joining.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@prime/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prime/engine": "workspace:*"
+  }
+}

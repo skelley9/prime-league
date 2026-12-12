@@ -47,10 +47,11 @@ pnpm balance:styles                                        # one club per style,
 
 ## Where things stand
 
-**Dataset** (`pl1-lahman2025-75eb073d28bb-634f91fc`): every one of the 117,786 playable
+**Dataset** (`pl1-lahman2025-75eb073d28bb-7101c46e`): every one of the 117,786 playable
 person-seasons from 1871 to 2025 (National Association and Negro Leagues
-included) is carded, for 23,882 people; 396 league-season contexts, 2,805
-park-season factor sets, 12 replay packs. Each build is audited against the
+included) is carded, for 23,882 people; 396 league-season contexts, 3,181
+park-season factor sets (every park that hosted a logged game, 264 in all),
+fielding grades at every position played, 12 replay packs. Each build is audited against the
 source: every counting stat matches Lahman exactly, 39 record-book benchmarks
 pass, and club totals reconcile. See [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md).
 
@@ -61,6 +62,13 @@ Kills, Lefty Heavy, Ace Rotation, Stars & Scrubs, Time Machine, Hometown,
 Barnstormers, Wild Card and more), blendable, seeded, with a wildness dial;
 position assignment and four batting-order philosophies. See
 [docs/DRAFT.md](docs/DRAFT.md).
+
+**Leagues** (`packages/league`): every league setting in one typed model with
+plain-language help, limits, validation with one-tap fixes, and a "what this
+means" summary before saving; eight presets (Standard, Quick Play, Dynasty,
+Dead Ball Era, Golden Age, Hall of Fame Difficulty, Solo Season and the
+peak-season league); create, invite by code or link, join, approve, co-manage,
+leave and take over. See [docs/LEAGUES.md](docs/LEAGUES.md).
 
 **Balance harness v1** (`pnpm balance:styles`): 19 auto-filled clubs, one per
 style, play a round robin under one cap. Over 82,080 games it showed the

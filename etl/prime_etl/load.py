@@ -46,6 +46,10 @@ def pitching() -> pd.DataFrame:
     return df
 
 
+def home_games() -> pd.DataFrame:
+    return _csv("HomeGames.csv")
+
+
 def fielding() -> pd.DataFrame:
     return _csv("Fielding.csv")
 

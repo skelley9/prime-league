@@ -108,6 +108,10 @@ def card(r, b: dict, p: dict, extra: dict, sig: int) -> dict:
         "ovr": None if pd.isna(r.rt_overall) else int(r.rt_overall), "twoWay": bool(r.two_way),
         "g162": _r(ex.get("g162"), 4), "stints": ex.get("stints", []), "posG": ex.get("posG", {}),
     }
+    if ex.get("def"):
+        # Fielding grades by position: [defense, range, hands, arm] on the 20-80 scale (null = not rated there), D-090.
+        c["def"] = ex["def"]
+        c["fldRuns"] = _r(ex.get("fldRuns"), 3)
     x = b.get(key)
     if x is not None and x["PAr"] > 0:
         c["team"] = x["teams"]
@@ -154,9 +158,14 @@ def _finite(c: dict) -> bool:
     return c["war"] is not None and c["salary"] is not None and ("bat" in c or "pit" in c)
 
 
-def build_pools(ps, bval, pval, ppl, apps, sched) -> tuple[dict, dict]:
-    """(prime_pool, season_pool) as JSON-ready dicts."""
+def build_pools(ps, bval, pval, ppl, apps, sched, defense=None) -> tuple[dict, dict]:
+    """(prime_pool, season_pool) as JSON-ready dicts. `defense`: fielding.season_summary rows."""
     extra = season_context(apps, sched)
+    if defense is not None:
+        for r in defense.itertuples(index=False):
+            ex = extra.setdefault((r.playerID, r.yearID), {})
+            ex["def"] = r.def_grades if isinstance(r.def_grades, dict) else {}
+            ex["fldRuns"] = float(r.fld_runs)
     ps = ps.merge(ppl[["playerID", "nameFirst", "nameLast", "bats", "throws", "birthYear"]], on="playerID", how="left")
     ps["birthYear"] = pd.to_numeric(ps["birthYear"], errors="coerce")
     b = bval.drop_duplicates(["playerID", "yearID"]).set_index(["playerID", "yearID"]).to_dict("index")

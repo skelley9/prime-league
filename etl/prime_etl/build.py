@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import DATASET_SCHEMA_VERSION, cards, contexts, load, packs, parks, pools, regularize, sources, value
+from . import DATASET_SCHEMA_VERSION, cards, contexts, fielding, load, packs, parks, pools, regularize, sources, value
 from .contexts import OUTCOMES
 
 REPO = sources.REPO_ROOT
@@ -107,6 +107,9 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     tg = pit.groupby(["yearID", "lgID", "teamID"])["IPouts"].sum() / 26.6
     sched = tg.groupby(["yearID", "lgID"]).median().rename("sched_g").reset_index()
     pos = value.primary_positions(apps)
+    dtab = fielding.defense_table(fld, teams)
+    dsum = fielding.season_summary(dtab, apps)
+    _log(f"fielding: {len(dtab)} player-season-positions", t0)
     bval = value.batter_value(bcards, ctx, lw, pos, sched)
     pval = value.pitcher_value(pcards, ctx, sched, pit, lw)
     bval = value.batter_ratings(bval)
@@ -178,7 +181,8 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
                 "pit_rar", "pit_rar162", "rt_stuff", "rt_control", "rt_hr_avoid", "rt_contact_mgmt", "rt_stamina"]
     w(pval[pit_cols], "pitching_seasons.csv")
     w(ps, "player_seasons.csv")
-    prime, season = pools.build_pools(ps, bval, pval, ppl, apps, sched)
+    w(dtab.drop(columns=[]), "fielding_seasons.csv")
+    prime, season = pools.build_pools(ps, bval, pval, ppl, apps, sched, dsum)
     (out_dir / "prime_pool.json").write_text(json.dumps(prime, separators=(",", ":"), allow_nan=False))
     (out_dir / "season_pool.json").write_text(json.dumps(season, separators=(",", ":"), allow_nan=False))
     tix = pools.teams_index(teams, load.franchises(), ctx, season["cards"])

@@ -13,6 +13,12 @@ Four kinds of evidence, written to <build>/audit.json and docs/DATA_AUDIT.md:
    correction that reached one table but not the other shows up here.
 4. Benchmarks. Famous single seasons and career totals, checked against the
    figures in the published record.
+5. Ballparks. Every park that hosted a game in the Retrosheet logs has park
+   factors for every season it was used, and our run factors agree with
+   Lahman's independently computed ones (BPF/PPF) era by era.
+6. Fielding. Every player-season-position in Lahman's fielding table has a
+   fielding line whose games and chances equal the source, and grades put
+   famous defenders where the record does.
 
 Run: python3 -m etl.prime_etl.cli audit   (exit 1 if coverage, exactness or a
 benchmark fails; reconciliation is reported, not gated.)
@@ -237,6 +243,94 @@ def depth(pl: pd.DataFrame, apps: pd.DataFrame, bseas: pd.DataFrame, pseas: pd.D
     return out
 
 
+# Park-seasons where Lahman's HomeGames and Retrosheet's logs use different park codes for the same games.
+KNOWN_CODE_DIFFERENCES = {
+    **{(y, "WAS06"): "Lahman files Washington 1904-10 under Boundary Field (WAS06); Retrosheet codes American League Park II, on the same site, WAS08, which has factors" for y in range(1904, 1911)},
+    (1884, "BAL01"): "One Baltimore (UA) game Lahman places at Madison Avenue Grounds; Retrosheet's logs place it elsewhere",
+}
+
+
+def ballparks(d: Path, teams: pd.DataFrame) -> dict:
+    pf, cat = _read(d / "park_factors.csv"), _read(d / "parks.csv")
+    hosted = cat[cat["games"].fillna(0) > 0]
+    without = sorted(set(hosted["parkkey"]) - set(pf["park"]))
+    hg = load.home_games()
+    hg = hg.rename(columns={"yearkey": "year", "teamkey": "teamID", "parkkey": "park"})
+    used = hg[hg["games"] > 0][["year", "park"]].drop_duplicates()
+    have = pf[["year", "park"]].drop_duplicates().assign(ok=1)
+    um = used.merge(have, on=["year", "park"], how="left")
+    gaps = um[um["ok"].isna()]
+    explained = gaps[[(int(y), p) in KNOWN_CODE_DIFFERENCES for y, p in zip(gaps["year"], gaps["park"])]]
+    gaps = gaps[[(int(y), p) not in KNOWN_CODE_DIFFERENCES for y, p in zip(gaps["year"], gaps["park"])]]
+    # Lahman's league park pairs a park-season with the team's home games; compare games-weighted run factors.
+    m = hg.merge(pf[["year", "park", "pf_R"]], on=["year", "park"], how="inner")
+    m["w"] = m["pf_R"] * m["games"]
+    tf = m.groupby(["year", "teamID"]).agg(w=("w", "sum"), g=("games", "sum")).reset_index()
+    tf["ours"] = tf["w"] / tf["g"]
+    t = teams[["yearID", "teamID", "BPF", "PPF"]].rename(columns={"yearID": "year"})
+    x = tf.merge(t, on=["year", "teamID"])
+    x["lahman"] = (x["BPF"] + x["PPF"]) / 200
+    eras = {}
+    for lo, hi in [(1871, 1889), (1890, 1919), (1920, 1959), (1960, 2025)]:
+        y = x[x["year"].between(lo, hi)]
+        eras[f"{lo}-{hi}"] = {"team_seasons": int(len(y)), "corr": round(float(np.corrcoef(y["ours"], y["lahman"])[0, 1]), 3) if len(y) > 10 else None}
+    src = pf["pf_source"].value_counts().to_dict() if "pf_source" in pf else {}
+    return {
+        "parks_in_catalog": int(len(cat)), "parks_hosting_logged_games": int(len(hosted)),
+        "parks_with_factors": int(pf["park"].nunique()), "park_seasons": int(len(pf)),
+        "hosting_parks_without_factors": without[:20], "hosting_parks_without_factors_count": len(without),
+        "park_seasons_used_without_factors": int(len(gaps)), "park_seasons_used_without_factors_examples": gaps.head(10).to_dict("records"),
+        "code_differences": [{"year": int(y), "park": p, "why": KNOWN_CODE_DIFFERENCES[(int(y), p)]} for y, p in zip(explained["year"], explained["park"])],
+        "factor_source": {k: int(v) for k, v in src.items()},
+        "never_logged": sorted(set(cat["parkkey"]) - set(hosted["parkkey"]))[:20],
+        "never_logged_count": int(len(set(cat["parkkey"]) - set(hosted["parkkey"]))),
+        "lahman_agreement": eras,
+    }
+
+
+DEF_ANCHORS = [
+    # (label, playerID, year, position, column, op, threshold)
+    ("Andruw Jones 1999 OF defense", "jonesan01", 1999, "OF", "rt_defense", ">=", 70),
+    ("Willie Mays 1954 OF defense", "mayswi01", 1954, "OF", "rt_defense", ">=", 65),
+    ("Keith Hernandez 1984 1B defense", "hernake01", 1984, "1B", "rt_defense", ">=", 65),
+    ("Ozzie Smith 1980 SS defense", "smithoz01", 1980, "SS", "rt_defense", ">=", 65),
+    ("Bill Mazeroski 1966 2B defense", "mazerbi01", 1966, "2B", "rt_defense", ">=", 65),
+    ("Ivan Rodriguez 1999 C arm", "rodriiv01", 1999, "C", "rt_arm", ">=", 70),
+    ("Johnny Bench 1972 C arm", "benchjo01", 1972, "C", "rt_arm", ">=", 70),
+    ("Roberto Clemente 1967 OF arm", "clemero01", 1967, "OF", "rt_arm", ">=", 60),
+    ("Derek Jeter 2005 SS defense", "jeterde01", 2005, "SS", "rt_defense", "<=", 45),
+    ("Mike Piazza 1997 C defense", "piazzmi01", 1997, "C", "rt_defense", "<=", 45),
+]
+
+
+def fielding_audit(d: Path, fld: pd.DataFrame) -> dict:
+    fs = _read(d / "fielding_seasons.csv")
+    src = fld[fld["POS"].isin(["C", "1B", "2B", "3B", "SS", "OF"])].copy()
+    for c in ["G", "PO", "A", "E"]:
+        src[c] = pd.to_numeric(src[c], errors="coerce").fillna(0)
+    src["chances"] = src["PO"] + src["A"] + src["E"]
+    sg = src.groupby(["playerID", "yearID", "POS"])[["G", "chances"]].sum()
+    bg = fs.set_index(["playerID", "yearID", "POS"])[["G", "chances"]]
+    # Rows with no defensive exposure at all (0 games) cannot be rated; everything else must be present and exact.
+    need = sg[sg["G"] > 0]
+    missing = need.index.difference(bg.index)
+    j = need.join(bg, rsuffix="_b", how="inner")
+    mism = {c: int((j[c] - j[f"{c}_b"]).abs().gt(1e-6).sum()) for c in ["G", "chances"]}
+    anchors = []
+    for label, pid, yr, pos, col, op, thr in DEF_ANCHORS:
+        r = fs[(fs.playerID == pid) & (fs.yearID == yr) & (fs.POS == pos)]
+        got = None if r.empty or pd.isna(r[col].iloc[0]) else int(r[col].iloc[0])
+        ok = got is not None and (got >= thr if op == ">=" else got <= thr)
+        anchors.append({"label": label, "expected": f"{op} {thr}", "got": got, "ok": ok})
+    q = fs[fs["outs"] >= 2000]
+    spread = q.groupby("POS")["def_r150"].std().round(1).to_dict()
+    return {
+        "player_season_positions": int(len(fs)), "source_rows_with_games": int(len(need)),
+        "missing": [list(map(str, k)) for k in missing[:10]], "missing_count": int(len(missing)),
+        "mismatches": mism, "anchors": anchors, "runs_sd_per_150_by_pos": spread,
+    }
+
+
 def audit(build: Path | None = None) -> int:
     d = build or latest_build()
     bat_src, pit_src, apps, fld = load.batting(), load.pitching(), load.appearances(), load.fielding()
@@ -268,6 +362,8 @@ def audit(build: Path | None = None) -> int:
         "benchmarks": benchmarks(bat_src, pit_src),
         "fields": field_coverage(bseas, bat_src, people_b),
         "depth": depth(pl, apps, bseas, pseas),
+        "ballparks": ballparks(d, teams),
+        "fielding": fielding_audit(d, fld),
     }
     (d / "audit.json").write_text(json.dumps(rep, indent=1, default=lambda o: None if isinstance(o, float) and np.isnan(o) else str(o)))
     md = render(rep)
@@ -290,6 +386,23 @@ def audit(build: Path | None = None) -> int:
     for b in rep["benchmarks"]:
         if not b["ok"]:
             fails.append(f"benchmark {b['label']}: expected {b['expected']}, got {b['got']}")
+    bp = rep["ballparks"]
+    if bp["hosting_parks_without_factors_count"]:
+        fails.append(f"{bp['hosting_parks_without_factors_count']} parks that hosted logged games have no factors")
+    if bp["park_seasons_used_without_factors"]:
+        fails.append(f"{bp['park_seasons_used_without_factors']} park-seasons in Lahman HomeGames have no factors")
+    for era, v in bp["lahman_agreement"].items():
+        if v["corr"] is not None and v["corr"] < 0.6:
+            fails.append(f"park factors {era}: correlation with Lahman {v['corr']} < 0.6")
+    fa = rep["fielding"]
+    if fa["missing_count"]:
+        fails.append(f"{fa['missing_count']} fielding player-season-positions missing, e.g. {fa['missing'][:3]}")
+    for col, n in fa["mismatches"].items():
+        if n:
+            fails.append(f"fielding {col}: {n} player-season-positions differ from the source")
+    for a in fa["anchors"]:
+        if not a["ok"]:
+            fails.append(f"fielding anchor {a['label']}: expected {a['expected']}, got {a['got']}")
     for f in fails:
         print("AUDIT FAIL:", f)
     print(f"audit {'failed' if fails else 'passed'}: {d.name} (report: docs/DATA_AUDIT.md)")
@@ -405,5 +518,42 @@ def render(rep: dict) -> str:
     L += ["", "| Season filter | Seasons |", "|---|---:|"]
     for n, v in dp["seasons"].items():
         L.append(f"| {n} | {v:,} |")
-    L.append("")
+    bp, fa = rep["ballparks"], rep["fielding"]
+    L += [
+        "## Ballparks",
+        "",
+        f"Catalog: {bp['parks_in_catalog']} parks. {bp['parks_hosting_logged_games']} hosted games in the Retrosheet logs and",
+        f"{bp['parks_with_factors']} have park factors ({bp['park_seasons']:,} park-seasons; hosting parks without factors:",
+        f"{bp['hosting_parks_without_factors_count']}; park-seasons in Lahman's home-games table without factors:",
+        f"{bp['park_seasons_used_without_factors']}; explained code differences between the sources: {len(bp['code_differences'])}).",
+        "",
+        *[f"- {c['year']} {c['park']}: {c['why']}." for c in bp["code_differences"][:1] + bp["code_differences"][-1:]],
+        "",
+        "Factor source: " + ", ".join(f"{k} {v:,}" for k, v in bp["factor_source"].items()) + " park-seasons. \"runs\" means the",
+        "logs have only final scores (all of the 1880s, most of the 1870s and 1890s): the run factor comes",
+        "from scores and the outcome factors from how outcomes move with runs at parks with full box data.",
+        "",
+        f"{bp['never_logged_count']} catalog parks never appear in the logs (Negro Leagues and other grounds with",
+        "no game-level data). Negro Leagues clubs play in a neutral park until game data exists.",
+        "",
+        "Agreement with Lahman's own park factors ((BPF + PPF) / 200), by team-season:",
+        "",
+        "| Era | Team-seasons | Correlation |",
+        "|---|---:|---:|",
+    ]
+    for era, v in bp["lahman_agreement"].items():
+        L.append(f"| {era} | {v['team_seasons']:,} | {v['corr']} |")
+    L += [
+        "",
+        "## Fielding",
+        "",
+        f"{fa['player_season_positions']:,} player-season-positions rated; source rows with games: {fa['source_rows_with_games']:,};",
+        f"missing: {fa['missing_count']}; games mismatches: {fa['mismatches']['G']}; chances mismatches: {fa['mismatches']['chances']}.",
+        "",
+        "| Anchor | Expected | Grade | |",
+        "|---|---:|---:|---|",
+    ]
+    for a in fa["anchors"]:
+        L.append(f"| {a['label']} | {a['expected']} | {a['got']} | {'ok' if a['ok'] else 'FAIL'} |")
+    L += ["", "Spread of fielding runs per 150 games among regulars (SD): " + ", ".join(f"{k} {v}" for k, v in fa["runs_sd_per_150_by_pos"].items()) + ".", ""]
     return "\n".join(L)

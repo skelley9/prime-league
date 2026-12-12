@@ -10,6 +10,14 @@ Method (documented in docs/PARK_FACTORS.md):
        PF = 1 + (PF_raw - 1) * n / (n + k)
 Handedness-specific factors need play-by-play and arrive in Phase 1; until
 then the L and R columns carry the same value and `hand_source` is "none".
+
+Coverage (D-089): every game has a final score, but box totals (AB, H, 2B...)
+are missing for all of the 1880s and most of the 1870s and 1890s. Runs use
+every scored game (exposure: 76 PA-equivalents per game, so the regression
+constants stay in PA units); each outcome uses only the games that recorded
+it. Outcome factors are regressed toward the value their park's run factor
+implies (fitted on park-seasons with full box data), not toward 1.0, so a
+park with only scores still gets outcome factors, and `pf_source` says which.
 """
 from __future__ import annotations
 
@@ -23,6 +31,10 @@ REGRESS_K = {
     "K": 7000, "BB": 25000, "HBP": 50000, "1B": 15000, "2B": 12000,
     "3B": 6000, "HR": 4000, "OUT": 15000, "R": 8000,
 }
+# PA-equivalents per game for the run exposure (both teams, about 38 PA each).
+PA_PER_GAME = 76.0
+# Park-seasons whose box exposure (PA in the smoothing window) qualifies them to fit run-implied outcome factors.
+FIT_MIN_PA = 15000
 
 
 def _game_side_counts(gl: pd.DataFrame, side: str) -> pd.DataFrame:
@@ -51,6 +63,12 @@ def _masked_totals(v: pd.DataFrame, h: pd.DataFrame) -> pd.DataFrame:
     tot["PA"] = pa.where(ok_game, 0)
     for o in PF_OUTCOMES:
         val = v[o] + h[o]
+        if o == "R":
+            # Every scored game counts for runs, box score or not.
+            valid = val.notna()
+            tot[o] = val.where(valid, 0)
+            tot[f"PA_{o}"] = np.where(valid, PA_PER_GAME, 0.0)
+            continue
         valid = ok_game & val.notna()
         tot[o] = val.where(valid, 0)
         tot[f"PA_{o}"] = pa.where(valid, 0)
@@ -67,7 +85,7 @@ def park_factors(gl: pd.DataFrame, iterations: int = 6) -> pd.DataFrame:
     tot["home"] = gl["home"].values
     tot["vis"] = gl["vis"].values
     tot["lg"] = gl["home_lg"].values
-    tot = tot[tot["PA"] > 0]
+    tot = tot[tot["PA_R"] > 0]
 
     results = []
     for year, g in tot.groupby("year"):
@@ -88,14 +106,14 @@ def park_factors(gl: pd.DataFrame, iterations: int = 6) -> pd.DataFrame:
             rg = g[((g["home"].isin(clubs)) | (g["vis"].isin(clubs))) & (g["park"] != p)]
             if len(rg) == 0:
                 continue
-            road[p] = (rg[["PA"] + PF_OUTCOMES + [f"PA_{o}" for o in PF_OUTCOMES]].sum(), rg.groupby("park")["PA"].sum())
-        pa_w = park_sum["PA"]
+            road[p] = (rg[["PA"] + PF_OUTCOMES + [f"PA_{o}" for o in PF_OUTCOMES]].sum(),
+                       rg.groupby("park")[[f"PA_{o}" for o in PF_OUTCOMES]].sum())
 
         for _ in range(iterations):
             new = {}
             for p in parks:
                 ps = park_sum.loc[p]
-                if p not in road or ps["PA"] <= 0:
+                if p not in road or ps["PA_R"] <= 0:
                     new[p] = {o: 1.0 for o in PF_OUTCOMES}
                     continue
                 rs, w = road[p]
@@ -109,13 +127,17 @@ def park_factors(gl: pd.DataFrame, iterations: int = 6) -> pd.DataFrame:
                     if num <= 0 or den <= 0:
                         row[o] = 1.0
                         continue
-                    road_pf = float(sum(pf[q][o] * w[q] for q in w.index) / w.sum())
+                    wo = w[f"PA_{o}"]
+                    road_pf = float(sum(pf[q][o] * wo[q] for q in wo.index) / wo.sum())
                     row[o] = (num / den) * road_pf
                 new[p] = row
-            # Normalize to PA-weighted league mean 1.
-            wsum = float(pa_w.sum())
+            # Normalize to an exposure-weighted league mean of 1, per outcome.
             for o in PF_OUTCOMES:
-                mean = sum(new[p][o] * pa_w[p] for p in parks) / wsum
+                pw = park_sum[f"PA_{o}"]
+                wsum = float(pw.sum())
+                if wsum <= 0:
+                    continue
+                mean = sum(new[p][o] * pw[p] for p in parks) / wsum
                 for p in parks:
                     new[p][o] /= mean
             pf = new
@@ -123,6 +145,7 @@ def park_factors(gl: pd.DataFrame, iterations: int = 6) -> pd.DataFrame:
         for p in parks:
             rec = {"year": int(year), "park": p, "pa": float(park_sum.loc[p, "PA"]),
                    "games": int((g["park"] == p).sum())}
+            rec.update({f"pa_{o}": float(park_sum.loc[p, f"PA_{o}"]) for o in PF_OUTCOMES})
             rec.update({f"raw_{o}": pf[p][o] for o in PF_OUTCOMES})
             results.append(rec)
 
@@ -137,16 +160,41 @@ def _smooth_and_regress(raw: pd.DataFrame) -> pd.DataFrame:
         g = g.set_index("year")
         for year in g.index:
             win = g.loc[[y for y in (year - 1, year, year + 1) if y in g.index]]
-            # Center season counts double.
-            wts = win["pa"] * np.where(win.index == year, 2.0, 1.0)
-            n = float(win["pa"].sum())
-            rec = {"park": park, "year": int(year), "games": int(g.loc[year, "games"]), "pa_window": n}
+            center = np.where(win.index == year, 2.0, 1.0)
+            rec = {"park": park, "year": int(year), "games": int(g.loc[year, "games"]), "pa_window": float(win["pa"].sum())}
             for o in PF_OUTCOMES:
-                sm = float(np.exp((np.log(win[f"raw_{o}"].clip(lower=0.2)) * wts).sum() / wts.sum()))
-                r = n / (n + REGRESS_K[o])
-                rec[f"pf_{o}"] = 1.0 + (sm - 1.0) * r
+                n = float(win[f"pa_{o}"].sum())
+                wts = win[f"pa_{o}"] * center
+                if n <= 0 or wts.sum() <= 0:
+                    rec[f"sm_{o}"], rec[f"n_{o}"] = 1.0, 0.0
+                    continue
+                rec[f"sm_{o}"] = float(np.exp((np.log(win[f"raw_{o}"].clip(lower=0.2)) * wts).sum() / wts.sum()))
+                rec[f"n_{o}"] = n
             out_rows.append(rec)
-    pf = pd.DataFrame(out_rows)
+    sm = pd.DataFrame(out_rows)
+
+    # Runs first, toward 1.0.
+    r = sm["n_R"] / (sm["n_R"] + REGRESS_K["R"])
+    sm["pf_R"] = 1.0 + (sm["sm_R"] - 1.0) * r
+    # How each outcome moves with runs across parks with full box data: (pf_o - 1) = beta_o (pf_R - 1).
+    fit = sm[sm[[f"n_{o}" for o in PF_OUTCOMES if o != "R"]].min(axis=1) >= FIT_MIN_PA]
+    betas = {}
+    x = np.log(fit["sm_R"].clip(lower=0.2))
+    for o in PF_OUTCOMES:
+        if o == "R":
+            continue
+        y = np.log(fit[f"sm_{o}"].clip(lower=0.2))
+        wt = fit[f"n_{o}"]
+        betas[o] = float((wt * x * y).sum() / (wt * x * x).sum()) if len(fit) else 0.0
+    for o in PF_OUTCOMES:
+        if o == "R":
+            continue
+        target = np.exp(betas[o] * np.log(sm["pf_R"].clip(lower=0.2)))
+        ro = sm[f"n_{o}"] / (sm[f"n_{o}"] + REGRESS_K[o])
+        sm[f"pf_{o}"] = target + (sm[f"sm_{o}"] - target) * ro
+    sm["pf_source"] = np.where(sm[[f"n_{o}" for o in ("1B", "HR", "OUT")]].min(axis=1) > 0, "box", "runs")
+    pf = sm[["park", "year", "games", "pa_window"] + [f"pf_{o}" for o in PF_OUTCOMES] + ["pf_source"]].copy()
+    pf.attrs["betas"] = betas
     # Placeholder handedness columns until Phase 1 (identical to overall).
     for o in ["1B", "2B", "3B", "HR"]:
         pf[f"pf_{o}_L"] = pf[f"pf_{o}"]
@@ -165,7 +213,7 @@ def team_home_parks(gl: pd.DataFrame) -> pd.DataFrame:
 def team_park_factors(gl: pd.DataFrame, pf: pd.DataFrame) -> pd.DataFrame:
     """Home-game-weighted park factor per Retrosheet team-season."""
     hp = team_home_parks(gl).merge(pf, on=["year", "park"], how="left")
-    cols = [c for c in pf.columns if c.startswith("pf_")]
+    cols = [c for c in pf.columns if c.startswith("pf_") and c != "pf_source"]
     for c in cols:
         hp[c] = hp[c].fillna(1.0) * hp["share"]
     agg = hp.groupby(["year", "team_retro"])[cols].sum().reset_index()

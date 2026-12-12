@@ -29,6 +29,12 @@ importers:
 
   packages/engine: {}
 
+  packages/league:
+    dependencies:
+      '@prime/engine':
+        specifier: workspace:*
+        version: link:../engine
+
   packages/validation:
     dependencies:
       '@prime/draft':
