@@ -1,14 +1,18 @@
 /**
- * The park, drawn (D-103): a top-down SVG of the whole ballpark from its spec,
- * in the game's vintage palette. Home plate at the bottom; 1 unit = 1 ft.
+ * The park, drawn (D-103, v3 in D-107): a top-down SVG of the whole ballpark
+ * from its spec, like a vintage stadium postcard. Home plate at the bottom;
+ * 1 unit = 1 ft.
  *
- * The field (mowing pattern, warning track, the infield cut, chalk), the wall
- * drawn by its height, a seating bowl that follows the real foul ground and
- * fences (crowd, upper deck, aisles), the batter's eye, bullpens, dugouts, a
- * scoreboard with the park's numbers, light towers, the roof, the lot outside,
- * terrain lines for a high park, a flag on the center-field pole, and the
- * prevailing wind as moving streamers across the field. Day or night.
- * Motion stops under prefers-reduced-motion.
+ * The field (mowing pattern, warning track, the infield cut, chalk); the wall
+ * as a solid band whose thickness shows its height, with padding seams, a
+ * yellow home-run line and foul poles; a seating bowl that follows the real
+ * foul ground and fences, in rows (box seats, an upper deck with its facade,
+ * wooden outfield bleachers, aisles, a sprinkle of crowd); the batter's eye,
+ * bullpens, dugouts, a scoreboard with the park's numbers, light towers, the
+ * roof; a concourse and a neighborhood of streets, rooftops, trees and a lot
+ * behind the plate; terrain lines for a high park; the flag, a wind badge in
+ * plain words and streamers across the field. Day or night. Motion stops under
+ * prefers-reduced-motion.
  */
 import { conditions, fenceAt, parkFactors, SECTOR_ANGLE, SECTORS, wallAt, type ParkLimit, type ParkSpec } from "./model.js";
 
@@ -35,10 +39,31 @@ export const PALETTE = {
 };
 
 const SCENES = {
-  day: { grass: "#4f8a45", grass2: "#467d3d", turf: "#5a9150", foul: "#467d3d", dirt: "#c08a55", track: "#ad7e50", lot: "#5f5e58", lotLine: "#77756c", ground: "#6d7a55", seat: "#7d776b", seat2: "#6a655b", upper: "#585349", aisle: "#9c968a", tree: "#2f5a2c", shade: 0 },
-  night: { grass: "#3f6b3a", grass2: "#365e32", turf: "#4d7a4a", foul: "#365e32", dirt: "#b07a49", track: "#9b6f45", lot: "#1d1f20", lotLine: "#2c2e2d", ground: "#202a22", seat: "#2f2d29", seat2: "#272522", upper: "#1f1e1b", aisle: "#45423c", tree: "#18271a", shade: 1 },
+  day: {
+    grass: "#4f8a45", grass2: "#467d3d", turf: "#5a9150", foul: "#467d3d", dirt: "#c08a55", track: "#ad7e50",
+    ground: "#7f8b5c", street: "#5d5b55", streetLine: "#d8c98f", walk: "#cfc6ad", lot: "#6b6963", lotLine: "#e9e3d2",
+    roofs: ["#a65a43", "#8c4a3a", "#7d8590", "#b39a6b", "#c9b48a", "#6f7a6a"], roofEdge: "#3a2f28", tree: "#35612f", tree2: "#2a4f26",
+    seat: "#2f5f86", seatRow: "#4f7ea6", upper: "#244c6e", upperRow: "#3f6a90", bleach: "#9c8259", bleachRow: "#b89c6c", facade: "#efe8d6", aisle: "#d9d0b9", crowd: 0.6,
+  },
+  night: {
+    grass: "#3f6b3a", grass2: "#365e32", turf: "#4d7a4a", foul: "#365e32", dirt: "#b07a49", track: "#9b6f45",
+    ground: "#1a2520", street: "#26292a", streetLine: "#6b6248", walk: "#3b3a34", lot: "#222425", lotLine: "#55534b",
+    roofs: ["#3a2a26", "#33262a", "#2c3036", "#3a3428", "#403a2e", "#2a302b"], roofEdge: "#0e0d0c", tree: "#1a2c1a", tree2: "#142414",
+    seat: "#20425f", seatRow: "#2f5677", upper: "#18344d", upperRow: "#284a68", bleach: "#5e4f37", bleachRow: "#74613f", facade: "#cfc8b4", aisle: "#77715f", crowd: 0.75,
+  },
 } as const;
-const CROWD = ["#B3362B", "#F3EEE2", "#1F4E8C", "#F2B53A", "#C8692F", "#6E97CB", "#EDE6D3", "#d8b08c"];
+const CROWD = ["#B3362B", "#F3EEE2", "#F2B53A", "#C8692F", "#EDE6D3", "#d8b08c", "#1B1D1A"];
+
+/** Where the wind blows, in a few words (toward: degrees from center field, + toward right). */
+export function windWords(toward: number): string {
+  const t = ((toward % 360) + 540) % 360 - 180;
+  const a = Math.abs(t);
+  if (a <= 15) return "out to center";
+  if (a <= 60) return t < 0 ? "out to left" : "out to right";
+  if (a <= 120) return t < 0 ? "across, toward third" : "across, toward first";
+  if (a <= 165) return t < 0 ? "in from right" : "in from left";
+  return "in from center";
+}
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const f1 = (x: number) => (Math.round(x * 10) / 10).toString();
@@ -67,31 +92,47 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const id = `pk${(rng(key)() * 1e9).toFixed(0)}`;
   // Fences can be anything with limits off: keep the drawing on the page (the model is not clamped).
   const F = (deg: number) => Math.max(60, Math.min(fenceAt(p.fence, deg), 1200));
+  const wallH = (deg: number) => Math.max(0, Math.min(wallAt(p.wall, deg), 120));
+  const wallT = (deg: number) => 3.5 + wallH(deg) * 0.22;
 
   // The seating bowl: its inner edge is the wall in fair territory, the edge
-  // of foul ground down the lines, and the backstop behind the plate.
+  // of foul ground down the lines, and the backstop behind the plate. The
+  // depth grows smoothly from the outfield to the plate (no corners at the poles).
   const foulDepth = 25 + 70 * Math.min(Math.max(p.foul, 0), 1);
+  const smooth = (x: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const innerAt = (deg: number): number => {
     const a = Math.abs(deg);
-    if (a <= 45) return F(deg) + 7;
+    const wall = F(Math.sign(deg) * Math.min(a, 45)) + wallT(Math.sign(deg) * Math.min(a, 45)) + 2;
+    if (a <= 45) return wall;
     const phi = ((a - 45) * Math.PI) / 180;
-    const line = F(Math.sign(deg) * 45) + 7;
-    return phi < Math.PI / 2 ? Math.min(line, foulDepth / Math.sin(phi)) : foulDepth;
+    return phi < Math.PI / 2 ? Math.min(wall, foulDepth / Math.sin(phi)) : foulDepth;
   };
-  const deepAt = (deg: number) => (Math.abs(deg) <= 45 ? 62 : 92);
-  const outerAt = (deg: number) => innerAt(deg) + deepAt(deg);
+  const deepAt = (deg: number) => 54 + 40 * smooth(Math.abs(deg), 38, 80);
+  // The outer rim follows the bowl loosely (a moving max), so the concourse has no pinches.
+  const rim = new Map<number, number>();
+  const outerAt = (deg: number) => {
+    const k = Math.round(deg * 4);
+    let v = rim.get(k);
+    if (v === undefined) {
+      v = 0;
+      for (let o = -12; o <= 12; o += 2) { const d = deg + o; const dd = d > 180 ? d - 360 : d < -180 ? d + 360 : d; v = Math.max(v, innerAt(dd) * Math.cos((o * Math.PI) / 180) + deepAt(dd)); }
+      rim.set(k, v);
+    }
+    return v;
+  };
   const ring = (f: (d: number) => number, from = -180, to = 180, step = 2): [number, number][] => {
     const pts: [number, number][] = [];
     for (let d = from; d <= to + 1e-9; d += step) pts.push(at(f(d), d));
     return pts;
   };
   const inner = ring(innerAt), outer = ring(outerAt);
-  const upperFrom = (d: number) => innerAt(d) + (Math.abs(d) <= 45 ? 40 : 52);
+  const upperFrom = (d: number) => innerAt(d) + deepAt(d) * 0.55;
+  const walkOut = (d: number) => outerAt(d) + 16;
 
-  // The page: the bowl plus room for the lot, the lights and terrain.
-  const all = [...outer];
-  const xs = all.map((q) => q[0]), ys = all.map((q) => q[1]);
-  const pad = 46 + (p.altitude >= 3000 ? 30 : 0);
+  // The page: the bowl, the concourse and room for the neighborhood.
+  const ext = ring(walkOut);
+  const xs = ext.map((q) => q[0]), ys = ext.map((q) => q[1]);
+  const pad = 54 + (p.altitude >= 3000 ? 26 : 0);
   const minX = Math.min(...xs) - pad, maxX = Math.max(...xs) + pad, minY = Math.min(...ys) - pad, maxY = Math.max(...ys) + pad;
   const vw = maxX - minX, vh = maxY - minY;
   const height = Math.round((width * vh) / vw);
@@ -103,70 +144,134 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   for (let d = 45; d >= -45; d -= 1.5) trackIn.push(at(F(d) - 15, d));
   const trackPath = `${pathOf(fence)}${pathOf(trackIn).replace(/^M/, "L")}Z`;
   const insideBowl = `${pathOf(inner)}Z`;
-  const bowl = `${pathOf(outer)}Z${pathOf([...inner].reverse())}Z`;
-  const upper = `${pathOf(outer)}Z${pathOf(ring(upperFrom).reverse())}Z`;
-
-  // Patterns: crowd, upper-deck crowd, parking lot, mowing.
   const r = rng(key);
-  const crowdTile = (bg: string, n: number, dim: number) => {
-    let s = `<rect width="18" height="18" fill="${bg}"/>`;
-    for (let k = 0; k < n; k++) {
-      const x = Math.floor(r() * 6) * 3, y = Math.floor(r() * 6) * 3;
-      s += `<rect x="${x}" y="${y}" width="2.4" height="2.4" fill="${CROWD[Math.floor(r() * CROWD.length)]}" fill-opacity="${dim}"/>`;
+
+  // Patterns: a sprinkle of crowd over the seats, mowing.
+  const crowdTile = () => {
+    let s = "";
+    for (let k = 0; k < 9; k++) {
+      const x = Math.floor(r() * 8) * 3, y = Math.floor(r() * 8) * 3;
+      s += `<rect x="${x}" y="${y}" width="2.2" height="2.2" fill="${CROWD[Math.floor(r() * CROWD.length)]}"/>`;
     }
     return s;
   };
-  const cars = () => {
-    let s = `<rect width="40" height="22" fill="${S.lot}"/><line x1="0" y1="11" x2="40" y2="11" stroke="${S.lotLine}" stroke-width="0.8"/>`;
-    for (let k = 0; k < 4; k++) if (r() > 0.55) s += `<rect x="${k * 10 + 1.5}" y="${r() > 0.5 ? 1.5 : 12.5}" width="7" height="8" rx="1.5" fill="${CROWD[Math.floor(r() * CROWD.length)]}" fill-opacity="${night ? 0.3 : 0.45}"/>`;
-    return s;
-  };
   const defs = `<defs>`
-    + `<pattern id="${id}c" width="18" height="18" patternUnits="userSpaceOnUse">${crowdTile(S.seat, 14, night ? 0.9 : 0.85)}</pattern>`
-    + `<pattern id="${id}u" width="18" height="18" patternUnits="userSpaceOnUse">${crowdTile(S.upper, 10, night ? 0.75 : 0.7)}</pattern>`
-    + `<pattern id="${id}l" width="40" height="22" patternUnits="userSpaceOnUse">${cars()}</pattern>`
+    + `<pattern id="${id}c" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(17)">${crowdTile()}</pattern>`
     + `<pattern id="${id}m" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="56" height="56" fill="${turf ? S.turf : S.grass}"/>${turf ? "" : `<rect width="28" height="56" fill="${S.grass2}"/>`}</pattern>`
     + `<clipPath id="${id}f"><path d="${fair}"/></clipPath>`
     + `<clipPath id="${id}b"><path d="${insideBowl}"/></clipPath>`
     + `<marker id="${id}a" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="${PALETTE.chalk}"/></marker>`
+    + (night ? `<radialGradient id="${id}g" cx="0" cy="${f1(-F(0) * 0.45)}" r="${f1(F(0) * 0.95)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff3cf" stop-opacity="0.16"/><stop offset="1" stop-color="#fff3cf" stop-opacity="0"/></radialGradient>` : "")
     + `</defs>`;
-  const style = `<style>.${id}w{animation:${id}k var(--wd,3s) linear infinite}@keyframes ${id}k{to{stroke-dashoffset:-120}}@media (prefers-reduced-motion:reduce){.${id}w{animation:none}}</style>`;
+  const style = `<style>.${id}w{animation:${id}k var(--wd,3s) linear infinite}@keyframes ${id}k{to{stroke-dashoffset:-96}}@media (prefers-reduced-motion:reduce){.${id}w{animation:none}}</style>`;
 
-  // Outside: the lot, trees and (for a high park) terrain lines.
-  let outside = `<rect x="${f1(minX)}" y="${f1(minY)}" width="${f1(vw)}" height="${f1(vh)}" fill="url(#${id}l)"/>`;
-  if (p.altitude >= 3000) {
-    const rings = Math.min(5, 1 + Math.floor(p.altitude / 2500));
-    for (let k = 0; k < rings; k++) {
-      const pts: [number, number][] = [];
-      for (let d = -180; d <= 180; d += 6) pts.push(at(outerAt(d) + 22 + k * 16 + 6 * Math.sin(d / 9 + k), d));
-      outside += `<path d="${pathOf(pts)}Z" fill="none" stroke="${night ? "#5d5543" : "#e3d8b6"}" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="${k % 2 ? "6 4" : "none"}"/>`;
+  // Outside: the neighborhood. A street grid squared to the page, rooftops,
+  // rows of trees, and a striped lot behind the plate.
+  let outside = `<rect x="${f1(minX)}" y="${f1(minY)}" width="${f1(vw)}" height="${f1(vh)}" fill="${S.ground}"/>`;
+  const block = 92, street = 14;
+  const gx0 = Math.floor(minX / block) * block, gy0 = Math.floor(minY / block) * block;
+  const clear = (x: number, y: number) => {
+    const d = (Math.atan2(x, -y) * 180) / Math.PI;
+    return Math.hypot(x, y) > walkOut(d) + 10;
+  };
+  for (let gx = gx0; gx < maxX; gx += block) outside += `<rect x="${f1(gx)}" y="${f1(minY)}" width="${street}" height="${f1(vh)}" fill="${S.street}"/><line x1="${f1(gx + street / 2)}" y1="${f1(minY)}" x2="${f1(gx + street / 2)}" y2="${f1(maxY)}" stroke="${S.streetLine}" stroke-width="0.8" stroke-dasharray="6 6"/>`;
+  for (let gy = gy0; gy < maxY; gy += block) outside += `<rect x="${f1(minX)}" y="${f1(gy)}" width="${f1(vw)}" height="${street}" fill="${S.street}"/><line x1="${f1(minX)}" y1="${f1(gy + street / 2)}" x2="${f1(maxX)}" y2="${f1(gy + street / 2)}" stroke="${S.streetLine}" stroke-width="0.8" stroke-dasharray="6 6"/>`;
+  for (let gx = gx0; gx < maxX; gx += block) {
+    for (let gy = gy0; gy < maxY; gy += block) {
+      const bx = gx + street + 4, by = gy + street + 4, bw = block - street - 8;
+      const cx = bx + bw / 2, cy = by + bw / 2;
+      const behind = cy > 0 && Math.abs(cx) < Math.max(160, cy * 0.9);
+      if (behind) {
+        // The lot: stall rows and a few cars.
+        if (!clear(bx, by) || !clear(bx + bw, by) || !clear(bx, by + bw) || !clear(bx + bw, by + bw)) continue;
+        outside += `<rect x="${f1(bx)}" y="${f1(by)}" width="${f1(bw)}" height="${f1(bw)}" fill="${S.lot}"/>`;
+        for (let row = 0; row < 3; row++) {
+          const y = by + 6 + row * 24;
+          for (let k = 0; k < 7; k++) {
+            const x = bx + 4 + k * 10;
+            outside += `<line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x)}" y2="${f1(y + 16)}" stroke="${S.lotLine}" stroke-width="0.7" stroke-opacity="0.7"/>`;
+            if (k < 6 && r() > 0.45) outside += `<rect x="${f1(x + 1.8)}" y="${f1(y + 2)}" width="6.4" height="12" rx="1.6" fill="${CROWD[Math.floor(r() * 4)]}" fill-opacity="${night ? 0.45 : 0.85}" stroke="#000" stroke-opacity="0.4" stroke-width="0.6"/>`;
+          }
+        }
+        continue;
+      }
+      // Houses and shops: two to four rooftops a block, or a little park of trees.
+      if (r() < 0.22) {
+        for (let k = 0; k < 7; k++) {
+          const tx = bx + 8 + r() * (bw - 16), ty = by + 8 + r() * (bw - 16);
+          if (!clear(tx, ty)) continue;
+          outside += `<rect x="${f1(tx - 6)}" y="${f1(ty - 6)}" width="12" height="12" fill="${S.tree}"/><rect x="${f1(tx - 6)}" y="${f1(ty + 2)}" width="12" height="4" fill="${S.tree2}"/>`;
+        }
+        continue;
+      }
+      const n = 2 + Math.floor(r() * 3);
+      for (let k = 0; k < n; k++) {
+        const half = k % 2, row = Math.floor(k / 2);
+        const w = bw / 2 - 4 - r() * 6, h = bw / 2 - 4 - r() * 8;
+        const x = bx + half * (bw / 2) + 2, y = by + row * (bw / 2) + 2;
+        if (!clear(x, y) || !clear(x + w, y) || !clear(x, y + h) || !clear(x + w, y + h)) continue;
+        const roofC = S.roofs[Math.floor(r() * S.roofs.length)]!;
+        outside += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${roofC}" stroke="${S.roofEdge}" stroke-width="1.2"/>`
+          + `<line x1="${f1(x)}" y1="${f1(y + h / 2)}" x2="${f1(x + w)}" y2="${f1(y + h / 2)}" stroke="${S.roofEdge}" stroke-opacity="0.45" stroke-width="1"/>`;
+        if (night && r() > 0.5) outside += `<rect x="${f1(x + w * 0.3)}" y="${f1(y + h * 0.25)}" width="2.5" height="2.5" fill="#ffd98a" fill-opacity="0.8"/>`;
+      }
     }
   }
-  for (let k = 0; k < 22; k++) {
-    const d = -180 + r() * 360, rr = outerAt(d) + 10 + r() * (pad - 12);
-    const [x, y] = at(rr, d);
-    if (x < minX + 6 || x > maxX - 6 || y < minY + 6 || y > maxY - 6) continue;
-    outside += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(5 + r() * 6)}" fill="${S.tree}" stroke="#0f1a10" stroke-width="1.2"/>`;
+  if (p.altitude >= 3000) {
+    const rings = Math.min(4, 1 + Math.floor(p.altitude / 3000));
+    for (let k = 0; k < rings; k++) {
+      const pts: [number, number][] = [];
+      for (let d = -180; d <= 180; d += 6) pts.push(at(walkOut(d) + 18 + k * 14 + 5 * Math.sin(d / 9 + k), d));
+      outside += `<path d="${pathOf(pts)}Z" fill="none" stroke="${night ? "#6b6248" : "#efe3bd"}" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="${k % 2 ? "5 4" : "none"}"/>`;
+    }
   }
+  // The concourse around the bowl.
+  outside += `<path d="${pathOf(ext)}Z" fill="${S.walk}" stroke="${PALETTE.ink}" stroke-width="1.5"/>`;
 
-  // The stands: lower bowl, upper deck, aisles, batter's eye, bullpens.
-  let stands = `<path d="${bowl}" fill="url(#${id}c)" fill-rule="evenodd" stroke="${PALETTE.ink}" stroke-width="2"/>`
-    + `<path d="${upper}" fill="url(#${id}u)" fill-rule="evenodd"/>`
-    + `<path d="${pathOf(ring(upperFrom))}" fill="none" stroke="${PALETTE.ink}" stroke-width="2.5"/>`;
-  for (let d = -170; d <= 170; d += 12) {
-    if (Math.abs(d) <= 8) continue;
-    const [x1, y1] = at(innerAt(d) + 2, d), [x2, y2] = at(outerAt(d) - 1, d);
-    stands += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${S.aisle}" stroke-width="2" stroke-opacity="0.8"/>`;
+  // The stands, in rows: box seats down the lines, an upper deck behind them
+  // with its facade, wooden bleachers in the outfield, aisles and a crowd.
+  const band = (a: (d: number) => number, b: (d: number) => number, from: number, to: number) =>
+    `${pathOf(ring(b, from, to, 1.5))}${pathOf(ring(a, from, to, 1.5).reverse()).replace(/^M/, "L")}Z`;
+  const rows = (a: (d: number) => number, b: (d: number) => number, from: number, to: number, color: string, every = 6) => {
+    let s = "";
+    for (let k = 1; ; k++) {
+      const off = (d: number) => a(d) + k * every;
+      if (k * every >= deepAt(0) * 2) break;
+      const pts: [number, number][] = [];
+      for (let d = from; d <= to + 1e-9; d += 1.5) if (off(d) < b(d) - 1.5) pts.push(at(off(d), d));
+      if (pts.length > 1) s += `<path d="${pathOf(pts)}" fill="none" stroke="${color}" stroke-width="1" stroke-opacity="0.7"/>`;
+    }
+    return s;
+  };
+  const OF = 45;
+  let stands = "";
+  // Box seats (foul territory, both sides and behind the plate).
+  for (const [from, to] of [[-180, -OF], [OF, 180]] as const) {
+    stands += `<path d="${band(innerAt, upperFrom, from, to)}" fill="${S.seat}"/>` + rows(innerAt, upperFrom, from, to, S.seatRow)
+      + `<path d="${band(upperFrom, outerAt, from, to)}" fill="${S.upper}"/>` + rows(upperFrom, outerAt, from, to, S.upperRow, 7);
   }
+  // Bleachers (fair territory), the batter's eye cut out of them.
+  stands += `<path d="${band(innerAt, outerAt, -OF, OF)}" fill="${S.bleach}"/>` + rows(innerAt, outerAt, -OF, OF, S.bleachRow, 7);
+  stands += `<path d="${pathOf(ring(outerAt))}Z${pathOf([...inner].reverse())}Z" fill="url(#${id}c)" fill-rule="evenodd" fill-opacity="${S.crowd}"/>`;
+  for (let d = -168; d <= 168; d += 14) {
+    if (Math.abs(Math.abs(d) - OF) < 4) continue;
+    const [x1, y1] = at(innerAt(d) + 1, d), [x2, y2] = at(outerAt(d) - 1, d);
+    stands += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${S.aisle}" stroke-width="2.2"/>`;
+  }
+  // The upper deck's facade, and the foul-pole ends of the bleachers.
+  for (const [from, to] of [[-180, -OF + 2], [OF - 2, 180]] as const) stands += `<path d="${pathOf(ring(upperFrom, from, to, 1.5))}" fill="none" stroke="${S.facade}" stroke-width="3"/><path d="${pathOf(ring(upperFrom, from, to, 1.5))}" fill="none" stroke="${PALETTE.ink}" stroke-width="0.8" transform="translate(0 2)"/>`;
+  for (const sd of [-1, 1]) { const [x1, y1] = at(innerAt(sd * OF), sd * OF), [x2, y2] = at(outerAt(sd * OF), sd * OF); stands += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${PALETTE.ink}" stroke-width="2"/>`; }
   const eye: [number, number][] = [...ring((d) => innerAt(d) - 1, -7, 7, 1), ...ring(outerAt, -7, 7, 1).reverse()];
-  stands += `<path d="${pathOf(eye)}Z" fill="${p.backdrop === "poor" ? `url(#${id}c)` : p.backdrop === "great" ? "#16301f" : "#24392b"}" stroke="${PALETTE.ink}" stroke-width="1.5"/>`;
+  stands += `<path d="${pathOf(eye)}Z" fill="${p.backdrop === "poor" ? S.bleach : p.backdrop === "great" ? "#16301f" : "#24392b"}" stroke="${PALETTE.ink}" stroke-width="1.5"/>`;
+  if (p.backdrop === "great") for (let k = 0; k < 6; k++) { const [x, y] = at(innerAt(0) + 10 + k * 7, -5 + (k % 3) * 5); stands += `<rect x="${f1(x - 4)}" y="${f1(y - 4)}" width="8" height="8" fill="${S.tree}"/>`; }
   for (const side of [-1, 1]) {
     const c = side * 31, d0 = c - 5, d1 = c + 5;
     const pen: [number, number][] = [...ring((d) => innerAt(d) - 1, d0, d1, 1), ...ring((d) => innerAt(d) + 30, d0, d1, 1).reverse()];
     const [mx, my] = at(innerAt(c) + 16, c);
     stands += `<path d="${pathOf(pen)}Z" fill="${turf ? S.turf : S.grass2}" stroke="${PALETTE.ink}" stroke-width="1.5"/>`
-      + `<circle cx="${f1(mx)}" cy="${f1(my)}" r="3.5" fill="${S.dirt}"/>`;
+      + `<circle cx="${f1(mx)}" cy="${f1(my)}" r="3.5" fill="${S.dirt}"/><rect x="${f1(mx - 1)}" y="${f1(my - 0.4)}" width="2" height="0.8" fill="${PALETTE.chalk}"/>`;
   }
+  stands += `<path d="${pathOf(ring(outerAt))}Z" fill="none" stroke="${PALETTE.ink}" stroke-width="2.5"/><path d="${insideBowl}" fill="none" stroke="${PALETTE.ink}" stroke-width="1.5"/>`;
 
   // Dugouts along the lines, in front of the stands.
   let dugouts = "";
@@ -175,19 +280,17 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
     const base = at(along, side * 45);
     const nx = side * Math.SQRT1_2, ny = Math.SQRT1_2;
     const cx = base[0] + nx * perp, cy = base[1] + ny * perp;
-    dugouts += `<rect x="${f1(cx - 24)}" y="${f1(cy - 5)}" width="48" height="10" fill="#1a2a20" stroke="${PALETTE.ink}" stroke-width="1.5" transform="rotate(${side * 45} ${f1(cx)} ${f1(cy)})"/>`;
+    dugouts += `<rect x="${f1(cx - 24)}" y="${f1(cy - 5)}" width="48" height="10" fill="#1a2a20" stroke="${PALETTE.ink}" stroke-width="1.5" transform="rotate(${side * 45} ${f1(cx)} ${f1(cy)})"/>`
+      + `<rect x="${f1(cx - 22)}" y="${f1(cy - 4.5)}" width="44" height="2.5" fill="${S.facade}" fill-opacity="0.85" transform="rotate(${side * 45} ${f1(cx)} ${f1(cy)})"/>`;
   }
 
-  // Light towers on the rim, with pools of light at night.
+  // Light towers on the rim; at night the whole field glows under them.
   let lights = "";
   for (const d of [-128, -78, -34, 34, 78, 128]) {
-    const [x, y] = at(outerAt(d) + 4, d);
-    if (night) lights += `<circle cx="${f1(x)}" cy="${f1(y)}" r="40" fill="#ffe7a3" fill-opacity="0.08"/><circle cx="${f1(x)}" cy="${f1(y)}" r="22" fill="#ffe7a3" fill-opacity="0.14"/>`;
-    lights += `<rect x="${f1(x - 6)}" y="${f1(y - 4)}" width="12" height="8" fill="#3a3f47" stroke="${PALETTE.ink}" stroke-width="1.2" transform="rotate(${d} ${f1(x)} ${f1(y)})"/>`;
-    for (let k = -1; k <= 1; k++) {
-      const [bx, by] = [x + k * 3.6 * Math.cos((d * Math.PI) / 180), y + k * 3.6 * Math.sin((d * Math.PI) / 180)];
-      lights += `<rect x="${f1(bx - 1.2)}" y="${f1(by - 1.2)}" width="2.4" height="2.4" fill="${night ? "#fff6d6" : "#bdb59a"}"/>`;
-    }
+    const [x, y] = at(outerAt(d) + 6, d);
+    lights += `<g transform="rotate(${d} ${f1(x)} ${f1(y)})"><rect x="${f1(x - 8)}" y="${f1(y - 5)}" width="16" height="10" fill="#3a3f47" stroke="${PALETTE.ink}" stroke-width="1.2"/>`;
+    for (let k = 0; k < 4; k++) for (let j = 0; j < 2; j++) lights += `<rect x="${f1(x - 6.5 + k * 3.6)}" y="${f1(y - 3.5 + j * 3.6)}" width="2.4" height="2.4" fill="${night ? "#fff6d6" : "#bdb59a"}"/>`;
+    lights += `</g>`;
   }
 
   // The scoreboard over the right-center bleachers, with how the park plays.
@@ -218,17 +321,25 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
     roof = panels.join("");
   }
 
-  // The wall, by height: tall walls are wider and lighter, with a yellow line on top.
-  const wallSegs: string[] = [];
-  for (let d = -45; d < 45; d += 1.5) {
-    const h = Math.max(0, wallAt(p.wall, d + 0.75));
-    const [x1, y1] = at(F(d), d), [x2, y2] = at(F(d + 1.5), d + 1.5);
-    const w = 2 + Math.min(h, 120) * 0.45;
-    wallSegs.push(`<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${h >= 25 ? "#2e5a3f" : PALETTE.wall}" stroke-width="${f1(w)}" stroke-linecap="round"/>`);
+  // The wall: a solid band outside the fence line, as thick as the wall is
+  // tall (to scale-ish), with padding seams, the yellow line and foul poles.
+  const wallOut: [number, number][] = [];
+  for (let d = 45; d >= -45; d -= 1.5) wallOut.push(at(F(d) + wallT(d), d));
+  let wall = `<path d="${pathOf(fence)}${pathOf(wallOut).replace(/^M/, "L")}Z" fill="${PALETTE.wall}" stroke="${PALETTE.ink}" stroke-width="1.4" stroke-linejoin="round"/>`;
+  for (let d = -43.5; d < 45; d += 3) {
+    const [x1, y1] = at(F(d) + 0.6, d), [x2, y2] = at(F(d) + wallT(d) - 0.6, d);
+    wall += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="#0f2219" stroke-width="0.9"/>`;
   }
-  const top: [number, number][] = [];
-  for (let d = -45; d <= 45; d += 1.5) top.push(at(F(d) + (2 + Math.min(Math.max(wallAt(p.wall, d), 0), 120) * 0.45) / 2, d));
-  const wallTop = `<path d="${pathOf(top)}" fill="none" stroke="${PALETTE.amber}" stroke-width="1.6"/>`;
+  // Tall stretches get a lighter face, like a big green wall catching the sun.
+  for (let d = -45; d < 45; d += 1.5) if (wallH(d + 0.75) >= 25) {
+    const pts = [at(F(d) + 1, d), at(F(d + 1.5) + 1, d + 1.5), at(F(d + 1.5) + wallT(d + 1.5) * 0.45, d + 1.5), at(F(d) + wallT(d) * 0.45, d)];
+    wall += `<path d="${pathOf(pts)}Z" fill="#3b6e4f"/>`;
+  }
+  wall += `<path d="${pathOf(fence)}" fill="none" stroke="${PALETTE.amber}" stroke-width="1.8"/>`;
+  for (const sd of [-1, 1]) {
+    const [x, y] = at(F(sd * 45) + wallT(sd * 45) / 2, sd * 45);
+    wall += `<circle cx="${f1(x)}" cy="${f1(y)}" r="4" fill="${PALETTE.amber}" stroke="${PALETTE.ink}" stroke-width="1.4"/>`;
+  }
 
   // Heat wedges by sector.
   let heat = "";
@@ -252,28 +363,43 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const boxes = `<rect x="-7.5" y="-3" width="4" height="6" fill="none" stroke="${PALETTE.chalk}" stroke-width="0.7"/><rect x="3.5" y="-3" width="4" height="6" fill="none" stroke="${PALETTE.chalk}" stroke-width="0.7"/>`;
   const onDeck = [-1, 1].map((sd) => { const [x, y] = at(38, sd * 120); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="2.6" fill="none" stroke="${PALETTE.chalk}" stroke-width="0.7"/>`; }).join("");
 
-  // The wind: streamers across the field toward where it blows, and the flag.
+  // The wind: thin streamers drifting across the field the way it blows, the
+  // flag on the center-field pole, and a badge that says it in words.
   const cw = conditions(p);
-  let wind = "", flag = "";
+  let wind = "", flag = "", badge = "";
   const [px, py] = at(outerAt(-9) - 8, -9);
   flag += `<rect x="${f1(px - 1.2)}" y="${f1(py - 1.2)}" width="2.4" height="2.4" fill="${PALETTE.chalk}"/>`;
-  if ((opts.wind ?? true) && cw.wind >= 0.5) {
+  const showWind = (opts.wind ?? true) && cw.wind >= 0.5;
+  if (showWind) {
     const t = (cw.toward * Math.PI) / 180;
     const v: [number, number] = [Math.sin(t), -Math.cos(t)], n: [number, number] = [Math.cos(t), Math.sin(t)];
-    const cx = 0, cy = -F(0) * 0.5, span = Math.max(F(0), F(-45), F(45)) * 0.75;
-    const lines = Math.min(9, 3 + Math.round(cw.wind / 4));
-    const dur = Math.max(0.7, 5 - cw.wind * 0.18);
+    const cx = 0, cy = -F(0) * 0.5, span = Math.max(F(0), F(-45), F(45)) * 0.8;
+    const lines = Math.min(11, 4 + Math.round(cw.wind / 3));
+    const dur = Math.max(0.8, 5 - cw.wind * 0.18);
     for (let k = 0; k < lines; k++) {
       const o = (k / (lines - 1) - 0.5) * 2 * span;
       const L = span * 1.1;
       const ox = cx + n[0] * o, oy = cy + n[1] * o;
-      wind += `<line class="${id}w" style="--wd:${dur.toFixed(2)}s;animation-delay:-${(r() * dur).toFixed(2)}s" x1="${f1(ox - v[0] * L)}" y1="${f1(oy - v[1] * L)}" x2="${f1(ox + v[0] * L)}" y2="${f1(oy + v[1] * L)}" stroke="${PALETTE.chalk}" stroke-opacity="${Math.min(0.75, 0.3 + cw.wind / 30).toFixed(2)}" stroke-width="3" stroke-linecap="round" stroke-dasharray="30 90"/>`;
+      wind += `<line class="${id}w" style="--wd:${dur.toFixed(2)}s;animation-delay:-${(r() * dur).toFixed(2)}s" x1="${f1(ox - v[0] * L)}" y1="${f1(oy - v[1] * L)}" x2="${f1(ox + v[0] * L)}" y2="${f1(oy + v[1] * L)}" stroke="${PALETTE.chalk}" stroke-opacity="${Math.min(0.6, 0.25 + cw.wind / 40).toFixed(2)}" stroke-width="2" stroke-linecap="round" stroke-dasharray="22 74"/>`;
     }
-    // One big arrow through the middle of the field, and the flag flying the same way.
-    const a0 = [cx - v[0] * span * 0.35, cy - v[1] * span * 0.35], a1 = [cx + v[0] * span * 0.35, cy + v[1] * span * 0.35];
-    wind = `<g clip-path="url(#${id}b)">${wind}</g><line x1="${f1(a0[0]!)}" y1="${f1(a0[1]!)}" x2="${f1(a1[0]!)}" y2="${f1(a1[1]!)}" stroke="${PALETTE.ink}" stroke-opacity="0.55" stroke-width="12" stroke-linecap="round"/><line x1="${f1(a0[0]!)}" y1="${f1(a0[1]!)}" x2="${f1(a1[0]!)}" y2="${f1(a1[1]!)}" stroke="${PALETTE.chalk}" stroke-width="6" stroke-linecap="round" marker-end="url(#${id}a)"/>`;
+    wind = `<g clip-path="url(#${id}b)">${wind}</g>`;
     const fl = 10 + Math.min(cw.wind, 40) * 1.1;
     flag += `<path d="M${f1(px)} ${f1(py)}L${f1(px + v[0] * fl + n[0] * 4)} ${f1(py + v[1] * fl + n[1] * 4)}L${f1(px + n[0] * 8)} ${f1(py + n[1] * 8)}Z" fill="${PALETTE.hot}" stroke="${PALETTE.ink}" stroke-width="1"/>`;
+  }
+  {
+    // The badge, bottom left: an arrow the way the wind blows on this drawing, and words.
+    const k = Math.max(1, vw / 560);
+    const bw = 132, bh = 46, bx = minX + 10, by = maxY - bh * k - 10;
+    const ax = bx + 23, ay = by + bh / 2;
+    badge = `<g transform="translate(${f1(bx)} ${f1(by)}) scale(${k.toFixed(3)}) translate(${f1(-bx)} ${f1(-by)})"><rect x="${f1(bx + 3)}" y="${f1(by + 3)}" width="${bw}" height="${bh}" fill="#000" fill-opacity="0.6"/><rect x="${f1(bx)}" y="${f1(by)}" width="${bw}" height="${bh}" fill="#163126" stroke="${PALETTE.ink}" stroke-width="2"/>`
+      + `<circle cx="${f1(ax)}" cy="${f1(ay)}" r="16" fill="#0f2219" stroke="#4c6a5c" stroke-width="1.5"/>`;
+    if (showWind) {
+      const [dx, dy] = at(11, cw.toward);
+      badge += `<line x1="${f1(ax - dx)}" y1="${f1(ay - dy)}" x2="${f1(ax + dx * 0.55)}" y2="${f1(ay + dy * 0.55)}" stroke="${PALETTE.amber}" stroke-width="3.2" marker-end="url(#${id}a)"/>`;
+    } else badge += `<circle cx="${f1(ax)}" cy="${f1(ay)}" r="3" fill="${PALETTE.amber}"/>`;
+    const words = p.roof === "dome" ? "UNDER A DOME" : showWind ? windWords(cw.toward).toUpperCase() : "CALM";
+    badge += `<text x="${f1(bx + 46)}" y="${f1(by + 19)}" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="${PALETTE.amber}">WIND ${showWind ? `${Math.round(cw.wind)} MPH` : ""}</text>`
+      + `<text x="${f1(bx + 46)}" y="${f1(by + 35)}" font-size="${words.length > 12 ? 8.5 : 10}" font-family="ui-monospace, Menlo, monospace" fill="#EDE6D3">${esc(words)}</text></g>`;
   }
 
   // North arrow, when the park sits somewhere real.
@@ -281,7 +407,7 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   if (opts.orient !== undefined) {
     const nx = maxX - 30, ny = maxY - 34;
     const [dx, dy] = at(16, -opts.orient);
-    north = `<circle cx="${f1(nx)}" cy="${f1(ny)}" r="20" fill="${PALETTE.ink}" fill-opacity="0.7" stroke="${PALETTE.chalk}" stroke-width="1.2"/>`
+    north = `<circle cx="${f1(nx)}" cy="${f1(ny)}" r="20" fill="${PALETTE.ink}" fill-opacity="0.75" stroke="${PALETTE.chalk}" stroke-width="1.2"/>`
       + `<line x1="${f1(nx - dx * 0.7)}" y1="${f1(ny - dy * 0.7)}" x2="${f1(nx + dx * 0.7)}" y2="${f1(ny + dy * 0.7)}" stroke="${PALETTE.chalk}" stroke-width="2.4" marker-end="url(#${id}a)"/>`
       + `<text x="${f1(nx + dx * 1.15)}" y="${f1(ny + dy * 1.15 + 4)}" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="${PALETTE.amber}">N</text>`;
   }
@@ -295,7 +421,7 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
     }).join("");
   }
 
-  const title = `${p.name}: ${SECTORS.map((s) => `${p.fence[s]} ft`).join(", ")} from left to right; walls ${SECTORS.map((s) => p.wall[s]).join(", ")} ft${cw.wind >= 0.5 ? `; wind ${Math.round(cw.wind)} mph` : ""}${p.roof !== "open" ? `; ${p.roof} roof` : ""}`;
+  const title = `${p.name}: ${SECTORS.map((s) => `${p.fence[s]} ft`).join(", ")} from left to right; walls ${SECTORS.map((s) => p.wall[s]).join(", ")} ft${cw.wind >= 0.5 ? `; wind ${Math.round(cw.wind)} mph ${windWords(cw.toward)}` : ""}${p.roof !== "open" ? `; ${p.roof} roof` : ""}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f1(minX)} ${f1(minY)} ${f1(vw)} ${f1(vh)}" width="${width}" height="${height}" role="img" aria-label="${esc(title)}">`
     + `<title>${esc(title)}</title>` + defs + style
     + outside
@@ -312,8 +438,15 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
     + `<path d="M-2 -1L2 -1L2 1L0 3L-2 1Z" fill="${PALETTE.chalk}"/>`
     + `<line x1="0" y1="0" x2="${f1(fence[0]![0])}" y2="${f1(fence[0]![1])}" stroke="${PALETTE.chalk}" stroke-width="1.2"/>`
     + `<line x1="0" y1="0" x2="${f1(fence[fence.length - 1]![0])}" y2="${f1(fence[fence.length - 1]![1])}" stroke="${PALETTE.chalk}" stroke-width="1.2"/>`
-    + wallSegs.join("") + wallTop
-    + wind + flag + sb + roof + north
+    + wall
+    + (night ? `<path d="${insideBowl}" fill="url(#${id}g)"/>` : "")
+    + wind + flag + sb + roof + north + badge
     + text
     + `</svg>`;
+}
+
+/** The drawing's frame for a park, so an overlay (a live game's ball) can share its coordinates. */
+export function fieldViewBox(svg: string): [number, number, number, number] | null {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)"/.exec(svg);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])] : null;
 }

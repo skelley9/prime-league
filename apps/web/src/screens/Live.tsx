@@ -1,11 +1,18 @@
 /**
- * Watch your club's next game pitch by pitch: the day is simmed, then your
- * game is replayed from its play-by-play on a pixel diamond with the scoreboard.
+ * Watch your club's next game play by play: the day is simmed, then your game
+ * is replayed from its play-by-play in the home club's park (D-107), with the
+ * ball flying, bouncing and rolling, the runners on, and the scoreboard.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PbpEvent } from "@prime/engine";
 import { useGame } from "../App.js";
 import { nameOf, simPostDay, simulate, type StoredGame } from "../game/league.js";
+import { cardIdOf } from "@prime/season";
+import { PENNANTS } from "../game/model.js";
+import { parkSpecOf } from "../game/parks.js";
+import { runs } from "../online/merge.js";
+import { LiveField } from "../ui/LiveField.js";
+import { windWords } from "@prime/parks";
 import { BoxScore } from "../ui/BoxScore.js";
 import { Seg } from "../ui/kit.js";
 
@@ -36,7 +43,7 @@ export function Live() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const human = new Set(save.clubs.filter((c) => c.human).map((c) => c.id));
+    const human = new Set(save.clubs.filter((c) => runs(save, c, g.account?.id)).map((c) => c.id));
     const r = save.phase === "post" ? simPostDay(save, pool, data) : simulate(save, pool, data, 1);
     const mine = r.games.find((x) => human.has(x.summary.away) || human.has(x.summary.home)) ?? r.games[0];
     g.commit(r.save, r.games);
@@ -44,6 +51,10 @@ export function Live() {
   }, []);
 
   const pbp = game?.pbp ?? [];
+  const hand = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id))?.bats, [pool]);
+  const homeClub = game ? save.clubs.find((c) => c.id === game.summary.home) : undefined;
+  const spec = useMemo(() => (homeClub ? parkSpecOf(homeClub.park, data.parks) : null), [homeClub?.park, data.parks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const night = useMemo(() => !!game && [...game.key].reduce((h, ch) => h + ch.charCodeAt(0), 0) % 3 !== 0, [game?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!game || paused || at >= pbp.length) return;
     const t = setTimeout(() => setAt((x) => x + 1), speed);
@@ -96,7 +107,16 @@ export function Live() {
               </tbody>
             </table>
           </div>
-          <Diamond bases={bases} outs={outs} inning={inning} top={top} />
+          <div className="lf-wrap">
+            {spec && <LiveField spec={spec} night={night} play={at > 0 ? pbp[at - 1] : undefined} playKey={`${game.key}:${at}`} bases={bases} duration={Math.min(speed * 0.85, 1500)}
+              hand={hand} field={PENNANTS[((top ? H : A).color) % PENNANTS.length]![0]} bat={PENNANTS[((top ? A : H).color) % PENNANTS.length]![0]} />}
+            <div className="lf-hud" role="status" aria-label={`${top ? "Top" : "Bottom"} of the ${inning}, ${outs} out`}>
+              <span className="vt">{top ? "▲" : "▼"} {inning}</span>
+              <span className="px">Out</span>{[0, 1, 2].map((i) => <i key={i} className={i < outs ? "on" : ""} />)}
+              <span className="vt">{A.abbr} {score.away} · {H.abbr} {score.home}</span>
+            </div>
+            <div className="lf-park-name px">{spec ? `${spec.name}${spec.roof === "dome" ? " · dome" : spec.wind.mph >= 0.5 ? ` · wind ${Math.round(spec.wind.mph)} mph ${windWords(spec.wind.toward)}` : ""}` : ""}</div>
+          </div>
           {cur && !done && <p className="board" style={{ margin: 0 }}><span className="px">At bat</span><br />{name(next?.batter ?? cur.batter)} vs. {name(next?.pitcher ?? cur.pitcher)}</p>}
         </div>
         <div>
@@ -116,24 +136,5 @@ export function Live() {
       </div>
       {done && <div className="section"><h2 style={{ fontSize: 26 }}>Final</h2><BoxScore game={game} save={g.league!} name={name} /></div>}
     </div>
-  );
-}
-
-function Diamond({ bases, outs, inning, top }: { bases: number; outs: number; inning: number; top: boolean }) {
-  const base = (x: number, y: number, on: boolean, label: string) => <rect x={x - 9} y={y - 9} width={18} height={18} transform={`rotate(45 ${x} ${y})`} fill={on ? "#F2B53A" : "#F3EEE2"} stroke="#000" strokeWidth={2} aria-label={`${label} ${on ? "occupied" : "empty"}`} />;
-  return (
-    <svg className="diamond" viewBox="0 0 220 200" role="img" aria-label={`${top ? "Top" : "Bottom"} of the ${inning}, ${outs} out, runners: ${[bases & 1 && "first", bases & 2 && "second", bases & 4 && "third"].filter(Boolean).join(", ") || "none"}`} shapeRendering="crispEdges">
-      <rect width="220" height="200" fill="#1E3B2F" />
-      {Array.from({ length: 10 }, (_, i) => <rect key={i} x={0} y={i * 20} width={220} height={10} fill="#234536" />)}
-      <polygon points="110,40 180,110 110,180 40,110" fill="#B07A4A" stroke="#000" strokeWidth={2} />
-      <polygon points="110,62 158,110 110,158 62,110" fill="#2F6B4A" />
-      {base(180, 110, !!(bases & 1), "First")}
-      {base(110, 40, !!(bases & 2), "Second")}
-      {base(40, 110, !!(bases & 4), "Third")}
-      <polygon points="104,172 116,172 116,180 110,186 104,180" fill="#F3EEE2" stroke="#000" strokeWidth={2} />
-      <text x="8" y="22" fill="#F2B53A" fontFamily="VT323, monospace" fontSize="22">{top ? "▲" : "▼"} {inning}</text>
-      <text x="150" y="22" fill="#F3EEE2" fontFamily="Silkscreen, monospace" fontSize="10">OUT</text>
-      {[0, 1, 2].map((i) => <rect key={i} x={150 + i * 16} y={28} width={11} height={11} fill={i < outs ? "#F2B53A" : "#0F1E18"} stroke="#000" />)}
-    </svg>
   );
 }
