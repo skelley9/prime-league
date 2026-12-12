@@ -81,6 +81,8 @@ export interface ClubSave {
    * Anything unset is the manager's call (recommended).
    */
   plan?: ManagerPlan & { roles?: Record<string, BullpenRole> };
+  /** Online (D-106): the account that runs this club. */
+  uid?: string;
 }
 
 export interface SeriesState {
@@ -139,6 +141,8 @@ export interface LeagueSave {
   seasonNo: number;
   /** Finished seasons, oldest first (D-101): the record book reads these. */
   history: SeasonRecord[];
+  /** An online league (D-106): its row on the league server, invite code, commissioner and the version this copy was built on. */
+  online?: { id: string; code: string; owner: string; version: number };
 }
 
 /** Pennant colors: ink-safe pairs drawn from the design palette (field, letter). */

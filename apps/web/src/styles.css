@@ -377,3 +377,49 @@ table.t td.txt{font-family:var(--read);text-align:left;white-space:nowrap}
 .split span:last-child{border-right:0}
 .split .s-l{background:var(--paper2)}.split .s-b{background:var(--paper)}.split .s-r{background:var(--board);color:var(--chalk)}.split .s-p{background:#2F6B5A;color:#F3EEE2}
 .bt{display:inline-flex;align-items:center;gap:2px;font:600 13px var(--read);margin-right:6px}.bt span{margin-right:8px}
+/* Manager's office (D-105) */
+.mgr h3{margin:0}
+.tag.rec{background:var(--board);color:var(--chalk);border-color:var(--ink)}
+.order{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:4px}
+.order li{display:grid;grid-template-columns:32px 1fr auto auto;align-items:center;gap:8px;border:2px solid var(--ink);background:var(--paper);padding:2px 6px 2px 0;min-height:48px}
+.order .n{font:400 18px var(--vt);background:var(--board);color:var(--amber);align-self:stretch;display:flex;align-items:center;justify-content:center}
+.order .who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:520px){.order li{grid-template-columns:28px 1fr auto}.order li .mono{display:none}}
+fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:.6}
+
+/* --- Online: join, invite, account (D-106) --- */
+.narrow{max-width:820px}
+.lead{font-size:18px;color:var(--ink2);max-width:60ch}
+.codein{font:400 40px/1 var(--vt);letter-spacing:.3em;text-transform:uppercase;text-align:center;max-width:280px}
+.invite-name{font:900 clamp(30px,6vw,48px)/1 var(--display);text-transform:uppercase;color:var(--amber)}
+.bigcode{font:400 clamp(56px,14vw,88px)/1 var(--vt);letter-spacing:.18em;color:var(--amber);text-shadow:3px 3px 0 #000;margin:6px 0}
+.clubpick{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))}
+.clubopt{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 10px;background:var(--board2);color:var(--chalk);border:2px solid #4c6a5c;cursor:pointer;text-align:left;font:600 15px/1.15 var(--read)}
+.clubopt i{flex:none;width:32px;height:32px;display:grid;place-items:center;font:900 18px var(--display);font-style:normal;border:2px solid #000}
+.clubopt small{display:block;font:400 11px var(--pixel);text-transform:uppercase;color:#a9bdb2}
+.clubopt[aria-checked=true]{border-color:var(--amber);box-shadow:3px 3px 0 #000;background:#26493a}
+.clubopt:disabled{opacity:.45;cursor:not-allowed}
+.linkbtn{background:none;border:0;padding:0;color:var(--above);text-decoration:underline;cursor:pointer;font:inherit}
+.ticks{list-style:none;padding:0;margin:0}
+.ticks li{padding-left:22px;position:relative;margin:4px 0}
+.ticks li::before{content:"";position:absolute;left:2px;top:.5em;width:10px;height:10px;background:var(--amber);border:2px solid var(--ink)}
+.top nav button.invite{border-color:var(--amber);color:var(--amber);font-weight:700}
+
+/* --- Help hub --- */
+.howsteps{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.howsteps li{display:flex;gap:14px;align-items:flex-start;background:var(--input);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:12px 14px}
+.howsteps h3{font-size:22px;margin-bottom:4px}
+.howsteps p{margin:0;color:var(--ink2)}
+.stepn{flex:none;width:44px;height:44px;display:grid;place-items:center;background:var(--board);color:var(--amber);font:400 32px/1 var(--vt);border:2px solid #000}
+.faq{padding:0}
+.faq summary{cursor:pointer;padding:12px 16px;min-height:44px;font:700 17px/1.3 var(--read);list-style:none;position:relative;padding-right:40px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";position:absolute;right:14px;top:8px;font:400 28px/1 var(--vt);color:var(--above)}
+.faq[open] summary::after{content:"-"}
+.faq p{padding:0 16px 14px;margin:0;color:var(--ink2)}
+.glossary{margin:0;display:grid;gap:0;border:2px solid var(--ink);box-shadow:5px 5px 0 var(--shadow);background:var(--input)}
+.glossary>div{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:4px 16px;padding:10px 14px;border-top:1px dashed var(--rule)}
+.glossary>div:first-child{border-top:0}
+.glossary dt{font:800 17px/1.2 var(--display);text-transform:uppercase;letter-spacing:.02em}
+.glossary dd{margin:0;color:var(--ink2)}
+@media (max-width:560px){.glossary>div{grid-template-columns:1fr}}

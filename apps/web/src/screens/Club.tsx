@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { isPitcher, outsBudget, paBudget, type Card } from "@prime/draft";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
+import { runs } from "../online/merge.js";
 import { applyDepth, swapSlots } from "../game/league.js";
 import { parkName } from "../game/parks.js";
 import { placeLabel } from "../data/places.js";
@@ -28,7 +29,7 @@ export function Club() {
   const st = save.post?.state && save.phase !== "season" ? save.post.state : save.season;
   const reg = save.season;
   const usage = usageOf(s);
-  const canMove = club.human && save.phase !== "done";
+  const canMove = runs(save, club, g.account?.id) && save.phase !== "done";
   const rec = reg ? table(reg).find((r) => r.club === club.id) : undefined;
   const cards = clubCards(club, pool);
 

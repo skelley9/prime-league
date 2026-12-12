@@ -108,7 +108,8 @@ export function Title() {
     { label: g.summaries.length ? `My leagues (${g.summaries.length})` : "My leagues", sub: g.summaries.length ? "find, open, rename, copy" : "or bring one in with a save code", act: () => g.go("saves") },
     { label: "Park builder", act: () => g.go("parks") },
     { label: "Player cards", sub: "117,786 seasons", act: () => g.go("cards") },
-    { label: "How to play", act: () => g.go("howto") },
+    { label: "Join a league", sub: g.online ? "got a code from a friend?" : "play with friends", act: () => g.go("join") },
+    { label: "Help", sub: "how to play, FAQ, glossary", act: () => g.go("help") },
     { label: "About and data", act: () => g.go("about" as View) },
   ];
   const news = g.league?.news.slice(0, 8).map((n) => n.text) ?? [];

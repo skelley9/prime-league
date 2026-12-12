@@ -11,6 +11,10 @@ import { environment, leaguePool } from "./game/rules.js";
 import { makeStore, persistent, type LeagueSummary, type SaveStore } from "./game/store.js";
 import type { StoredGame } from "./game/league.js";
 import { Loading } from "./ui/kit.js";
+import { fetchLeague, onlineEnabled, pushLeague, watchAccount, watchLeague, type Account } from "./online/cloud.js";
+import { mergeLeague } from "./online/merge.js";
+import { InviteSheet, Join, pendingCode } from "./screens/Join.js";
+import { Help } from "./screens/Help.js";
 import { Title } from "./screens/Title.js";
 import { NewLeague } from "./screens/NewLeague.js";
 import { Saves } from "./screens/Saves.js";
@@ -20,14 +24,15 @@ import { Club } from "./screens/Club.js";
 import { Leaders } from "./screens/Leaders.js";
 import { Cards } from "./screens/Cards.js";
 import { Parks } from "./screens/Parks.js";
-import { HowTo, About } from "./screens/Info.js";
+import { About } from "./screens/Info.js";
 import { Live } from "./screens/Live.js";
+import { Manager } from "./screens/Manager.js";
 
 export const APP_NAME = "Pennant Chase";
 
-export type View = "title" | "new" | "saves" | "draft" | "season" | "club" | "leaders" | "cards" | "parks" | "howto" | "about" | "live";
-const VIEWS: View[] = ["title", "new", "saves", "draft", "season", "club", "leaders", "cards", "parks", "howto", "about", "live"];
-const LEAGUE_VIEWS = new Set<View>(["draft", "season", "club", "leaders", "live"]);
+export type View = "title" | "new" | "saves" | "draft" | "season" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help";
+const VIEWS: View[] = ["join", "help", "title", "new", "saves", "draft", "season", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live"];
+const LEAGUE_VIEWS = new Set<View>(["draft", "season", "club", "manager", "leaders", "live"]);
 
 export interface Game {
   store: SaveStore;
@@ -50,13 +55,23 @@ export interface Game {
   working: (label: string | null) => void;
   /** Price a league's pool (cached by its settings). */
   preparePool: (s: LeagueSave, d: GameData) => Promise<Pool>;
+  /** Online play (D-106): on for this site, and who is signed in. */
+  online: boolean;
+  account: Account | null;
+  /** Open a league from the league server (fetching the latest copy). */
+  openCloud: (id: string) => Promise<void>;
 }
 
 const Ctx = createContext<Game | null>(null);
 export const useGame = () => useContext(Ctx)!;
 
 const LAST = "pl-last-league";
-const readHash = (): View => { const h = location.hash.slice(1) as View; return VIEWS.includes(h) ? h : "title"; };
+const readHash = (): View => {
+  const h = location.hash.slice(1) as View;
+  // An invite link (?join=CODE) lands on the join screen, even after a sign-in round trip.
+  if (new URLSearchParams(location.search).has("join") && (h === "title" || !VIEWS.includes(h))) return "join";
+  return VIEWS.includes(h) ? h : "title";
+};
 
 export function App() {
   const [store, setStore] = useState<SaveStore | null>(null);
@@ -72,6 +87,20 @@ export function App() {
   const poolFor = useRef<string>("");
   const poolRef = useRef<Pool | null>(null);
   const browse = useRef<Promise<Pool> | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
+  const accountRef = useRef<Account | null>(null);
+  const leagueRef = useRef<LeagueSave | null>(null);
+  leagueRef.current = league;
+  const pushTimer = useRef<number | null>(null);
+  useEffect(() => {
+    let off = () => {};
+    watchAccount((a) => {
+      accountRef.current = a; setAccount(a);
+      // Just signed in with an invite waiting: straight to it.
+      if (a && pendingCode() && location.hash !== "#join") location.hash = "join";
+    }).then((f) => { off = f; }).catch(() => {});
+    return () => off();
+  }, []);
 
   useEffect(() => { makeStore().then(async (s) => { setStore(s); setSummaries(await s.list()); }); }, []);
   useEffect(() => {
@@ -119,8 +148,31 @@ export function App() {
 
   const refresh = useCallback(async () => { if (store) setSummaries(await store.list()); }, [store]);
 
+  /** Send an online league to the server, a moment after the last change (D-106). */
+  const schedulePush = useCallback((s: LeagueSave) => {
+    if (!s.online || !accountRef.current) return;
+    if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    pushTimer.current = window.setTimeout(async () => {
+      const me = accountRef.current, cur = leagueRef.current;
+      if (!me || !cur || cur.id !== s.id) return;
+      try {
+        const sent = await pushLeague(cur, me);
+        // Keep the version (and anything merged in from others) without undoing newer local changes.
+        if (leagueRef.current?.id === sent.id) {
+          const now = leagueRef.current!;
+          const next = now === cur ? sent : { ...now, online: sent.online };
+          setLeague(next);
+          await store?.save(next);
+        }
+      } catch (e) {
+        toast(`Couldn't reach the league server: ${e instanceof Error ? e.message : e}. Your changes are kept here and sent next time.`);
+      }
+    }, 1200);
+  }, [store, toast]);
+
   const commit = useCallback(async (s: LeagueSave, games?: StoredGame[]) => {
     setLeague(s);
+    leagueRef.current = s;
     if (!store) return;
     try {
       await store.save(s);
@@ -129,19 +181,59 @@ export function App() {
     } catch (e) {
       toast(`Couldn't save: ${e instanceof Error ? e.message : e}`);
     }
+    schedulePush(s);
     setSummaries(await store.list());
-  }, [store, toast]);
+  }, [store, toast, schedulePush]);
+
+  // An online league that is open follows the server: someone else's move or a new day shows up here.
+  useEffect(() => {
+    if (!league?.online || !account) return;
+    let off = () => {};
+    const id = league.online.id;
+    watchLeague(id, async (v) => {
+      const cur = leagueRef.current;
+      if (!cur?.online || cur.id !== id || v <= cur.online.version) return;
+      try {
+        const remote = await fetchLeague(id);
+        const merged = mergeLeague(leagueRef.current!, remote, account.id);
+        setLeague(merged);
+        leagueRef.current = merged;
+        await store?.save(merged);
+      } catch { /* the next change will try again */ }
+    }).then((f) => { off = f; }).catch(() => {});
+    return () => off();
+  }, [league?.online?.id, account?.id, store]);
 
   const open = useCallback(async (id: string) => {
     if (!store) return;
     const d = await ensureData();
-    const s = await store.load(id);
+    let s = await store.load(id);
     if (!s) { toast("That league is gone."); return; }
+    // An online league: catch up with the server first.
+    if (s.online && accountRef.current) {
+      try { s = mergeLeague(s, await fetchLeague(s.online.id), accountRef.current.id); await store.save(s); } catch { toast("Offline: showing this device's copy of the league."); }
+    }
     await preparePool(s, d);
     setLeague(s);
     try { localStorage.setItem(LAST, id); } catch { /* storage may be off */ }
     go(s.phase === "build" ? "draft" : "season");
   }, [store, ensureData, preparePool, go, toast]);
+
+  const openCloud = useCallback(async (id: string) => {
+    if (!store) return;
+    setBusy("Fetching the league");
+    try {
+      const remote = await fetchLeague(id);
+      const local = await store.load(id);
+      const s = local && accountRef.current ? mergeLeague(local, remote, accountRef.current.id) : remote;
+      await store.save(s);
+      setBusy(null);
+      await open(id);
+    } catch (e) {
+      setBusy(null);
+      toast(`Couldn't open it: ${e instanceof Error ? e.message : e}`);
+    }
+  }, [store, open, toast]);
 
   const close = useCallback(() => { setLeague(null); setPool(null); poolRef.current = null; poolFor.current = ""; go("title"); }, [go]);
 
@@ -167,7 +259,8 @@ export function App() {
 
   const game = useMemo<Game | null>(() => store && {
     store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool, working: setBusy,
-  }, [store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool]);
+    online: onlineEnabled, account, openCloud,
+  }, [store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool, account, openCloud]);
 
   if (!game) return <Loading label="Opening the clubhouse" />;
   const needsLeague = LEAGUE_VIEWS.has(view);
@@ -184,12 +277,15 @@ export function App() {
       {view === "draft" && <Draft />}
       {view === "season" && <Season />}
       {view === "club" && <Club />}
+      {view === "manager" && <Manager />}
       {view === "leaders" && <Leaders />}
       {view === "live" && <Live />}
       {view === "cards" && <Cards />}
       {view === "parks" && <Parks />}
-      {view === "howto" && <HowTo />}
+      {view === "howto" && <Help />}
       {view === "about" && <About />}
+      {view === "join" && <Join />}
+      {view === "help" && <Help />}
     </>
   );
   return (
@@ -206,9 +302,10 @@ export function App() {
 function TopBar() {
   const g = useGame();
   const l = g.league;
+  const [invite, setInvite] = useState(false);
   const tabs: [View, string][] = l
-    ? [["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["leaders", "Stats"], ["parks", "Parks"], ["saves", "My leagues"]]
-    : [["saves", "My leagues"], ["new", "New league"], ["cards", "Players"], ["parks", "Parks"], ["howto", "How to play"]];
+    ? [["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["manager", "Manager"], ["leaders", "Stats"], ["parks", "Parks"], ["saves", "My leagues"]]
+    : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
   return (
     <header className="top">
       <div className="wrap">
@@ -216,9 +313,12 @@ function TopBar() {
         {l && <span className="leaguebar">{l.name}</span>}
         <nav aria-label="Main">
           {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v ? "page" : undefined} onClick={() => g.go(v)}>{label}</button>)}
+          {l && <button className="invite" onClick={() => setInvite(true)}>{l.online ? "Invite" : "Invite friends"}</button>}
+          {!l && g.online && <button className="invite" onClick={() => g.go("join")}>{g.account ? "Account" : "Sign in"}</button>}
           <button onClick={() => g.go("title")}>Menu</button>
         </nav>
       </div>
+      {invite && <InviteSheet onClose={() => setInvite(false)} />}
     </header>
   );
 }

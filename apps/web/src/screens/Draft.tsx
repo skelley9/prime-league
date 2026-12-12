@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card } from "@prime/draft";
 import { useGame } from "../App.js";
+import { runs, commissioner } from "../online/merge.js";
 import { canStart, cpuBuild, fillClub, setSlot, startSeason, updateClub, abbr as makeAbbr } from "../game/league.js";
 import { PENNANTS, type ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
@@ -33,7 +34,8 @@ export function Draft() {
   const club = save.clubs[idx]!;
   const s = save.settings;
   const build = save.phase === "build";
-  const mine = club.human && build;
+  const mine = runs(save, club, g.account?.id) && build;
+  const boss = commissioner(save, g.account?.id);
   const slots = useMemo(() => slotsFor(s, club), [s, club]);
   const [sel, setSel] = useState<string | null>(null);
   const [card, setCard] = useState<Card | null>(null);
@@ -91,15 +93,25 @@ export function Draft() {
     g.toast(open.length ? `Filled ${open.length} spot${open.length === 1 ? "" : "s"} in the ${styleById(style).name} style.` : "Nothing open to fill.");
   };
   const start = () => {
-    if (humanProblems.length) return;
-    const ready = cpuBuild(save, pool, data.teams);
+    if (humanProblems.length || !boss) return;
+    // Online: the commissioner's start fills any open spots left on friends' clubs, in their club's style.
+    let base = save;
+    for (const p of startCheck.problems) {
+      const i = base.clubs.findIndex((c) => c.name === p.club);
+      const c = base.clubs[i];
+      if (!c?.human || runs(base, c, g.account?.id)) continue;
+      const openIds = slotsFor(base.settings, c).filter((x) => !c.slots[x.id]).map((x) => x.id);
+      if (openIds.length) base = updateClub(base, i, { slots: fillClub(base, i, pool, data.teams, { fill: openIds }).club.slots });
+    }
+    const ready = cpuBuild(base, pool, data.teams);
     const cs = canStart(ready, pool);
     if (!cs.ok) { g.toast(`Can't start yet: ${cs.problems[0]!.club} - ${cs.problems[0]!.issues[0]}`); return; }
     commit(startSeason(ready, pool, data));
     g.go("season");
   };
   const startCheck = canStart(save, pool);
-  const humanProblems = startCheck.problems.filter((p) => save.clubs.find((c) => c.name === p.club)?.human);
+  const humanProblems = startCheck.problems.filter((p) => { const c = save.clubs.find((x) => x.name === p.club); return !!c && runs(save, c, g.account?.id); });
+  const friendsOpen = startCheck.problems.filter((p) => { const c = save.clubs.find((x) => x.name === p.club); return !!c?.human && !runs(save, c, g.account?.id); }).map((p) => p.club);
 
   const slotFor = (c: Card) => Object.entries(club.slots).find(([, id]) => id === c.id)?.[0];
   const fitting = (c: Card) => slots.filter((x) => fits(c, x));
@@ -119,12 +131,13 @@ export function Draft() {
           <select id="clubpick" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setSel(null); }} style={{ width: "auto", maxWidth: 260 }}>
             {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
           </select>
-          {club.human && <button className="btn" onClick={() => setSettingsOpen(true)}>Club settings</button>}
+          {mine && <button className="btn" onClick={() => setSettingsOpen(true)}>Club settings</button>}
         </div>
       </div>
       {!build && <div className="note">The season has started: rosters are locked. Lineup and rotation changes are on My club.</div>}
+      {build && club.human && !mine && <div className="note">{club.manager} runs this club. You can look; only they can change it.</div>}
       {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). You're looking; you can't change it.</div>}
-      {build && club.human && <p className="muted" style={{ margin: "6px 0 0" }}>No clock, no deadline. Build at your own pace: sign, drop and swap as often as you like until the season starts. {s.pool.duplicates === "perClub" ? "Rivals can have the same players; you just can't carry one twice." : s.pool.duplicates === "perLeague" ? "Each player can be on one club only." : "Anything goes: even two seasons of one player."}</p>}
+      {mine && <p className="muted" style={{ margin: "6px 0 0" }}>No clock, no deadline. Build at your own pace: sign, drop and swap as often as you like until the season starts. {s.pool.duplicates === "perClub" ? "Rivals can have the same players; you just can't carry one twice." : s.pool.duplicates === "perLeague" ? "Each player can be on one club only." : "Anything goes: even two seasons of one player."}</p>}
 
       <div className="capbar" style={{ marginTop: 12 }} aria-label="Payroll and playing time">
         <div><div className="k">Payroll</div><div className={`v ${pay > s.economy.cap ? "bad" : ""}`}>{money(pay)}</div><div className="s">of a {money(s.economy.cap)} {s.economy.capType} cap</div></div>
@@ -201,7 +214,10 @@ export function Draft() {
             <div className="board" style={{ marginTop: 16 }}>
               <div className="px">Opening Day</div>
               <p style={{ margin: "6px 0 10px" }}>{humanProblems.length ? `${humanProblems.map((p) => p.club).join(" and ")} ${humanProblems.length === 1 ? "isn't" : "aren't"} ready yet. Finish the checklist${humanProblems.length > 1 ? "s" : ""}, or let auto-fill do it.` : "Every club is legal. When you start, rosters lock for the season."}</p>
-              <button className="btn big" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season</button>
+              {friendsOpen.length > 0 && <p className="small muted" style={{ margin: "0 0 10px" }}>Still building: {friendsOpen.join(", ")}. {boss ? "If you start now, auto-fill finishes their open spots." : ""}</p>}
+              {boss
+                ? <button className="btn big" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season</button>
+                : <p className="small" style={{ margin: 0 }}>The commissioner starts the season. Your club saves as you go; keep building until then.</p>}
             </div>
           )}
         </section>
@@ -276,8 +292,6 @@ function ClubSettings({ club, onClose, onSave, others, customParks }: { club: Cl
   const [name, setName] = useState(club.name);
   const [ab, setAb] = useState(club.abbr);
   const [color, setColor] = useState(club.color);
-  const [order, setOrder] = useState(club.orderStyle);
-  const [t, setT] = useState(club.tactics);
   const [home, setHome] = useState(club.home);
   const [park, setPark] = useState(club.park);
   const err = validateClubName(name, others);
@@ -291,28 +305,9 @@ function ClubSettings({ club, onClose, onSave, others, customParks }: { club: Cl
           <div className="row">{PENNANTS.map((_, i) => <button key={i} className="chip" aria-pressed={color === i} aria-label={`Color ${i + 1}`} onClick={() => setColor(i)}><Pennant color={i} abbr={ab} /></button>)}</div>
         </div>
         <HomeFields id="cs" home={home} park={park} onHome={setHome} onPark={setPark} customParks={customParks} />
-        <div>
-          <span className="label">Batting order</span>
-          <Seg label="Batting order" value={order} onChange={setOrder} options={ORDER_STYLES.map((o) => ({ value: o.id, label: o.name }))} />
-          <p className="help">{ORDER_STYLES.find((o) => o.id === order)?.help}</p>
-        </div>
-        <Tactic label="Hook" help="How soon your manager pulls a tiring starter. Quick saves arms and leans on the bullpen." value={t.hook} min={0.8} max={1.2} step={0.05} lo="Quick" hi="Long leash" onChange={(v) => setT({ ...t, hook: v })} />
-        <Tactic label="Steals" help="How often runners go. The sim uses each runner's real speed and success rate." value={t.steal} min={0} max={2} step={0.1} lo="Station to station" hi="Run wild" onChange={(v) => setT({ ...t, steal: v })} />
-        <Tactic label="Bunts" help="Sacrifice bunts with a runner on and nobody out." value={t.bunt} min={0} max={0.15} step={0.01} lo="Never" hi="Small ball" onChange={(v) => setT({ ...t, bunt: v })} />
-        <div className="row"><button className="btn go" disabled={!!err} onClick={() => onSave({ name: name.trim(), abbr: ab || makeAbbr(name), color, orderStyle: order, tactics: t, home, park })}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
+        <p className="note">Batting orders, platoons, the bench, rest days, the rotation and every in-game strategy are in the <b>Manager's office</b> (the Manager tab).</p>
+        <div className="row"><button className="btn go" disabled={!!err} onClick={() => onSave({ name: name.trim(), abbr: ab || makeAbbr(name), color, home, park })}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
       </div>
     </Sheet>
-  );
-}
-
-function Tactic(p: { label: string; help: string; value: number; min: number; max: number; step: number; lo: string; hi: string; onChange: (v: number) => void }) {
-  return (
-    <div className="sl">
-      <span className="label">{p.label}</span>
-      <input type="range" min={p.min} max={p.max} step={p.step} value={p.value} onChange={(e) => p.onChange(Number(e.target.value))} aria-label={p.label} />
-      <output>{p.value.toFixed(2)}</output>
-      <span className="help" style={{ gridColumn: "1/-1", marginTop: 0, display: "flex", justifyContent: "space-between" }}><span>{p.lo}</span><span>{p.hi}</span></span>
-      <span className="help" style={{ gridColumn: "1/-1", marginTop: 0 }}>{p.help}</span>
-    </div>
   );
 }

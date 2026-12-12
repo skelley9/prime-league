@@ -13,6 +13,7 @@ import { awards } from "../game/stats.js";
 import { BoxScore } from "../ui/BoxScore.js";
 import { Pennant, Sheet } from "../ui/kit.js";
 import { nextSeason } from "../game/history.js";
+import { commissioner } from "../online/merge.js";
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
 
@@ -21,6 +22,8 @@ export function Season() {
   const save = g.league!, pool = g.pool!, data = g.data!;
   const [busy, setBusy] = useState<string | null>(null);
   const [box, setBox] = useState<StoredGame | null>(null);
+  // Online, the commissioner's device plays the days (D-106); everyone else follows along live.
+  const boss = commissioner(save, g.account?.id);
   const name = useMemo(() => nameOf(pool), [pool]);
   // A scheduled league catches up on every sim time that has passed (D-100), now and while the page is open.
   const caught = useRef(false);
@@ -28,7 +31,7 @@ export function Season() {
   const live = useRef({ save, g });
   live.current = { save, g };
   useEffect(() => {
-    const tick = () => { if (!caught.current && live.current.save.phase !== "done" && due(live.current.save) > 0) { caught.current = true; catchUp().finally(() => { caught.current = false; }); } };
+    const tick = () => { if (commissioner(live.current.save, live.current.g.account?.id) && !caught.current && live.current.save.phase !== "done" && due(live.current.save) > 0) { caught.current = true; catchUp().finally(() => { caught.current = false; }); } };
     tick();
     const t = setInterval(tick, 30_000);
     return () => clearInterval(t);
@@ -136,23 +139,25 @@ export function Season() {
           <div className="muted">{save.phase === "season" ? `Day ${day} of ${lastDay} · ${played} of ${total} games played` : save.phase === "post" ? `Playoffs · ${roundLabel(save.settings.playoffs.rounds.length, save.post!.round)}` : champ ? `Champions: ${champ.name}` : "Season over"}</div>
         </div>
         <div className="row">
-          {save.phase === "season" && <>
+          {!boss && save.phase !== "done" && <span className="small muted">The commissioner plays the days. Results show up here live.</span>}
+          {boss && save.phase === "season" && <>
             <button className="btn go" disabled={!!busy} onClick={() => run(1, "Playing today")}>Play a day</button>
             <button className="btn go" disabled={!!busy} onClick={() => run(7, "Playing the week")}>Play a week</button>
             <button className="btn" disabled={!!busy} onClick={() => run(30, "Playing the month")}>Play a month</button>
             <button className="btn" disabled={!!busy} onClick={() => run(9999, "Playing the rest of the season")}>Play to the end</button>
             {[...human].length > 0 && <button className="btn" disabled={!!busy} onClick={() => g.go("live")}>Watch my next game</button>}
           </>}
-          {save.phase === "post" && <>
+          {!boss && save.phase === "season" && [...human].length > 0 && <button className="btn" onClick={() => g.go("live")}>Watch my next game</button>}
+          {boss && save.phase === "post" && <>
             <button className="btn go" disabled={!!busy} onClick={() => post(false)}>Play a day</button>
             <button className="btn" disabled={!!busy} onClick={() => post(true)}>Play the playoffs</button>
           </>}
         </div>
       </div>
       {busy && <div className="board" role="status" style={{ marginTop: 10 }}><span className="px">{busy}…</span><div className="meter" style={{ marginTop: 8 }}><i style={{ position: "absolute", inset: 0, width: `${(played / Math.max(1, total)) * 100}%`, background: "var(--amber)" }} /></div></div>}
-      {(save.phase === "season" || save.phase === "post") && <Calendar save={save} busy={!!busy} lastDay={lastDay} day={day} />}
+      {boss && (save.phase === "season" || save.phase === "post") && <Calendar save={save} busy={!!busy} lastDay={lastDay} day={day} />}
       {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div></div>}
-      {save.phase === "done" && <NextSeason save={save} />}
+      {save.phase === "done" && (boss ? <NextSeason save={save} /> : <p className="muted">The commissioner starts the next season.</p>)}
 
       <div className="hub">
         <div className="stack">

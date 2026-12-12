@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, NEUTRAL, parkFactors, playsLike, REAL_RANGE, SECTORS, type ParkLimit, type ParkSpec, type Sector } from "@prime/parks";
 import { useGame } from "../App.js";
+import { runs } from "../online/merge.js";
 import { uid, updateClub } from "../game/league.js";
 import type { MyPark } from "../game/model.js";
 import { Confirm, Seg, Slider } from "../ui/kit.js";
@@ -53,7 +54,7 @@ export function Parks() {
     g.toast(`${p.name} saved to your parks.`);
     return p;
   }
-  const human = g.league ? g.league.clubs.map((c, i) => ({ c, i })).filter((x) => x.c.human) : [];
+  const human = g.league ? g.league.clubs.map((c, i) => ({ c, i })).filter((x) => runs(g.league!, x.c, g.account?.id)) : [];
   async function useFor(i: number) {
     const p = dirty || !lib.some((x) => x.id === park.id) ? await save() : park;
     g.commit(updateClub(g.league!, i, { park: { kind: "custom", name: p.name, spec: p.spec, libId: p.id } }));
