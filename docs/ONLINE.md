@@ -19,36 +19,33 @@ the Join and Invite screens explain that online play is off.
 Pages sites are public even when the repository is private only on paid
 plans; this repository is public, so the free plan works.
 
-## Turn on accounts and online leagues, about 10 minutes
+## Accounts and online leagues: already set up (D-111)
 
-1. **Make a Supabase project.** Sign up at supabase.com (free), **New
-   project**, any name (for example `pennant-chase`), a database password
-   (save it somewhere; the game doesn't need it), the region nearest you.
-   Wait about a minute while it starts.
-2. **Create the tables.** In the project: **SQL Editor > New query**, paste
-   all of [`supabase/schema.sql`](../supabase/schema.sql), **Run**. It should
-   say "Success. No rows returned". It is safe to run again later.
-3. **Let people sign up with no email round trip.** **Authentication > Sign
-   In / Providers > Email**: keep **Email** on, turn **Confirm email** off,
-   **Save**. (Supabase's built-in mailer only sends to your own team at about
-   2 emails an hour, so confirmation emails would never reach your friends.
-   With confirmation off, an account works the moment it is made.)
-4. **Tell Supabase where the game lives.** **Authentication > URL
-   Configuration**: Site URL `https://skelley9.github.io/prime-league/`;
-   under Redirect URLs add `https://skelley9.github.io/prime-league/**`.
-5. **Copy two values.** **Project Settings > API** (or the **Connect**
-   button): the **Project URL** (`https://xxxx.supabase.co`) and the
-   **anon public** key (a long `eyJ...` string, or `sb_publishable_...`).
-   Both are meant to be public: the database's row-level security decides
-   who can read and change what. Never copy the `service_role` / secret key
-   anywhere.
-6. **Give them to the site build.** On GitHub: **Settings > Secrets and
-   variables > Actions > Variables tab > New repository variable**, twice:
-   - `SUPABASE_URL` = the Project URL
-   - `SUPABASE_ANON_KEY` = the anon public key
-7. **Rebuild.** **Actions > Deploy the game > Run workflow**. When it
-   finishes, the top bar shows **Sign in**, and every league shows **Invite
-   friends**.
+The game's Supabase project is **Pennant Chase** (`yflmmcujxekfbyjyfrwp`,
+East US). It was configured through Supabase's Management API on 2026-12-12:
+
+- `supabase/schema.sql` loaded (tables, row-level security, invite RPCs,
+  realtime), then tested end to end with two throwaway accounts (sign up,
+  create, peek by code, join, sync, outsider sees nothing, member can't
+  delete). The test accounts were deleted.
+- Email sign-in on, **Confirm email off** (an account works the moment it is
+  made; Supabase's built-in mailer only reaches the project team, about two
+  emails an hour).
+- Site URL `https://skelley9.github.io/prime-league/`, redirect allow list
+  that site plus `http://localhost:5173/**` for development.
+- The project URL and its **publishable** key are in
+  `apps/web/src/online/config.ts`. Both are public by design; row-level
+  security decides who reads and writes what. The secret and service_role
+  keys are never in this repository. No GitHub variables are needed.
+
+**To change the database later,** edit `supabase/schema.sql` (it is
+idempotent) and run it again: Supabase dashboard > SQL Editor > paste > Run,
+or the Management API's `database/query` endpoint with an access token.
+
+**To use a different project,** build with `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_ANON_KEY` (the deploy workflow passes the repository variables
+`SUPABASE_URL` and `SUPABASE_ANON_KEY` when they are set), or set
+`VITE_SUPABASE_URL=off` to build a one-device-only site.
 
 Try it: make an account, open a league, **Invite friends > Put this league
 online**, and open the invite link in a private window to join as a second

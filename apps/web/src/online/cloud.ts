@@ -1,17 +1,19 @@
 /**
  * The league server (D-106): accounts and online leagues on Supabase.
  *
- * Off unless the site was built with VITE_SUPABASE_URL and
- * VITE_SUPABASE_ANON_KEY (docs/ONLINE.md). The anon key is public by design:
+ * The project and its publishable key are in config.ts (D-111); a build can
+ * override them or switch online play off (docs/ONLINE.md). The key is public by design:
  * row-level security in supabase/schema.sql decides who reads and writes what.
  * The client library loads only when online play is on.
  */
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { LeagueSave } from "../game/model.js";
 import { inviteCode, mergeLeague } from "./merge.js";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 
-const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || "";
+const URL_ = envUrl === "off" ? "" : envUrl || (import.meta.env.MODE === "test" ? "" : SUPABASE_URL);
+const KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || (envUrl ? "" : SUPABASE_PUBLISHABLE_KEY);
 export const onlineEnabled = !!(URL_ && KEY);
 
 let client: Promise<SupabaseClient> | null = null;
