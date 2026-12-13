@@ -101,10 +101,13 @@ def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, f
         # about 0.5% of PA, while the same leagues' pitchers struck out about 11%
         # of batters. Under half the pitchers' rate means the batter column is
         # not a record; treat it as missing for the league and for every card.
+        # Judged on the lines that have an SO value at all, whatever the coverage.
         so_bad = False
-        if cov["SO"] >= COVERAGE_MIN and p_so > 0 and pa_r > 0:
+        has_so = b["SO"].notna()
+        pa_so = float(b.loc[has_so, "PAr"].sum())
+        if p_so > 0 and pa_so > 0:
             bf_chk = p_bfp if p_cov_bfp > 0.95 else p_ipouts + p_h + p_bb + p_hbp
-            if tot["SO"] / pa_r < SO_TRUST * p_so / max(bf_chk, 1):
+            if float(b.loc[has_so, "SO"].sum()) / pa_so < SO_TRUST * p_so / max(bf_chk, 1):
                 so_bad = True
                 cov["SO"] = 0.0
         k = tot["SO"]
