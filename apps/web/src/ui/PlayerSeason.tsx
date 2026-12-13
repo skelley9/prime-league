@@ -201,23 +201,27 @@ function Form({ bat, pit }: { bat?: BatLog[]; pit?: PitLog[] }) {
   );
 }
 
+const sgw = (v?: number) => (v === undefined ? "–" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}`);
+
 function BatTable({ rows, abbr }: { rows: BatLog[]; abbr: (id: string) => string }) {
+  const bw = rows.some((x) => x.wpa !== undefined);
   return (
     <div className="scroll" style={{ maxHeight: 420 }}>
       <table className="t">
-        <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>K</th><th>SB</th></tr></thead>
-        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}</td><td className="l">{x.result}</td><td>{x.PA}</td><td>{x.AB}</td><td>{x.R}</td><td>{x.H}</td><td>{x.d2}</td><td>{x.d3}</td><td>{x.HR}</td><td>{x.RBI}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.SB}</td></tr>)}</tbody>
+        <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>K</th><th>SB</th>{bw && <th title="Win probability added">WPA</th>}</tr></thead>
+        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}</td><td className="l">{x.result}</td><td>{x.PA}</td><td>{x.AB}</td><td>{x.R}</td><td>{x.H}</td><td>{x.d2}</td><td>{x.d3}</td><td>{x.HR}</td><td>{x.RBI}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.SB}</td>{bw && <td>{sgw(x.wpa)}</td>}</tr>)}</tbody>
       </table>
     </div>
   );
 }
 
 function PitTable({ rows, abbr }: { rows: PitLog[]; abbr: (id: string) => string }) {
+  const pw = rows.some((x) => x.wpa !== undefined);
   return (
     <div className="scroll" style={{ maxHeight: 420 }}>
       <table className="t">
-        <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>Dec</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>K</th><th>HR</th><th>Pit</th></tr></thead>
-        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}{x.GS ? " (S)" : ""}</td><td className="l">{x.result}</td><td>{x.dec}</td><td>{fmtIp(x.outs)}</td><td>{x.H}</td><td>{x.R}</td><td>{x.ER}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.HR}</td><td>{x.pitches}</td></tr>)}</tbody>
+        <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>Dec</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>K</th><th>HR</th><th>Pit</th>{pw && <th title="Win probability added">WPA</th>}</tr></thead>
+        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}{x.GS ? " (S)" : ""}</td><td className="l">{x.result}</td><td>{x.dec}</td><td>{fmtIp(x.outs)}</td><td>{x.H}</td><td>{x.R}</td><td>{x.ER}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.HR}</td><td>{x.pitches}</td>{pw && <td>{sgw(x.wpa)}</td>}</tr>)}</tbody>
       </table>
     </div>
   );

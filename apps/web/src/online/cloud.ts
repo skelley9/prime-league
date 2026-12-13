@@ -199,9 +199,9 @@ export async function watchChat(leagueId: string, on: { add: (m: ChatMessage) =>
 /** A game's lines, compact: what a game log needs and no more. */
 export interface CompactBox {
   day: number; away: string; home: string; ar: number; hr: number;
-  /** [card id@club, PA, AB, R, H, 2B, 3B, HR, RBI, BB, SO, SB, HBP] */
+  /** [card id@club, PA, AB, R, H, 2B, 3B, HR, RBI, BB, SO, SB, HBP, WPA?] (WPA from D-135) */
   bat: (string | number)[][];
-  /** [card id@club, outs, H, R, ER, BB, SO, HR, pitches, GS, W, L, SV] */
+  /** [card id@club, outs, H, R, ER, BB, SO, HR, pitches, GS, W, L, SV, WPA?] */
   pit: (string | number)[][];
 }
 
