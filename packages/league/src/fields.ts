@@ -169,11 +169,12 @@ export const FIELDS: Field[] = [
   { path: "draft.minRaise", label: "Minimum raise", help: "Auction: the smallest bid increase.", kind: "money", min: 0.1, max: 5, step: 0.1, unit: "$M", more: true },
   { path: "draft.openHours", label: "Open draft deadline", help: "Open draft: hours until rosters lock. 0 = no deadline; you keep changing your club until the season starts.", kind: "int", min: 0, max: 336, unit: "h", more: true },
   {
-    path: "draft.scouting", label: "Scouting report", help: "What managers see when they pick. Prices always come from the sim; the rest is up to you.", kind: "choice",
+    path: "draft.scouting", label: "Scouting report", help: "How much managers see when they pick, as a ladder: each level adds one layer. Prices always come from the sim.", kind: "choice",
     choices: [
-      { value: "stats", label: "Real stats only", help: "Every real line, league-adjusted stats like OPS+ and ERA+, bio and fielding history. You judge the player, like a real GM. Standard's setting." },
-      { value: "grades", label: "Plus scouting grades", help: "Adds 20-80 grades for contact, power, eye, speed, stuff, control and defense." },
-      { value: "full", label: "Plus projected wins", help: "Adds what the sim projects each card is worth in this league. The easiest setting: a beginner's league." },
+      { value: "box", label: "Box scores", help: "Real season lines only: hits, homers, AVG, ERA, wins. The old-school GM." },
+      { value: "stats", label: "Stat sheet", help: "Adds OPS+, ERA+, FIP, K% and other league-adjusted stats. Standard's setting." },
+      { value: "grades", label: "Scout's grades", help: "Adds 20-80 grades for hitting, pitching and fielding." },
+      { value: "full", label: "Front office", help: "Adds the sim's own numbers: translated stats and projected wins. Easiest; good for a first league." },
     ],
   },
   { path: "draft.lockDate", label: "Roster lock date", help: "Open draft: the commissioner's lock date. Blank locks rosters when the season starts.", kind: "text", more: true },

@@ -2,6 +2,8 @@
  * One control per league setting, generated from the field list in
  * packages/league (label, help, limits, choices). Nothing is written twice.
  */
+import type { Scouting } from "@prime/league";
+import { ScoutLadder } from "./ScoutLadder.js";
 import { useEffect, useState } from "react";
 import { getPath, type Field, type LeagueSettings } from "@prime/league";
 
@@ -66,6 +68,7 @@ export function FieldControl({ f, s, base, onChange }: { f: Field; s: LeagueSett
       {f.kind === "list" && <input id={id} type="text" defaultValue={listText(v)} placeholder="Player ids, e.g. cobbty01" onBlur={(e) => onChange(f.path, e.target.value.split(/[,\s]+/).filter(Boolean))} />}
       <div className="help">{f.choices?.find((c) => c.value === v)?.help ?? f.help}</div>
       {f.kind === "choice" && f.choices?.find((c) => c.value === v) && <div className="help" style={{ marginTop: 0 }}>{f.help}</div>}
+      {f.path === "draft.scouting" && <ScoutLadder level={v as Scouting} />}
       {f.plays && <div className="plays"><span className="px">In games</span> {f.plays}</div>}
       {later && <div className="help"><span className="tag">Not yet</span> {later}</div>}
     </div>

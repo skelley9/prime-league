@@ -2,11 +2,12 @@
  * Every stat the player browser can show, sort and filter on (D-100). One
  * registry so the GM table, the stat filters and saved views agree.
  *
- * What a column may show depends on the league's scouting report: real stats
- * and price always; 20-80 grades from "grades"; the sim's own wins from "full".
+ * What a column may show depends on the league's scouting ladder (D-129):
+ * box-score stats and price always; league-adjusted stats from "stats"; 20-80
+ * grades from "grades"; the sim's translated stats and wins from "full".
  */
 import { hitterProfile, isHitter, isPitcher, isStarter, pitcherProfile, type Card } from "@prime/draft";
-import type { Scouting } from "@prime/league";
+import { scoutSees, type Scouting } from "@prime/league";
 import type { WebCard } from "../data/compact.js";
 
 export type ColKind = "int" | "rate3" | "fix1" | "fix2" | "pct" | "money" | "text" | "grade" | "plus";
@@ -123,22 +124,22 @@ export const COLUMNS: Column[] = [
   { key: "obp", label: "OBP", title: "On-base percentage", kind: "rate3", get: bat(obpOf), sample: "pa" },
   { key: "slg", label: "SLG", title: "Slugging percentage", kind: "rate3", get: bat(slgOf), sample: "pa" },
   { key: "ops", label: "OPS", title: "On-base plus slugging", kind: "rate3", get: bat((c) => (obpOf(c) ?? 0) + (slgOf(c) ?? 0)), sample: "pa" },
-  { key: "opsPlus", label: "OPS+", title: "OPS against his league that season; 100 is average (not park-adjusted)", kind: "plus", get: bat((c) => L(c).opsPlus), sample: "pa" },
+  { key: "opsPlus", needs: "stats", label: "OPS+", title: "OPS against his league that season; 100 is average (not park-adjusted)", kind: "plus", get: bat((c) => L(c).opsPlus), sample: "pa" },
   // Batting, advanced
-  { key: "iso", label: "ISO", title: "Isolated power: SLG minus AVG", kind: "rate3", get: bat((c) => div(tb(c) - n(L(c).h), n(L(c).ab))), sample: "pa" },
-  { key: "babip", label: "BABIP", title: "Average on balls in play", kind: "rate3", get: bat((c) => div(n(L(c).h) - n(L(c).hr), n(L(c).ab) - n(soOf(c)) - n(L(c).hr) + n(L(c).sf))), sample: "pa", est: soNone },
-  { key: "kPct", label: "K%", title: "Strikeouts per plate appearance", kind: "pct", get: bat((c) => div(n(soOf(c)), n(c.pa))), sample: "pa", low: true, est: soNone },
-  { key: "bbPct", label: "BB%", title: "Walks per plate appearance", kind: "pct", get: bat((c) => div(n(L(c).bb), n(c.pa))), sample: "pa" },
-  { key: "hrPct", label: "HR%", title: "Home runs per plate appearance", kind: "pct", get: bat((c) => div(n(L(c).hr), n(c.pa))), sample: "pa" },
+  { key: "iso", needs: "stats", label: "ISO", title: "Isolated power: SLG minus AVG", kind: "rate3", get: bat((c) => div(tb(c) - n(L(c).h), n(L(c).ab))), sample: "pa" },
+  { key: "babip", needs: "stats", label: "BABIP", title: "Average on balls in play", kind: "rate3", get: bat((c) => div(n(L(c).h) - n(L(c).hr), n(L(c).ab) - n(soOf(c)) - n(L(c).hr) + n(L(c).sf))), sample: "pa", est: soNone },
+  { key: "kPct", needs: "stats", label: "K%", title: "Strikeouts per plate appearance", kind: "pct", get: bat((c) => div(n(soOf(c)), n(c.pa))), sample: "pa", low: true, est: soNone },
+  { key: "bbPct", needs: "stats", label: "BB%", title: "Walks per plate appearance", kind: "pct", get: bat((c) => div(n(L(c).bb), n(c.pa))), sample: "pa" },
+  { key: "hrPct", needs: "stats", label: "HR%", title: "Home runs per plate appearance", kind: "pct", get: bat((c) => div(n(L(c).hr), n(c.pa))), sample: "pa" },
   { key: "bbk", label: "BB/K", title: "Walks per strikeout", kind: "fix2", get: bat((c) => div(n(L(c).bb), n(soOf(c)))), sample: "pa", est: soNone },
   { key: "xbh", label: "XBH", title: "Extra-base hits", kind: "int", get: bat((c) => n(L(c)["2b"]) + n(L(c)["3b"]) + n(L(c).hr)) },
   { key: "sbPct", label: "SB%", title: "Stolen-base success rate", kind: "pct", get: bat((c) => { const cs = csOf(c); return cs === undefined ? undefined : div(n(L(c).sb), n(L(c).sb) + cs); }), est: csNone },
   { key: "abHr", label: "AB/HR", title: "At bats per home run", kind: "fix1", get: bat((c) => div(n(L(c).ab), n(L(c).hr))), sample: "pa", low: true },
-  { key: "hereObp", label: "OBP·lg", title: "His true-talent OBP translated into this league's era (regularized for sample size)", kind: "rate3", get: (c) => (isHitter(c) ? hp(c)?.obp : undefined) },
-  { key: "hereSlg", label: "SLG·lg", title: "His true-talent SLG translated into this league's era", kind: "rate3", get: (c) => (isHitter(c) ? hp(c)?.slg : undefined) },
-  { key: "hereHr", label: "HR/600·lg", title: "Home runs per 600 PA, translated into this league's era", kind: "fix1", get: (c) => (isHitter(c) ? hp(c)?.hr600 : undefined) },
-  { key: "hereK", label: "K/600·lg", title: "Strikeouts per 600 PA, translated into this league's era", kind: "fix1", get: (c) => (isHitter(c) ? hp(c)?.k600 : undefined), low: true },
-  { key: "hereBb", label: "BB/600·lg", title: "Walks per 600 PA, translated into this league's era", kind: "fix1", get: (c) => (isHitter(c) ? hp(c)?.bb600 : undefined) },
+  { key: "hereObp", needs: "full", label: "OBP·lg", title: "His true-talent OBP translated into this league's era (regularized for sample size)", kind: "rate3", get: (c) => (isHitter(c) ? hp(c)?.obp : undefined) },
+  { key: "hereSlg", needs: "full", label: "SLG·lg", title: "His true-talent SLG translated into this league's era", kind: "rate3", get: (c) => (isHitter(c) ? hp(c)?.slg : undefined) },
+  { key: "hereHr", needs: "full", label: "HR/600·lg", title: "Home runs per 600 PA, translated into this league's era", kind: "fix1", get: (c) => (isHitter(c) ? hp(c)?.hr600 : undefined) },
+  { key: "hereK", needs: "full", label: "K/600·lg", title: "Strikeouts per 600 PA, translated into this league's era", kind: "fix1", get: (c) => (isHitter(c) ? hp(c)?.k600 : undefined), low: true },
+  { key: "hereBb", needs: "full", label: "BB/600·lg", title: "Walks per 600 PA, translated into this league's era", kind: "fix1", get: (c) => (isHitter(c) ? hp(c)?.bb600 : undefined) },
   // Pitching, standard
   { key: "w", label: "W", title: "Wins", kind: "int", get: pit((c) => P(c).w) },
   { key: "l", label: "L", title: "Losses", kind: "int", get: pit((c) => P(c).l), low: true },
@@ -162,8 +163,8 @@ export const COLUMNS: Column[] = [
   { key: "bk", label: "BK", title: "Balks", kind: "int", get: pit((c) => P(c).bk), low: true },
   { key: "wp", label: "WP", title: "Wild pitches", kind: "int", get: pit((c) => P(c).wp), low: true },
   { key: "bf", label: "BF", title: "Batters faced", kind: "int", get: pit((c) => P(c).bf) },
-  { key: "eraPlus", label: "ERA+", title: "ERA against his league that season; 100 is average, higher is better (not park-adjusted)", kind: "plus", get: pit((c) => P(c).eraPlus), sample: "ip" },
-  { key: "fip", label: "FIP", title: "Fielding-independent pitching: strikeouts, walks, hit batters and homers on the ERA scale", kind: "fix2", get: pit((c) => P(c).fip), low: true, sample: "ip" },
+  { key: "eraPlus", needs: "stats", label: "ERA+", title: "ERA against his league that season; 100 is average, higher is better (not park-adjusted)", kind: "plus", get: pit((c) => P(c).eraPlus), sample: "ip" },
+  { key: "fip", needs: "stats", label: "FIP", title: "Fielding-independent pitching: strikeouts, walks, hit batters and homers on the ERA scale", kind: "fix2", get: pit((c) => P(c).fip), low: true, sample: "ip" },
   { key: "whip", label: "WHIP", title: "Walks and hits per inning", kind: "fix2", get: pit((c) => div(3 * (n(P(c).h) + n(P(c).bb)), outsOf(c))), low: true, sample: "ip" },
   // Pitching, rates
   { key: "h9", label: "H/9", title: "Hits per nine innings", kind: "fix1", get: pit((c) => per9(P(c).h, c)), low: true, sample: "ip" },
@@ -171,13 +172,13 @@ export const COLUMNS: Column[] = [
   { key: "bb9", label: "BB/9", title: "Walks per nine", kind: "fix1", get: pit((c) => per9(P(c).bb, c)), low: true, sample: "ip" },
   { key: "so9", label: "SO/9", title: "Strikeouts per nine", kind: "fix1", get: pit((c) => per9(P(c).so, c)), sample: "ip" },
   { key: "sobb", label: "SO/BB", title: "Strikeouts per walk", kind: "fix2", get: pit((c) => div(n(P(c).so), n(P(c).bb))), sample: "ip" },
-  { key: "pkPct", label: "K%", title: "Strikeouts per batter faced", kind: "pct", get: pit((c) => div(n(P(c).so), bfOf(c))), sample: "ip" },
-  { key: "pbbPct", label: "BB%", title: "Walks per batter faced", kind: "pct", get: pit((c) => div(n(P(c).bb), bfOf(c))), low: true, sample: "ip" },
-  { key: "kbb", label: "K-BB%", title: "Strikeout rate minus walk rate", kind: "pct", get: pit((c) => div(n(P(c).so) - n(P(c).bb), bfOf(c))), sample: "ip" },
-  { key: "pbabip", label: "BABIP", title: "Average allowed on balls in play (estimated from batters faced)", kind: "rate3", get: pit((c) => div(n(P(c).h) - n(P(c).hr), bfOf(c) - n(P(c).so) - n(P(c).hr) - n(P(c).bb) - n(P(c).hbp))), low: true, sample: "ip" },
-  { key: "hereK9", label: "K/9·lg", title: "True-talent strikeouts per nine, translated into this league's era", kind: "fix1", get: (c) => (isPitcher(c) ? pp(c)?.k9 : undefined) },
-  { key: "hereBb9", label: "BB/9·lg", title: "True-talent walks per nine, translated into this league's era", kind: "fix1", get: (c) => (isPitcher(c) ? pp(c)?.bb9 : undefined), low: true },
-  { key: "hereHr9", label: "HR/9·lg", title: "True-talent homers per nine, translated into this league's era", kind: "fix2", get: (c) => (isPitcher(c) ? pp(c)?.hr9 : undefined), low: true },
+  { key: "pkPct", needs: "stats", label: "K%", title: "Strikeouts per batter faced", kind: "pct", get: pit((c) => div(n(P(c).so), bfOf(c))), sample: "ip" },
+  { key: "pbbPct", needs: "stats", label: "BB%", title: "Walks per batter faced", kind: "pct", get: pit((c) => div(n(P(c).bb), bfOf(c))), low: true, sample: "ip" },
+  { key: "kbb", needs: "stats", label: "K-BB%", title: "Strikeout rate minus walk rate", kind: "pct", get: pit((c) => div(n(P(c).so) - n(P(c).bb), bfOf(c))), sample: "ip" },
+  { key: "pbabip", needs: "stats", label: "BABIP", title: "Average allowed on balls in play (estimated from batters faced)", kind: "rate3", get: pit((c) => div(n(P(c).h) - n(P(c).hr), bfOf(c) - n(P(c).so) - n(P(c).hr) - n(P(c).bb) - n(P(c).hbp))), low: true, sample: "ip" },
+  { key: "hereK9", needs: "full", label: "K/9·lg", title: "True-talent strikeouts per nine, translated into this league's era", kind: "fix1", get: (c) => (isPitcher(c) ? pp(c)?.k9 : undefined) },
+  { key: "hereBb9", needs: "full", label: "BB/9·lg", title: "True-talent walks per nine, translated into this league's era", kind: "fix1", get: (c) => (isPitcher(c) ? pp(c)?.bb9 : undefined), low: true },
+  { key: "hereHr9", needs: "full", label: "HR/9·lg", title: "True-talent homers per nine, translated into this league's era", kind: "fix2", get: (c) => (isPitcher(c) ? pp(c)?.hr9 : undefined), low: true },
   // Bio, glove, playing time
   { key: "born", label: "Born", title: "Birthplace", kind: "text", get: (c) => c.bio?.born },
   { key: "ht", label: "Ht", title: "Height (inches)", kind: "int", get: (c) => c.bio?.ht },
@@ -185,7 +186,7 @@ export const COLUMNS: Column[] = [
   { key: "debut", label: "Debut", title: "Debut season", kind: "int", get: (c) => c.bio?.debut },
   { key: "yrsIn", label: "Yr#", title: "Seasons since his debut, counting this one", kind: "int", get: (c) => (c.bio?.debut ? c.year - c.bio.debut + 1 : undefined), low: true },
   { key: "positions", label: "Games by position", title: "Games at each position this season", kind: "text", get: (c) => Object.entries(c.posG).filter(([, g]) => (g ?? 0) > 0).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([p, g]) => `${p} ${g}`).join(" · ") },
-  { key: "fld", label: "Fld R", title: "Fielding runs above average from the real season's fielding (D-090)", kind: "fix1", get: (c) => (c as WebCard).fldRuns },
+  { key: "fld", needs: "stats", label: "Fld R", title: "Fielding runs above average from the real season's fielding (D-090)", kind: "fix1", get: (c) => (c as WebCard).fldRuns },
   { key: "g162", label: "G/162", title: "Games at a 162-game pace", kind: "int", get: (c) => c.g162 },
   { key: "teams", label: "Clubs", title: "Every club he played for that season", kind: "text", get: (c) => c.stints.map((s) => s[0]).join("/") },
   // Scouting grades (20-80)
@@ -210,8 +211,8 @@ export const COLUMNS: Column[] = [
 
 export const COL = new Map(COLUMNS.map((c) => [c.key, c]));
 
-const LEVEL: Record<Scouting, number> = { stats: 0, grades: 1, full: 2 };
-export const visible = (col: Column, s: Scouting) => LEVEL[col.needs ?? "stats"] <= LEVEL[s];
+/** Can a league at scouting level `s` see this column? (the D-129 ladder; unmarked columns are box-score stats) */
+export const visible = (col: { needs?: Scouting }, s: Scouting) => scoutSees(s, col.needs ?? "box");
 
 export interface View {
   id: string;
