@@ -529,3 +529,21 @@ table.t td.est{color:var(--ink3);font-style:italic}
 .title-who .px{color:var(--amber)}
 .title-who .linkish{color:var(--amber);min-height:44px}
 .top nav button.invite.cta{background:var(--amber);color:#1B1D1A}
+/* League seats (invite sheet, draft room) */
+.seatlist{list-style:none;margin:0;padding:0;border:2px solid var(--ink);background:var(--input)}
+.seat{display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--rule);min-height:44px}
+.seat:last-child{border-bottom:0}
+.seat .sw{width:14px;height:22px;border:1.5px solid var(--ink);clip-path:polygon(0 0,100% 50%,0 100%)}
+.seat .who{display:flex;flex-direction:column;min-width:0}
+.seat .who b{font-family:var(--read);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .who small{color:var(--ink3);font-size:12px}
+.seat .tag.k-you{background:var(--amber);color:#1B1D1A;border-color:#1B1D1A}
+.seat .tag.k-friend{background:var(--board);color:var(--chalk);border-color:var(--board)}
+.seat .tag.k-open{color:var(--seam)}
+.seat .tag.k-cpu,.seat .tag.k-device{color:var(--ink3)}
+.seat .stage{font:600 12px var(--read);text-align:right;min-width:92px;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.seat .stage.s-set{color:var(--board)}
+.seat .stage.s-open{color:var(--seam)}
+.seat .bar{display:block;width:80px;height:6px;border:1.5px solid var(--ink);background:var(--paper2)}
+.seat .bar span{display:block;height:100%;background:var(--board)}
+.seat.open{border-left:4px dashed var(--seam)}

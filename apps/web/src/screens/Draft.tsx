@@ -13,6 +13,7 @@ import { parkName } from "../game/parks.js";
 import { clubCards, fits, legality, payroll, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere } from "../game/rules.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
+import { ClubSeats, seats } from "../ui/ClubSeats.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Stepper, money } from "../ui/kit.js";
 import { validateClubName } from "@prime/league";
@@ -141,6 +142,13 @@ export function Draft() {
       {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). You're looking; you can't change it.</div>}
       {mine && <p className="muted" style={{ margin: "6px 0 0" }}>No clock, no deadline. Build at your own pace: sign, drop and swap as often as you like until the season starts. {s.pool.duplicates === "perClub" ? "Rivals can have the same players; you just can't carry one twice." : s.pool.duplicates === "perLeague" ? "Each player can be on one club only." : "Anything goes: even two seasons of one player."}</p>}
 
+      {build && (
+        <details className="explain" open={!!save.online}>
+          <summary>League clubs: {seats(save, g.account?.id).filter((x) => x.kind === "you" || x.kind === "friend" || x.kind === "device").length} run by people, {seats(save, g.account?.id).filter((x) => x.stage === "set").length} rosters set</summary>
+          <ClubSeats save={save} uid={g.account?.id} />
+          {!save.online && <p className="help">Want friends in? Tap <b>Invite friends</b> at the top: the league goes online and each friend takes a CPU club.</p>}
+        </details>
+      )}
       <div className="capbar" style={{ marginTop: 12 }} aria-label="Payroll and playing time">
         <div><div className="k">Payroll</div><div className={`v ${pay > s.economy.cap ? "bad" : ""}`}>{money(pay)}</div><div className="s">of a {money(s.economy.cap)} {s.economy.capType} cap</div></div>
         <div><div className="k">Left</div><div className={`v ${left < 0 ? "bad" : ""}`}>{money(Math.abs(left))}{left < 0 ? " over" : ""}</div><div className="s">{open.length ? `${money(Math.max(0, left) / open.length)} per open spot` : "Roster full"}</div></div>

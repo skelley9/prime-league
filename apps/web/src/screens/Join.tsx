@@ -9,6 +9,7 @@ import { loadProfile } from "../game/profile.js";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
 import { fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publishLeague, pushLeague, saveProfile, signIn, signOut, type Peek } from "../online/cloud.js";
 import { claimClub, openClubs } from "../online/merge.js";
+import { ClubSeats, markInvited } from "../ui/ClubSeats.js";
 import { Seg, Sheet } from "../ui/kit.js";
 
 const PENDING = "pl-pending-join";
@@ -225,6 +226,7 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
           <li>Friends build their own clubs, at their own pace, until you start the season.</li>
           <li>The league keeps working on this device, online or not.</li>
         </ul>
+        <ClubSeats save={s} uid={g.account?.id} compact />
         {s.phase !== "build" && <div className="note warn">This league's season has started, so friends can follow along but can't take a club until the next season.</div>}
         {err && <div className="note err" role="alert">{err}</div>}
         <div className="row"><button className="btn go big" disabled={busy} onClick={async () => {
@@ -237,7 +239,7 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
   );
   const code = s.online.code, link = inviteLink(code);
   const open = openClubs(s).length;
-  const copy = async (t: string, what: string) => { try { await navigator.clipboard.writeText(t); g.toast(`${what} copied.`); } catch { g.toast("Couldn't copy: press and hold to select it."); } };
+  const copy = async (t: string, what: string) => { try { await navigator.clipboard.writeText(t); markInvited(s.id); g.toast(`${what} copied. Send it to a friend.`); } catch { g.toast("Couldn't copy: press and hold to select it."); } };
   const text = `Join my baseball league "${s.name}" on Pennant Chase. Draft any player-season since 1871 and play a full season. Code ${code}: ${link}`;
   return (
     <Sheet title="Invite friends" onClose={onClose}>
@@ -248,11 +250,12 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
           <div className="muted small">{open ? `${open} club${open === 1 ? "" : "s"} still open` : "Every club has a manager"}</div>
         </div>
         <div className="row">
-          {typeof navigator.share === "function" && <button className="btn go big" onClick={() => navigator.share({ title: s.name, text, url: link }).catch(() => {})}>Share the invite</button>}
+          {typeof navigator.share === "function" && <button className="btn go big" onClick={() => navigator.share({ title: s.name, text, url: link }).then(() => markInvited(s.id)).catch(() => {})}>Share the invite</button>}
           <button className={`btn ${typeof navigator.share === "function" ? "" : "go big"}`} onClick={() => copy(link, "Link")}>Copy the link</button>
           <button className="btn" onClick={() => copy(code, "Code")}>Copy the code</button>
         </div>
         <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" style={{ fontFamily: "var(--mono)", fontSize: 13 }} />
+        <ClubSeats save={s} uid={g.account?.id} />
         <p className="help">Friends open the link (or tap Join and type the code), sign in with their email, and pick a club. {s.phase === "build" ? "Start the season when everyone's ready; anyone still building gets their open spots auto-filled." : "Clubs open up again before the next season."}</p>
       </div>
     </Sheet>
