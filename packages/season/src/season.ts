@@ -63,6 +63,10 @@ export interface GameSummary {
   lp: string | null;
   sv: string | null;
   seed: string;
+  /** Starting pitchers' card ids, [away, home] (absent in older saves). */
+  sp?: [string, string];
+  /** Runs by inning, [away, home]; a home half not batted is left off (absent in older saves). */
+  ls?: [number[], number[]];
 }
 
 export type BatTotals = Omit<BatLine, "id"> & { G: number; GS: number };
@@ -208,6 +212,7 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
       const sum: GameSummary = {
         day, away: st.clubs[g.away]!, home: st.clubs[g.home]!, awayRuns: r.away.runs, homeRuns: r.home.runs, innings: r.innings,
         wp: r.winningPitcher, lp: r.losingPitcher, sv: r.savePitcher, seed,
+        sp: [away.startingPitcher.id, home.startingPitcher.id], ls: [r.away.lineScore.filter(Number.isFinite), r.home.lineScore.filter(Number.isFinite)],
       };
       st.games.push(sum);
       opts.onGame?.(sum, r);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card, Pos } from "@prime/draft";
 import { SPLIT_KEYS, type LeagueContext } from "@prime/engine";
-import { BAT_SPLIT_KEYS, PIT_SPLIT_KEYS, monthOf, cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
+import { BAT_SPLIT_KEYS, clubRecords, PIT_SPLIT_KEYS, monthOf, cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
 
 const BASE = [0.23, 0.085, 0.011, 0.14, 0.045, 0.005, 0.035, 0.449];
 const CTX: LeagueContext = {
@@ -278,5 +278,19 @@ describe("season splits (D-130)", () => {
     expect(monthOf(0)).toBe(0);
     expect(monthOf(30)).toBe(1);
     expect(monthOf(400)).toBe(5);
+
+    // Record splits (D-134): each family of rows covers every game once.
+    const hand = new Map(clubs.flatMap((c) => c.roster.map((k) => [k.id, k.throws] as const)));
+    for (const sd of st.standings) {
+      const { rows, path } = clubRecords(st.games, sd.club, { handOf: (id) => hand.get(cardIdOf(id)) ?? hand.get(id) });
+      const by = (g: string) => rows.filter((r) => r.group === g);
+      const games = (rs: { w: number; l: number; t: number }[]) => rs.reduce((a, r) => a + r.w + r.l + r.t, 0);
+      const all = rows.find((r) => r.key === "all")!;
+      expect([all.w, all.l, all.rs, all.ra]).toEqual([sd.w, sd.l, sd.rs, sd.ra]);
+      for (const g of ["site", "hand", "month", "opp"]) expect(games(by(g))).toBe(games([all]));
+      expect(games(rows.filter((r) => ["lead6", "trail6", "tied6"].includes(r.key)))).toBe(games([all]));
+      expect(path.games.length).toBe(games([all]));
+      expect(path.longestW).toBeGreaterThan(0);
+    }
   });
 });

@@ -2,6 +2,7 @@
  * My club: the roster with this season's stats and how much of each player's
  * real playing time is used, plus lineup, rotation and bullpen moves.
  */
+import { RecordSplits } from "../ui/Record.js";
 import { useMemo, useState } from "react";
 import { isPitcher, outsBudget, paBudget, type Card } from "@prime/draft";
 import { table } from "@prime/season";
@@ -36,6 +37,7 @@ export function Club() {
   const canMove = runs(save, club, g.account?.id) && save.phase !== "done";
   const rec = reg ? table(reg).find((r) => r.club === club.id) : undefined;
   const cards = clubCards(club, pool);
+  const names = useMemo(() => Object.fromEntries(save.clubs.map((c) => [c.id, c.name])), [save.clubs]);
   // Share of the schedule played: the on-pace tick on each playing-time meter.
   const pace = rec && s.season.games > 0 ? Math.min(1, (rec.w + rec.l) / s.season.games) : 0;
 
@@ -112,6 +114,7 @@ export function Club() {
           </section>
         );
       })}
+      {reg && <RecordSplits st={reg} club={club.id} pool={pool} names={names} />}
       <Gate save={save} st={reg} club={club} rec={rec} />
       {st?.splits && (
         <section style={{ marginTop: 16 }}>

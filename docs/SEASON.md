@@ -191,6 +191,17 @@ month (a real calendar from April 1). Every group adds up to the season line
 (tested). The web app shows them on each player's season page, the club page
 and the Stats screen's Splits table.
 
+
+## Record splits (D-134)
+
+Each game summary keeps its starting pitchers and line score (`sp`, `ls`), so
+`clubRecords` (`packages/season/src/records.ts`) can cut a club's record:
+home and away, by the opposing starter's hand, one-run games, 2+ runs, blowouts,
+extra innings, low- and high-scoring games, who scored first, the score after
+six innings, by month and by opponent, each with the Pythagorean record. Each
+group of rows covers every game once (tested). The club page shows it with a
+season-path chart: games over .500, with each game's margin as a bar.
+
 ## Checks
 
 - Unit tests (`packages/season/test`): schedule balance for 4, 7 and 12 clubs;

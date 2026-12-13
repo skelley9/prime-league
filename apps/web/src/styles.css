@@ -581,3 +581,7 @@ table.splits td.topsc .bar[data-dir=bad]{background:var(--seam)}
 /* Park builder seat swatches (D-132) */
 .cswatch{width:44px;height:44px;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--shadow);cursor:pointer;padding:0}
 .cswatch[aria-checked=true]{outline:3px solid var(--amber);outline-offset:2px}
+/* Record splits (D-134) */
+table.record td.wpct{position:relative;min-width:4.5em}
+table.record td.wpct .bar{position:absolute;left:0;bottom:2px;height:3px;background:var(--seam);opacity:.6}
+table.record td.wpct .bar[data-dir=good]{background:var(--good)}
