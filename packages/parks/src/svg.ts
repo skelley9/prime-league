@@ -31,6 +31,12 @@ export interface FieldSvgOptions {
   orient?: number;
   /** The league's custom-park limit, for the scoreboard's numbers. */
   limit?: ParkLimit;
+  /**
+   * Fix the picture's height-to-width ratio (the builder uses 0.88): the
+   * neighborhood grows to fill it, so moving a fence never resizes the
+   * picture and the page doesn't jump.
+   */
+  aspect?: number;
 }
 
 export const PALETTE = {
@@ -133,7 +139,13 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const ext = ring(walkOut);
   const xs = ext.map((q) => q[0]), ys = ext.map((q) => q[1]);
   const pad = 54 + (p.altitude >= 3000 ? 26 : 0);
-  const minX = Math.min(...xs) - pad, maxX = Math.max(...xs) + pad, minY = Math.min(...ys) - pad, maxY = Math.max(...ys) + pad;
+  let minX = Math.min(...xs) - pad, maxX = Math.max(...xs) + pad, minY = Math.min(...ys) - pad, maxY = Math.max(...ys) + pad;
+  if (opts.aspect && opts.aspect > 0) {
+    // Grow the short side, centered, to the fixed ratio.
+    const w0 = maxX - minX, h0 = maxY - minY;
+    if (h0 / w0 < opts.aspect) { const grow = (w0 * opts.aspect - h0) / 2; minY -= grow; maxY += grow; }
+    else { const grow = (h0 / opts.aspect - w0) / 2; minX -= grow; maxX += grow; }
+  }
   const vw = maxX - minX, vh = maxY - minY;
   const height = Math.round((width * vh) / vw);
 

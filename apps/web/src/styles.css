@@ -224,10 +224,20 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 
 /* --- Park builder --- */
-.pb{display:grid;gap:18px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);padding:16px 0}
-@media(max-width:900px){.pb{grid-template-columns:minmax(0,1fr)}}
+.pb{display:grid;gap:18px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"view controls" "why controls";align-items:start;padding:16px 0}
+.pb-view{grid-area:view}.pb-controls{grid-area:controls}.pb-why{grid-area:why}
+/* A fixed frame: fences and walls redraw inside it, so nothing below moves (the page used to jump). */
+.pb-view .fieldview{aspect-ratio:1/0.88}
+@media(max-width:900px){
+.pb{display:flex;flex-direction:column}
+.pb-view{display:contents}
+.pb-controls{order:4}.pb-why{order:5}
+/* Phones: the park stays in view while you drag a slider. */
+.pb-view .fieldview{position:sticky;top:0;z-index:6;width:min(100%,calc(40vh / 0.88));align-self:center}
+}
 .fieldview{position:relative;border:2px solid #000;box-shadow:5px 5px 0 var(--shadow);overflow:hidden;background:#0d1714}
 .fieldview svg{display:block;width:100%;height:auto}
+.pb-view .fieldview svg{height:100%}
 .fx{display:grid;grid-template-columns:3.4em 3.6em minmax(0,1fr);gap:4px 10px;align-items:center}
 .fx .k{font:400 13px var(--pixel);text-transform:uppercase}
 .fx .v{font:28px/1 var(--vt);color:var(--amber);text-align:right}
