@@ -36,34 +36,87 @@ export function isRealClubName(name: string): boolean {
   return REAL_NICKNAMES.some((r) => n === r || n.endsWith(` ${r}`));
 }
 
-const PLACES = [
-  "Harbor City", "Riverbend", "Lakeshore", "Iron Hill", "Copper Falls", "Union Station", "Prairie", "Bay Ridge", "Granite",
-  "Elm Street", "Northside", "Southpaw", "Twin Rivers", "Foundry", "Lamplight", "Cedar Grove", "Westfield", "Brickyard",
-  "Bluff City", "Steamtown", "Mill Creek", "Ferry Point", "Ashland", "Pine Barrens", "Kettle Hill", "Signal Hill",
-];
-const NICKNAMES = [
-  "Lamplighters", "Ironmen", "Pennants", "Hot Stoves", "Night Owls", "Bandboxes", "Barnstormers", "Ballhawks",
-  "Spitballers", "Knucklers", "Sluggers", "Fungo Kings", "Shoebox Boys", "Scorekeepers", "Rail Splitters", "Steamers",
-  "Haymakers", "Foghorns", "Grinders", "Railbirds", "Firemen", "Bleacher Bums", "Sandlotters", "Woodchoppers", "Box Scorers",
+/**
+ * Town and nickname pairs that belong together: the nickname is what the town
+ * is known for (a foundry town's Ironmen, a harbor's Foghorns), not a random
+ * draw. Used when a club has no home town yet, and for CPU clubs.
+ */
+const PAIRS: [string, string][] = [
+  ["Harbor City", "Foghorns"], ["Lakeshore", "Gulls"], ["Iron Hill", "Miners"], ["Copper Falls", "Prospectors"],
+  ["Union Station", "Conductors"], ["Dry Creek", "Twisters"], ["Bay Ridge", "Ferrymen"], ["Granite City", "Stonecutters"],
+  ["Northside", "Streetcars"], ["Twin Rivers", "Rafters"], ["Foundry Row", "Ironmen"], ["Gaslight Hill", "Lamplighters"],
+  ["Cedar Grove", "Woodchoppers"], ["Westfield", "Haymakers"], ["Brickyard", "Masons"], ["Bluff City", "Riverboats"],
+  ["Steamtown", "Engineers"], ["Mill Creek", "Millers"], ["Kettle Hill", "Boilermakers"], ["Signal Hill", "Signalmen"],
+  ["Riverbend", "Paddlers"], ["Salt Flats", "Speedsters"], ["Cannery Row", "Sardines"], ["Coal Valley", "Diggers"],
+  ["Silver Lake", "Anglers"], ["Thunder Ridge", "Bolts"], ["Pine Hollow", "Owls"], ["Lighthouse Point", "Keepers"],
+  ["Wheatland", "Harvesters"], ["Canal Street", "Lockkeepers"], ["Red Rock", "Roadrunners"], ["Hollow Creek", "Bullfrogs"],
 ];
 
-/** A few original club names for the name box, seeded so a reroll changes them. */
-export function suggestClubNames(seed: string, n = 4, taken: string[] = []): string[] {
+/** Nicknames that suit any town: old ballpark words. */
+const ANYWHERE = [
+  "Barnstormers", "Night Owls", "Ballhawks", "Haymakers", "Sandlotters", "Fireflies", "Hot Stoves", "Lamplighters",
+  "Bleacher Bums", "Knucklers", "Spitballers", "Fungo Kings", "Sluggers", "Railbirds", "Grinders", "Scorekeepers",
+];
+
+/** What a home town's climate and altitude suggest (the place data has all four). */
+export interface HomeHint { town: string; elev?: number; temp?: number; humidity?: number; windMph?: number }
+
+function fitting(h: HomeHint): string[] {
+  const out: string[] = [];
+  if ((h.elev ?? 0) >= 4000) out.push("Summits", "Peaks", "Altitude");
+  if ((h.temp ?? 72) >= 82) out.push("Scorchers", "Dust Devils", "Sidewinders");
+  if ((h.temp ?? 72) <= 64) out.push("Fog Cutters", "Icebreakers", "Frost");
+  if ((h.windMph ?? 0) >= 11) out.push("Gales", "Windjammers", "Twisters");
+  if ((h.humidity ?? 0) >= 75) out.push("Steamers", "Mosquitoes");
+  return out;
+}
+
+const KNOWN_NICKS = [...PAIRS.map(([, k]) => k), ...ANYWHERE, ...fitting({ town: "", elev: 9999, temp: 99, windMph: 99, humidity: 99 }), ...fitting({ town: "", temp: 0 })];
+
+/** A club name's nickname: a known one, even of two words ("Bleacher Bums"), else the last word. */
+export function nicknameOf(name: string): string {
+  const n = name.trim();
+  const known = KNOWN_NICKS.filter((k) => fold(n).endsWith(` ${fold(k)}`) || fold(n) === fold(k)).sort((a, b) => b.length - a.length)[0];
+  if (known) return n.slice(n.length - known.length);
+  return n.split(/\s+/).slice(-1)[0] ?? n;
+}
+const nickOf = nicknameOf;
+
+/**
+ * A few club names for the name box, seeded so a reroll changes them. With a
+ * home town, each is that town plus a nickname that fits it (its altitude and
+ * game-time weather first, then classic ballpark words). Without one, they are
+ * matched town-and-nickname pairs. No two clubs in `taken` share a town or a
+ * nickname while the lists last.
+ */
+export function suggestClubNames(seed: string, n = 4, taken: string[] = [], home?: HomeHint): string[] {
   const rng = new Rng(`names:${seed}`);
-  const out = new Set<string>();
   const used = new Set(taken.map(fold));
-  // A league reads better when no two clubs share a town or a nickname
-  // ("Kettle Hill Ironmen" and "Kettle Hill Bleacher Bums"): avoid both while
-  // the word lists last, then allow repeats rather than come up short.
-  const towns = new Set<string>(), nicks = new Set<string>();
-  for (const t of taken) for (const p of PLACES) if (fold(t).startsWith(`${fold(p)} `)) { towns.add(p); nicks.add(t.slice(p.length + 1)); }
-  for (let tries = 0; out.size < n && tries < 400; tries++) {
-    const town = PLACES[Math.floor(rng.next() * PLACES.length)]!, nick = NICKNAMES[Math.floor(rng.next() * NICKNAMES.length)]!;
-    const fresh = tries < 300 ? !towns.has(town) && !nicks.has(nick) : true;
-    const name = `${town} ${nick}`;
-    if (fresh && !used.has(fold(name)) && !isRealClubName(name)) { out.add(name); towns.add(town); nicks.add(nick); }
+  const nicks = new Set(taken.map((t) => fold(nickOf(t))));
+  const towns = new Set<string>();
+  for (const t of taken) for (const [town] of PAIRS) if (fold(t).startsWith(`${fold(town)} `)) towns.add(town);
+  const shuffle = <T,>(xs: T[]) => xs.map((x) => ({ x, k: rng.next() })).sort((a, b) => a.k - b.k).map((o) => o.x);
+  const out: string[] = [];
+  const ok = (name: string, nick: string) => name.length <= 32 && !used.has(fold(name)) && !nicks.has(fold(nick)) && !isRealClubName(name) && !out.includes(name);
+  if (home?.town) {
+    const town = home.town.trim();
+    for (const nick of [...shuffle(fitting(home)), ...shuffle(ANYWHERE), ...shuffle(PAIRS.map(([, k]) => k))]) {
+      if (out.length >= n) break;
+      const name = `${town} ${nick}`;
+      if (ok(name, nick)) out.push(name);
+    }
+    if (out.length) return out;
   }
-  return [...out];
+  for (const pass of [0, 1]) {
+    for (const [town, nick] of shuffle(PAIRS)) {
+      if (out.length >= n) break;
+      const name = `${town} ${nick}`;
+      if (pass === 0 ? ok(name, nick) && !towns.has(town) : !used.has(fold(name)) && !out.includes(name)) { out.push(name); towns.add(town); }
+    }
+  }
+  // A league bigger than the list: number the extra clubs rather than come up short.
+  for (let i = 2; out.length < n; i++) out.push(`${PAIRS[i % PAIRS.length]![0]} ${PAIRS[i % PAIRS.length]![1]} ${i}`.slice(0, 32));
+  return out;
 }
 
 export function validateClubName(name: string, others: string[] = []): string | null {

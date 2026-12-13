@@ -4,7 +4,7 @@
  * settings mean, with every setting a tap away and problems fixed in one tap.
  */
 import { useMemo, useState } from "react";
-import { applyFix, changedFrom, consequences, fromPreset, FIELDS, PRESETS, SECTIONS, setPath, suggestClubNames, validate, validateClubName, type LeagueSettings } from "@prime/league";
+import { applyFix, changedFrom, consequences, fromPreset, FIELDS, PRESETS, SECTIONS, setPath, suggestClubNames, nicknameOf, validate, validateClubName, type LeagueSettings } from "@prime/league";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, newLeague } from "../game/league.js";
 import { loadProfile, takeTemplate } from "../game/profile.js";
@@ -15,8 +15,6 @@ import type { ParkChoice, Place } from "../game/model.js";
 
 interface Person { manager: string; club: string; color?: number; home?: Place; park?: ParkChoice; /** The person typed the club name, so picking a town doesn't rename it. */ typed?: boolean }
 
-/** The club's nickname: its last word ("Dayton Dynamos" -> "Dynamos"). */
-const nickname = (club: string) => club.trim().split(/\s+/).slice(-1)[0] ?? club;
 /** A town's name as a club's first word(s): "Near Topeka" and "Beverly Hills 90210" lose the extras. */
 const townWord = (p: Place) => p.name.replace(/^Near /, "").replace(/\s+\d{5}$/, "").trim();
 
@@ -110,11 +108,12 @@ export function NewLeague() {
                 </div>
                 {peopleErr[i] && <div className="note err">{peopleErr[i]}</div>}
                 <HomeFields id={`h${i}`} home={p.home} park={p.park ?? { kind: "neutral" }} customParks={s.parks.customParks && s.parks.home !== "neutral"}
-                  onHome={(home) => edit(i, { home, club: home && !p.typed ? `${townWord(home)} ${nickname(p.club)}`.slice(0, 32) : p.club })}
+                  onHome={(home) => edit(i, { home, club: home && !p.typed ? `${townWord(home)} ${nicknameOf(p.club)}`.slice(0, 32) : p.club })}
                   onPark={(park) => edit(i, { park })} />
                 {s.parks.home === "neutral" && p.park && p.park.kind !== "neutral" && <p className="help" style={{ margin: 0 }}>This format plays every game in a neutral park; change Home parks under Parks on the last step to use yours.</p>}
                 <div className="row">
-                  {suggestClubNames(`${i}:${p.club}`, 3, people.map((q) => q.club)).map((n) => <button key={n} className="chip" onClick={() => edit(i, { club: p.home && !p.typed ? `${townWord(p.home)} ${nickname(n)}`.slice(0, 32) : n, typed: false })}>{n}</button>)}
+                  <span className="muted small">Ideas{p.home ? ` for ${townWord(p.home)}` : ""}:</span>
+                  {suggestClubNames(`${i}:${p.club}`, 3, people.filter((_, j) => j !== i).map((q) => q.club).concat(p.club), p.home ? { town: townWord(p.home), elev: p.home.elev, temp: p.home.temp, humidity: p.home.humidity, windMph: p.home.windMph } : undefined).map((n) => <button key={n} className="chip" onClick={() => edit(i, { club: n, typed: false })}>{n}</button>)}
                   {people.length > 1 && <button className="btn small warn" onClick={() => setPeople(people.filter((_, j) => j !== i))}>Remove</button>}
                 </div>
               </div>
