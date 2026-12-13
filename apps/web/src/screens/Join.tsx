@@ -169,7 +169,7 @@ export function SignIn({ why }: { why?: string }) {
     }}>
       {why && <p style={{ margin: 0 }}>{why}</p>}
       <Seg label="New or returning" value={mode} onChange={(m) => { setMode(m); setErr(null); }} options={[{ value: "new", label: "Create an account" }, { value: "back", label: "I have an account" }]} />
-      {mode === "new" && <label className="field"><span>Manager name (friends see this)</span><input maxLength={40} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} placeholder="Skip" /></label>}
+      {mode === "new" && <label className="field"><span>Manager name (friends see this)</span><input maxLength={40} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name or a nickname" /></label>}
       <label className="field"><span>Email</span><input type="email" required autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
       <label className="field"><span>Password{mode === "new" ? " (6 or more characters)" : ""}</span><input type="password" required minLength={6} autoComplete={mode === "new" ? "new-password" : "current-password"} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
       <div className="row"><button className="btn go big" disabled={busy || !ok}>{busy ? "One moment…" : mode === "new" ? "Create my account" : "Sign in"}</button></div>
