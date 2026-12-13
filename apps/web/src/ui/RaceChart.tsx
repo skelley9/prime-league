@@ -36,7 +36,7 @@ export function RaceChart({ games, clubs, mine }: { games: GameSummary[]; clubs:
 
   // End labels, nudged apart so they never sit on top of each other.
   const ends = clubs.map((c) => ({ c, v: diff.get(c.id) ?? 0, y: y(diff.get(c.id) ?? 0) })).sort((a, b) => a.y - b.y);
-  const gap = 12;
+  const gap = Math.min(12, (H - T - B) / Math.max(1, clubs.length - 1));
   for (let i = 1; i < ends.length; i++) ends[i]!.y = Math.max(ends[i]!.y, ends[i - 1]!.y + gap);
   const over = ends.length ? ends[ends.length - 1]!.y - (H - B) : 0;
   if (over > 0) for (const e of ends) e.y -= over;
