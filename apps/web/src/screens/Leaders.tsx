@@ -14,8 +14,9 @@ import { StatTable, type StatCol } from "../ui/StatTable.js";
 import { RecordBook } from "../ui/RecordBook.js";
 import { seasonRecord } from "../game/history.js";
 import { managerRace } from "../game/stats.js";
+import { splitRows, type SplitRow } from "../ui/Splits.js";
 
-type Tab = "leaders" | "bat" | "pit" | "teams" | "awards" | "book";
+type Tab = "leaders" | "bat" | "pit" | "splits" | "teams" | "awards" | "book";
 const r3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
 const f1 = (x: number) => x.toFixed(1), f2 = (x: number) => x.toFixed(2), pct = (x: number) => `${(x * 100).toFixed(1)}`;
 const sgn = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}`;
@@ -30,6 +31,7 @@ export function Leaders() {
   const [tab, setTab] = useState<Tab>("leaders");
   const [club, setClub] = useState("all");
   const [qual, setQual] = useState(false);
+  const [splitPit, setSplitPit] = useState<"bat" | "pit">("bat");
   const [card, setCard] = useState<Card | null>(null);
   const [season, setSeason] = useState<{ card: Card; who: string } | null>(null);
   const st = which === "post" && save.post ? save.post.state : save.season;
@@ -62,15 +64,16 @@ export function Leaders() {
       </div>
       <p className="help">{st.games.length.toLocaleString("en-US")} games · league {r3(a.lg.avg)}/{r3(a.lg.obp)}/{r3(a.lg.slg)}, {f2(a.lg.era)} ERA, {f2((a.lg.runs / Math.max(1, st.games.length)) / 2)} runs per team game · {f1(a.lg.rpw)} runs per win. All analytics are measured against this league and its parks; see <i>How the numbers work</i> below.</p>
       <div className="viewtabs" role="tablist" aria-label="Stats" style={{ marginTop: 8 }}>
-        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["teams", "Clubs"], ["awards", "Award races"], ["book", "Record book"]] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
+        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["splits", "Splits"], ["teams", "Clubs"], ["awards", "Award races"], ["book", "Record book"]] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
       </div>
-      {(tab === "bat" || tab === "pit") && (
+      {(tab === "bat" || tab === "pit" || tab === "splits") && (
         <div className="row" style={{ margin: "10px 0" }}>
           <select aria-label="Club" value={club} onChange={(e) => setClub(e.target.value)} style={{ width: "auto", maxWidth: 260 }}>
             <option value="all">Every club</option>
             {save.clubs.map((c) => <option key={c.id} value={c.id}>{c.human ? "★ " : ""}{c.name}</option>)}
           </select>
-          <label className="check"><input type="checkbox" checked={qual} onChange={(e) => setQual(e.target.checked)} />Qualified only ({tab === "bat" ? `${Math.round(a.lg.qPa)} PA` : `${Math.round(a.lg.qOuts / 3)} IP`})</label>
+          <label className="check"><input type="checkbox" checked={qual} onChange={(e) => setQual(e.target.checked)} />Qualified only ({tab === "bat" || (tab === "splits" && splitPit === "bat") ? `${Math.round(a.lg.qPa)} PA` : `${Math.round(a.lg.qOuts / 3)} IP`})</label>
+          {tab === "splits" && <Seg label="Splits for" value={splitPit} onChange={setSplitPit} options={[{ value: "bat", label: "Hitters" }, { value: "pit", label: "Pitchers" }]} />}
         </div>
       )}
       {tab === "leaders" && <LeaderBoards a={a} who={who} human={human} onOpen={open} />}
@@ -82,6 +85,19 @@ export function Leaders() {
         <StatTable<PitRow> rows={inClub(a.pit).filter((r) => !qual || r.t.outs >= a.lg.qOuts)} cols={PIT_COLS} name={(r) => who(r.id, r.card)} rowKey={(r) => r.id}
           rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "war", dir: "desc" }} onRow={(r) => r.card && setSeason({ card: r.card, who: r.id })} caption="Pitching" />
       )}
+      {tab === "splits" && (st.splits ? (() => {
+        const pit = splitPit === "pit";
+        const qualified = new Set((pit ? a.pit.filter((r) => r.t.outs >= a.lg.qOuts) : a.bat.filter((r) => r.t.PA >= a.lg.qPa)).map((r) => r.id));
+        const rows = inClub(splitRows(st.splits, pit)).filter((r) => !qual || qualified.has(r.id));
+        const cardOf = (id: string) => pool.byId.get(id.slice(0, id.indexOf("@")));
+        return (
+          <>
+            <StatTable<SplitRow> rows={rows} cols={pit ? SPLIT_PIT_COLS : SPLIT_BAT_COLS} name={(r) => who(r.id, cardOf(r.id))} rowKey={(r) => r.id}
+              rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "pa", dir: "desc" }} onRow={(r) => { const c = cardOf(r.id); if (c) setSeason({ card: c, who: r.id }); }} caption={pit ? "Pitching splits" : "Batting splits"} />
+            <p className="help">{pit ? "OPS against: what batters hit off him, lower is better, by the side they hit from. Home and away ERA need 5 innings." : "OPS by the pitcher's hand, with runners in scoring position (a runner on second or third), late and close (7th inning on, within a run), and home and away."} A rate needs 20 {pit ? "batters" : "PA"} in that split. Tap a player for every split.</p>
+          </>
+        );
+      })() : <p className="muted">Splits are kept from the next game played.</p>)}
       {tab === "teams" && (
         <StatTable<TeamRow> rows={a.teams} cols={TEAM_COLS} name={(r) => clubName(r.club)?.name ?? r.club} rowKey={(r) => r.club}
           rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "pct", dir: "desc" }} caption="Clubs" />
@@ -105,6 +121,33 @@ export function Leaders() {
     </div>
   );
 }
+
+const SPLIT_BAT_COLS: StatCol<SplitRow>[] = [
+  { key: "pa", label: "PA", get: (r) => r.pa },
+  { key: "paL", label: "PA vL", title: "Plate appearances against left-handed pitchers", get: (r) => r.paL },
+  { key: "opsL", label: "OPS vL", title: "OPS against left-handed pitchers", get: (r) => r.opsL, fmt: r3 },
+  { key: "paR", label: "PA vR", get: (r) => r.paR },
+  { key: "opsR", label: "OPS vR", title: "OPS against right-handed pitchers", get: (r) => r.opsR, fmt: r3 },
+  { key: "gap", label: "L−R", title: "OPS against lefties minus against righties", get: (r) => r.gap, fmt: (v) => (v >= 0 ? "+" : "−") + r3(Math.abs(v)) },
+  { key: "paS", label: "PA RISP", get: (r) => r.paS },
+  { key: "avgS", label: "AVG RISP", title: "Batting average with a runner on second or third", get: (r) => r.avgS, fmt: r3 },
+  { key: "opsS", label: "OPS RISP", get: (r) => r.opsS, fmt: r3 },
+  { key: "opsC", label: "OPS L&C", title: "OPS late and close: 7th inning on, within a run", get: (r) => r.opsC, fmt: r3 },
+  { key: "opsHome", label: "OPS Home", get: (r) => r.opsHome, fmt: r3 },
+  { key: "opsAway", label: "OPS Away", get: (r) => r.opsAway, fmt: r3 },
+];
+const SPLIT_PIT_COLS: StatCol<SplitRow>[] = [
+  { key: "pa", label: "BF", get: (r) => r.pa },
+  { key: "paL", label: "BF vL", title: "Batters faced hitting left-handed", get: (r) => r.paL },
+  { key: "opsL", label: "OPS vL", title: "OPS against him by left-handed batters", get: (r) => r.opsL, fmt: r3, low: true },
+  { key: "paR", label: "BF vR", get: (r) => r.paR },
+  { key: "opsR", label: "OPS vR", title: "OPS against him by right-handed batters", get: (r) => r.opsR, fmt: r3, low: true },
+  { key: "gap", label: "L−R", title: "OPS by lefties minus by righties", get: (r) => r.gap, fmt: (v) => (v >= 0 ? "+" : "−") + r3(Math.abs(v)) },
+  { key: "opsS", label: "OPS RISP", title: "OPS against with a runner on second or third", get: (r) => r.opsS, fmt: r3, low: true },
+  { key: "opsC", label: "OPS L&C", title: "OPS against late and close", get: (r) => r.opsC, fmt: r3, low: true },
+  { key: "eraHome", label: "ERA Home", get: (r) => r.eraHome, fmt: f2, low: true },
+  { key: "eraAway", label: "ERA Away", get: (r) => r.eraAway, fmt: f2, low: true },
+];
 
 const BAT_COLS: StatCol<BatRow>[] = [
   { key: "pos", label: "Pos", get: (r) => r.pos, left: true },

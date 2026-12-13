@@ -194,10 +194,26 @@ export interface GameInput {
   config?: Partial<EngineConfig>;
   seed: string | number;
   recordPlayByPlay?: boolean;
+  /** Count situational splits on each line (D-130). */
+  recordSplits?: boolean;
 }
+
+/**
+ * Situational splits counted plate appearance by plate appearance (D-130),
+ * when the game is asked for them (`recordSplits`). One flat array per line:
+ * situation `SPLIT_SITS[s]`, stat `SPLIT_KEYS[k]` at index s * SPLIT_KEYS.length + k.
+ * Situations: "L"/"R" the pitcher's hand (for a batter) or the side the batter
+ * hit from (for a pitcher), "E" bases empty, "O" men on, "S" runners in scoring
+ * position, "C" late and close (7th inning on, within a run).
+ */
+export const SPLIT_KEYS = ["PA", "AB", "H", "2B", "3B", "HR", "BB", "HBP", "SO", "SF", "RBI"] as const;
+export const SPLIT_SITS = ["L", "R", "E", "O", "S", "C"] as const;
+/** Splits by situation, each an array in `SPLIT_KEYS` order. */
+export type SplitSet = Partial<Record<(typeof SPLIT_SITS)[number], number[]>>;
 
 export interface BatLine {
   id: string;
+  sp?: number[];
   /** Batting-order spot (0-8) and how he entered, for box scores (D-105). */
   slot?: number;
   sub?: "PH" | "PR" | "DEF";
@@ -222,6 +238,7 @@ export interface BatLine {
 
 export interface PitLine {
   id: string;
+  sp?: number[];
   BF: number;
   outs: number;
   H: number;

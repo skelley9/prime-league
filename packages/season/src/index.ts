@@ -3,3 +3,4 @@ export { MAX_OUTS_162, MAX_PA_162, outsBudget, PA_PER_GAME, paBudget, pitcherAva
 export * from "./manager.js";
 export * from "./season.js";
 export * from "./injury.js";
+export * from "./splits.js";

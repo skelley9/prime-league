@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card, Pos } from "@prime/draft";
-import type { LeagueContext } from "@prime/engine";
-import { cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
+import { SPLIT_KEYS, type LeagueContext } from "@prime/engine";
+import { BAT_SPLIT_KEYS, PIT_SPLIT_KEYS, monthOf, cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
 
 const BASE = [0.23, 0.085, 0.011, 0.14, 0.045, 0.005, 0.035, 0.449];
 const CTX: LeagueContext = {
@@ -238,5 +238,45 @@ describe("injuries (D-113)", () => {
     const unexplained = seen.filter((x) => { const [id, d] = x.split("|"); return !day.log.some(([dd, , n]) => dd === Number(d) && n.startsWith(`${cardIdOf(id!)} plays hurt`)); });
     expect(unexplained).toEqual([]);
     expect(seen.length).toBeLessThan(5);
+  });
+});
+
+describe("season splits (D-130)", () => {
+  it("every split adds up to the season line, and the box scores stay small", () => {
+    const lefty = (c: Card): Card => ({ ...c, throws: "L", bats: "L" });
+    const clubs = [club("A"), club("B"), club("C"), club("D")].map((c, i) => ({ ...c, roster: c.roster.map((k, j) => (j % 3 === i % 3 ? lefty(k) : k)) }));
+    const st = createSeason({ clubs, settings: SETTINGS, seed: 21 });
+    let leaked = 0;
+    simDays(st, { clubs, context: CTX, days: Infinity, onGame: (_g, r) => { for (const b of [r.away, r.home]) for (const l of [...b.batting, ...b.pitching]) if (l.sp) leaked++; } });
+    expect(leaked).toBe(0);
+    const PA = SPLIT_KEYS.indexOf("PA"), H = SPLIT_KEYS.indexOf("H"), HR = SPLIT_KEYS.indexOf("HR");
+    const sum = (a: (number[] | null | undefined)[], i: number) => a.reduce((s, x) => s + (x?.[i] ?? 0), 0);
+    let checked = 0;
+    for (const [id, t] of Object.entries(st.bat)) {
+      const s = st.splits![id]!.bat!;
+      for (const i of [PA, H, HR]) {
+        const k = SPLIT_KEYS[i]!;
+        expect(sum([s.sp.L, s.sp.R], i)).toBe(t[k]);
+        expect(sum([s.sp.E, s.sp.O], i)).toBe(t[k]);
+      }
+      const bi = (k: (typeof BAT_SPLIT_KEYS)[number]) => BAT_SPLIT_KEYS.indexOf(k);
+      for (const k of ["G", "PA", "H", "HR", "RBI", "SB"] as const) {
+        expect(sum([s.home, s.away], bi(k))).toBe(t[k]);
+        expect(sum(s.month, bi(k))).toBe(t[k]);
+      }
+      checked++;
+    }
+    for (const [id, t] of Object.entries(st.pit)) {
+      const s = st.splits![id]!.pit!;
+      expect(sum([s.sp.L, s.sp.R], PA)).toBe(t.BF);
+      const pi = (k: (typeof PIT_SPLIT_KEYS)[number]) => PIT_SPLIT_KEYS.indexOf(k);
+      for (const k of ["G", "outs", "ER", "SO", "W"] as const) expect(sum(s.month, pi(k))).toBe(t[k]);
+    }
+    expect(checked).toBeGreaterThan(50);
+    // 60 games span more than one month of the calendar.
+    expect(Object.values(st.splits!).some((p) => (p.bat?.month.filter(Boolean).length ?? 0) >= 2)).toBe(true);
+    expect(monthOf(0)).toBe(0);
+    expect(monthOf(30)).toBe(1);
+    expect(monthOf(400)).toBe(5);
   });
 });

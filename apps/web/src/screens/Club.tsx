@@ -12,7 +12,8 @@ import { parkName } from "../game/parks.js";
 import { placeLabel } from "../data/places.js";
 import { fits, payroll, clubCards, slotsFor, usageOf } from "../game/rules.js";
 import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
-import { Hand, Meter, Pennant, Sheet, money } from "../ui/kit.js";
+import { Hand, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
+import { mergeSides, SplitsTable } from "../ui/Splits.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayerSeason } from "../ui/PlayerSeason.js";
 
@@ -24,6 +25,7 @@ export function Club() {
   const [idx, setIdx] = useState(save.active);
   const [move, setMove] = useState<string | null>(null);
   const [card, setCard] = useState<{ card: Card; who: string } | null>(null);
+  const [splitSide, setSplitSide] = useState<"bat" | "pit">("bat");
   const club = save.clubs[idx]!;
   const s = save.settings;
   const slots = useMemo(() => slotsFor(s, club), [s, club]);
@@ -109,6 +111,15 @@ export function Club() {
           </section>
         );
       })}
+      {st?.splits && (
+        <section style={{ marginTop: 16 }}>
+          <div className="spread">
+            <div className="groupname">Club splits</div>
+            <Seg label="Club splits" value={splitSide} onChange={setSplitSide} options={[{ value: "bat", label: "Hitting" }, { value: "pit", label: "Pitching" }]} />
+          </div>
+          <SplitsTable team pitcher={splitSide === "pit"} side={mergeSides(Object.entries(st.splits).filter(([k]) => k.endsWith(`@${club.id}`)).map(([, v]) => v[splitSide]))} />
+        </section>
+      )}
       {card && <Sheet title={`${card.card.name} · ${card.card.year}`} onClose={() => setCard(null)}>{save.phase === "build" ? <PlayerCard card={card.card} settings={s} teams={data.teams} pool={pool} /> : <PlayerSeason card={card.card} who={card.who} />}</Sheet>}
       <div style={{ height: 24 }} />
     </div>

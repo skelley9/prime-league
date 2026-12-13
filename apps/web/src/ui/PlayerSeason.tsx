@@ -11,11 +11,12 @@ import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
 import { loadBoxes, type CompactBox } from "../online/cloud.js";
 import { Hand, Seg } from "./kit.js";
 import { PlayerCard } from "./PlayerCard.js";
+import { SplitsTable } from "./Splits.js";
 
 export function PlayerSeason({ card, who }: { card: Card; who: string }) {
   const g = useGame();
   const save = g.league!, pool = g.pool!;
-  const [tab, setTab] = useState<"season" | "card">("season");
+  const [tab, setTab] = useState<"season" | "splits" | "card">("season");
   const [boxes, setBoxes] = useState<{ key: string; box: CompactBox }[] | null>(null);
   const club = save.clubs.find((c) => who.endsWith(`@${c.id}`));
   const st = save.season;
@@ -54,9 +55,17 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <div className="muted"><Hand bats={card.bats} throws={card.throws} role={pitcher ? "pit" : "bat"} both />{club ? `${club.name} · ` : ""}{card.pos} · {card.year} {card.team ?? ""}</div>
-        <Seg label="View" value={tab} onChange={setTab} options={[{ value: "season", label: "This season" }, { value: "card", label: "Real card" }]} />
+        <Seg label="View" value={tab} onChange={setTab} options={[{ value: "season", label: "This season" }, { value: "splits", label: "Splits" }, { value: "card", label: "Real card" }]} />
       </div>
-      {tab === "card" ? <PlayerCard card={card} settings={save.settings} teams={g.data!.teams} pool={pool} /> : (
+      {tab === "card" ? <PlayerCard card={card} settings={save.settings} teams={g.data!.teams} pool={pool} /> : tab === "splits" ? (
+        (() => {
+          const sp = st?.splits?.[who];
+          const asPit = !!sp?.pit && (pitcher || !sp.bat?.sp.E);
+          const side = asPit ? sp?.pit : sp?.bat;
+          const kept = (side?.sp.E?.[0] ?? 0) + (side?.sp.O?.[0] ?? 0), all = asPit ? p?.BF ?? 0 : b?.PA ?? 0;
+          return side ? <>{kept < all && <p className="note">This season began before splits were kept: they cover {kept} of his {all} {asPit ? "batters faced" : "plate appearances"}.</p>}<SplitsTable side={side} pitcher={asPit} /></> : <p className="muted">{st && !st.splits && st.games.length ? "Splits are kept from the next game played: seasons started before this update have none for earlier games." : "No splits yet: they fill in as games are played."}</p>;
+        })()
+      ) : (
         <>
           <div className="board seasonline">
             {pitcher || (p && !b?.PA) ? (

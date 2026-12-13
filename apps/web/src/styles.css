@@ -568,3 +568,11 @@ table.t td.est{color:var(--ink3);font-style:italic}
 .ladder .mark{font:700 16px var(--mono);width:16px;flex:none;color:var(--good)}
 .ladder li.off .mark{color:var(--ink3)}
 .ladder .tag{margin-left:6px}
+/* Season splits (D-130) */
+table.splits tr.grp td{font:600 11px var(--read);text-transform:uppercase;letter-spacing:.05em;color:var(--ink2);background:var(--paper2);padding-top:8px}
+table.splits tr.tot td{font-weight:700;border-bottom:2px solid var(--ink)}
+table.splits tr.thin td{color:var(--ink3)}
+table.splits td.topsc{position:relative;min-width:4.5em}
+table.splits td.topsc .bar{position:absolute;left:4px;top:50%;height:6px;margin-top:-3px;opacity:.35;background:var(--ink3)}
+table.splits td.topsc .bar[data-dir=good]{background:var(--good)}
+table.splits td.topsc .bar[data-dir=bad]{background:var(--seam)}

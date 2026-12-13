@@ -5,6 +5,7 @@
 import { BB, D2, HBP, HR, K, N_OUTCOMES, OUT, S1, T3 } from "./outcomes.js";
 import { mergeConfig, paProbabilities } from "./probability.js";
 import { Rng } from "./rng.js";
+import { SPLIT_KEYS, SPLIT_SITS } from "./types.js";
 import type {
   BatLine,
   BattingCard,
@@ -128,6 +129,13 @@ interface TeamState {
   orders: SubOrders;
 }
 
+const SPLIT_LEN = SPLIT_KEYS.length * SPLIT_SITS.length;
+/** Add a plate appearance's change `d` to situation `sit` of a flat split array. */
+function addAt(a: number[], sit: number, d: Float64Array): void {
+  const o = sit * SPLIT_KEYS.length;
+  for (let k = 0; k < SPLIT_KEYS.length; k++) a[o + k]! += d[k]!;
+}
+
 function newBat(id: string): BatLine {
   return { id, PA: 0, AB: 0, R: 0, H: 0, "2B": 0, "3B": 0, HR: 0, RBI: 0, BB: 0, HBP: 0, SO: 0, SB: 0, CS: 0, SH: 0, SF: 0, GIDP: 0, ROE: 0 };
 }
@@ -174,6 +182,9 @@ class GameSim {
   private parkByHand: { L: readonly number[]; R: readonly number[] } | null = null;
   private teams: [TeamState, TeamState]; // 0 = away, 1 = home
   private probs = new Float64Array(N_OUTCOMES);
+  /** The batter's line before this plate appearance, for splits (D-130). */
+  private snap = new Float64Array(SPLIT_KEYS.length);
+  private readonly splits: boolean;
   private pbp: PbpEvent[] | null;
   private bases: Bases = [null, null, null];
   private outs = 0;
@@ -204,6 +215,7 @@ class GameSim {
       this.parkByHand = { L: withHr(hh.L), R: withHr(hh.R) };
     }
     this.pbp = input.recordPlayByPlay ? [] : null;
+    this.splits = !!input.recordSplits;
     const g = this.ctx.gidpPerPA;
     this.dpBase = g && g > 0 ? Math.min(0.7, Math.max(0.2, (RUNNING.dpOnGbWithForce * g) / 0.0205)) : RUNNING.dpOnGbWithForce;
     this.dayForm = this.cfg.formDaySd > 0 ? this.cfg.formDaySd * this.rng.gaussish() : 0;
@@ -259,6 +271,36 @@ class GameSim {
     st.pitcher = this.enterPitcher(st, t.startingPitcher, true, 0);
     st.pitcher.line.GS = 1;
     return st;
+  }
+
+  /** Start a plate appearance's splits: remember the batter's line. */
+  private splitOpen(l: BatLine): void {
+    if (!this.splits) return;
+    const a = this.snap;
+    a[0] = l.PA; a[1] = l.AB; a[2] = l.H; a[3] = l["2B"]; a[4] = l["3B"]; a[5] = l.HR; a[6] = l.BB; a[7] = l.HBP; a[8] = l.SO; a[9] = l.SF; a[10] = l.RBI;
+  }
+
+  /** Close it: add what the plate appearance did to each situation it was in, for batter and pitcher. */
+  private splitClose(l: BatLine, pl: PitLine, bats: string, throws: string, basesBefore: number, lead: number): void {
+    if (!this.splits) return;
+    const d = this.snap;
+    d[0] = l.PA - d[0]!; d[1] = l.AB - d[1]!; d[2] = l.H - d[2]!; d[3] = l["2B"] - d[3]!; d[4] = l["3B"] - d[4]!; d[5] = l.HR - d[5]!;
+    d[6] = l.BB - d[6]!; d[7] = l.HBP - d[7]!; d[8] = l.SO - d[8]!; d[9] = l.SF - d[9]!; d[10] = l.RBI - d[10]!;
+    const pH = throws === "L" ? 0 : throws === "R" ? 1 : -1;
+    const side = bats === "B" ? (pH < 0 ? -1 : 1 - pH) : bats === "L" ? 0 : bats === "R" ? 1 : -1;
+    const b = (l.sp ??= new Array<number>(SPLIT_LEN).fill(0)), p = (pl.sp ??= new Array<number>(SPLIT_LEN).fill(0));
+    if (pH >= 0) addAt(b, pH, d);
+    if (side >= 0) addAt(p, side, d);
+    const sit = basesBefore === 0 ? 2 : 3;
+    addAt(b, sit, d); addAt(p, sit, d);
+    if ((basesBefore & 6) !== 0) { addAt(b, 4, d); addAt(p, 4, d); }
+    if (this.inning >= 7 && lead <= 1 && lead >= -1) { addAt(b, 5, d); addAt(p, 5, d); }
+  }
+
+  /** Bases as a bitmask (1 first, 2 second, 4 third). */
+  private baseMask(): number {
+    const b = this.bases;
+    return (b[0] ? 1 : 0) | (b[1] ? 2 : 0) | (b[2] ? 4 : 0);
   }
 
   private batLine(t: TeamState, id: string): BatLine {
@@ -419,6 +461,8 @@ class GameSim {
     this.mark();
     const line = this.batLine(bat, batter.id);
     const pl = fld.pitcher.line;
+    this.splitOpen(line);
+    const mask0 = this.baseMask(), lead0 = bat.box.runs - fld.box.runs;
     const u = this.rng.next();
     line.PA++;
     pl.BF++;
@@ -447,6 +491,7 @@ class GameSim {
       const scored = this.moveRunners([1, 1, 1, 1], bat, fld, true, batter);
       this.log(bat, fld, batter.id, "1B:BUNT", scored.length, scored);
     }
+    this.splitClose(line, pl, batter.bats, fld.pitcher.card.throws, mask0, lead0);
   }
 
   private runnerFor(card: PlayerCard, fld: TeamState, earned: boolean): Runner {
@@ -471,6 +516,8 @@ class GameSim {
     const pc = pitchingCard(ps.card, this.ctx);
     const line = this.batLine(bat, batter.id);
     const pl = ps.line;
+    this.splitOpen(line);
+    const mask0 = this.baseMask(), lead0 = bat.box.runs - fld.box.runs;
     const homeSign = this.top ? -1 : 1;
     const bHand = batter.bats;
     const pHand = ps.card.throws === "L" ? "L" : ps.card.throws === "?" ? "?" : "R";
@@ -537,6 +584,7 @@ class GameSim {
       }
     }
     this.score(bat, fld, scored, line, ev !== "DP" && ev !== "ROE" && !ev.startsWith("E"));
+    this.splitClose(line, pl, bHand, ps.card.throws, mask0, lead0);
     this.log(bat, fld, batter.id, ev, scored.length, scored);
   }
 
@@ -1078,6 +1126,8 @@ class GameSim {
     if (gap < 0.09 / m || !this.rng.chance(Math.min(1, 0.5 * m))) return false;
     this.mark();
     const line = this.batLine(bat, cur.id);
+    this.splitOpen(line);
+    const mask0 = this.baseMask(), lead0 = bat.box.runs - fld.box.runs;
     line.PA++;
     line.BB++;
     fld.pitcher.line.BF++;
@@ -1085,6 +1135,7 @@ class GameSim {
     this.advanceBatter(bat);
     const scored = this.forceAdvance(this.runnerFor(cur, fld, true));
     this.score(bat, fld, scored, line, true);
+    this.splitClose(line, fld.pitcher.line, cur.bats, fld.pitcher.card.throws, mask0, lead0);
     this.log(bat, fld, cur.id, "IBB", scored.length, scored);
     return true;
   }
