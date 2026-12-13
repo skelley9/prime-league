@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  airDensity, ARCHETYPES, leagueFactors, fairArea, fenceAt, fieldSvg, NEUTRAL, parkFactors, playsLike, REAL_RANGE, runFactor, SECTORS,
+  airDensity, ARCHETYPES, leagueFactors, fairArea, fenceAt, fieldSvg, NEUTRAL, parkFactors, playsLike, quirkOf, REAL_RANGE, runFactor, SECTORS,
   type ParkSpec, type RealPark,
 } from "../src/index.js";
 import { loadParkCatalog, parseCsv } from "../src/node.js";
@@ -179,5 +179,17 @@ describe("ballpark builder (D-095)", () => {
     if (!cat.length) return;
     expect(cat.length).toBeGreaterThan(200);
     for (const p of cat) for (const v of Object.values(p.f)) expect(Number.isFinite(v) && v > 0.2 && v < 3).toBe(true);
+  });
+});
+
+describe("the look (D-132)", () => {
+  it("paint, seats and finish never change how a park plays; a hill and bullpens in play add odd bounces", () => {
+    const plain = parkFactors(NEUTRAL).named;
+    const painted = parkFactors({ ...NEUTRAL, seats: 9000, look: { seats: "#9e2f2a", wall: "ivy", poles: "screen", mow: "rings", gridiron: true, brand: "Hello", bullpens: "none" } }).named;
+    expect(painted).toEqual(plain);
+    const hill = parkFactors({ ...NEUTRAL, look: { hill: true, bullpens: "foul" } }).named;
+    expect(hill["3B"]).toBeGreaterThan(plain["3B"]);
+    expect(quirkOf({ ...NEUTRAL, quirk: 0.95, look: { hill: true } })).toBe(1);
+    expect(fieldSvg({ ...NEUTRAL, look: { wall: "brick", mow: "checker", hill: true, gridiron: true, brand: "<x>" } })).toContain("&lt;X&gt;");
   });
 });

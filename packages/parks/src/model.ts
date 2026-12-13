@@ -74,7 +74,31 @@ export interface ParkSpec {
   backdrop: Backdrop;
   /** Seats (D-131). How many fans fit; fills the stands in the drawing and caps the crowd. Never changes how the park plays. */
   seats?: number;
+  /** How it looks (D-132). Paint and finish only, except a center-field hill and bullpens in foul ground, which add odd bounces. */
+  look?: ParkLook;
 }
+
+export interface ParkLook {
+  /** Seat color, a hex like "#2f5f86"; the upper deck is a shade darker. */
+  seats?: string;
+  /** The outfield wall's finish. */
+  wall?: "padded" | "ivy" | "brick" | "wood" | "chainlink";
+  /** Foul poles: their paint, or a screen (a net wing on the fair side). */
+  poles?: "yellow" | "orange" | "white" | "screen";
+  /** How the grass is mowed. */
+  mow?: "diagonal" | "stripes" | "checker" | "diamonds" | "rings" | "plain";
+  /** Bullpens behind the outfield fence, in foul ground down the lines (in play), or none to see. */
+  bullpens?: "behind" | "foul" | "none";
+  /** A grassy incline in deep center, in play (with a flagpole). */
+  hill?: boolean;
+  /** Football yard lines across the outfield, from a field the park shares. */
+  gridiron?: boolean;
+  /** Words painted behind home plate and lit on the scoreboard (40 letters). */
+  brand?: string;
+}
+
+/** Odd bounces from the park's shape plus a hill or bullpens in play (D-132), 0 to 1. */
+export const quirkOf = (p: ParkSpec) => Math.min(1, Math.max(0, p.quirk + (p.look?.hill ? 0.15 : 0) + (p.look?.bullpens === "foul" ? 0.05 : 0)));
 
 /** The neutral park: every factor exactly 1. */
 export const NEUTRAL: ParkSpec = {
@@ -364,10 +388,10 @@ export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): Park
   const hitsFoul = 1 - 0.07 * foul;
   const back = p.backdrop === "poor" ? { k: 1.04, bb: 0.99, hr: 0.98 } : p.backdrop === "great" ? { k: 0.97, bb: 1, hr: 1 } : { k: 1, bb: 1, hr: 1 };
   const single = area ** 0.12 * (1 + 0.004 * thin) * (turf ? 1.02 : 1) * (p.infield === "fast" ? 1.015 : p.infield === "slow" ? 0.985 : 1) * hitsFoul;
-  const triple = gapTriples * (1 + 0.02 * thin) * (1 + 0.3 * p.quirk) * (turf ? 1.12 : 1) * hitsFoul;
+  const triple = gapTriples * (1 + 0.02 * thin) * (1 + 0.3 * quirkOf(p)) * (turf ? 1.12 : 1) * hitsFoul;
   const k = (1 - 0.0045 * Math.max(c.altitude, 0)) * back.k * hitsFoul * (1 - 0.05 * foul);
   const bb = (1 + 0.0015 * Math.max(c.altitude, 0)) * back.bb * hitsFoul;
-  const doubleBase = gapDoubles * (1 + 0.006 * thin) * (1 + 0.06 * p.quirk) * (turf ? 1.05 : 1) * hitsFoul;
+  const doubleBase = gapDoubles * (1 + 0.006 * thin) * (1 + 0.06 * quirkOf(p)) * (turf ? 1.05 : 1) * hitsFoul;
   const build = (s: { hr: number; kept: number }) => {
     const wallDoubles = (WALL_TO_2B * BASE_RATES[6]! * s.kept) / BASE_RATES[4]!;
     return [k, bb, 1, single, doubleBase * (1 + wallDoubles), triple, s.hr * back.hr * hitsFoul, 1];
@@ -429,7 +453,7 @@ export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): Park
   const wall2B = (rawL[4]! * LEFT_SHARE + rawR[4]! * (1 - LEFT_SHARE)) / doubleBase;
   if (wall2B > 1.03) effects.push({ label: "Wall balls", detail: `Drives that would clear an 8-ft wall bang off it instead: doubles ${pct(wall2B)}.` });
   if (Math.abs(gapDoubles - 1) >= 0.03 || Math.abs(gapTriples - 1) >= 0.05) effects.push({ label: `Outfield ${Math.round(fairArea(p.fence) / 1000)}k sq ft`, detail: `${gapTriples > 1 ? "Deep" : "Shallow"} gaps and corners: doubles ${pct(gapDoubles)}, triples ${pct(gapTriples)}.` });
-  if (p.quirk >= 0.15) effects.push({ label: "Odd corners", detail: `Caroms and nooks: triples ${pct(1 + 0.3 * p.quirk)}.` });
+  if (quirkOf(p) >= 0.15) effects.push({ label: p.look?.hill ? "A hill in center" : "Odd corners", detail: `${p.look?.hill ? "The incline and its flagpole, " : ""}${p.look?.bullpens === "foul" ? "bullpens in play, " : ""}caroms and nooks: triples ${pct(1 + 0.3 * quirkOf(p))}.` });
   if (turf) effects.push({ label: "Artificial turf", detail: "Grounders skip through and balls bounce past outfielders: singles +2%, doubles +5%, triples +12%." });
   if (p.infield !== "normal" && !turf) effects.push({ label: p.infield === "fast" ? "Fast infield" : "Slow infield", detail: `Grounders ${p.infield === "fast" ? "get through" : "die in the grass"}: singles ${p.infield === "fast" ? "+2%" : "-2%"}.` });
   if (Math.abs(foul) >= 0.1) effects.push({ label: foul > 0 ? "Big foul ground" : "Little foul ground", detail: `${foul > 0 ? "Foul pops get caught" : "Foul pops land in the seats"}: hits ${pct(hitsFoul)}, strikeouts ${pct(hitsFoul * (1 - 0.05 * foul))}.` });

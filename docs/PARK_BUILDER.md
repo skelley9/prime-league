@@ -163,3 +163,11 @@ Crowds come from the town's population, fan fervor, the calendar and the
 visitors (`apps/web/src/game/gate.ts`) and are shown in box scores and on the
 club page. Made-up towns are saved in a town library on the device.
 
+## The look (D-132)
+
+`spec.look` sets seat color, wall finish (padded, ivy, brick, wood,
+chain-link), foul poles, mowing pattern, bullpen placement, a center-field
+hill, football yard lines and words painted behind the plate. Only the hill
+and bullpens in foul ground change play, through the park's odd bounces
+(`quirkOf`); everything else is paint (tested).
+
