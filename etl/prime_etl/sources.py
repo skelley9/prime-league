@@ -37,6 +37,7 @@ LAHMAN_FILES = {
 }
 
 CHADWICK_SHARDS = [f"people-{c}.csv" for c in "0123456789abcdef"]
+EVENT_DECADES = list(range(1900, 2030, 10))
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,10 @@ def all_sources() -> list[SourceFile]:
                             "Retrosheet notice"))
     files.append(SourceFile("retrosheet", "biodata.zip", "https://www.retrosheet.org/downloads/biodata.zip",
                             "Retrosheet notice", member="ballparks0.csv"))
+    # Play-by-play event files by decade (D-120): park splits by field and by handedness.
+    for decade in EVENT_DECADES:
+        files.append(SourceFile("retrosheet", f"events/{decade}seve.zip", f"https://www.retrosheet.org/events/{decade}seve.zip",
+                                "Retrosheet notice"))
     for shard in CHADWICK_SHARDS:
         files.append(
             SourceFile(
@@ -109,7 +114,7 @@ def all_sources() -> list[SourceFile]:
 
 PUBLIC_DOMAIN = "Public domain (U.S. Government work)"
 # Sources of the separate places build; they don't change the player dataset's version.
-PLACES_SOURCES = ("census/", "noaa/")
+PLACES_SOURCES = ("census/", "noaa/", "retrosheet/events/")  # and of the park splits build (D-120)
 
 
 def sha256_file(path: Path) -> str:

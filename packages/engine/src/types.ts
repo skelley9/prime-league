@@ -57,6 +57,12 @@ export interface LeagueContext {
 export interface ParkFactors {
   /** Multiplicative factor per outcome (OUTCOMES order). */
   pf: Rates;
+  /**
+   * Home runs by the batter's hand, relative to `pf`'s HR factor (D-120): a
+   * short right-field porch is 1.25 for lefties and 0.85 for righties. A
+   * switch hitter bats from the side opposite the pitcher. Omitted: no split.
+   */
+  hrByHand?: { L: number; R: number };
 }
 
 export interface Rules {

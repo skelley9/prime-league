@@ -17,6 +17,7 @@ def main() -> None:
     sub.add_parser("check", help="integrity checks on the latest build")
     sub.add_parser("audit", help="completeness and accuracy audit of the latest build")
     sub.add_parser("places", help="build U.S. places with elevation and game-time weather")
+    sub.add_parser("splits", help="build park splits by field and handedness from play-by-play")
     a = sub.add_parser("all", help="fetch + build + check")
     a.add_argument("--update-lock", action="store_true")
     args = ap.parse_args()
@@ -31,6 +32,10 @@ def main() -> None:
         from .places import build_places
 
         build_places()
+    if args.cmd in ("splits", "all"):
+        from .splits import build_splits
+
+        build_splits()
     if args.cmd in ("check", "all"):
         from .check import check
 

@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch replaces a run still going (each run downloads ~300 MB of data).
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
 jobs:
   engine:
     name: Typecheck, unit tests, benchmark

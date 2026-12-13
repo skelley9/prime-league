@@ -60,7 +60,7 @@ p{margin:0 0 .6em}
 .seg button{border:0;border-right:2px solid var(--ink);background:transparent;min-height:40px;padding:6px 12px;font:600 14px var(--read);cursor:pointer}
 .seg button:last-child{border-right:0}
 .seg button[aria-pressed=true]{background:var(--board);color:var(--chalk)}
-input[type=text],input[type=search],input[type=number],select,textarea{background:var(--input);border:2px solid var(--ink);min-height:44px;padding:8px 10px;font-size:16px;border-radius:0;width:100%}
+input:not([type]),input[type=text],input[type=search],input[type=number],input[type=email],input[type=password],input[type=url],input[type=tel],select,textarea{background:var(--input);border:2px solid var(--ink);min-height:44px;padding:8px 10px;font-size:16px;border-radius:0;width:100%}
 input[type=range]{width:100%;accent-color:var(--board);min-height:32px}
 label.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
 label.check input{width:22px;height:22px;accent-color:var(--board)}
@@ -92,7 +92,7 @@ table.t td.name{font-family:var(--read);font-weight:600;text-align:left;white-sp
 table.t tbody tr:hover{background:var(--paper2)}
 table.t tr.me{background:color-mix(in srgb,var(--amber) 22%,transparent)}
 table.t th button{all:unset;cursor:pointer}
-table.t th[aria-sort] button::after{content:" ▾"}
+table.t th[aria-sort=descending] button::after{content:" ▾"}
 table.t th[aria-sort=ascending] button::after{content:" ▴"}
 .grade{display:inline-block;min-width:2.1em;text-align:center;font:600 13px var(--mono);color:#1B1D1A;padding:1px 3px;border:1px solid rgba(0,0,0,.25)}
 
@@ -114,12 +114,13 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--board);color:var(--chalk);border:2px solid #000;box-shadow:4px 4px 0 #000;padding:10px 16px;z-index:60;max-width:92vw;animation:rise .2s}
 
 /* --- Title screen --- */
-.title{flex:1;display:grid;grid-template-rows:auto 1fr auto;background:#0d1714;color:var(--chalk);min-height:100vh}
+.title{flex:1;display:flex;flex-direction:column;background:#0d1714;color:var(--chalk);min-height:100vh}
 .title .stage{position:relative;overflow:hidden;border-bottom:2px solid #000;min-height:min(52vh,460px)}
 .title canvas{display:block;width:100%;height:100%;position:absolute;inset:0;image-rendering:pixelated}
 .marquee{position:absolute;left:0;right:0;bottom:6%;text-align:center;padding:0 16px}
 .marquee h1{font-size:clamp(46px,11vw,112px);font-weight:900;color:var(--amber);text-shadow:4px 4px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;letter-spacing:.02em}
 .marquee .px{color:var(--chalk);text-shadow:2px 2px 0 #000;font-size:clamp(12px,1.6vw,15px)}
+.title .menu{flex:1}
 .menu{display:grid;justify-content:center;gap:6px;padding:22px 16px 26px;align-content:start}
 .menu button{all:unset;cursor:pointer;font:900 clamp(24px,4vw,34px)/1.1 var(--display);text-transform:uppercase;color:var(--chalk);padding:4px 10px 4px 34px;position:relative;min-height:44px;display:flex;align-items:center;gap:10px}
 .menu button small{font:400 15px var(--read);text-transform:none;color:#b9b29c}
@@ -224,10 +225,20 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 
 /* --- Park builder --- */
-.pb{display:grid;gap:18px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);padding:16px 0}
-@media(max-width:900px){.pb{grid-template-columns:minmax(0,1fr)}}
+.pb{display:grid;gap:18px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"view controls" "why controls";align-items:start;padding:16px 0}
+.pb-view{grid-area:view}.pb-controls{grid-area:controls}.pb-why{grid-area:why}
+/* A fixed frame: fences and walls redraw inside it, so nothing below moves (the page used to jump). */
+.pb-view .fieldview{aspect-ratio:1/0.88}
+@media(max-width:900px){
+.pb{display:flex;flex-direction:column}
+.pb-view{display:contents}
+.pb-controls{order:4}.pb-why{order:5}
+/* Phones: the park stays in view while you drag a slider. */
+.pb-view .fieldview{position:sticky;top:0;z-index:6;width:min(100%,calc(40vh / 0.88));align-self:center}
+}
 .fieldview{position:relative;border:2px solid #000;box-shadow:5px 5px 0 var(--shadow);overflow:hidden;background:#0d1714}
 .fieldview svg{display:block;width:100%;height:auto}
+.pb-view .fieldview svg{height:100%}
 .fx{display:grid;grid-template-columns:3.4em 3.6em minmax(0,1fr);gap:4px 10px;align-items:center}
 .fx .k{font:400 13px var(--pixel);text-transform:uppercase}
 .fx .v{font:28px/1 var(--vt);color:var(--amber);text-align:right}
@@ -280,9 +291,12 @@ table.career td,table.career th{padding-left:6px;padding-right:6px}
 .top{position:static}
 .top nav{flex-wrap:nowrap;overflow-x:auto;margin-left:0;width:100%;scrollbar-width:none}
 .top nav button{flex:none}
-.capbar{top:0;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 8px;gap:4px 10px}
-.capbar .v{font-size:24px}
-.capbar .s{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.capbar{top:0;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 8px;gap:2px 6px;box-shadow:0 3px 0 var(--shadow)}
+.capbar .k{font-size:9px;letter-spacing:0}
+.capbar .v{font-size:19px}
+.capbar .s{display:none}
+.capbar .s.keep{display:block;font:19px/1 var(--vt);color:var(--amber)}
+.capbar .meter{display:none}
 .vt-table{height:min(64vh,640px)}
 }
 /* League stats (D-100) */
@@ -480,3 +494,59 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 .plaque .px{color:var(--seam);font-size:11px}
 .plaque p{margin:6px 0 0}
 .recap{width:100%;height:auto;display:block;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow)}
+
+/* --- Park picker: a wide factor table, sticky park column, pick then confirm --- */
+.park-picker .pick-table{max-height:min(58vh,620px);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.park-picker table.t th button{display:block;min-height:32px;line-height:32px;padding:0 2px}
+.park-picker table.t td.name{min-width:11em;max-width:15em;padding:0}
+.park-picker .rowpick{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;width:100%;min-height:44px;padding:5px 8px;cursor:pointer}
+.park-picker .rowpick small{font:400 12px var(--read);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.park-picker .rowpick:focus-visible{outline:3px solid var(--amber);outline-offset:-3px}
+.park-picker tbody tr{cursor:pointer}
+.park-picker td.pf-up{color:var(--seam);font-weight:600}
+.park-picker td.pf-down{color:#2f5d8a;font-weight:600}
+.park-picker details.help summary{cursor:pointer;font-weight:600;color:var(--ink2);min-height:32px;line-height:32px}
+.park-picker details.help p{margin:6px 0}
+.pick-bar{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:10px 18px;background:var(--paper2);border-top:2px solid var(--ink);display:flex;gap:12px;align-items:center;justify-content:space-between;z-index:4}
+.pick-what{display:flex;flex-direction:column;min-width:0}
+.pick-what b{font-family:var(--read);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick-what small{font:400 12px var(--mono);color:var(--ink3)}
+.capbar .s .short{display:none}
+.capbar .s .short.bad{color:#ff9a7a}
+@media(max-width:640px){.capbar .s .full{display:none}.capbar .s .short{display:inline}}
+details.explain{margin:8px 0 0;border:2px solid var(--ink);background:var(--paper2);padding:0 12px}
+details.explain summary{cursor:pointer;font:600 14px var(--read);min-height:44px;display:flex;align-items:center}
+details.explain ul{margin:0 0 10px;padding-left:18px;font-size:14px;color:var(--ink2)}
+details.explain li{margin:4px 0}
+table.t td.est{color:var(--ink3);font-style:italic}
+/* Title: sign in up front (the online game needs an account) */
+.title-auth{align-self:center;width:min(560px,calc(100% - 32px));margin:20px 16px 4px;background:var(--paper);color:var(--ink);border:2px solid #000;box-shadow:6px 6px 0 var(--amber);padding:16px 18px 12px}
+.title-auth-head h2{font:900 clamp(24px,5vw,32px)/1.05 var(--display);text-transform:uppercase;margin:4px 0 6px}
+.title-auth-head .px{color:var(--seam)}
+.title-auth-head p{margin:0 0 10px;color:var(--ink2)}
+.title-auth .linkish{display:block;margin:10px auto 0;min-height:44px;color:var(--ink2)}
+.title-who{align-self:center;margin:14px 16px 0;font:600 15px var(--read);color:var(--chalk);display:flex;gap:10px;align-items:center}
+.title-who .px{color:var(--amber)}
+.title-who .linkish{color:var(--amber);min-height:44px}
+.top nav button.invite.cta{background:var(--amber);color:#1B1D1A}
+/* League seats (invite sheet, draft room) */
+.seatlist{list-style:none;margin:0;padding:0;border:2px solid var(--ink);background:var(--input)}
+.seat{display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--rule);min-height:44px}
+.seat:last-child{border-bottom:0}
+.seat .sw{width:14px;height:22px;border:1.5px solid var(--ink);clip-path:polygon(0 0,100% 50%,0 100%)}
+.seat .who{display:flex;flex-direction:column;min-width:0}
+.seat .who b{font-family:var(--read);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .who small{color:var(--ink3);font-size:12px}
+.seat .tag.k-you{background:var(--amber);color:#1B1D1A;border-color:#1B1D1A}
+.seat .tag.k-friend{background:var(--board);color:var(--chalk);border-color:var(--board)}
+.seat .tag.k-open{color:var(--seam)}
+.seat .tag.k-cpu,.seat .tag.k-device{color:var(--ink3)}
+.seat .stage{font:600 12px var(--read);text-align:right;min-width:92px;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.seat .stage.s-set{color:var(--board)}
+.seat .stage.s-open{color:var(--seam)}
+.seat .bar{display:block;width:80px;height:6px;border:1.5px solid var(--ink);background:var(--paper2)}
+.seat .bar span{display:block;height:100%;background:var(--board)}
+.seat.open{border-left:4px dashed var(--seam)}
+.plays{margin-top:6px;font-size:14px;color:var(--ink2);border-left:3px solid var(--amber);padding-left:8px}
+.plays .px{font-size:11px;color:var(--board);margin-right:4px}
+.hrfan{flex:none;display:block}

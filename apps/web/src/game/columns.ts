@@ -25,6 +25,8 @@ export interface Column {
   sample?: "pa" | "ip";
   /** Least scouting report that shows it. */
   needs?: Scouting;
+  /** True where the value is our estimate, not a recorded stat (shown with a ~). */
+  est?: (c: Card) => boolean;
 }
 
 const memo = <T,>(f: (c: Card) => T) => {
@@ -45,6 +47,20 @@ const L = (c: Card) => c.line ?? {};
 const P = (c: Card) => c.pline ?? {};
 const bat = (f: (c: Card) => number | undefined) => (c: Card) => (c.line && c.pa ? f(c) : undefined);
 const pit = (f: (c: Card) => number | undefined) => (c: Card) => (c.pline && c.ip ? f(c) : undefined);
+
+/**
+ * Caught stealing where the record has none (most seasons before 1920 in the
+ * AL and 1951 in the NL): the steals and the success rate the sim plays this
+ * card at, which comes from his league's caught-per-steal ratio of the era.
+ */
+const csNone = (c: Card) => L(c).cs === undefined;
+const csOf = (c: Card): number | undefined => {
+  const cs = L(c).cs;
+  if (cs !== undefined) return cs;
+  const sb = n(L(c).sb), s = c.bat?.sbSucc;
+  if (sb === 0) return 0;
+  return s && s > 0 && s < 1 ? Math.round((sb * (1 - s)) / s) : undefined;
+};
 
 const singles = (c: Card) => n(L(c).h) - n(L(c)["2b"]) - n(L(c)["3b"]) - n(L(c).hr);
 const tb = (c: Card) => singles(c) + 2 * n(L(c)["2b"]) + 3 * n(L(c)["3b"]) + 4 * n(L(c).hr);
@@ -85,7 +101,7 @@ export const COLUMNS: Column[] = [
   { key: "hr", label: "HR", title: "Home runs", kind: "int", get: bat((c) => L(c).hr) },
   { key: "rbi", label: "RBI", title: "Runs batted in", kind: "int", get: bat((c) => L(c).rbi) },
   { key: "sb", label: "SB", title: "Stolen bases", kind: "int", get: bat((c) => L(c).sb) },
-  { key: "cs", label: "CS", title: "Caught stealing (not recorded in some early seasons)", kind: "int", get: bat((c) => L(c).cs), low: true },
+  { key: "cs", label: "CS", title: "Caught stealing. ~ marks an estimate for seasons that didn't record it, from the league's caught-per-steal ratio", kind: "int", get: bat(csOf), low: true, est: csNone },
   { key: "bb", label: "BB", title: "Walks", kind: "int", get: bat((c) => L(c).bb) },
   { key: "so", label: "SO", title: "Strikeouts", kind: "int", get: bat((c) => L(c).so), low: true },
   { key: "hbp", label: "HBP", title: "Hit by pitch", kind: "int", get: bat((c) => L(c).hbp) },
@@ -107,7 +123,7 @@ export const COLUMNS: Column[] = [
   { key: "hrPct", label: "HR%", title: "Home runs per plate appearance", kind: "pct", get: bat((c) => div(n(L(c).hr), n(c.pa))), sample: "pa" },
   { key: "bbk", label: "BB/K", title: "Walks per strikeout", kind: "fix2", get: bat((c) => div(n(L(c).bb), n(L(c).so))), sample: "pa" },
   { key: "xbh", label: "XBH", title: "Extra-base hits", kind: "int", get: bat((c) => n(L(c)["2b"]) + n(L(c)["3b"]) + n(L(c).hr)) },
-  { key: "sbPct", label: "SB%", title: "Stolen-base success rate", kind: "pct", get: bat((c) => (L(c).cs === undefined ? undefined : div(n(L(c).sb), n(L(c).sb) + n(L(c).cs)))) },
+  { key: "sbPct", label: "SB%", title: "Stolen-base success rate", kind: "pct", get: bat((c) => { const cs = csOf(c); return cs === undefined ? undefined : div(n(L(c).sb), n(L(c).sb) + cs); }), est: csNone },
   { key: "abHr", label: "AB/HR", title: "At bats per home run", kind: "fix1", get: bat((c) => div(n(L(c).ab), n(L(c).hr))), sample: "pa", low: true },
   { key: "hereObp", label: "OBP·lg", title: "His true-talent OBP translated into this league's era (regularized for sample size)", kind: "rate3", get: (c) => (isHitter(c) ? hp(c)?.obp : undefined) },
   { key: "hereSlg", label: "SLG·lg", title: "His true-talent SLG translated into this league's era", kind: "rate3", get: (c) => (isHitter(c) ? hp(c)?.slg : undefined) },
@@ -191,6 +207,8 @@ export const visible = (col: Column, s: Scouting) => LEVEL[col.needs ?? "stats"]
 export interface View {
   id: string;
   label: string;
+  /** The tab's name when the browser already shows only hitters or only pitchers. */
+  short?: string;
   /** Hitters or pitchers by default. */
   role?: "hitter" | "pitcher";
   cols: string[];
@@ -200,14 +218,39 @@ export interface View {
 }
 
 export const VIEWS: View[] = [
-  { id: "bat", sort: "opsPlus", label: "Batting", role: "hitter", cols: ["year", "team", "pos", "age", "bats", "salary", "g", "pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "sb", "cs", "bb", "so", "avg", "obp", "slg", "ops", "opsPlus", "tb", "gidp", "hbp", "sh", "sf", "ibb"] },
-  { id: "batx", sort: "opsPlus", label: "Batting+", role: "hitter", cols: ["year", "team", "pos", "salary", "pa", "opsPlus", "iso", "babip", "kPct", "bbPct", "hrPct", "bbk", "abHr", "xbh", "sbPct", "hereObp", "hereSlg", "hereHr", "hereBb", "hereK"] },
-  { id: "pit", sort: "eraPlus", label: "Pitching", role: "pitcher", cols: ["year", "team", "pos", "age", "throws", "salary", "w", "l", "wpct", "era", "pg", "gs", "cg", "sho", "gf", "sv", "ip", "ph", "pr", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "bf", "phbp", "wp", "bk", "pibb"] },
-  { id: "pitx", sort: "eraPlus", label: "Pitching+", role: "pitcher", cols: ["year", "team", "pos", "salary", "ip", "eraPlus", "fip", "so9", "bb9", "hr9", "h9", "sobb", "pkPct", "pbbPct", "kbb", "pbabip", "hereK9", "hereBb9", "hereHr9"] },
+  { id: "bat", sort: "opsPlus", label: "Hitting line", short: "Season line", role: "hitter", cols: ["year", "team", "pos", "age", "bats", "salary", "g", "pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "sb", "cs", "bb", "so", "avg", "obp", "slg", "ops", "opsPlus", "tb", "gidp", "hbp", "sh", "sf", "ibb"] },
+  { id: "batx", sort: "opsPlus", label: "Hitting rates", short: "Rates & skills", role: "hitter", cols: ["year", "team", "pos", "salary", "pa", "opsPlus", "iso", "babip", "kPct", "bbPct", "hrPct", "bbk", "abHr", "xbh", "sbPct", "hereObp", "hereSlg", "hereHr", "hereBb", "hereK"] },
+  { id: "pit", sort: "eraPlus", label: "Pitching line", short: "Season line", role: "pitcher", cols: ["year", "team", "pos", "age", "throws", "salary", "w", "l", "wpct", "era", "pg", "gs", "cg", "sho", "gf", "sv", "ip", "ph", "pr", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "bf", "phbp", "wp", "bk", "pibb"] },
+  { id: "pitx", sort: "eraPlus", label: "Pitching rates", short: "Rates & skills", role: "pitcher", cols: ["year", "team", "pos", "salary", "ip", "eraPlus", "fip", "so9", "bb9", "hr9", "h9", "sobb", "pkPct", "pbbPct", "kbb", "pbabip", "hereK9", "hereBb9", "hereHr9"] },
   { id: "bio", sort: "salary", label: "Bio & glove", cols: ["year", "team", "lg", "pos", "age", "bats", "throws", "salary", "born", "ht", "wt", "debut", "yrsIn", "g162", "fld", "teams", "positions"] },
   { id: "grades", sort: "ovr", label: "Grades", needs: "grades", cols: ["year", "pos", "salary", "ovr", "gContact", "gPower", "gEye", "gAvoidK", "gSpeed", "gDef", "gStuff", "gControl", "gHrAvoid", "gContactMgmt", "gStamina"] },
   { id: "sim", sort: "war", label: "Sim value", needs: "full", cols: ["year", "pos", "salary", "war", "batWar", "pitWar", "wPer", "ovr", "pa", "ip"] },
 ];
+
+/** Columns that only mean something for a pitcher: filtering on one shows pitchers. */
+const SHARED = new Set(["year", "team", "pos", "age", "salary", "bats", "throws"]);
+export const PITCHING_KEYS = new Set(VIEWS.filter((v) => v.role === "pitcher").flatMap((v) => v.cols).filter((k) => !SHARED.has(k)));
+export const HITTING_KEYS = new Set(VIEWS.filter((v) => v.role === "hitter").flatMap((v) => v.cols).filter((k) => !SHARED.has(k)));
+
+/**
+ * A column's all-time baseline across the whole pool, for the stat filter's
+ * fine print: the mean, median and top 10% over seasons with a real sample
+ * (150+ PA for a hitting stat, 50+ IP for a pitching stat).
+ */
+export function baseline(cards: readonly Card[], col: Column): { mean: number; median: number; p90: number; p10: number; n: number; who: string } | null {
+  const pitching = col.sample === "ip" || PITCHING_KEYS.has(col.key);
+  const hitting = col.sample === "pa" || HITTING_KEYS.has(col.key);
+  const vals: number[] = [];
+  for (const c of cards) {
+    if (pitching ? n(c.ip) < SAMPLE.ip : hitting ? n(c.pa) < SAMPLE.pa : false) continue;
+    const v = col.get(c);
+    if (typeof v === "number" && Number.isFinite(v)) vals.push(v);
+  }
+  if (vals.length < 20) return null;
+  vals.sort((a, b) => a - b);
+  const q = (f: number) => vals[Math.min(vals.length - 1, Math.floor(f * vals.length))]!;
+  return { mean: vals.reduce((a, b) => a + b, 0) / vals.length, median: q(0.5), p90: q(0.9), p10: q(0.1), n: vals.length, who: pitching ? `seasons with ${SAMPLE.ip}+ IP` : hitting ? `seasons with ${SAMPLE.pa}+ PA` : "every player-season" };
+}
 
 /** Rate stats need a sample to sort: below this they sink to the bottom. */
 export const SAMPLE = { pa: 150, ip: 50 };

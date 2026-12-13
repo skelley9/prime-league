@@ -333,7 +333,7 @@ function TopBar() {
         <nav aria-label="Main">
           {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v ? "page" : undefined} onClick={() => g.go(v)}>{label}</button>)}
           {l && <button className="invite" onClick={() => setInvite(true)}>{l.online ? "Invite" : "Invite friends"}</button>}
-          {!l && g.online && <button className="invite" onClick={() => g.go("join")}>{g.account ? "Account" : "Sign in"}</button>}
+          {!l && g.online && <button className={`invite${g.account ? "" : " cta"}`} onClick={() => g.go("join")}>{g.account ? "Account" : "Sign in"}</button>}
           <button onClick={() => g.go("title")}>Menu</button>
         </nav>
       </div>

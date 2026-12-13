@@ -58,7 +58,10 @@ for (const f of readdirSync(join(dir, "packs")).filter((f) => f.endsWith(".json"
 write("environments.json", packs);
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
-const catalog = loadParkCatalog(dir).map((p) => [p.key, p.name, p.city ?? "", p.league, p.from, p.to, p.games, r3(p.f.R), r3(p.f.HR), r3(p.f["2B"]), r3(p.f["3B"]), r3(p.f["1B"]), r3(p.f.K), r3(p.f.BB)]);
+const catalog = loadParkCatalog(dir).map((p) => [p.key, p.name, p.city ?? "", p.league, p.from, p.to, p.games, r3(p.f.R), r3(p.f.HR), r3(p.f["2B"]), r3(p.f["3B"]), r3(p.f["1B"]), r3(p.f.K), r3(p.f.BB),
+  // Splits (D-120): LF, CF, RF home runs; LHB, RHB, LHP, RHP run value; HR for LHB, RHB. Empty where there's no play-by-play.
+  ...(p.s ? [r3(p.s.LF), r3(p.s.CF), r3(p.s.RF), r3(p.s.LHB), r3(p.s.RHB), r3(p.s.LHP), r3(p.s.RHP), r3(p.s.HRL), r3(p.s.HRR)] : [])]);
+console.log(`parks: ${catalog.length}, with splits ${catalog.filter((r) => r.length > 14).length}`);
 write("parks.json", catalog);
 // Talent spread by league and decade, for era translation (D-098).
 const spread = loadSpread(dir);

@@ -42,7 +42,7 @@ function StatRow({ card, keys }: { card: Card; keys: string[] }) {
     <div className="scroll">
       <table className="t statline">
         <thead><tr>{cols.map((c) => <th key={c.key} title={c.title}>{c.label}</th>)}</tr></thead>
-        <tbody><tr>{cols.map((c) => <td key={c.key}>{fmt(c, c.get(card))}</td>)}</tr></tbody>
+        <tbody><tr>{cols.map((c) => { const v = c.get(card), est = c.est?.(card) && v !== undefined; return <td key={c.key} className={est ? "est" : undefined} title={est ? "Estimated: not recorded that season" : undefined}>{est ? "~" : ""}{fmt(c, v)}</td>; })}</tr></tbody>
       </table>
     </div>
   );

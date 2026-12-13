@@ -13,6 +13,7 @@ import { Confirm, Seg, Slider } from "../ui/kit.js";
 import { PlacePicker } from "../ui/PlacePicker.js";
 import { applyPlace, DEFAULT_ORIENT, placeLabel, weatherLine, windToward } from "../game/place.js";
 import { WindControl } from "../ui/WindControl.js";
+import { useRealParks } from "../data/useParks.js";
 
 const SECTOR_LABEL: Record<Sector, string> = { lf: "Left line", lcf: "Left-center", cf: "Center", rcf: "Right-center", rf: "Right line" };
 const FACTORS = ["R", "HR", "2B", "3B", "1B", "K", "BB"] as const;
@@ -22,6 +23,7 @@ const blank = (): MyPark => ({ id: uid(), name: "My Park", spec: { ...structured
 
 export function Parks() {
   const g = useGame();
+  const realParks = useRealParks();
   const [lib, setLib] = useState<MyPark[]>([]);
   const [park, setPark] = useState<MyPark>(blank);
   const [dirty, setDirty] = useState(false);
@@ -34,8 +36,8 @@ export function Parks() {
   const spec = park.spec;
   const L = limit === "off" ? LIMITS_OFF : LIMITS;
   const f = useMemo(() => parkFactors(spec, { limit }), [spec, limit]);
-  const svg = useMemo(() => fieldSvg(spec, { width: 640, heat: true, labels: true, time, limit, orient: park.place ? park.orient : undefined }), [spec, time, limit, park.place, park.orient]);
-  const like = useMemo(() => (g.data ? playsLike(f, g.data.parks.filter((p) => p.games >= 300), 3) : []), [f, g.data]);
+  const svg = useMemo(() => fieldSvg(spec, { width: 640, heat: true, labels: true, time, limit, orient: park.place ? park.orient : undefined, aspect: 0.88 }), [spec, time, limit, park.place, park.orient]);
+  const like = useMemo(() => (realParks ? playsLike(f, realParks.filter((p) => p.games >= 300), 3) : []), [f, realParks]);
   const set = (patch: Partial<ParkSpec>) => { setPark((p) => ({ ...p, spec: { ...p.spec, ...patch } })); setDirty(true); };
   const fence = (s: Sector, v: number) => set({ fence: { ...spec.fence, [s]: v } });
   const wall = (s: Sector, v: number) => set({ wall: { ...spec.wall, [s]: v } });
@@ -85,7 +87,7 @@ export function Parks() {
       )}
 
       <div className="pb">
-        <div className="stack">
+        <div className="stack pb-view">
           <div className="fieldview" dangerouslySetInnerHTML={{ __html: svg }} role="img" aria-label={`Drawing of ${park.name} from above`} />
           <div className="spread fieldbar">
             <span className="small muted"><i className="sw hot" />More homers <i className="sw cold" />Fewer <i className="sw arrow" />The wind · numbers: distance and wall</span>
@@ -108,21 +110,10 @@ export function Parks() {
                 );
               })}
             </div>
-            {like.length > 0 && <p style={{ marginTop: 10, marginBottom: 0 }}><span className="px">Plays most like</span><br />{like.map((x) => `${x.park.name} (${x.park.from}-${x.park.to})`).join(" · ")}</p>}
           </div>
-          <div className="card flat">
-            <b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Why</b>
-            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{f.effects.map((e) => <li key={e.label} style={{ marginBottom: 4 }}><b>{e.label}.</b> {e.detail}</li>)}{!f.effects.length && <li>Nothing unusual: it plays neutral.</li>}</ul>
-          </div>
-          {human.length > 0 && g.league?.phase === "build" && (
-            <div className="card flat row">
-              <span>Make it home for</span>
-              {human.map(({ c, i }) => <button key={c.id} className="btn go small" onClick={() => useFor(i)}>{c.name}</button>)}
-            </div>
-          )}
         </div>
 
-        <div className="stack">
+        <div className="stack pb-controls">
           <div className="card flat stack">
             <div><label className="label" htmlFor="pname">Park name</label><input id="pname" type="text" value={park.name} maxLength={40} onChange={(e) => { setPark({ ...park, name: e.target.value }); setDirty(true); }} /></div>
             <div>
@@ -172,6 +163,19 @@ export function Parks() {
             <Slider label="Odd angles and nooks" value={spec.quirk} min={0} max={1} step={0.05} fmt={(v) => (v < 0.15 ? "Symmetric" : v > 0.6 ? "Carom maze" : "Some")} onChange={(v) => set({ quirk: v })} />
             <div style={{ marginTop: 10 }}><span className="label">Batter's eye</span><Seg label="Batter's eye" value={spec.backdrop} onChange={(v) => set({ backdrop: v })} options={[{ value: "poor", label: "Poor" }, { value: "average", label: "Average" }, { value: "great", label: "Clean" }]} /></div>
           </details>
+        </div>
+        <div className="stack pb-why">
+          <div className="card flat">
+            <b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Why</b>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{f.effects.map((e) => <li key={e.label} style={{ marginBottom: 4 }}><b>{e.label}.</b> {e.detail}</li>)}{!f.effects.length && <li>Nothing unusual: it plays neutral.</li>}</ul>
+          </div>
+          {human.length > 0 && g.league?.phase === "build" && (
+            <div className="card flat row">
+              <span>Make it home for</span>
+              {human.map(({ c, i }) => <button key={c.id} className="btn go small" onClick={() => useFor(i)}>{c.name}</button>)}
+            </div>
+          )}
+          {like.length > 0 && <p className="card flat" style={{ margin: 0 }}><span className="label">Plays most like</span>{like.map((x) => `${x.park.name} (${x.park.from}-${x.park.to})`).join(" · ")}</p>}
         </div>
       </div>
       {placing && <PlacePicker title="Where is the park?" value={park.place} onPick={(pl) => setPlace(pl)} onClose={() => setPlacing(false)} />}

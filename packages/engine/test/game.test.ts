@@ -29,6 +29,21 @@ describe("simulateGame", () => {
     expect(vaultHr).toBe(0);
   });
 
+  it("plays home runs by batter hand in a park with hand splits (D-120)", () => {
+    const park = { pf: [1, 1, 1, 1, 1, 1, 1, 1], hrByHand: { L: 1.6, R: 0.6 } };
+    const handed = (id: string, bats: "L" | "R") => {
+      const t = avgTeam(id, CTX_2019);
+      return { ...t, lineup: t.lineup.map((s) => ({ ...s, player: { ...s.player, bats } })) };
+    };
+    let lefty = 0, righty = 0;
+    for (let g = 0; g < 80; g++) {
+      const r = simulateGame({ away: handed("A", "L"), home: handed("H", "R"), context: CTX_2019, rules: { dh: true }, park, seed: `h${g}` });
+      lefty += r.away.batting.reduce((a, b) => a + b.HR, 0);
+      righty += r.home.batting.reduce((a, b) => a + b.HR, 0);
+    }
+    expect(lefty).toBeGreaterThan(righty * 1.8);
+  });
+
   it("produces consistent box scores", () => {
     for (let g = 0; g < 200; g++) {
       const r = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: g });

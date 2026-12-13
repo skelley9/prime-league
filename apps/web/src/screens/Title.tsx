@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME, useGame, type View } from "../App.js";
 import { loadProfile } from "../game/profile.js";
+import { SignIn } from "./Join.js";
 
 const W = 192, H = 108;
 
@@ -99,10 +100,13 @@ export function Title() {
   const cv = useRef<HTMLCanvasElement>(null);
   const [on, setOn] = useState(0);
   const [me] = useState(loadProfile);
+  const [later, setLater] = useState(() => { try { return sessionStorage.getItem("pl-auth-later") === "1"; } catch { return false; } });
+  const needAuth = g.online && !g.account;
   let last: string | null = null;
   try { last = localStorage.getItem("pl-last-league"); } catch { /* storage off */ }
   const lastSummary = g.summaries.find((s) => s.id === last) ?? g.summaries[0];
   const items: { label: string; sub?: string; act: () => void }[] = [
+    ...(g.online && !g.account && later ? [{ label: "Sign in", sub: "or create a free account", act: () => { setLater(false); try { sessionStorage.removeItem("pl-auth-later"); } catch { /* ignore */ } } }] : []),
     ...(lastSummary ? [{ label: "Continue", sub: `${lastSummary.name}${lastSummary.next ? ` · ${lastSummary.next}` : lastSummary.day ? ` · day ${lastSummary.day}` : ""}`, act: () => g.open(lastSummary.id) }] : []),
     { label: "New league", sub: "Standard or any preset", act: () => g.go("new") },
     { label: g.summaries.length ? `My leagues (${g.summaries.length})` : "My leagues", sub: g.summaries.length ? "find, open, rename, copy" : "or bring one in with a save code", act: () => g.go("saves") },
@@ -146,6 +150,18 @@ export function Title() {
           <div className="px">{me ? `Welcome back, ${me.name} · ` : ""}Draft any season since 1871 · Negro Leagues included · Play the whole year</div>
         </div>
       </div>
+      {needAuth && !later && (
+        <section className="title-auth" aria-label="Sign in">
+          <div className="title-auth-head">
+            <span className="px">Player 1, sign in</span>
+            <h2>Your account is your club's home</h2>
+            <p>Free. Play leagues with friends, keep your leagues on every phone and computer, and join with a code. No email to confirm.</p>
+          </div>
+          <SignIn />
+          <button type="button" className="linkish" onClick={() => { setLater(true); try { sessionStorage.setItem("pl-auth-later", "1"); } catch { /* ignore */ } }}>Not now: play solo on this device</button>
+        </section>
+      )}
+      {g.online && g.account && <div className="title-who"><span className="px">Signed in</span> {g.account.name || g.account.email} <button type="button" className="linkish" onClick={() => g.go("join")}>Account</button></div>}
       <nav className="menu" aria-label="Main menu">
         {items.map((it, i) => (
           <button key={it.label} data-on={i === on} onMouseEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={it.act}>
