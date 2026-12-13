@@ -73,6 +73,23 @@ export function windWords(toward: number): string {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const f1 = (x: number) => (Math.round(x * 10) / 10).toString();
+/** A hex color scaled toward black (k < 1) or white (k > 1). */
+function shade(hex: string, k: number): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1]!, 16);
+  const ch = (v: number) => Math.round(k <= 1 ? v * k : v + (255 - v) * (k - 1)).toString(16).padStart(2, "0");
+  return `#${ch(n >> 16)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
+}
+/** Wall finishes (D-132): fill, seam color and seam spacing in degrees. */
+const WALLS = {
+  padded: { fill: "#1f3a2c", seam: "#0f2219", every: 3 },
+  ivy: { fill: "#24452a", seam: "#18301c", every: 0 },
+  brick: { fill: "#8a3b2a", seam: "#d9c3a5", every: 1.5 },
+  wood: { fill: "#7a5a36", seam: "#4a361f", every: 2 },
+  chainlink: { fill: "#9aa3a6", seam: "#5f686b", every: 0.75 },
+} as const;
+const POLES = { yellow: "#F2B53A", orange: "#E07B2E", white: "#F4ECD8", screen: "#F2B53A" } as const;
 
 /** Point at `r` ft along spray angle `deg` (0 = center field, + toward right field), in SVG coordinates. */
 function at(r: number, deg: number): [number, number] {
@@ -91,8 +108,11 @@ function rng(seed: string) {
 export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const width = opts.width ?? 480;
   const labels = opts.labels ?? true;
-  const S = SCENES[opts.time ?? "day"];
   const night = opts.time === "night";
+  const look = p.look ?? {};
+  const base0 = SCENES[opts.time ?? "day"];
+  const seatHex = look.seats && /^#[0-9a-f]{6}$/i.test(look.seats) ? (night ? shade(look.seats, 0.68) : look.seats) : null;
+  const S = seatHex ? { ...base0, seat: seatHex, seatRow: shade(seatHex, 1.25), upper: shade(seatHex, 0.78), upperRow: shade(seatHex, 1.05) } : base0;
   const turf = p.surface === "turf";
   const key = `${p.name}|${SECTORS.map((s) => p.fence[s]).join(",")}`;
   const id = `pk${(rng(key)() * 1e9).toFixed(0)}`;
@@ -159,6 +179,7 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const trackPath = `${pathOf(fence)}${pathOf(trackIn).replace(/^M/, "L")}Z`;
   const insideBowl = `${pathOf(inner)}Z`;
   const r = rng(key);
+  const mow = turf ? "plain" : (look.mow ?? "diagonal");
 
   // Patterns: a sprinkle of crowd over the seats, mowing.
   const crowdTile = () => {
@@ -171,7 +192,7 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   };
   const defs = `<defs>`
     + `<pattern id="${id}c" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(17)">${crowdTile()}</pattern>`
-    + `<pattern id="${id}m" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="56" height="56" fill="${turf ? S.turf : S.grass}"/>${turf ? "" : `<rect width="28" height="56" fill="${S.grass2}"/>`}</pattern>`
+    + `<pattern id="${id}m" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(${mow === "stripes" || mow === "diamonds" ? 0 : 45})"><rect width="56" height="56" fill="${turf ? S.turf : S.grass}"/>${mow === "diagonal" || mow === "stripes" ? `<rect width="28" height="56" fill="${S.grass2}"/>` : mow === "checker" || mow === "diamonds" ? `<rect width="28" height="28" fill="${S.grass2}"/><rect x="28" y="28" width="28" height="28" fill="${S.grass2}"/>` : ""}</pattern>`
     + `<clipPath id="${id}f"><path d="${fair}"/></clipPath>`
     + `<clipPath id="${id}b"><path d="${insideBowl}"/></clipPath>`
     + `<marker id="${id}a" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="${PALETTE.chalk}"/></marker>`
@@ -278,7 +299,7 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const eye: [number, number][] = [...ring((d) => innerAt(d) - 1, -7, 7, 1), ...ring(outerAt, -7, 7, 1).reverse()];
   stands += `<path d="${pathOf(eye)}Z" fill="${p.backdrop === "poor" ? S.bleach : p.backdrop === "great" ? "#16301f" : "#24392b"}" stroke="${PALETTE.ink}" stroke-width="1.5"/>`;
   if (p.backdrop === "great") for (let k = 0; k < 6; k++) { const [x, y] = at(innerAt(0) + 10 + k * 7, -5 + (k % 3) * 5); stands += `<rect x="${f1(x - 4)}" y="${f1(y - 4)}" width="8" height="8" fill="${S.tree}"/>`; }
-  for (const side of [-1, 1]) {
+  if ((look.bullpens ?? "behind") === "behind") for (const side of [-1, 1]) {
     const c = side * 31, d0 = c - 5, d1 = c + 5;
     const pen: [number, number][] = [...ring((d) => innerAt(d) - 1, d0, d1, 1), ...ring((d) => innerAt(d) + 30, d0, d1, 1).reverse()];
     const [mx, my] = at(innerAt(c) + 16, c);
@@ -314,7 +335,7 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const sb = `<g transform="rotate(${sbD} ${f1(sx)} ${f1(sy)})">`
     + `<rect x="${f1(sx - sbW / 2 - 3)}" y="${f1(sy - sbH - 3)}" width="${sbW + 6}" height="${sbH + 6}" fill="${PALETTE.ink}"/>`
     + `<rect x="${f1(sx - sbW / 2)}" y="${f1(sy - sbH)}" width="${sbW}" height="${sbH}" fill="#163126" stroke="#0d1714" stroke-width="1"/>`
-    + `<text x="${f1(sx)}" y="${f1(sy - sbH + 14)}" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="${PALETTE.amber}">${esc(p.name.toUpperCase().slice(0, 16))}</text>`
+    + `<text x="${f1(sx)}" y="${f1(sy - sbH + 14)}" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="${PALETTE.amber}">${esc((look.brand?.trim() || p.name).toUpperCase().slice(0, 16))}</text>`
     + `<text x="${f1(sx)}" y="${f1(sy - 9)}" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#EDE6D3">R ${pf.named.R.toFixed(2)} HR ${pf.named.HR.toFixed(2)}</text>`
     + `</g>`;
 
@@ -339,20 +360,39 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   // tall (to scale-ish), with padding seams, the yellow line and foul poles.
   const wallOut: [number, number][] = [];
   for (let d = 45; d >= -45; d -= 1.5) wallOut.push(at(F(d) + wallT(d), d));
-  let wall = `<path d="${pathOf(fence)}${pathOf(wallOut).replace(/^M/, "L")}Z" fill="${PALETTE.wall}" stroke="${PALETTE.ink}" stroke-width="1.4" stroke-linejoin="round"/>`;
-  for (let d = -43.5; d < 45; d += 3) {
+  const finish = look.wall ?? "padded";
+  const W = WALLS[finish];
+  let wall = `<path d="${pathOf(fence)}${pathOf(wallOut).replace(/^M/, "L")}Z" fill="${W.fill}" stroke="${PALETTE.ink}" stroke-width="1.4" stroke-linejoin="round"/>`;
+  if (W.every) for (let d = -45 + W.every / 2; d < 45; d += W.every) {
     const [x1, y1] = at(F(d) + 0.6, d), [x2, y2] = at(F(d) + wallT(d) - 0.6, d);
-    wall += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="#0f2219" stroke-width="0.9"/>`;
+    wall += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${W.seam}" stroke-width="${finish === "chainlink" ? 0.5 : 0.9}"/>`;
   }
-  // Tall stretches get a lighter face, like a big green wall catching the sun.
-  for (let d = -45; d < 45; d += 1.5) if (wallH(d + 0.75) >= 25) {
+  if (finish === "brick" || finish === "wood") {
+    // Courses of brick or planks: lines along the wall.
+    for (const k of finish === "brick" ? [0.33, 0.66] : [0.5]) wall += `<path d="${pathOf(ring((d) => F(d) + wallT(d) * k, -45, 45, 1.5))}" fill="none" stroke="${W.seam}" stroke-width="0.6" stroke-opacity="0.8"/>`;
+  }
+  if (finish === "ivy") {
+    // Leaves: a scatter of greens over the brick behind.
+    for (let d = -44.5; d < 45; d += 0.9) {
+      const [x, y] = at(F(d) + wallT(d) * (0.2 + 0.6 * r()), d);
+      wall += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(1.1 + r() * 1.3)}" fill="${["#3d7a3a", "#2f6a31", "#4d8c45", "#7a3b2a"][Math.floor(r() * (r() > 0.97 ? 4 : 3))]}"/>`;
+    }
+  }
+  // Tall stretches get a lighter face, like a big wall catching the sun.
+  if (finish === "padded") for (let d = -45; d < 45; d += 1.5) if (wallH(d + 0.75) >= 25) {
     const pts = [at(F(d) + 1, d), at(F(d + 1.5) + 1, d + 1.5), at(F(d + 1.5) + wallT(d + 1.5) * 0.45, d + 1.5), at(F(d) + wallT(d) * 0.45, d)];
     wall += `<path d="${pathOf(pts)}Z" fill="#3b6e4f"/>`;
   }
   wall += `<path d="${pathOf(fence)}" fill="none" stroke="${PALETTE.amber}" stroke-width="1.8"/>`;
+  const poleC = POLES[look.poles ?? "yellow"];
   for (const sd of [-1, 1]) {
     const [x, y] = at(F(sd * 45) + wallT(sd * 45) / 2, sd * 45);
-    wall += `<circle cx="${f1(x)}" cy="${f1(y)}" r="4" fill="${PALETTE.amber}" stroke="${PALETTE.ink}" stroke-width="1.4"/>`;
+    if (look.poles === "screen") {
+      // A net wing on the fair side of the pole.
+      const pts = [at(F(sd * 45) + 1, sd * 45), at(F(sd * 41) + 1, sd * 41)];
+      wall += `<path d="${pathOf(pts)}" stroke="${PALETTE.chalk}" stroke-width="3" stroke-dasharray="1.2 1.2" fill="none"/>`;
+    }
+    wall += `<circle cx="${f1(x)}" cy="${f1(y)}" r="4" fill="${poleC}" stroke="${PALETTE.ink}" stroke-width="1.4"/>`;
   }
 
   // Heat wedges by sector.
@@ -367,6 +407,45 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
       return `<path d="${pathOf(pts)}Z" fill="${k > 0 ? PALETTE.hot : PALETTE.cold}" fill-opacity="${Math.round(op * 100) / 100}"/>`;
     }).join("");
   }
+
+  // Grass extras (D-132): rings mowed from home plate; yard lines from a
+  // football field the park shares; a hill in deep center; bullpens in foul
+  // ground; words painted behind the plate.
+  let grassX = "";
+  if (mow === "rings") for (let rr = 150; rr < Math.max(F(0), F(-45), F(45)) + 20; rr += 36) grassX += `<circle cx="0" cy="0" r="${rr}" fill="none" stroke="${S.grass2}" stroke-width="18"/>`;
+  if (look.gridiron) {
+    const cy = -Math.min(F(0), F(-30), F(30)) * 0.62, half = 180, w = 160;
+    grassX += `<rect x="${-half}" y="${f1(cy - w / 2)}" width="${half * 2}" height="${w}" fill="none" stroke="${PALETTE.chalk}" stroke-opacity="0.55" stroke-width="1.6"/>`;
+    for (let k = -10; k <= 10; k++) {
+      const x = k * 15, end = Math.abs(k) === 10;
+      grassX += `<line x1="${x}" y1="${f1(cy - w / 2)}" x2="${x}" y2="${f1(cy + w / 2)}" stroke="${PALETTE.chalk}" stroke-opacity="${end ? 0.6 : k % 2 ? 0.25 : 0.45}" stroke-width="${end ? 1.6 : 1}"/>`;
+    }
+    for (const sx of [-1, 1]) grassX += `<rect x="${sx < 0 ? -half - 30 : half}" y="${f1(cy - w / 2)}" width="30" height="${w}" fill="${PALETTE.chalk}" fill-opacity="0.08"/>`;
+  }
+  if (grassX) grassX = `<g clip-path="url(#${id}f)">${grassX}</g>`;
+  let hill = "";
+  if (look.hill) {
+    // An incline across the warning track in center: contour lines and a flagpole in play.
+    const d0 = -14, d1 = 14;
+    const band = (k: number) => ring((d) => F(d) - k * (1 - Math.pow(d / 15, 2)), d0, d1, 1);
+    hill += `<path d="${pathOf(band(0))}${pathOf(band(34).reverse()).replace(/^M/, "L")}Z" fill="${turf ? S.turf : S.grass2}" stroke="${PALETTE.ink}" stroke-opacity="0.35" stroke-width="1"/>`;
+    for (const k of [10, 20, 28]) hill += `<path d="${pathOf(band(k))}" fill="none" stroke="#2c5428" stroke-width="1" stroke-opacity="0.7"/>`;
+    const [fx, fy] = at(F(-6) - 12, -6);
+    hill += `<circle cx="${f1(fx)}" cy="${f1(fy)}" r="2.6" fill="${PALETTE.chalk}" stroke="${PALETTE.ink}" stroke-width="1"/>`;
+  }
+  let pens = "";
+  if (look.bullpens === "foul") for (const side of [-1, 1]) {
+    // Mounds in foul ground along the lines, in play, near the stands.
+    const nx = side * Math.SQRT1_2, ny = Math.SQRT1_2;
+    const perp = Math.max(10, Math.min(foulDepth - 9, 26));
+    for (const along of [175, 205]) {
+      const [bx, by] = at(along, side * 45);
+      const cx = bx + nx * perp, cy = by + ny * perp;
+      pens += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="4.5" fill="${S.dirt}" stroke="${PALETTE.ink}" stroke-opacity="0.4" stroke-width="0.8"/><rect x="${f1(cx - 1.2)}" y="${f1(cy - 0.4)}" width="2.4" height="0.8" fill="${PALETTE.chalk}"/>`;
+    }
+  }
+  const yb = Math.max(20, foulDepth * 0.6), fs = Math.min(13, yb * 0.32);
+  const brand = look.brand?.trim() ? `<path id="${id}br" d="M${f1(-yb * 1.7)} ${f1(yb * 0.75)}Q0 ${f1(yb * 1.35)} ${f1(yb * 1.7)} ${f1(yb * 0.75)}" fill="none"/><text font-size="${f1(fs)}" font-family="ui-monospace, Menlo, monospace" letter-spacing="2" fill="${PALETTE.chalk}" fill-opacity="0.75"><textPath href="#${id}br" startOffset="50%" text-anchor="middle">${esc(look.brand.trim().toUpperCase().slice(0, 40))}</textPath></text>` : "";
 
   // Infield.
   const base = 90 / Math.SQRT2;
@@ -442,8 +521,10 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
     + `<path d="${insideBowl}" fill="${turf ? S.turf : S.foul}"/>`
     + stands + lights + dugouts
     + `<path d="${fair}" fill="url(#${id}m)"/>`
+    + grassX
     + heat
     + `<path d="${trackPath}" fill="${S.track}"/>`
+    + hill + pens + brand
     + `<path d="${infieldDirt}" fill="${S.dirt}"/>`
     + `<path d="${diamond}" fill="${turf ? S.turf : S.grass}" stroke="${PALETTE.chalk}" stroke-width="1"/>`
     + cut(base, -base, 7) + cut(0, -2 * base, 7) + cut(-base, -base, 7) + cut(0, 0, 13)

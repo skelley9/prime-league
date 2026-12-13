@@ -4,7 +4,7 @@
  * in any league. The numbers come from the park model (docs/PARK_BUILDER.md).
  */
 import { useEffect, useMemo, useState } from "react";
-import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, NEUTRAL, parkFactors, playsLike, REAL_RANGE, SECTORS, type ParkLimit, type ParkSpec, type Sector } from "@prime/parks";
+import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, NEUTRAL, parkFactors, playsLike, REAL_RANGE, SECTORS, type ParkLimit, type ParkLook, type ParkSpec, type Sector } from "@prime/parks";
 import { useGame } from "../App.js";
 import { runs } from "../online/merge.js";
 import { uid, updateClub } from "../game/league.js";
@@ -20,6 +20,12 @@ const FACTORS = ["R", "HR", "2B", "3B", "1B", "K", "BB"] as const;
 const FACTOR_NAME: Record<string, string> = { R: "Runs", HR: "Home runs", "2B": "Doubles", "3B": "Triples", "1B": "Singles", K: "Strikeouts", BB: "Walks" };
 
 const blank = (): MyPark => ({ id: uid(), name: "My Park", spec: { ...structuredClone(NEUTRAL), name: "My Park" }, orient: DEFAULT_ORIENT, created: Date.now(), updated: Date.now() });
+
+/** Seat colors for the park builder (D-132): the first is the default navy. */
+const SEAT_COLORS: [string, string][] = [
+  ["#2f5f86", "Navy"], ["#4f8fbf", "Sky blue"], ["#2e6b45", "Green"], ["#2a7a7a", "Teal"], ["#9e2f2a", "Red"], ["#8a3b2a", "Brick"],
+  ["#c8692f", "Orange"], ["#c79a2b", "Gold"], ["#5b3f7f", "Purple"], ["#6b6f73", "Gray"], ["#3a3a3a", "Charcoal"], ["#b8ad94", "Wooden"],
+];
 
 export function Parks() {
   const g = useGame();
@@ -39,6 +45,8 @@ export function Parks() {
   const svg = useMemo(() => fieldSvg(spec, { width: 640, heat: true, labels: true, time, limit, aspect: 0.88 }), [spec, time, limit]);
   const like = useMemo(() => (realParks ? playsLike(f, realParks.filter((p) => p.games >= 300), 3) : []), [f, realParks]);
   const set = (patch: Partial<ParkSpec>) => { setPark((p) => ({ ...p, spec: { ...p.spec, ...patch } })); setDirty(true); };
+  const look = park.spec.look ?? {};
+  const setLook = (patch: Partial<ParkLook>) => { setPark((p) => ({ ...p, spec: { ...p.spec, look: { ...p.spec.look, ...patch } } })); setDirty(true); };
   const fence = (s: Sector, v: number) => set({ fence: { ...spec.fence, [s]: v } });
   const wall = (s: Sector, v: number) => set({ wall: { ...spec.wall, [s]: v } });
   // A real town can sit past the history limit (Leadville is 10,200 ft): widen a slider to hold it.
@@ -166,6 +174,22 @@ export function Parks() {
             <Slider label="Seats" value={spec.seats ?? 40000} min={3000} max={80000} step={500} fmt={(v) => v.toLocaleString("en-US")} help="How many fans fit. It sizes the stands and caps the crowd; it never changes how the park plays." onChange={(v) => set({ seats: v })} />
             <Slider label="Odd angles and nooks" value={spec.quirk} min={0} max={1} step={0.05} fmt={(v) => (v < 0.15 ? "Symmetric" : v > 0.6 ? "Carom maze" : "Some")} onChange={(v) => set({ quirk: v })} />
             <div style={{ marginTop: 10 }}><span className="label">Batter's eye</span><Seg label="Batter's eye" value={spec.backdrop} onChange={(v) => set({ backdrop: v })} options={[{ value: "poor", label: "Poor" }, { value: "average", label: "Average" }, { value: "great", label: "Clean" }]} /></div>
+          </details>
+          <details className="card flat" open>
+            <summary style={{ font: "900 20px var(--display)", textTransform: "uppercase", cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Look</summary>
+            <p className="help" style={{ marginTop: 0 }}>Paint and finish: none of it changes a game, except a hill in center and bullpens in foul ground, which add odd bounces (more triples), as they did in the old parks that had them.</p>
+            <div><span className="label" id="pk-seat">Seat color</span>
+              <div className="row" role="radiogroup" aria-labelledby="pk-seat" style={{ gap: 6, flexWrap: "wrap" }}>
+                {SEAT_COLORS.map(([hex, name]) => <button key={hex} role="radio" aria-checked={(look.seats ?? SEAT_COLORS[0]![0]) === hex} aria-label={name} title={name} className="cswatch" style={{ background: hex }} onClick={() => setLook({ seats: hex })} />)}
+              </div>
+            </div>
+            <div style={{ marginTop: 10 }}><span className="label">Outfield wall</span><Seg label="Outfield wall" value={look.wall ?? "padded"} onChange={(v) => setLook({ wall: v })} options={[{ value: "padded", label: "Padded" }, { value: "ivy", label: "Ivy" }, { value: "brick", label: "Brick" }, { value: "wood", label: "Wood" }, { value: "chainlink", label: "Chain-link" }]} /></div>
+            <div style={{ marginTop: 10 }}><span className="label">Foul poles</span><Seg label="Foul poles" value={look.poles ?? "yellow"} onChange={(v) => setLook({ poles: v })} options={[{ value: "yellow", label: "Yellow" }, { value: "orange", label: "Orange" }, { value: "white", label: "White" }, { value: "screen", label: "With a screen" }]} /></div>
+            {spec.surface === "grass" && <div style={{ marginTop: 10 }}><span className="label">Mowing</span><Seg label="Mowing" value={look.mow ?? "diagonal"} onChange={(v) => setLook({ mow: v })} options={[{ value: "diagonal", label: "Diagonal" }, { value: "stripes", label: "Stripes" }, { value: "checker", label: "Checkerboard" }, { value: "diamonds", label: "Diamonds" }, { value: "rings", label: "Rings" }, { value: "plain", label: "Plain" }]} /></div>}
+            <div style={{ marginTop: 10 }}><span className="label">Bullpens</span><Seg label="Bullpens" value={look.bullpens ?? "behind"} onChange={(v) => setLook({ bullpens: v })} options={[{ value: "behind", label: "Behind the fence" }, { value: "foul", label: "In foul ground (in play)" }, { value: "none", label: "Out of sight" }]} /></div>
+            <label className="check"><input type="checkbox" checked={!!look.hill} onChange={(e) => setLook({ hill: e.target.checked })} />A hill in deep center, with a flagpole in play</label>
+            <label className="check"><input type="checkbox" checked={!!look.gridiron} onChange={(e) => setLook({ gridiron: e.target.checked })} />Football yard lines across the outfield (a shared stadium)</label>
+            <div style={{ marginTop: 10 }}><label className="label" htmlFor="pk-brand">Painted behind the plate</label><input id="pk-brand" type="text" maxLength={40} value={look.brand ?? ""} placeholder={spec.name} onChange={(e) => setLook({ brand: e.target.value || undefined })} /><p className="help">Your own words, also lit on the scoreboard. No real team names or logos.</p></div>
           </details>
         </div>
         <div className="stack pb-why">

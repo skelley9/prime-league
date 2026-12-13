@@ -9,11 +9,11 @@ import type { Pool } from "@prime/draft";
 import { cardIdOf, table } from "@prime/season";
 import { analyze, type Analytics } from "./analytics.js";
 import { awards, type Award } from "./stats.js";
-import type { LeagueSave } from "./model.js";
+import type { ClubLogo, LeagueSave } from "./model.js";
 import { inductions, playerLines, type PlayerSeasonLine } from "./hall.js";
 
 export interface ClubLine {
-  club: string; name: string; abbr: string; manager: string; human: boolean; color: number;
+  club: string; name: string; abbr: string; manager: string; human: boolean; color: number; logo?: ClubLogo;
   w: number; l: number; rs: number; ra: number;
   /** Playoff seed (1 = best), when the club made it. */
   seed?: number;
@@ -86,7 +86,7 @@ export function seasonRecord(save: LeagueSave, pool: Pool): SeasonRecord {
   const standings: ClubLine[] = t.map((r) => {
     const { c, i } = byId.get(r.club)!;
     const seed = seeds.indexOf(i);
-    return { club: c.id, name: c.name, abbr: c.abbr, manager: c.manager, human: c.human, color: c.color, w: r.w, l: r.l, rs: r.rs, ra: r.ra, ...(seed >= 0 ? { seed: seed + 1 } : {}) };
+    return { club: c.id, name: c.name, abbr: c.abbr, manager: c.manager, human: c.human, color: c.color, ...(c.logo ? { logo: c.logo } : {}), w: r.w, l: r.l, rs: r.rs, ra: r.ra, ...(seed >= 0 ? { seed: seed + 1 } : {}) };
   });
   const a = analyze(save, st, pool);
   const champ = save.post?.champion;
@@ -138,7 +138,7 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
 
 // --- The record book ----------------------------------------------------------
 
-export interface ClubAllTime { club: string; name: string; abbr: string; color: number; human: boolean; manager: string; seasons: number; w: number; l: number; titles: number; pennants: number; playoffs: number; bestW: number }
+export interface ClubAllTime { club: string; name: string; abbr: string; color: number; logo?: ClubLogo; human: boolean; manager: string; seasons: number; w: number; l: number; titles: number; pennants: number; playoffs: number; bestW: number }
 
 export interface BookRecord { label: string; who: string; club: string; abbr?: string; season: number; value: string }
 
@@ -157,7 +157,7 @@ export function recordBook(save: LeagueSave, current?: SeasonRecord): RecordBook
   const clubs: ClubAllTime[] = save.clubs.map((c) => {
     const lines = seasons.map((s) => s.standings.find((x) => x.club === c.id)).filter((x): x is ClubLine => !!x);
     return {
-      club: c.id, name: c.name, abbr: c.abbr, color: c.color, human: c.human, manager: c.manager,
+      club: c.id, name: c.name, abbr: c.abbr, color: c.color, logo: c.logo, human: c.human, manager: c.manager,
       seasons: lines.length, w: lines.reduce((s, x) => s + x.w, 0), l: lines.reduce((s, x) => s + x.l, 0),
       titles: seasons.filter((s) => s.champion === c.id).length, pennants: seasons.filter((s) => s.pennant === c.id).length,
       playoffs: lines.filter((x) => x.seed !== undefined).length, bestW: Math.max(0, ...lines.map((x) => x.w)),

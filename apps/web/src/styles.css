@@ -578,3 +578,6 @@ table.splits td.topsc .bar[data-dir=good]{background:var(--good)}
 table.splits td.topsc .bar[data-dir=bad]{background:var(--seam)}
 .form{margin:8px 0 0;color:var(--ink)}
 .form svg{display:block;border:2px solid var(--ink);background:var(--input);font-family:var(--mono)}
+/* Park builder seat swatches (D-132) */
+.cswatch{width:44px;height:44px;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--shadow);cursor:pointer;padding:0}
+.cswatch[aria-checked=true]{outline:3px solid var(--amber);outline-offset:2px}

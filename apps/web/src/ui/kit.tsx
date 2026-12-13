@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { PENNANTS } from "../game/model.js";
+import { PENNANTS, type ClubLogo } from "../game/model.js";
+import { LogoMark } from "./Logo.js";
 
 export function Sheet(p: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -55,7 +56,8 @@ export function Meter({ value, max, mark, label }: { value: number; max: number;
   );
 }
 
-export function Pennant({ color, abbr }: { color: number; abbr: string }) {
+export function Pennant({ color, abbr, logo }: { color: number; abbr: string; logo?: ClubLogo }) {
+  if (logo) return <LogoMark logo={logo} size={28} />;
   const [bg, fg] = PENNANTS[color % PENNANTS.length]!;
   return <span className="pennant" style={{ background: bg, color: fg }} aria-hidden="true">{abbr.slice(0, 3)}</span>;
 }

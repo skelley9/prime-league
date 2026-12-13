@@ -51,7 +51,7 @@ export function Moves() {
     <div className="wrap section">
       <div className="spread">
         <div className="row">
-          <Pennant color={me.color} abbr={me.abbr} />
+          <Pennant color={me.color} abbr={me.abbr} logo={me.logo} />
           <div><h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>Moves</h1><div className="muted small">{me.name} · payroll {money(payroll(clubCards(me, pool)) + (me.capAdj ?? 0))} of {money(s.economy.cap)}{me.capAdj ? ` (cash in trades ${me.capAdj > 0 ? "+" : ""}${money(me.capAdj)})` : ""}</div></div>
         </div>
         {mine.length > 1 && (

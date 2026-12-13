@@ -58,6 +58,17 @@ export interface MyPark {
   updated: number;
 }
 
+/** A club logo from the designer (D-133): shape, colors, a monogram and an optional pixel icon. */
+export interface ClubLogo {
+  shape: "circle" | "shield" | "diamond" | "square" | "hex" | "pennant";
+  bg: string;
+  fg: string;
+  accent: string;
+  text: string;
+  font: "block" | "serif" | "pixel";
+  icon?: string;
+}
+
 export interface ClubSave {
   id: string;
   name: string;
@@ -69,6 +80,8 @@ export interface ClubSave {
   manager: string;
   /** Auto-fill style the CPU drafts with (and a person's "fill the rest" uses). */
   style: string;
+  /** The club's own logo (D-133), from the built-in designer; unset shows the pennant. */
+  logo?: ClubLogo;
   /** Pennant color index (PENNANTS). */
   color: number;
   park: ParkChoice;
