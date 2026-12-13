@@ -154,3 +154,12 @@ the town's weather, saves it to your library and makes it the club's home.
 The data is built by `python3 -m etl.prime_etl.cli places` into
 `data/build/places/<version>/`, and the web export writes `places.json`, which
 loads only when the town picker opens.
+
+## Seats and crowds (D-131)
+
+A built park has seats (3,000 to 80,000). They size the stands in the drawing
+and cap the crowd at each home game; they never change how the park plays.
+Crowds come from the town's population, fan fervor, the calendar and the
+visitors (`apps/web/src/game/gate.ts`) and are shown in box scores and on the
+club page. Made-up towns are saved in a town library on the device.
+

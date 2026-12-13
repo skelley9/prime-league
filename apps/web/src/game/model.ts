@@ -40,6 +40,10 @@ export interface Place {
   windAvg?: number;
   /** Where the climate came from (station name), for a real place. */
   station?: string;
+  /** People who live there (Census 2020 for a real place; set by hand for your own). Fills the stands; never changes a game. */
+  pop?: number;
+  /** A made-up place saved in the person's town library (D-131). */
+  id?: string;
 }
 
 /** A park in the person's own library: kept across leagues, usable by any club they run. */

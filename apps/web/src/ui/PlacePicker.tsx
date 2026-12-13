@@ -4,6 +4,9 @@
  * drop a pin anywhere on the map, name it, and set every number yourself.
  */
 import { useEffect, useMemo, useState } from "react";
+import { useGame } from "../App.js";
+import { uid } from "../game/league.js";
+import type { MyTown } from "../game/store.js";
 import { loadPlaces, nearestPlace, searchPlaces, STATE_NAMES, toPlace, type Places, type RealPlace } from "../data/places.js";
 import type { Place } from "../game/model.js";
 import { weatherLine } from "../game/place.js";
@@ -12,6 +15,10 @@ import { UsMap } from "./UsMap.js";
 
 type Tab = "real" | "own";
 
+/** Population on a log slider: 0 is 500 people, 100 is 9 million, rounded to two figures. */
+const popOf = (v: number) => { const x = 500 * Math.pow(18000, v / 100); const m = Math.pow(10, Math.floor(Math.log10(x)) - 1); return Math.round(x / m) * m; };
+const popStep = (pop: number) => Math.round((100 * Math.log10(Math.max(500, pop) / 500)) / Math.log10(18000));
+
 export function PlacePicker({ value, title = "Pick a home town", onPick, onClose }: { value?: Place; title?: string; onPick: (p: Place) => void; onClose: () => void }) {
   const [places, setPlaces] = useState<Places | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -19,7 +26,23 @@ export function PlacePicker({ value, title = "Pick a home town", onPick, onClose
   const [q, setQ] = useState(value?.kind === "town" ? `${value.name}${value.state ? `, ${value.state}` : ""}` : "");
   const [chosen, setChosen] = useState<RealPlace | null>(null);
   const [own, setOwn] = useState<Place>(() => value?.kind === "custom" ? value : { kind: "custom", name: "", lat: 39.5, lon: -98.35, elev: 1500, temp: 72, humidity: 55, windMph: 2, windFrom: 225 });
+  const g = useGame();
+  const [mine, setMine] = useState<MyTown[]>([]);
   useEffect(() => { loadPlaces().then(setPlaces, (e) => setErr(e instanceof Error ? e.message : String(e))); }, []);
+  useEffect(() => { g.store.towns().then(setMine, () => setMine([])); }, [g.store]);
+  /** Use your own place: it goes into your town library (updated in place if it came from there). */
+  async function useOwn() {
+    const t: MyTown = { ...own, kind: "custom", name: own.name.trim(), state: own.state?.trim() || undefined, station: undefined, id: own.id ?? uid(), updated: Date.now() };
+    await g.store.saveTown(t);
+    const { updated: _u, ...place } = t;
+    onPick(place);
+    onClose();
+  }
+  async function forget(id: string) {
+    await g.store.removeTown(id);
+    setMine((m) => m.filter((x) => x.id !== id));
+    if (own.id === id) setOwn((o) => ({ ...o, id: undefined }));
+  }
   const hits = useMemo(() => (places ? searchPlaces(places, q, 80) : []), [places, q]);
 
   // A pin on the map starts from the nearest real town's numbers; change any of them.
@@ -27,7 +50,7 @@ export function PlacePicker({ value, title = "Pick a home town", onPick, onClose
     const near = places ? nearestPlace(places, lat, lon) : undefined;
     setOwn((o) => ({
       ...o, lat, lon,
-      ...(near ? { elev: near.elev, temp: near.temp, humidity: near.humidity, windMph: near.windMph, windFrom: near.windFrom } : {}),
+      ...(near ? { elev: near.elev, temp: near.temp, humidity: near.humidity, windMph: near.windMph, windFrom: near.windFrom, pop: o.pop ?? (near.pop || 50000) } : {}),
       name: o.name && !o.name.startsWith("Near ") ? o.name : near ? `Near ${near.name}` : o.name,
       state: near?.state,
     }));
@@ -83,6 +106,21 @@ export function PlacePicker({ value, title = "Pick a home town", onPick, onClose
         {places && tab === "own" && (
           <div className="grid2" style={{ alignItems: "start" }}>
             <div className="stack">
+              {mine.length > 0 && (
+                <div className="stack" style={{ gap: 6 }}>
+                  <span className="label">Your towns</span>
+                  <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+                    {mine.map((t) => (
+                      <span key={t.id} className="row" style={{ gap: 0 }}>
+                        <button className="chip" aria-pressed={own.id === t.id} onClick={() => { const { updated: _u, ...p } = t; setOwn(p); }}>{t.name}{t.state ? `, ${t.state}` : ""}</button>
+                        <button className="chip" aria-label={`Forget ${t.name}`} title="Remove from your towns (clubs already there keep it)" onClick={() => void forget(t.id)}>×</button>
+                      </span>
+                    ))}
+                  </div>
+                  <p className="help" style={{ margin: 0 }}>Every place you make is kept here for any league on this device. Pick one to use or change it; {own.id ? "changes update it here (clubs already there keep their copy)" : "a new one is saved when you use it"}.</p>
+                  {own.id && <button className="btn small" style={{ alignSelf: "flex-start" }} onClick={() => setOwn((o) => ({ ...o, id: undefined, name: `${o.name} II` }))}>Make a copy instead</button>}
+                </div>
+              )}
               <UsMap places={places} pin={own} onPick={drop} label="Map of the United States: tap to drop a pin" />
               <p className="help" style={{ margin: 0 }}>Tap the map to put your place anywhere. It starts with the nearest real town's weather; change any of it.</p>
             </div>
@@ -95,8 +133,9 @@ export function PlacePicker({ value, title = "Pick a home town", onPick, onClose
               <Slider label="Game-time temperature" unit="°F" value={own.temp} min={30} max={115} step={1} onChange={(v) => set({ temp: v })} />
               <Slider label="Humidity" unit="%" value={own.humidity} min={0} max={100} step={1} onChange={(v) => set({ humidity: v })} />
               <Slider label="Prevailing wind" unit="mph" value={own.windMph} min={0} max={35} step={0.5} onChange={(v) => set({ windMph: v })} help="How hard it blows at game time. Where it blows (out to left, in from center...) you pick in the park builder, by how the park sits." />
+              <Slider label="Population" value={popStep(own.pop ?? 50000)} min={0} max={100} step={1} onChange={(v) => set({ pop: popOf(v) })} fmt={(v) => popOf(v).toLocaleString("en-US")} help="How many people live there, from a crossroads to a metropolis. It sets the size of the crowd and the club's following, nothing on the field: games play the same either way." />
               <p className="help" style={{ margin: 0 }}>A league's park limits still decide how far a park may play from history.</p>
-              <div className="row"><button className="btn go" disabled={!ownOk} onClick={() => { onPick({ ...own, kind: "custom", name: own.name.trim(), state: own.state?.trim() || undefined, station: undefined }); onClose(); }}>Use this place</button>{!ownOk && <span className="muted small">Give it a name first.</span>}</div>
+              <div className="row"><button className="btn go" disabled={!ownOk} onClick={() => void useOwn()}>{own.id ? "Save and use" : "Use this place"}</button>{!ownOk && <span className="muted small">Give it a name first.</span>}</div>
             </div>
           </div>
         )}
