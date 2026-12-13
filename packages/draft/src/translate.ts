@@ -20,7 +20,7 @@
  * era-league is unchanged, so season replays (the validation suite) are not
  * touched. The card's base stays the same; only its rates move.
  */
-import type { BatSide, Card, PitSide } from "./types.js";
+import { leagueFamily, type BatSide, type Card, type PitSide } from "./types.js";
 
 /** Outcomes the spread table covers, in card order (OUT is the remainder). */
 export const SPREAD_OUTCOMES = ["K", "BB", "HBP", "1B", "2B", "3B", "HR"] as const;
@@ -40,6 +40,15 @@ export interface SpreadTable {
 /** 0 keeps raw ratios; 1 fully equalizes each outcome's spread. Chosen with docs/REGULARIZATION.md section 3. */
 export const TRANSLATE_LAMBDA = 0.75;
 export const TRANSLATE_CLIP: [number, number] = [0.35, 1.15];
+
+/**
+ * A Negro Leagues card playing in a major-league or neutral environment keeps
+ * this share of its edge (in log space) on top of the spread translation
+ * (D-123). Negro Leagues rosters were thinner, so a star's ratios against his
+ * league overstate his edge against a major-league field; with the spread
+ * alone they played a touch too well.
+ */
+export const NEGRO_LEAGUES_EDGE = 0.93;
 
 export type Side = "bat" | "pit";
 
@@ -88,11 +97,13 @@ export function translateCards(cards: Card[], table: SpreadTable, target: Transl
   const dst = (sd: Side) => (target === "ref" ? table.ref[sd] : spreadFor(table, target.lg, target.year, sd));
   const dBat = dst("bat"), dPit = dst("pit");
   const memo = new Map<string, { bat: number[]; pit: number[] }>();
+  const intoMajors = target === "ref" || leagueFamily(target.lg) === "mlb";
   return cards.map((c) => {
     const key = `${c.lg}|${Math.floor(c.year / 10)}`;
     let f = memo.get(key);
     if (!f) {
-      f = { bat: exponents(spreadFor(table, c.lg, c.year, "bat"), dBat, lambda), pit: exponents(spreadFor(table, c.lg, c.year, "pit"), dPit, lambda) };
+      const k = intoMajors && leagueFamily(c.lg) === "negro" ? NEGRO_LEAGUES_EDGE : 1;
+      f = { bat: exponents(spreadFor(table, c.lg, c.year, "bat"), dBat, lambda).map((x) => x * k), pit: exponents(spreadFor(table, c.lg, c.year, "pit"), dPit, lambda).map((x) => x * k) };
       memo.set(key, f);
     }
     if (f.bat.every((x) => x === 1) && f.pit.every((x) => x === 1) && !unrecorded(c.bat) && !unrecorded(c.pit)) return c;

@@ -81,12 +81,21 @@ export function newLeague(a: NewLeagueArgs): LeagueSave {
 
 const personOf = (cardId: string) => cardId.slice(0, cardId.lastIndexOf("-"));
 
+/** Every person on another club's roster. */
+function personsElsewhere(save: LeagueSave, idx: number): Set<string> {
+  const out = new Set<string>();
+  save.clubs.forEach((c, i) => { if (i !== idx) for (const id of Object.values(c.slots)) out.add(personOf(id)); });
+  return out;
+}
+
 /** Fill a club's open slots (all of them, or `fill`) in a style. Returns the new club and auto-fill's notes. */
 export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamIndex, opts: { styles?: StylePick[]; wildness?: number; fill?: string[]; filters?: Filters; seed?: string } = {}): { club: ClubSave; notes: string[] } {
   const club = save.clubs[idx]!;
   const locked: Record<string, Card> = {};
   for (const [slot, id] of Object.entries(club.slots)) { const c = pool.byId.get(id); if (c) locked[slot] = c; }
-  const taken = takenElsewhere(save, idx);
+  // A CPU club never carries a player another club already has, even where rivals may share
+  // (D-122): otherwise every CPU club takes the same best values and the award races are five Pedro '99s.
+  const taken = club.human ? takenElsewhere(save, idx) : personsElsewhere(save, idx);
   // Auto-fill suggests a backup catcher only when the bench has none (D-104).
   const benchC = Object.entries(club.slots).some(([k, id]) => k.startsWith("BN") && pool.byId.get(id)?.posG.C);
   const r = autoFill({

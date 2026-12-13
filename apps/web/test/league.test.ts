@@ -47,7 +47,10 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(slots.filter((s) => s.group === "rotation" || s.group === "bullpen" || s.group === "closer")).toHaveLength(13);
     expect(rosterShape({ ...settings, rules: { ...settings.rules, dh: false } })).toEqual({ bench: 5, rotation: 5, bullpen: 8 });
     for (let i = 1; i < 12; i++) expect(Object.keys(save.clubs[i]!.slots).length, save.clubs[i]!.name).toBe(26);
-    // The person picks the most valuable card in the pool; a CPU club may have him too.
+    // CPU clubs never share a player with each other (D-122): no league of identical rosters.
+    const cpuPeople = save.clubs.slice(1).flatMap((c) => Object.values(c.slots).map((id) => id.slice(0, id.lastIndexOf("-"))));
+    expect(new Set(cpuPeople).size).toBe(cpuPeople.length);
+    // The person may pick a player a CPU club already has (rivals may share, D-096).
     const star = pool.search({ role: "hitter", positions: ["RF"] }, "war", 1).cards[0]!;
     save = setSlot(save, 0, "RF", star.id);
     expect(legality(save, 0, pool).find((c) => c.label.startsWith("Roster"))!.ok).toBe(false);
