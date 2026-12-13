@@ -7,7 +7,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Card, Filters, Hand, Pool, SlotPos } from "@prime/draft";
 import type { Scouting } from "@prime/league";
-import { COL, COLUMNS, fmt, passes, SAMPLE, sortBy, VIEWS, visible, type Column, type StatRule } from "../game/columns.js";
+import { baseline, COL, COLUMNS, fmt, passes, PITCHING_KEYS, SAMPLE, sortBy, VIEWS, visible, type Column, type StatRule } from "../game/columns.js";
 import { Grade, Hand as HandBadge, money, Seg } from "./kit.js";
 
 export interface Query {
@@ -74,8 +74,15 @@ export function PlayerBrowser(p: {
   useEffect(() => { memory.set(p.id, q); }, [p.id, q]);
   const set = (patch: Partial<Query>) => setQ((x) => ({ ...x, ...patch }));
 
-  const views = VIEWS.filter((v) => !v.needs || visible({ needs: v.needs } as Column, p.scouting));
+  // Tabs follow who's listed: hitters see hitting columns, pitchers pitching ones.
+  const listRole = p.only?.role ?? q.role;
+  const views = VIEWS.filter((v) => (!v.needs || visible({ needs: v.needs } as Column, p.scouting)) && (!v.role || listRole === "any" || v.role === listRole));
   const view = views.find((v) => v.id === q.view) ?? views[0]!;
+  const tabLabel = (v: (typeof VIEWS)[number]) => (listRole !== "any" && v.short ? v.short : v.label);
+  // The hand that matters for the row: throwing hand when pitchers are listed or pitching columns show.
+  const handRole: "pit" | "bat" = view.role === "pitcher" || (listRole === "pitcher" && view.role !== "hitter") ? "pit" : "bat";
+  /** A pitching filter (throwing hand, innings, a pitching stat) lists pitchers. */
+  const toPitchers = (): Partial<Query> => (p.only || q.role === "pitcher" ? {} : { role: "pitcher", pos: q.pos === "SP" || q.pos === "RP" ? q.pos : "any", ...viewPatch(view.id === "batx" ? "pitx" : "pit") });
   const cols = view.cols.map((k) => COL.get(k)!).filter((c) => visible(c, p.scouting));
   const sortCol = COL.get(q.sort);
   const sortKey = sortCol && visible(sortCol, p.scouting) ? q.sort : "salary";
@@ -192,13 +199,13 @@ export function PlayerBrowser(p: {
             {POS.map((x) => <button key={x} className="chip" aria-pressed={q.pos === x} onClick={() => pickPos(x)}>{x === "any" ? "All" : x}</button>)}
           </div>
         )}
-        <div className="viewtabs" role="tablist" aria-label="Columns">
-          {views.map((v) => <button key={v.id} role="tab" aria-selected={view.id === v.id} onClick={() => pickView(v.id)}>{v.label}</button>)}
-        </div>
         <div className="row">
           {!p.only && <Seg label="Who" value={q.role} onChange={pickRole} options={[{ value: "hitter", label: "Hitters" }, { value: "pitcher", label: "Pitchers" }, { value: "any", label: "Everyone" }]} />}
           <button className="btn small" aria-expanded={panel} onClick={() => setPanel(!panel)}>Filters{chips.length ? ` (${chips.length})` : ""} {panel ? "▴" : "▾"}</button>
           {p.room !== undefined && <label className="check"><input type="checkbox" checked={q.afford} onChange={(e) => set({ afford: e.target.checked })} />Only what I can afford</label>}
+        </div>
+        <div className="viewtabs" role="tablist" aria-label="Columns">
+          {views.map((v) => <button key={v.id} role="tab" aria-selected={view.id === v.id} onClick={() => pickView(v.id)}>{tabLabel(v)}</button>)}
         </div>
         {panel && (
           <div className="card flat filters">
@@ -215,7 +222,7 @@ export function PlayerBrowser(p: {
               <span className="muted small">Bats</span>
               {(["L", "R", "B"] as Hand[]).map((h) => <button key={h} className="chip" aria-pressed={q.bats.includes(h)} onClick={() => set({ bats: toggle(q.bats, h) })}>{h === "B" ? "Switch" : h}</button>)}
               <span className="muted small">Throws</span>
-              {(["L", "R"] as Hand[]).map((h) => <button key={h} className="chip" aria-pressed={q.throws.includes(h)} onClick={() => set({ throws: toggle(q.throws, h) })}>{h}</button>)}
+              {(["L", "R"] as Hand[]).map((h) => <button key={h} className="chip" aria-pressed={q.throws.includes(h)} onClick={() => { const next = toggle(q.throws, h); set({ throws: next, ...(next.length ? toPitchers() : {}) }); }}>{h}</button>)}
             </Group>
             <Group label="Price and age">
               <Range label="Salary $M" min={0} max={60} step={0.5} a={q.salMin} b={q.salMax} onChange={(a, b) => set({ salMin: a, salMax: b })} />
@@ -224,10 +231,10 @@ export function PlayerBrowser(p: {
             <Group label="Playing time">
               <Num label="PA at least" value={q.minPA} onChange={(v) => set({ minPA: v })} />
               {[100, 300, 502].map((v) => <button key={v} className="chip" aria-pressed={q.minPA === v} onClick={() => set({ minPA: q.minPA === v ? undefined : v })}>{v}{v === 502 ? " (qualified)" : ""}</button>)}
-              <Num label="IP at least" value={q.minIP} onChange={(v) => set({ minIP: v })} />
-              {[50, 100, 162].map((v) => <button key={v} className="chip" aria-pressed={q.minIP === v} onClick={() => set({ minIP: q.minIP === v ? undefined : v })}>{v}{v === 162 ? " (qualified)" : ""}</button>)}
+              <Num label="IP at least" value={q.minIP} onChange={(v) => set({ minIP: v, ...(v ? toPitchers() : {}) })} />
+              {[50, 100, 162].map((v) => <button key={v} className="chip" aria-pressed={q.minIP === v} onClick={() => set(q.minIP === v ? { minIP: undefined } : { minIP: v, ...toPitchers() })}>{v}{v === 162 ? " (qualified)" : ""}</button>)}
             </Group>
-            <RuleMaker cols={statCols} onAdd={(r) => set({ rules: [...q.rules.filter((x) => !(x.key === r.key && x.op === r.op)), r] })} />
+            <RuleMaker cols={statCols} cards={p.pool.cards} onAdd={(r) => set({ rules: [...q.rules.filter((x) => !(x.key === r.key && x.op === r.op)), r], ...(PITCHING_KEYS.has(r.key) ? toPitchers() : {}) })} />
             <div className="row">
               <button className="btn small" onClick={() => setQ({ ...blankQuery(), view: q.view, role: q.role, sort: q.sort, dir: q.dir })}>Clear filters</button>
               {naming === null ? <button className="btn small" onClick={() => setNaming("")}>Save this search</button> : (
@@ -275,7 +282,7 @@ export function PlayerBrowser(p: {
             {first > 0 && <tr aria-hidden="true" style={{ height: first * ROW }}><td colSpan={cols.length + 1} /></tr>}
             {rows.map((c) => (
               <tr key={c.id} className={p.rowClass?.(c) ?? ""} style={{ height: ROW }} onClick={() => p.onOpen(c)}>
-                <td className="name stick"><button className="rowbtn" onClick={(e) => { e.stopPropagation(); p.onOpen(c); }}><HandBadge bats={c.bats} throws={c.throws} role={q.view === "pit" ? "pit" : "bat"} both={q.view === "bio"} />{c.name}</button></td>
+                <td className="name stick"><button className="rowbtn" onClick={(e) => { e.stopPropagation(); p.onOpen(c); }}><HandBadge bats={c.bats} throws={c.throws} role={handRole} both={view.id === "bio"} />{c.name}</button></td>
                 {cols.map((col) => <Cell key={col.key} col={col} c={c} sorted={col.key === sortKey} />)}
               </tr>
             ))}
@@ -317,11 +324,13 @@ function Range({ label, a, b, onChange, step = 1 }: { label: string; min: number
   );
 }
 
-function RuleMaker({ cols, onAdd }: { cols: Column[]; onAdd: (r: StatRule) => void }) {
+function RuleMaker({ cols, cards, onAdd }: { cols: Column[]; cards: readonly Card[]; onAdd: (r: StatRule) => void }) {
   const [key, setKey] = useState("opsPlus");
   const [op, setOp] = useState<">=" | "<=">(">=");
   const [val, setVal] = useState("");
   const col = cols.find((c) => c.key === key) ?? cols[0]!;
+  const base = useMemo(() => baseline(cards, col), [cards, col]);
+  const show = (v: number) => (col.kind === "money" ? money(v) : col.kind === "pct" ? `${fmt(col, v)}%` : fmt(col, v));
   const groups: [string, Column[]][] = VIEWS.map((v) => [v.label, v.cols.map((k) => cols.find((c) => c.key === k)).filter((c): c is Column => !!c)]);
   const seen = new Set<string>();
   return (
@@ -341,6 +350,11 @@ function RuleMaker({ cols, onAdd }: { cols: Column[]; onAdd: (r: StatRule) => vo
         <input type="number" inputMode="decimal" step="any" value={val} onChange={(e) => setVal(e.target.value)} aria-label="Value" placeholder={col.kind === "pct" ? "%" : col.kind === "rate3" ? ".300" : "0"} style={{ width: 100 }} />
         <button className="btn small go" type="submit">Add</button>
       </form>
+      {base && (
+        <p className="help baseline" style={{ margin: 0 }}>
+          <b>{col.label}</b>, all time ({base.who}): average <b>{show(base.mean)}</b> · middle {show(base.median)} · {col.low ? "best" : "top"} 10% {show(col.low ? base.p10 : base.p90)}{col.low ? " or lower" : " or higher"}
+        </p>
+      )}
       <p className="help" style={{ margin: 0 }}>Stack as many as you like: OPS+ at least 140, SB at least 30, K% at most 12. Percent columns take percents (15 means 15%).</p>
     </div>
   );

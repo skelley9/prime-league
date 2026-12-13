@@ -191,6 +191,8 @@ export const visible = (col: Column, s: Scouting) => LEVEL[col.needs ?? "stats"]
 export interface View {
   id: string;
   label: string;
+  /** The tab's name when the browser already shows only hitters or only pitchers. */
+  short?: string;
   /** Hitters or pitchers by default. */
   role?: "hitter" | "pitcher";
   cols: string[];
@@ -200,14 +202,39 @@ export interface View {
 }
 
 export const VIEWS: View[] = [
-  { id: "bat", sort: "opsPlus", label: "Batting", role: "hitter", cols: ["year", "team", "pos", "age", "bats", "salary", "g", "pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "sb", "cs", "bb", "so", "avg", "obp", "slg", "ops", "opsPlus", "tb", "gidp", "hbp", "sh", "sf", "ibb"] },
-  { id: "batx", sort: "opsPlus", label: "Batting+", role: "hitter", cols: ["year", "team", "pos", "salary", "pa", "opsPlus", "iso", "babip", "kPct", "bbPct", "hrPct", "bbk", "abHr", "xbh", "sbPct", "hereObp", "hereSlg", "hereHr", "hereBb", "hereK"] },
-  { id: "pit", sort: "eraPlus", label: "Pitching", role: "pitcher", cols: ["year", "team", "pos", "age", "throws", "salary", "w", "l", "wpct", "era", "pg", "gs", "cg", "sho", "gf", "sv", "ip", "ph", "pr", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "bf", "phbp", "wp", "bk", "pibb"] },
-  { id: "pitx", sort: "eraPlus", label: "Pitching+", role: "pitcher", cols: ["year", "team", "pos", "salary", "ip", "eraPlus", "fip", "so9", "bb9", "hr9", "h9", "sobb", "pkPct", "pbbPct", "kbb", "pbabip", "hereK9", "hereBb9", "hereHr9"] },
+  { id: "bat", sort: "opsPlus", label: "Hitting line", short: "Season line", role: "hitter", cols: ["year", "team", "pos", "age", "bats", "salary", "g", "pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "sb", "cs", "bb", "so", "avg", "obp", "slg", "ops", "opsPlus", "tb", "gidp", "hbp", "sh", "sf", "ibb"] },
+  { id: "batx", sort: "opsPlus", label: "Hitting rates", short: "Rates & skills", role: "hitter", cols: ["year", "team", "pos", "salary", "pa", "opsPlus", "iso", "babip", "kPct", "bbPct", "hrPct", "bbk", "abHr", "xbh", "sbPct", "hereObp", "hereSlg", "hereHr", "hereBb", "hereK"] },
+  { id: "pit", sort: "eraPlus", label: "Pitching line", short: "Season line", role: "pitcher", cols: ["year", "team", "pos", "age", "throws", "salary", "w", "l", "wpct", "era", "pg", "gs", "cg", "sho", "gf", "sv", "ip", "ph", "pr", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "bf", "phbp", "wp", "bk", "pibb"] },
+  { id: "pitx", sort: "eraPlus", label: "Pitching rates", short: "Rates & skills", role: "pitcher", cols: ["year", "team", "pos", "salary", "ip", "eraPlus", "fip", "so9", "bb9", "hr9", "h9", "sobb", "pkPct", "pbbPct", "kbb", "pbabip", "hereK9", "hereBb9", "hereHr9"] },
   { id: "bio", sort: "salary", label: "Bio & glove", cols: ["year", "team", "lg", "pos", "age", "bats", "throws", "salary", "born", "ht", "wt", "debut", "yrsIn", "g162", "fld", "teams", "positions"] },
   { id: "grades", sort: "ovr", label: "Grades", needs: "grades", cols: ["year", "pos", "salary", "ovr", "gContact", "gPower", "gEye", "gAvoidK", "gSpeed", "gDef", "gStuff", "gControl", "gHrAvoid", "gContactMgmt", "gStamina"] },
   { id: "sim", sort: "war", label: "Sim value", needs: "full", cols: ["year", "pos", "salary", "war", "batWar", "pitWar", "wPer", "ovr", "pa", "ip"] },
 ];
+
+/** Columns that only mean something for a pitcher: filtering on one shows pitchers. */
+const SHARED = new Set(["year", "team", "pos", "age", "salary", "bats", "throws"]);
+export const PITCHING_KEYS = new Set(VIEWS.filter((v) => v.role === "pitcher").flatMap((v) => v.cols).filter((k) => !SHARED.has(k)));
+export const HITTING_KEYS = new Set(VIEWS.filter((v) => v.role === "hitter").flatMap((v) => v.cols).filter((k) => !SHARED.has(k)));
+
+/**
+ * A column's all-time baseline across the whole pool, for the stat filter's
+ * fine print: the mean, median and top 10% over seasons with a real sample
+ * (150+ PA for a hitting stat, 50+ IP for a pitching stat).
+ */
+export function baseline(cards: readonly Card[], col: Column): { mean: number; median: number; p90: number; p10: number; n: number; who: string } | null {
+  const pitching = col.sample === "ip" || PITCHING_KEYS.has(col.key);
+  const hitting = col.sample === "pa" || HITTING_KEYS.has(col.key);
+  const vals: number[] = [];
+  for (const c of cards) {
+    if (pitching ? n(c.ip) < SAMPLE.ip : hitting ? n(c.pa) < SAMPLE.pa : false) continue;
+    const v = col.get(c);
+    if (typeof v === "number" && Number.isFinite(v)) vals.push(v);
+  }
+  if (vals.length < 20) return null;
+  vals.sort((a, b) => a - b);
+  const q = (f: number) => vals[Math.min(vals.length - 1, Math.floor(f * vals.length))]!;
+  return { mean: vals.reduce((a, b) => a + b, 0) / vals.length, median: q(0.5), p90: q(0.9), p10: q(0.1), n: vals.length, who: pitching ? `seasons with ${SAMPLE.ip}+ IP` : hitting ? `seasons with ${SAMPLE.pa}+ PA` : "every player-season" };
+}
 
 /** Rate stats need a sample to sort: below this they sink to the bottom. */
 export const SAMPLE = { pa: 150, ip: 50 };
