@@ -92,7 +92,7 @@ table.t td.name{font-family:var(--read);font-weight:600;text-align:left;white-sp
 table.t tbody tr:hover{background:var(--paper2)}
 table.t tr.me{background:color-mix(in srgb,var(--amber) 22%,transparent)}
 table.t th button{all:unset;cursor:pointer}
-table.t th[aria-sort] button::after{content:" ▾"}
+table.t th[aria-sort=descending] button::after{content:" ▾"}
 table.t th[aria-sort=ascending] button::after{content:" ▴"}
 .grade{display:inline-block;min-width:2.1em;text-align:center;font:600 13px var(--mono);color:#1B1D1A;padding:1px 3px;border:1px solid rgba(0,0,0,.25)}
 
@@ -480,3 +480,20 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 .plaque .px{color:var(--seam);font-size:11px}
 .plaque p{margin:6px 0 0}
 .recap{width:100%;height:auto;display:block;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow)}
+
+/* --- Park picker: a wide factor table, sticky park column, pick then confirm --- */
+.park-picker .pick-table{max-height:min(58vh,620px);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.park-picker table.t th button{display:block;min-height:32px;line-height:32px;padding:0 2px}
+.park-picker table.t td.name{min-width:11em;max-width:15em;padding:0}
+.park-picker .rowpick{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;width:100%;min-height:44px;padding:5px 8px;cursor:pointer}
+.park-picker .rowpick small{font:400 12px var(--read);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.park-picker .rowpick:focus-visible{outline:3px solid var(--amber);outline-offset:-3px}
+.park-picker tbody tr{cursor:pointer}
+.park-picker td.pf-up{color:var(--seam);font-weight:600}
+.park-picker td.pf-down{color:#2f5d8a;font-weight:600}
+.park-picker details.help summary{cursor:pointer;font-weight:600;color:var(--ink2);min-height:32px;line-height:32px}
+.park-picker details.help p{margin:6px 0}
+.pick-bar{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:10px 18px;background:var(--paper2);border-top:2px solid var(--ink);display:flex;gap:12px;align-items:center;justify-content:space-between;z-index:4}
+.pick-what{display:flex;flex-direction:column;min-width:0}
+.pick-what b{font-family:var(--read);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick-what small{font:400 12px var(--mono);color:var(--ink3)}

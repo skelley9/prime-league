@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FactorName, RealPark } from "./similar.js";
+import type { FactorName, ParkSplits, RealPark } from "./similar.js";
 
 /** Minimal CSV reader (quoted fields, doubled quotes). */
 export function parseCsv(text: string): Record<string, string>[] {
@@ -33,6 +33,29 @@ function buildDir(): string | null {
   return join(root, "data/build", readFileSync(latest, "utf8").trim());
 }
 
+/** The park splits build (D-120): per park and decade, from play-by-play. */
+interface SplitRow { park: string; decade: number; dir: { LF: number; CF: number; RF: number }; woba: Record<"LHB" | "RHB" | "LHP" | "RHP", number>; hrHand: Record<"LHB" | "RHB" | "LHP" | "RHP", number> }
+function loadSplits(): Map<string, SplitRow> {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const latest = join(root, "data/build/splits/LATEST");
+  if (!existsSync(latest)) return new Map();
+  const doc = JSON.parse(readFileSync(join(root, "data/build/splits", readFileSync(latest, "utf8").trim(), "park_splits.json"), "utf8")) as { rows: SplitRow[] };
+  return new Map(doc.rows.map((r) => [`${r.park}|${r.decade / 10}`, r]));
+}
+
+/**
+ * A park's splits as factors: field and hand ratios times its overall HR and
+ * run factors. Run value scales about as the square of on-base value, so a
+ * hand's wOBA ratio enters squared.
+ */
+function splitsOf(r: SplitRow, f: Record<FactorName, number>): ParkSplits {
+  return {
+    LF: f.HR * r.dir.LF, CF: f.HR * r.dir.CF, RF: f.HR * r.dir.RF,
+    LHB: f.R * r.woba.LHB ** 2, RHB: f.R * r.woba.RHB ** 2, LHP: f.R * r.woba.LHP ** 2, RHP: f.R * r.woba.RHP ** 2,
+    HRL: f.HR * r.hrHand.LHB, HRR: f.HR * r.hrHand.RHB,
+  };
+}
+
 const COLS: Record<FactorName, string> = { R: "pf_R", HR: "pf_HR", "2B": "pf_2B", "3B": "pf_3B", "1B": "pf_1B", K: "pf_K", BB: "pf_BB" };
 
 /**
@@ -53,14 +76,18 @@ export function loadParkCatalog(dir = buildDir(), minGames = 150): RealPark[] {
     for (const k of Object.keys(COLS) as FactorName[]) x.sum[k] += g * Math.log(Number(r[COLS[k]]));
   }
   const out: RealPark[] = [];
-  for (const x of groups.values()) {
+  const splits = loadSplits();
+  for (const [id, x] of groups) {
     if (x.games < minGames) continue;
     const nm = names.get(x.key);
     out.push({
-      key: x.key, name: nm?.name ?? x.key, city: nm?.city || undefined, league: x.league === "nel" ? "nel" : "mlb",
+      // One row per park-decade: the key names both (D-121), e.g. NYC14-1950.
+      key: `${x.key}-${Number(id.split("|")[1]) * 10}${x.league === "nel" ? "n" : ""}`, name: nm?.name ?? x.key, city: nm?.city || undefined, league: x.league === "nel" ? "nel" : "mlb",
       from: Math.min(...x.years), to: Math.max(...x.years), games: x.games,
       f: Object.fromEntries((Object.keys(COLS) as FactorName[]).map((k) => [k, Math.exp(x.sum[k] / x.games)])) as Record<FactorName, number>,
     });
+    const sp = x.league === "nel" ? undefined : splits.get(id.split("|").slice(0, 2).join("|"));
+    if (sp) out[out.length - 1]!.s = splitsOf(sp, out[out.length - 1]!.f);
   }
   return out.sort((a, b) => a.key.localeCompare(b.key) || a.from - b.from);
 }

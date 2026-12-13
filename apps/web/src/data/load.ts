@@ -67,6 +67,23 @@ async function json<T>(name: string, onBytes?: (n: number, total: number) => voi
 /** Unpacked sizes, for the progress bar when the host compresses (the stream then counts unpacked bytes). */
 const SEASON_RAW = 24_800_000, PRIME_BYTES = 8_630_000;
 
+let parksCache: Promise<RealPark[]> | null = null;
+
+/**
+ * The real park catalog alone (about 55 KB): the park picker and the park
+ * builder need it before, or without, the whole player pool.
+ */
+export function loadParks(): Promise<RealPark[]> {
+  parksCache ??= json<(string | number)[][]>("parks.json").then((rows) => rows.map(([key, name, city, league, from, to, games, R, HR, D, T, S, K, BB, ...sp]) => ({
+    key: key as string, name: name as string, city: (city as string) || undefined, league: league as "mlb" | "nel",
+    from: from as number, to: to as number, games: games as number,
+    f: { R: R as number, HR: HR as number, "2B": D as number, "3B": T as number, "1B": S as number, K: K as number, BB: BB as number },
+    ...(sp.length === 9 ? { s: { LF: sp[0] as number, CF: sp[1] as number, RF: sp[2] as number, LHB: sp[3] as number, RHB: sp[4] as number, LHP: sp[5] as number, RHP: sp[6] as number, HRL: sp[7] as number, HRR: sp[8] as number } } : {}),
+  })));
+  parksCache.catch(() => { parksCache = null; });
+  return parksCache;
+}
+
 let cache: Promise<GameData> | null = null;
 
 export function loadGame(progress?: Progress): Promise<GameData> {
@@ -74,24 +91,19 @@ export function loadGame(progress?: Progress): Promise<GameData> {
     const meta = await json<Meta>("meta.json");
     // The season pool is most of the download; report its bytes (about 6 MB compressed).
     const SEASON_BYTES = SEASON_RAW;
-    const [packed, lines, teams, envs, parkRows, spread] = await Promise.all([
+    const [packed, lines, teams, envs, parks, spread] = await Promise.all([
       json<PackedPool>("pool-season.json", (n, t) => progress?.({ label: "Player cards", loaded: n, total: t && n <= t ? t : SEASON_BYTES })),
       // Stat lines and fielding grades: a second file, merged column by column.
       json<{ dataset: string; n: number; cols: Record<string, unknown[]> }>("pool-season-lines.json"),
       json<TeamSeason[]>("teams.json"),
       json<Record<string, Record<string, Env>>>("environments.json"),
-      json<(string | number)[][]>("parks.json"),
+      loadParks(),
       json<SpreadTable>("spread.json"),
     ]);
     progress?.({ label: "Unpacking 117,786 player-seasons", loaded: 1, total: 1 });
     await new Promise((r) => setTimeout(r, 0));
     if (lines.dataset !== packed.dataset || lines.n !== packed.n) throw new Error("The player data files don't match. Reload the page.");
     const season = decodePool({ ...packed, cols: { ...packed.cols, ...lines.cols } });
-    const parks: RealPark[] = parkRows.map(([key, name, city, league, from, to, games, R, HR, D, T, S, K, BB]) => ({
-      key: key as string, name: name as string, city: (city as string) || undefined, league: league as "mlb" | "nel",
-      from: from as number, to: to as number, games: games as number,
-      f: { R: R as number, HR: HR as number, "2B": D as number, "3B": T as number, "1B": S as number, K: K as number, BB: BB as number },
-    }));
     return { meta, season, teams: new TeamIndex(teams), envs, parks, persons: packed.persons, spread };
   })();
   cache.catch(() => { cache = null; });

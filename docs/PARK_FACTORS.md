@@ -97,3 +97,20 @@ Fenway Park 2015-19 doubles 1.13-1.24, HR about neutral.
 
 Next: handed factors (L/R batters) from play-by-play, and the park builder,
 which maps dimensions and conditions to factors inside these real ranges.
+
+## Splits by field and hand (D-120)
+
+From Retrosheet's play-by-play (decade event files, 1900 on), each park-decade
+gets, as home-vs-road ratios pulled toward 1 by measured reliability:
+
+| Field | Meaning | Shrinkage k |
+|---|---|---|
+| LF, CF, RF | home runs hit to that field (hit location 7/8/9; 78 and 89 split) | 262 located HR |
+| HR L, HR R | home runs by left- and right-handed batters | 409 HR |
+| Run L, Run R | run value (wOBA squared) for each batter hand | 93,000 PA |
+| LHP, RHP | run value against each pitcher hand | 93,000 PA |
+
+The engine plays HR L / HR R (`ParkFactors.hrByHand`). The rest are shown in
+the park picker. Real hand effects on run value are small (about 1%), and the
+pitcher-hand effect is close to zero. Keys are `PARKID-decade` (D-121).
+Build: `python3 -m etl.prime_etl.cli splits` writes `data/build/splits/<version>/park_splits.json`.

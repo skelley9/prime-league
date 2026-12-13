@@ -170,6 +170,8 @@ class GameSim {
   private rules: Rules;
   private ctx: LeagueContext;
   private park: readonly number[] | null;
+  /** The park's factors for left- and right-handed batters, when it has a home-run split by hand (D-120). */
+  private parkByHand: { L: readonly number[]; R: readonly number[] } | null = null;
   private teams: [TeamState, TeamState]; // 0 = away, 1 = home
   private probs = new Float64Array(N_OUTCOMES);
   private pbp: PbpEvent[] | null;
@@ -182,12 +184,25 @@ class GameSim {
   private form = new Map<string, number>();
   private dayForm = 0;
 
+  /** The park as this batter sees it: a switch hitter bats from the side opposite the pitcher. */
+  private parkFor(bats: string, pHand: string): readonly number[] | null {
+    const ph = this.parkByHand;
+    if (!ph) return this.park;
+    const side = bats === "B" ? (pHand === "L" ? "R" : "L") : bats;
+    return side === "L" ? ph.L : side === "R" ? ph.R : this.park;
+  }
+
   constructor(private input: GameInput) {
     this.rng = new Rng(input.seed);
     this.cfg = mergeConfig(input.config);
     this.rules = { ...DEFAULT_RULES, ...input.rules };
     this.ctx = input.context;
     this.park = input.park?.pf ?? null;
+    const hh = input.park?.hrByHand;
+    if (this.park && hh) {
+      const withHr = (m: number) => this.park!.map((x, i) => (i === 6 ? x * m : x));
+      this.parkByHand = { L: withHr(hh.L), R: withHr(hh.R) };
+    }
     this.pbp = input.recordPlayByPlay ? [] : null;
     const g = this.ctx.gidpPerPA;
     this.dpBase = g && g > 0 ? Math.min(0.7, Math.max(0.2, (RUNNING.dpOnGbWithForce * g) / 0.0205)) : RUNNING.dpOnGbWithForce;
@@ -460,7 +475,7 @@ class GameSim {
     const bHand = batter.bats;
     const pHand = ps.card.throws === "L" ? "L" : ps.card.throws === "?" ? "?" : "R";
     const form = this.formOf(batter.id, this.cfg.formBatterSd) - this.formOf(`p:${ps.card.id}`, this.cfg.formPitcherSd) + this.dayForm;
-    paProbabilities(bc, pc, this.ctx, { park: this.park, batterHand: bHand, pitcherHand: pHand, homeSign, overStamina: Math.max(0, pl.BF - ps.stamina), form }, this.cfg, this.probs);
+    paProbabilities(bc, pc, this.ctx, { park: this.parkFor(bHand, pHand), batterHand: bHand, pitcherHand: pHand, homeSign, overStamina: Math.max(0, pl.BF - ps.stamina), form }, this.cfg, this.probs);
     let o = this.rng.pick(this.probs, 1);
     o = this.defend(fld, o);
     this.advanceBatter(bat);
@@ -895,7 +910,7 @@ class GameSim {
     const bc = battingCard(batter, this.ctx);
     const pc = pitchingCard(pitcher, this.ctx);
     const pHand = pitcher.throws === "L" ? "L" : pitcher.throws === "?" ? "?" : "R";
-    paProbabilities(bc, pc, this.ctx, { park: this.park, batterHand: batter.bats, pitcherHand: pHand, homeSign: bat === this.teams[1] ? 1 : -1, overStamina: 0, form: 0 }, this.cfg, this.scratch);
+    paProbabilities(bc, pc, this.ctx, { park: this.parkFor(batter.bats, pHand), batterHand: batter.bats, pitcherHand: pHand, homeSign: bat === this.teams[1] ? 1 : -1, overStamina: 0, form: 0 }, this.cfg, this.scratch);
     let v = 0;
     for (let i = 0; i < N_OUTCOMES; i++) v += this.scratch[i]! * MANAGER_LW[i]!;
     this.valueCache.set(key, v);

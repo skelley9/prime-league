@@ -199,6 +199,84 @@
       "sha256": "1bbbdd96848481ff183c28074258d76023660860544873850d30e0162c4a9b0e",
       "url": "https://www.retrosheet.org/downloads/biodata.zip"
     },
+    "retrosheet/events/1900seve.zip": {
+      "bytes": 1488484,
+      "license": "Retrosheet notice",
+      "sha256": "f519076a58f79c0b5165de72b63a04542b86c397037c8594b2b2a7321146922f",
+      "url": "https://www.retrosheet.org/events/1900seve.zip"
+    },
+    "retrosheet/events/1910seve.zip": {
+      "bytes": 10419531,
+      "license": "Retrosheet notice",
+      "sha256": "e27326b92cdc30ef7b7de77c1c75a5ce5811f64a8ce5aeb70c3ede4a317d7261",
+      "url": "https://www.retrosheet.org/events/1910seve.zip"
+    },
+    "retrosheet/events/1920seve.zip": {
+      "bytes": 8074790,
+      "license": "Retrosheet notice",
+      "sha256": "c8a3ab97d1c254783dd4d15fadd6655090e9f3558e9c82016ab271abfe0dd7dd",
+      "url": "https://www.retrosheet.org/events/1920seve.zip"
+    },
+    "retrosheet/events/1930seve.zip": {
+      "bytes": 8567144,
+      "license": "Retrosheet notice",
+      "sha256": "cea6d4ecf612e5d4455c5f130f75775355d08511eb2d0376127cdd6b569afa38",
+      "url": "https://www.retrosheet.org/events/1930seve.zip"
+    },
+    "retrosheet/events/1940seve.zip": {
+      "bytes": 8852580,
+      "license": "Retrosheet notice",
+      "sha256": "252eec4e7c9fe0abeb0d7d32e8766ccfa148688253f1ec4693d199d34f3a164c",
+      "url": "https://www.retrosheet.org/events/1940seve.zip"
+    },
+    "retrosheet/events/1950seve.zip": {
+      "bytes": 8730322,
+      "license": "Retrosheet notice",
+      "sha256": "08c52c0d2b4e50fc82f0ee450e939c3073b5b2b6dccef6483c884a183d9c7684",
+      "url": "https://www.retrosheet.org/events/1950seve.zip"
+    },
+    "retrosheet/events/1960seve.zip": {
+      "bytes": 11231289,
+      "license": "Retrosheet notice",
+      "sha256": "3d8323293cc2cb46b0075600a77bdd30f99ce204484bbb961dee9fef2956dbaa",
+      "url": "https://www.retrosheet.org/events/1960seve.zip"
+    },
+    "retrosheet/events/1970seve.zip": {
+      "bytes": 13710414,
+      "license": "Retrosheet notice",
+      "sha256": "59b66635d3d345c551f7c5717813e8f50ecf144741fd63dcb04851bfb1a71483",
+      "url": "https://www.retrosheet.org/events/1970seve.zip"
+    },
+    "retrosheet/events/1980seve.zip": {
+      "bytes": 15072365,
+      "license": "Retrosheet notice",
+      "sha256": "4901a7f098bad0893ee6c1790cb82b2dc6490cac088b03d46c7a516d54a78e7e",
+      "url": "https://www.retrosheet.org/events/1980seve.zip"
+    },
+    "retrosheet/events/1990seve.zip": {
+      "bytes": 20939058,
+      "license": "Retrosheet notice",
+      "sha256": "3364d203052bc2327c0289086212893f6e0e0bff4af6dc3320be8c0fc2508318",
+      "url": "https://www.retrosheet.org/events/1990seve.zip"
+    },
+    "retrosheet/events/2000seve.zip": {
+      "bytes": 24144682,
+      "license": "Retrosheet notice",
+      "sha256": "eadbdc299a039704f6f9229de6dc86efc791754e99a2063760c8031787d6c63a",
+      "url": "https://www.retrosheet.org/events/2000seve.zip"
+    },
+    "retrosheet/events/2010seve.zip": {
+      "bytes": 25343976,
+      "license": "Retrosheet notice",
+      "sha256": "bef5b844c09c5d891f78bccf5e860aee5db2196c31479996127dc7c678d4d3a5",
+      "url": "https://www.retrosheet.org/events/2010seve.zip"
+    },
+    "retrosheet/events/2020seve.zip": {
+      "bytes": 16325322,
+      "license": "Retrosheet notice",
+      "sha256": "d2f757c1f4cee0ef643467ffa72c0ee3e822ae820fb40ed8467f86e82e557224",
+      "url": "https://www.retrosheet.org/events/2020seve.zip"
+    },
     "retrosheet/gl1871_2025.zip": {
       "bytes": 34280338,
       "license": "Retrosheet notice",

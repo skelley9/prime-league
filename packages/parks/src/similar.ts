@@ -16,7 +16,16 @@ export interface RealPark {
   to: number;
   games: number;
   f: Record<FactorName, number>;
+  /** Splits from play-by-play (D-120), where Retrosheet has it: majors parks, 1900s on. */
+  s?: ParkSplits;
 }
+
+/**
+ * How a park plays by field and by hand, as factors (1 = average): home runs
+ * to left, center and right; run value for left- and right-handed batters and
+ * pitchers; home runs for left- and right-handed batters.
+ */
+export interface ParkSplits { LF: number; CF: number; RF: number; LHB: number; RHB: number; LHP: number; RHP: number; HRL: number; HRR: number }
 
 const WEIGHT: Record<FactorName, number> = { R: 2, HR: 1.5, "2B": 1, "3B": 0.6, "1B": 1, K: 1, BB: 0.5 };
 

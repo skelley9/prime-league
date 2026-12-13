@@ -4,23 +4,65 @@
  * the league's limit. The league's park-strength dial scales all of them.
  */
 import type { ParkFactors } from "@prime/engine";
-import { leagueFactors, NEUTRAL, parkFactors, scaled, SECTORS, type ParkSpec, type RealPark } from "@prime/parks";
+import { leagueFactors, NEUTRAL, parkFactors, runFactor, scaled, SECTORS, type ParkSpec, type RealPark } from "@prime/parks";
 import type { LeagueSettings } from "@prime/league";
 import type { ParkChoice } from "./model.js";
+
+/**
+ * A real park-decade by key. Saves before D-121 stored the bare park id (one
+ * id for every decade), which always meant its first decade: keep that.
+ */
+export function findRealPark(catalog: RealPark[], key: string): RealPark | undefined {
+  return catalog.find((x) => x.key === key) ?? catalog.find((x) => x.key.startsWith(`${key}-`));
+}
 
 /** Engine factors in outcome order K BB HBP 1B 2B 3B HR OUT. */
 export function enginePark(choice: ParkChoice, s: LeagueSettings, catalog: RealPark[]): ParkFactors | null {
   if (s.parks.home === "neutral" || choice.kind === "neutral" || s.rules.parkStrength === 0) return null;
   if (choice.kind === "real") {
-    const p = catalog.find((x) => x.key === choice.key);
+    const p = findRealPark(catalog, choice.key);
     if (!p) return null;
-    const pf = [p.f.K, p.f.BB, 1, p.f["1B"], p.f["2B"], p.f["3B"], p.f.HR, 1];
-    return { pf: scaled(pf, s.rules.parkStrength) };
+    const pf = scaled([p.f.K, p.f.BB, 1, p.f["1B"], p.f["2B"], p.f["3B"], p.f.HR, 1], s.rules.parkStrength);
+    // Home runs by the batter's hand, relative to the overall HR factor (D-120), scaled by the same dial.
+    const hr = p.f.HR;
+    const hrByHand = p.s && hr > 0 ? { L: Math.pow(p.s.HRL / hr, s.rules.parkStrength), R: Math.pow(p.s.HRR / hr, s.rules.parkStrength) } : undefined;
+    return { pf, ...(hrByHand ? { hrByHand } : {}) };
   }
   if (!s.parks.customParks) return null;
   const limit = s.parks.customParkLimit;
   const f = parkFactors(choice.spec, { limit });
-  return { pf: leagueFactors(f, { limit, strength: s.rules.parkStrength }).pf };
+  const lf = leagueFactors(f, { limit, strength: s.rules.parkStrength });
+  // The builder rates homers by hand too (a short right-field porch helps lefties): play it (D-120).
+  const hr = lf.pf[6]!;
+  return hr > 0 ? { pf: lf.pf, hrByHand: { L: lf.pfL[6]! / hr, R: lf.pfR[6]! / hr } } : { pf: lf.pf };
+}
+
+/** Every factor the park picker shows (1 = average). Missing where the data has none. */
+export interface ParkLine {
+  R: number; HR: number; "1B": number; "2B": number; "3B": number; K: number; BB: number;
+  LF?: number; CF?: number; RF?: number; HRL?: number; HRR?: number; LHB?: number; RHB?: number; LHP?: number; RHP?: number;
+}
+
+export function realParkLine(p: RealPark): ParkLine {
+  return { ...p.f, ...(p.s ?? {}) };
+}
+
+/**
+ * A built park's line from the park model: homers by field from its five fence
+ * sectors (left field is the line plus half of left-center, and so on), run
+ * value and homers by batter hand from its by-hand factors. The model doesn't
+ * split by pitcher hand.
+ */
+export function customParkLine(spec: ParkSpec, limit: LeagueSettings["parks"]["customParkLimit"] = "realRange"): ParkLine {
+  const f = parkFactors(spec, { limit });
+  const r = Object.fromEntries(f.sectors.map((x) => [x.sector, x.ratio])) as Record<(typeof SECTORS)[number], number>;
+  const raw = { LF: (r.lf + r.lcf / 2) / 1.5, CF: (r.lcf / 2 + r.cf + r.rcf / 2) / 2, RF: (r.rcf / 2 + r.rf) / 1.5 };
+  // Keep the fields in step with the overall HR factor (held to the league's limit).
+  const mean = (raw.LF + raw.CF + raw.RF) / 3, k = mean > 0 ? f.named.HR / mean : 1;
+  return {
+    R: f.runs, HR: f.named.HR, "1B": f.named["1B"], "2B": f.named["2B"], "3B": f.named["3B"], K: f.named.K, BB: f.named.BB,
+    LF: raw.LF * k, CF: raw.CF * k, RF: raw.RF * k, HRL: f.named.HR_L, HRR: f.named.HR_R, LHB: runFactor(f.pfL), RHB: runFactor(f.pfR),
+  };
 }
 
 export function parkName(choice: ParkChoice): string {
@@ -42,7 +84,7 @@ export function parkLabel(p: RealPark): string {
 export function parkSpecOf(choice: ParkChoice, catalog: RealPark[]): ParkSpec {
   if (choice.kind === "custom") return choice.spec;
   if (choice.kind === "neutral") return NEUTRAL;
-  const p = catalog.find((x) => x.key === choice.key);
+  const p = findRealPark(catalog, choice.key);
   if (!p) return { ...NEUTRAL, name: choice.name };
   const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
   const hr = clamp(p.f.HR, 0.4, 2.2), t3 = clamp(p.f["3B"], 0.3, 3), d2 = clamp(p.f["2B"], 0.6, 1.6), r = clamp(p.f.R, 0.7, 1.4);

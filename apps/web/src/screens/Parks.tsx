@@ -13,6 +13,7 @@ import { Confirm, Seg, Slider } from "../ui/kit.js";
 import { PlacePicker } from "../ui/PlacePicker.js";
 import { applyPlace, DEFAULT_ORIENT, placeLabel, weatherLine, windToward } from "../game/place.js";
 import { WindControl } from "../ui/WindControl.js";
+import { useRealParks } from "../data/useParks.js";
 
 const SECTOR_LABEL: Record<Sector, string> = { lf: "Left line", lcf: "Left-center", cf: "Center", rcf: "Right-center", rf: "Right line" };
 const FACTORS = ["R", "HR", "2B", "3B", "1B", "K", "BB"] as const;
@@ -22,6 +23,7 @@ const blank = (): MyPark => ({ id: uid(), name: "My Park", spec: { ...structured
 
 export function Parks() {
   const g = useGame();
+  const realParks = useRealParks();
   const [lib, setLib] = useState<MyPark[]>([]);
   const [park, setPark] = useState<MyPark>(blank);
   const [dirty, setDirty] = useState(false);
@@ -35,7 +37,7 @@ export function Parks() {
   const L = limit === "off" ? LIMITS_OFF : LIMITS;
   const f = useMemo(() => parkFactors(spec, { limit }), [spec, limit]);
   const svg = useMemo(() => fieldSvg(spec, { width: 640, heat: true, labels: true, time, limit, orient: park.place ? park.orient : undefined }), [spec, time, limit, park.place, park.orient]);
-  const like = useMemo(() => (g.data ? playsLike(f, g.data.parks.filter((p) => p.games >= 300), 3) : []), [f, g.data]);
+  const like = useMemo(() => (realParks ? playsLike(f, realParks.filter((p) => p.games >= 300), 3) : []), [f, realParks]);
   const set = (patch: Partial<ParkSpec>) => { setPark((p) => ({ ...p, spec: { ...p.spec, ...patch } })); setDirty(true); };
   const fence = (s: Sector, v: number) => set({ fence: { ...spec.fence, [s]: v } });
   const wall = (s: Sector, v: number) => set({ wall: { ...spec.wall, [s]: v } });
