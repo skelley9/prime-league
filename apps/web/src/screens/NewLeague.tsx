@@ -98,7 +98,7 @@ export function NewLeague() {
           <div className="card stack">
             <div>
               <span className="label">People playing on this device</span>
-              <p className="help" style={{ marginTop: 0 }}>Each person runs a club and takes their turn here (pass the phone). Every other club is a CPU club. Online leagues with invites come with the league server.</p>
+              <p className="help" style={{ marginTop: 0 }}>Each person runs a club and takes their turn here (pass the phone). Every other club is a CPU club. Friends on their own phones: create the league, then tap <b>Invite friends</b> in the draft room; each friend takes a CPU club.</p>
             </div>
             {people.map((p, i) => (
               <div key={i} className="stack" style={{ borderTop: i ? "1px dashed var(--rule)" : 0, paddingTop: i ? 10 : 0 }}>
