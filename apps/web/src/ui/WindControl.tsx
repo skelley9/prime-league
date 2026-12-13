@@ -1,13 +1,12 @@
 /**
- * The wind, in plain words (D-103). One sentence says what the wind does; a
- * pad of eight directions (seen from home plate) and a calm button set where
- * it blows; a slider sets how hard. When the park sits in a real town, the
- * town's wind comes from a compass direction, and turning the park decides
- * whether that wind blows out or in: that is explained right here.
+ * The wind, in baseball words only (D-103, D-127). One sentence says what the
+ * wind does; a pad of eight directions seen from home plate sets where it
+ * blows. With no town, a slider sets how hard. In a town there is one wind:
+ * its strength is the town's, and the pad turns the park so the town's wind
+ * blows where you pick, the way real parks were built with the wind in mind.
  */
 import type { Carry, ParkSpec } from "@prime/parks";
-import { compass } from "../data/places.js";
-import { windStrength, windWhere } from "../game/place.js";
+import { orientFor, windStrength, windWhere } from "../game/place.js";
 import type { Place } from "../game/model.js";
 import { Slider } from "./kit.js";
 
@@ -54,9 +53,11 @@ export function WindControl(p: {
         <div className="wind-pad" role="group" aria-label="Where the wind blows, seen from home plate">
           {PAD.map((d) => {
             const on = d.toward === null ? calm : !calm && near(toward, d.toward);
+            const town = p.place;
+            if (town && d.toward === null) return <span key={d.label} className="calm town" title="A town's wind can't be switched off; a dome keeps it out">{town.windMph < 0.5 ? "Calm" : `${town.windMph.toFixed(0)} mph`}</span>;
             return (
               <button key={d.label} type="button" aria-pressed={on} title={d.label}
-                onClick={() => p.onWind(d.toward === null ? { mph: 0, toward } : { mph: calm ? 8 : mph, toward: d.toward })}>
+                onClick={() => town ? p.onTurn(orientFor(town.windFrom, d.toward!)) : p.onWind(d.toward === null ? { mph: 0, toward } : { mph: calm ? 8 : mph, toward: d.toward })}>
                 {d.toward === null ? <span className="calm">Calm</span> : <><Arrow toward={d.toward} /><small>{d.label}</small></>}
               </button>
             );
@@ -64,19 +65,19 @@ export function WindControl(p: {
           <span className="pad-home" aria-hidden="true">Home plate</span>
         </div>
         <div className="stack" style={{ gap: 4 }}>
-          <Slider label="How hard" unit="mph" value={mph} min={0} max={Math.max(p.max, mph)} step={0.5} fmt={(v) => `${v.toFixed(v < 10 ? 1 : 0)} mph`} onChange={(v) => p.onWind({ mph: v, toward })} help="A steady 10 mph wind moves a long fly ball about 20 ft. Real parks average 5 to 10 mph." />
+          {p.place ? (
+            <p className="help" style={{ margin: 0 }}>
+              <b>{p.place.name}'s wind: a steady {p.place.windMph.toFixed(1)} mph</b>{p.place.windAvg ? <> (it averages {p.place.windAvg} mph, but shifts direction from day to day; the steady push is what moves fly balls over a season)</> : null}. Tap where you want it to blow and the park is built facing that way; real parks were laid out with the wind in mind. The strength comes with the town.
+            </p>
+          ) : (
+            <Slider label="How hard" unit="mph" value={mph} min={0} max={Math.max(p.max, mph)} step={0.5} fmt={(v) => `${v.toFixed(v < 10 ? 1 : 0)} mph`} onChange={(v) => p.onWind({ mph: v, toward })} help="A steady 10 mph wind moves a long fly ball about 20 ft. Real parks average 5 to 10 mph." />
+          )}
           <details>
             <summary className="small" style={{ cursor: "pointer", minHeight: 36 }}>Fine-tune the direction</summary>
-            <Slider label="Blows toward" value={toward} min={-180} max={180} step={5} fmt={(v) => windWhere(v)} onChange={(v) => p.onWind({ mph, toward: v })} help="Turn the arrow a few degrees at a time." />
+            <Slider label="Blows toward" value={toward} min={-180} max={180} step={5} fmt={(v) => windWhere(v)} onChange={(v) => (p.place ? p.onTurn(orientFor(p.place.windFrom, v)) : p.onWind({ mph, toward: v }))} help="Turn the arrow a few degrees at a time." />
           </details>
         </div>
       </div>
-      {p.place && (
-        <div className="note" style={{ marginTop: 8 }}>
-          <b>Why this direction?</b> In {p.place.name}, the wind comes from the {compass(p.place.windFrom)} at {p.place.windMph.toFixed(1)} mph. Home plate faces {compass(p.orient)} (toward center field), so it blows {windWhere(toward)}. Turn the park to change that, the way real parks are built with the wind in mind.
-          <Slider label="Home plate faces" value={p.orient} min={0} max={355} step={5} fmt={(v) => `${compass(v)} (${v}°)`} onChange={p.onTurn} help="Most big-league parks face east-northeast, so a west wind blows out." />
-        </div>
-      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { cpuDepth, newUse, planDay, type ClubSpec, type DayRules, type DepthChar
 import { makeSchedule, type ScheduledGame } from "./schedule.js";
 import { INJURY_RATES, rollInjury, type Injury } from "./injury.js";
 import { Rng } from "@prime/engine";
+import { addSplits, type PlayerSplits } from "./splits.js";
 
 export interface SeasonSettings {
   games: number;
@@ -87,6 +88,8 @@ export interface SeasonState {
   injured?: Record<string, Injury>;
   /** Every injury this season, oldest first. */
   injuries?: (Injury & { id: string; club: string })[];
+  /** Season splits by player id (D-130); absent in saves made before them. */
+  splits?: Record<string, PlayerSplits>;
 }
 
 /** Hurt on this game day? */
@@ -146,6 +149,8 @@ export interface SimOptions {
   /** Called with each game's full result (box score, play-by-play if asked). */
   onGame?: (g: GameSummary, r: GameResult) => void;
   recordPlayByPlay?: boolean;
+  /** Keep season splits (D-130; default on). Benches turn them off for speed. */
+  splits?: boolean;
 }
 
 export const isComplete = (st: SeasonState) => st.next >= st.schedule.length;
@@ -193,11 +198,11 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
       });
       const r = simulateGame({
         away: team(g.away, away), home: team(g.home, home), park: clubs[g.home]!.park ?? null,
-        context: opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner, threeBatterMin: !!s.threeBatterMin }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay,
+        context: opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner, threeBatterMin: !!s.threeBatterMin }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay, recordSplits: opts.splits !== false,
       });
       const started = [away, home].map((p) => new Set(p.lineup.filter((l) => l.pos !== 1).map((l) => l.player.id))) as [Set<string>, Set<string>];
       if (s.injuries) hurt(st, r, day, `${seed}|inj`, started, [st.clubs[g.away]!, st.clubs[g.home]!]);
-      record(st, g, r, day, started);
+      record(st, g, r, day, started, opts.splits !== false);
       played[g.away]!++;
       played[g.home]!++;
       const sum: GameSummary = {
@@ -241,7 +246,7 @@ function hurt(st: SeasonState, r: GameResult, day: number, seed: string, started
   });
 }
 
-function record(st: SeasonState, g: ScheduledGame, r: GameResult, day: number, starters: [Set<string>, Set<string>]) {
+function record(st: SeasonState, g: ScheduledGame, r: GameResult, day: number, starters: [Set<string>, Set<string>], splits: boolean) {
   const sides: [number, typeof r.away, Set<string>][] = [[g.away, r.away, starters[0]], [g.home, r.home, starters[1]]];
   for (const [ci, box, started] of sides) {
     const opp = box === r.away ? r.home : r.away;
@@ -276,6 +281,7 @@ function record(st: SeasonState, g: ScheduledGame, r: GameResult, day: number, s
       if (l.GS) { u.gs++; u.lastGs = day; }
       u.recent = [...u.recent, [day, l.pitches] as [number, number]].slice(-4);
     }
+    if (splits) addSplits((st.splits ??= {}), { bat: box.batting, pit: box.pitching }, ci === g.home, day);
   }
 }
 

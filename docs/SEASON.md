@@ -180,6 +180,17 @@ r = 0.70-0.77, lower than real MLB, because the sim has no fielding yet and a
 season's luck is included. MVP winners had 10.0-13.0 WAR in a league scoring
 5.7-6.0 runs a game.
 
+## Splits (D-130)
+
+Every player's sim stats are kept by situation as games are played
+(`SeasonState.splits`, `packages/season/src/splits.ts`): vs left- and
+right-handed pitchers (pitchers: vs the side the batter hit from), bases
+empty, men on, scoring position and late and close (counted by the engine
+plate appearance by plate appearance, `recordSplits`), plus home, away and
+month (a real calendar from April 1). Every group adds up to the season line
+(tested). The web app shows them on each player's season page, the club page
+and the Stats screen's Splits table.
+
 ## Checks
 
 - Unit tests (`packages/season/test`): schedule balance for 4, 7 and 12 clubs;

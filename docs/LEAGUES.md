@@ -52,13 +52,14 @@ days per real day, and the cap. Everything else is below them.
 - **DH** (`rules.dh`) is on in Standard. Off plays the pre-1973 game (NL until
   2022): the pitcher bats ninth with his real hitting card, and the engine,
   the CPU managers and auto-fill all follow it.
-- **Scouting report** (`draft.scouting`). What managers see when they pick.
-  `stats` (Standard): every real stat line, OPS+ and ERA+ against the
-  player's league, FIP, bio and fielding history, like WhatIfSports. Judging
-  the players is the game. `grades`: adds the 20-80 scouting grades and
-  overall. `full`: adds the sim's own value (projected wins and wins per
-  dollar), for beginners or a casual league. Prices are always shown, because
-  the cap needs them, and always come from the sim.
+- **Scouting report** (`draft.scouting`, D-129). What managers see when they
+  pick, a ladder where each rung adds one layer: `box` (Box scores: real
+  season lines, bio, positions), `stats` (Stat sheet, Standard: plus OPS+,
+  ERA+, FIP, rate stats and fielding runs, like WhatIfSports), `grades`
+  (Scout's grades: plus 20-80 grades and overall), `full` (Front office: plus
+  the sim's own numbers, projected wins, wins per $1M and the "·lg" lines
+  translated into this league). Prices are always shown, because the cap
+  needs them, and always come from the sim.
 
 ## Season pace (D-100)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFix, bracketRounds, changedFrom, consequences, DEFAULTS, FIELD_BY_PATH, FIELDS, fromPreset, isRealClubName, isValid, leaves, PRESETS, setPath, SECTIONS, validate } from "../src/index.js";
+import { applyFix, bracketRounds, changedFrom, consequences, DEFAULTS, FIELD_BY_PATH, FIELDS, fromPreset, isRealClubName, isValid, leaves, PRESETS, scoutSees, SCOUTING, setPath, SECTIONS, validate } from "../src/index.js";
 
 describe("settings schema", () => {
   it("every setting has a field with help text, and every field is a setting", () => {
@@ -146,9 +146,21 @@ describe("MLB roster rules (D-100)", () => {
     let s = fromPreset("standard", "x");
     s = setPath(setPath(s, "rules.dh", false), "season.advance", "manual");
     const text = consequences(s).join(" ");
-    expect(text).toContain("real stats only");
+    expect(text).toContain("Scouting: Stat sheet. Real season lines; League-adjusted and rate stats. Hidden: 20-80 grades; the sim's own numbers.");
     expect(text).toContain("at most 13 pitchers and no DH");
     expect(text).toContain("when the commissioner presses play");
+  });
+});
+
+describe("the scouting ladder (D-129)", () => {
+  it("each level sees everything below it and nothing above", () => {
+    expect(SCOUTING.map((x) => x.value)).toEqual(["box", "stats", "grades", "full"]);
+    expect(scoutSees("box", "stats")).toBe(false);
+    expect(scoutSees("stats", "stats")).toBe(true);
+    expect(scoutSees("stats", "grades")).toBe(false);
+    expect(scoutSees("full", "box")).toBe(true);
+    const f = FIELDS.find((x) => x.path === "draft.scouting")!;
+    expect(f.choices!.map((c) => c.value)).toEqual(SCOUTING.map((x) => x.value));
   });
 });
 

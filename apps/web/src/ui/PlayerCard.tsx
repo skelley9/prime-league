@@ -5,9 +5,9 @@
  * report allows them (D-100). Every number has a scale beside it (DESIGN.md rule 1).
  */
 import { fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
-import type { LeagueSettings, Scouting } from "@prime/league";
+import { scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
 import type { WebCard } from "../data/compact.js";
-import { COL, fmt } from "../game/columns.js";
+import { COL, fmt, visible } from "../game/columns.js";
 import { usageOf } from "../game/rules.js";
 import { Grade, gradeColor, Hand, money } from "./kit.js";
 
@@ -36,8 +36,8 @@ function Bars({ items, ratings }: { items: readonly (readonly [string, string])[
   );
 }
 
-function StatRow({ card, keys }: { card: Card; keys: string[] }) {
-  const cols = keys.map((k) => COL.get(k)!);
+function StatRow({ card, keys, see }: { card: Card; keys: string[]; see: Scouting }) {
+  const cols = keys.map((k) => COL.get(k)!).filter((c) => visible(c, see));
   return (
     <div className="scroll">
       <table className="t statline">
@@ -59,7 +59,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
 }) {
   const c = card as WebCard;
   const see = scouting ?? settings?.draft.scouting ?? "stats";
-  const grades = see !== "stats", full = see === "full";
+  const adjusted = scoutSees(see, "stats"), grades = scoutSees(see, "grades"), full = scoutSees(see, "full");
   const hp = hitterProfile(c), pp = pitcherProfile(c);
   const usage = settings ? usageOf(settings) : undefined;
   const club = teams?.teams.find((t) => t.year === c.year && t.id === (c.team ?? c.stints[0]?.[0]));
@@ -77,7 +77,8 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         {grades ? (
           <div className="ovr" title="Overall, 20-80 (50 is an average regular)">{c.ovr ?? "–"}<small>OVR</small></div>
         ) : (
-          <div className="ovr" title={pitcher && !c.twoWay ? "ERA+ that season: 100 is league average, higher is better" : "OPS+ that season: 100 is league average"}>{plus ?? "–"}<small>{pitcher && !c.twoWay ? "ERA+" : "OPS+"}</small></div>
+          adjusted ? <div className="ovr" title={pitcher && !c.twoWay ? "ERA+ that season: 100 is league average, higher is better" : "OPS+ that season: 100 is league average"}>{plus ?? "–"}<small>{pitcher && !c.twoWay ? "ERA+" : "OPS+"}</small></div>
+          : <div className="ovr" title={pitcher && !c.twoWay ? "Earned run average that season" : "On-base plus slugging that season"}>{pitcher && !c.twoWay ? (c.pline?.era?.toFixed(2) ?? "–") : c.line?.obp !== undefined && c.line?.slg !== undefined ? (c.line.obp + c.line.slg).toFixed(3).replace(/^0/, "") : "–"}<small>{pitcher && !c.twoWay ? "ERA" : "OPS"}</small></div>
         )}
         <div>
           <h2 style={{ fontSize: 30 }}>{c.name}</h2>
@@ -109,23 +110,23 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         <section>
           <h3>Hitting</h3>
           {grades && c.bat && <Bars items={HIT} ratings={c.bat.ratings} />}
-          {c.line && c.pa ? <><span className="label" style={{ marginTop: 8 }}>{c.year} season</span><StatRow card={c} keys={BAT_LINE} /></> : null}
-          {hp && <p className="small"><span className="label">Plays in a modern league like, per 600 PA</span><span className="mono">{hp.obp.toFixed(3).replace(/^0/, "")} OBP · {hp.slg.toFixed(3).replace(/^0/, "")} SLG · {hp.hr600.toFixed(0)} HR · {hp.bb600.toFixed(0)} BB · {hp.k600.toFixed(0)} K</span></p>}
+          {c.line && c.pa ? <><span className="label" style={{ marginTop: 8 }}>{c.year} season</span><StatRow card={c} keys={BAT_LINE} see={see} /></> : null}
+          {full && hp && <p className="small"><span className="label">Plays in a modern league like, per 600 PA</span><span className="mono">{hp.obp.toFixed(3).replace(/^0/, "")} OBP · {hp.slg.toFixed(3).replace(/^0/, "")} SLG · {hp.hr600.toFixed(0)} HR · {hp.bb600.toFixed(0)} BB · {hp.k600.toFixed(0)} K</span></p>}
         </section>
       )}
       {c.pit && pitcher && (
         <section>
           <h3>Pitching</h3>
           {grades && <Bars items={PIT} ratings={c.pit.ratings} />}
-          {c.pline && c.ip ? <><span className="label" style={{ marginTop: 8 }}>{c.year} season</span><StatRow card={c} keys={PIT_LINE} /></> : null}
-          {pp && <p className="small"><span className="label">Plays in a modern league like, per 9</span><span className="mono">{pp.k9.toFixed(1)} K · {pp.bb9.toFixed(1)} BB · {pp.hr9.toFixed(2)} HR</span></p>}
+          {c.pline && c.ip ? <><span className="label" style={{ marginTop: 8 }}>{c.year} season</span><StatRow card={c} keys={PIT_LINE} see={see} /></> : null}
+          {full && pp && <p className="small"><span className="label">Plays in a modern league like, per 9</span><span className="mono">{pp.k9.toFixed(1)} K · {pp.bb9.toFixed(1)} BB · {pp.hr9.toFixed(2)} HR</span></p>}
         </section>
       )}
       {(games.length > 0 || c.fldRuns !== undefined) && (
         <section>
           <h3>Fielding</h3>
           {games.length > 0 && <p className="small" style={{ margin: "4px 0" }}><span className="label">Games by position</span><span className="mono">{games.map(([p, g]) => `${p} ${g}`).join(" · ")}</span></p>}
-          {c.fldRuns !== undefined && <p className="small" style={{ margin: "4px 0" }}><span className="label">Fielding runs</span><span className="mono">{c.fldRuns >= 0 ? "+" : ""}{c.fldRuns.toFixed(1)}</span> <span className="muted">above an average fielder, from the real season</span></p>}
+          {adjusted && c.fldRuns !== undefined && <p className="small" style={{ margin: "4px 0" }}><span className="label">Fielding runs</span><span className="mono">{c.fldRuns >= 0 ? "+" : ""}{c.fldRuns.toFixed(1)}</span> <span className="muted">above an average fielder, from the real season</span></p>}
           {grades && c.def && Object.keys(c.def).length > 0 && (
             <div className="scroll">
               <table className="t" style={{ maxWidth: 420 }}>

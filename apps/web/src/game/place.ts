@@ -4,7 +4,7 @@
  * "out to left" or "in from center".
  */
 import { NEUTRAL, type ParkSpec } from "@prime/parks";
-import { compass, placeLabel } from "../data/places.js";
+import { placeLabel } from "../data/places.js";
 import { uid } from "./league.js";
 import type { MyPark, Place } from "./model.js";
 
@@ -55,8 +55,20 @@ export function applyPlace(spec: ParkSpec, place: Place, orient: number): ParkSp
   };
 }
 
+/** The park orientation that makes a town's wind (blowing from `windFrom`) blow `toward` on the field (D-127). */
+export const orientFor = (windFrom: number, toward: number) => (((Math.round(windFrom + 180 - toward) % 360) + 360) % 360);
+
+/**
+ * A built park moved to a club's town (D-128): the town's air, temperature and
+ * wind strength, with the wind still blowing where it did on the field (the
+ * park is turned to keep it). A club's town is where its park stands.
+ */
+export function siteIn(spec: ParkSpec, place: Place): ParkSpec {
+  return applyPlace(spec, place, orientFor(place.windFrom, spec.wind.toward));
+}
+
 export function weatherLine(p: Place): string {
-  return `${Math.round(p.elev).toLocaleString("en-US")} ft · ${Math.round(p.temp)}°F game time · ${Math.round(p.humidity)}% humidity · wind from the ${compass(p.windFrom)} at ${p.windMph.toFixed(1)} mph`;
+  return `${Math.round(p.elev).toLocaleString("en-US")} ft · ${Math.round(p.temp)}°F game time · ${Math.round(p.humidity)}% humidity · wind ${p.windMph.toFixed(1)} mph`;
 }
 
 /** A neutral-shaped park in a town's air: the quickest way to make a club's home town matter. */

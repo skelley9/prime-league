@@ -4,7 +4,7 @@
  * drop a pin anywhere on the map, name it, and set every number yourself.
  */
 import { useEffect, useMemo, useState } from "react";
-import { compass, loadPlaces, nearestPlace, searchPlaces, STATE_NAMES, toPlace, type Places, type RealPlace } from "../data/places.js";
+import { loadPlaces, nearestPlace, searchPlaces, STATE_NAMES, toPlace, type Places, type RealPlace } from "../data/places.js";
 import type { Place } from "../game/model.js";
 import { weatherLine } from "../game/place.js";
 import { Seg, Sheet, Slider } from "./kit.js";
@@ -57,7 +57,7 @@ export function PlacePicker({ value, title = "Pick a home town", onPick, onClose
                         <td>{p.elev.toLocaleString("en-US")}</td>
                         <td>{p.temp}°</td>
                         <td>{p.humidity}%</td>
-                        <td className="l">{compass(p.windFrom)} {p.windMph.toFixed(1)}</td>
+                        <td className="l">{p.windMph.toFixed(1)} mph</td>
                       </tr>
                     ))}
                     {!hits.length && <tr><td colSpan={5} className="l muted">No town by that name. Try fewer letters, or make your own place.</td></tr>}
@@ -94,8 +94,7 @@ export function PlacePicker({ value, title = "Pick a home town", onPick, onClose
               <Slider label="Elevation" unit="ft" value={own.elev} min={-300} max={11000} step={10} onChange={(v) => set({ elev: v })} help="Sea level to the Rockies' highest towns. Thin air carries fly balls." />
               <Slider label="Game-time temperature" unit="°F" value={own.temp} min={30} max={115} step={1} onChange={(v) => set({ temp: v })} />
               <Slider label="Humidity" unit="%" value={own.humidity} min={0} max={100} step={1} onChange={(v) => set({ humidity: v })} />
-              <Slider label="Prevailing wind" unit="mph" value={own.windMph} min={0} max={35} step={0.5} onChange={(v) => set({ windMph: v })} />
-              <Slider label="Wind blows from" value={own.windFrom} min={0} max={355} step={5} fmt={(v) => `${compass(v)} (${v}°)`} onChange={(v) => set({ windFrom: v })} help="The compass point the wind comes from. Which way that is on the field depends on how a park faces." />
+              <Slider label="Prevailing wind" unit="mph" value={own.windMph} min={0} max={35} step={0.5} onChange={(v) => set({ windMph: v })} help="How hard it blows at game time. Where it blows (out to left, in from center...) you pick in the park builder, by how the park sits." />
               <p className="help" style={{ margin: 0 }}>A league's park limits still decide how far a park may play from history.</p>
               <div className="row"><button className="btn go" disabled={!ownOk} onClick={() => { onPick({ ...own, kind: "custom", name: own.name.trim(), state: own.state?.trim() || undefined, station: undefined }); onClose(); }}>Use this place</button>{!ownOk && <span className="muted small">Give it a name first.</span>}</div>
             </div>

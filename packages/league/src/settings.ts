@@ -116,9 +116,9 @@ export interface LeagueSettings {
     /** Open draft: a commissioner's lock date (ISO, league time zone); "" = the season start. */
     lockDate: string;
     /**
-     * What managers see when they pick (D-100). "stats": the real record only
-     * (lines, league-adjusted stats, bio, fielding history), as in WhatIfSports;
-     * "grades": plus 20-80 scouting grades; "full": plus the sim's projected wins.
+     * What managers see when they pick (D-100, D-129), a ladder (`SCOUTING`):
+     * "box" real lines only; "stats" plus league-adjusted stats (Standard);
+     * "grades" plus 20-80 grades; "full" plus the sim's own numbers.
      * Prices are always shown; they come from the sim.
      */
     scouting: Scouting;
@@ -241,7 +241,21 @@ export const DEFAULTS: LeagueSettings = {
   activity: { autopilotAfterDays: 3, replaceInactive: true },
 };
 
-export type Scouting = "stats" | "grades" | "full";
+export type Scouting = "box" | "stats" | "grades" | "full";
+
+/**
+ * The scouting ladder (D-129): each level shows everything below it plus one
+ * layer. What a level shows changes nothing on the field; players play the same.
+ */
+export const SCOUTING: { value: Scouting; label: string; adds: string }[] = [
+  { value: "box", label: "Box scores", adds: "Real season lines: games, hits, homers, steals, AVG/OBP/SLG, wins, ERA, strikeouts, innings. Bio and positions played." },
+  { value: "stats", label: "Stat sheet", adds: "League-adjusted and rate stats: OPS+, ERA+, FIP, K%, BB%, ISO, BABIP, and fielding runs." },
+  { value: "grades", label: "Scout's grades", adds: "20-80 grades: contact, power, eye, speed, stuff, control, stamina, and fielding by position." },
+  { value: "full", label: "Front office", adds: "The sim's own numbers: how he plays translated into this league, and his projected wins and wins per $1M." },
+];
+/** Does a league at scouting level `s` show something that needs level `need`? */
+const scoutRank = (s: Scouting) => { const i = SCOUTING.findIndex((x) => x.value === s); return i < 0 ? 1 : i; };
+export const scoutSees = (s: Scouting, need: Scouting) => scoutRank(s) >= scoutRank(need);
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends (infer U)[] ? U[] : T[K] extends object ? DeepPartial<T[K]> : T[K] };
 

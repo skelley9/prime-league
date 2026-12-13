@@ -4,6 +4,7 @@
  * settings mean in plain English: how long the season runs, how deep the
  * pool is, what the cap buys, how the playoffs work.
  */
+import { SCOUTING } from "./settings.js";
 import { FIELDS } from "./fields.js";
 import { getPath, setPath, type LeagueSettings } from "./settings.js";
 import { isRealClubName } from "./names.js";
@@ -242,7 +243,8 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   else if (s.draft.type === "auction") out.push(`Auction: ${picks} players nominated in turn; each club bids from a $${s.economy.cap}M budget, raises of $${s.draft.minRaise}M.`);
   else out.push("Instant draft: every club auto-drafts in its chosen style. Play starts today.");
 
-  out.push(s.draft.scouting === "stats" ? "Scouting: real stats only. You see every real line, OPS+, ERA+, bio and fielding history, and judge the players yourself; prices come from the sim." : s.draft.scouting === "grades" ? "Scouting: real stats plus 20-80 scouting grades." : "Scouting: real stats, grades and the sim's projected wins for every card (the easy setting).");
+  { const lv = SCOUTING.findIndex((x) => x.value === s.draft.scouting); const L = SCOUTING[Math.max(0, lv)]!;
+    out.push(`Scouting: ${L.label}. ${SCOUTING.slice(0, lv + 1).map((x) => x.adds.split(":")[0]).join("; ")}${lv < SCOUTING.length - 1 ? `. Hidden: ${SCOUTING.slice(lv + 1).map((x) => (x.adds.split(":")[0] ?? "").toLowerCase()).join("; ")}` : ""}. Prices come from the sim.`); }
   const r = s.roster;
   if (r.maxPitchers > 0) out.push(`Rosters carry at most ${r.maxPitchers} pitchers${s.rules.dh ? ", with a designated hitter" : " and no DH: pitchers bat"}.`);
   else if (!s.rules.dh) out.push("No DH: pitchers bat.");

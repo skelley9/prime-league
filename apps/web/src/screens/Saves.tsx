@@ -198,12 +198,12 @@ function ManagerCard() {
   const titles = mine.reduce((n, m) => n + m.titles, 0);
   const seasons = g.summaries.reduce((n, s) => n + (s.seasons ?? 0) + (s.phase === "done" ? 1 : 0), 0);
   const [bg, fg] = PENNANTS[(p?.color ?? color) % PENNANTS.length]!;
-  const save = () => { const next = { name: name.trim().slice(0, 40) || "Skipper", color, created: p?.created ?? Date.now() }; saveProfile(next); setP(next); setEdit(false); };
+  const save = () => { const next = { name: name.trim().slice(0, 40) || "Skipper", color, created: p?.created ?? Date.now() }; saveProfile(next); setP(next); setEdit(false); if (g.account) void import("../online/cloud.js").then((c) => c.saveProfile(g.account!, next.name, next.color)).catch(() => g.toast("Saved here; the account name didn't update. Try again online.")); };
 
   if (edit || !p) return (
     <form className="card mgr" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <h2 style={{ fontSize: 22 }}>{p ? "Your manager profile" : "Who's the skipper?"}</h2>
-      <p className="help">Your name and pennant go on every new league you start. They stay on this device{g.online ? "; sign in (top right) to play leagues with friends" : ""}.</p>
+      <p className="help">One name everywhere: it goes on every league you start{g.account ? " and is the name friends see online" : ""}.{!g.account && g.online ? " Sign in (top right) to play leagues with friends." : ""}</p>
       <label className="field"><span>Manager name</span><input maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="Skip" /></label>
       <div className="field"><span>Pennant</span>
         <div className="row swatches" role="radiogroup" aria-label="Pennant color">

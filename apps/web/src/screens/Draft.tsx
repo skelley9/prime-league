@@ -3,6 +3,7 @@
  * spot, search the whole pool, read the card, sign him; drop, swap and re-sign
  * until Opening Day. The cap bar and the checklist say what's left to do.
  */
+import { ScoutLadder } from "../ui/ScoutLadder.js";
 import { useMemo, useState } from "react";
 import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card } from "@prime/draft";
 import { useGame } from "../App.js";
@@ -16,7 +17,7 @@ import { PlayerCard } from "../ui/PlayerCard.js";
 import { ClubSeats, seats } from "../ui/ClubSeats.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Stepper, money } from "../ui/kit.js";
-import { validateClubName } from "@prime/league";
+import { SCOUTING, validateClubName } from "@prime/league";
 
 const r3 = (x?: number) => (x === undefined ? "–" : x.toFixed(3).replace(/^0/, ""));
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
@@ -169,6 +170,11 @@ export function Draft() {
           </ul>
         </details>
       )}
+      <details className="explain">
+        <summary>Scouting: {SCOUTING.find((x) => x.value === s.draft.scouting)?.label ?? "Stat sheet"}. What you can see</summary>
+        <ScoutLadder level={s.draft.scouting} />
+        <p className="help">The commissioner picks the level in the league settings. It only changes what you see while building; players play exactly the same.</p>
+      </details>
       <div className="room">
         <section aria-label="Player search">
           <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} onOpen={setCard} exclude={taken} only={only} room={room}
