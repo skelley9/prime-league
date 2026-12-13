@@ -27,6 +27,8 @@ export function line(c: Card): string {
   return "";
 }
 
+const kfmt = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(1)}k` : String(Math.round(x)));
+
 export function Draft() {
   const g = useGame();
   const save = g.league!, pool = g.pool!, data = g.data!;
@@ -143,10 +145,22 @@ export function Draft() {
         <div><div className="k">Payroll</div><div className={`v ${pay > s.economy.cap ? "bad" : ""}`}>{money(pay)}</div><div className="s">of a {money(s.economy.cap)} {s.economy.capType} cap</div></div>
         <div><div className="k">Left</div><div className={`v ${left < 0 ? "bad" : ""}`}>{money(Math.abs(left))}{left < 0 ? " over" : ""}</div><div className="s">{open.length ? `${money(Math.max(0, left) / open.length)} per open spot` : "Roster full"}</div></div>
         <div><div className="k">Roster</div><div className="v">{slots.length - open.length}/{slots.length}</div><div className="s">{open.length ? `${open.length} open` : "Every spot filled"}</div></div>
-        {s.roster.minRealPa > 0 && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</div></div>}
-        {s.roster.minRealIp > 0 && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</div></div>}
+        {s.roster.minRealPa > 0 && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s keep"><span className="full">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</span><span className={`short ${pa < s.roster.minRealPa ? "bad" : ""}`}>{kfmt(pa)}/{kfmt(s.roster.minRealPa)}</span></div></div>}
+        {s.roster.minRealIp > 0 && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s keep"><span className="full">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</span><span className={`short ${ip < s.roster.minRealIp ? "bad" : ""}`}>{kfmt(ip)}/{kfmt(s.roster.minRealIp)}</span></div></div>}
       </div>
 
+      {(s.roster.minRealPa > 0 || s.roster.minRealIp > 0 || s.season.usageCap > 0) && (
+        <details className="explain">
+          <summary>Playing time: what real PA, real IP and stamina mean</summary>
+          <ul>
+            <li><b>Real PA and real IP</b> add up the plate appearances and innings your players had in their real seasons. They show your club has enough real playing time to cover a season, so you can't win with nine 40-game hot streaks.</li>
+            {s.roster.minRealPa > 0 && <li>Your club needs at least <b>{s.roster.minRealPa.toLocaleString("en-US")} real PA</b> and <b>{s.roster.minRealIp.toLocaleString("en-US")} real IP</b>. A real team uses about 6,200 PA and 1,450 innings in 162 games; the gap is covered by the playing-time cap below.</li>}
+            {s.season.usageCap > 0 ? <li><b>Playing-time cap {s.season.usageCap.toFixed(2)}x</b>: in the sim a player can take up to {Math.round(s.season.usageCap * 100)}% of his real season{s.season.games !== 162 ? `, scaled to ${s.season.games} games` : ""}. A 600-PA hitter gets about {Math.round(600 * s.season.usageCap * Math.max(s.season.games, 1) / 162)} PA; a 200-inning starter about {Math.round(200 * s.season.usageCap * Math.max(s.season.games, 1) / 162)} innings. Seasons from short schedules (60 or 154 games) are first scaled to a 162-game pace, so nobody loses time for his era. Past his budget he still plays when the manager has nobody else, at a cost.</li> : <li>The playing-time cap is off: any card can play every day.</li>}
+            <li><b>Stamina</b> {s.rules.fatigue ? "is on: hitters wear down without rest days and pitchers need days between outings; tired players hit and pitch a little worse. Your manager rests people by your rest settings." : "is off: nobody tires."} A pitcher's real innings per start set how deep he goes.</li>
+            <li>Stats on the cards are <b>real</b> (what he did). In your league each card is <b>translated</b> to the league's era and park, so a 1908 ERA and a 2000 ERA mean the same thing here.</li>
+          </ul>
+        </details>
+      )}
       <div className="room">
         <section aria-label="Player search">
           <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} onOpen={setCard} exclude={taken} only={only} room={room}

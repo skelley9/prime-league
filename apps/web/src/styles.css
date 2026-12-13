@@ -280,9 +280,12 @@ table.career td,table.career th{padding-left:6px;padding-right:6px}
 .top{position:static}
 .top nav{flex-wrap:nowrap;overflow-x:auto;margin-left:0;width:100%;scrollbar-width:none}
 .top nav button{flex:none}
-.capbar{top:0;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 8px;gap:4px 10px}
-.capbar .v{font-size:24px}
-.capbar .s{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.capbar{top:0;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 8px;gap:2px 6px;box-shadow:0 3px 0 var(--shadow)}
+.capbar .k{font-size:9px;letter-spacing:0}
+.capbar .v{font-size:19px}
+.capbar .s{display:none}
+.capbar .s.keep{display:block;font:19px/1 var(--vt);color:var(--amber)}
+.capbar .meter{display:none}
 .vt-table{height:min(64vh,640px)}
 }
 /* League stats (D-100) */
@@ -497,3 +500,10 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 .pick-what{display:flex;flex-direction:column;min-width:0}
 .pick-what b{font-family:var(--read);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pick-what small{font:400 12px var(--mono);color:var(--ink3)}
+.capbar .s .short{display:none}
+.capbar .s .short.bad{color:#ff9a7a}
+@media(max-width:640px){.capbar .s .full{display:none}.capbar .s .short{display:inline}}
+details.explain{margin:8px 0 0;border:2px solid var(--ink);background:var(--paper2);padding:0 12px}
+details.explain summary{cursor:pointer;font:600 14px var(--read);min-height:44px;display:flex;align-items:center}
+details.explain ul{margin:0 0 10px;padding-left:18px;font-size:14px;color:var(--ink2)}
+details.explain li{margin:4px 0}
