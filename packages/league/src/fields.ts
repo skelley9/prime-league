@@ -27,6 +27,8 @@ export interface Field {
   choices?: Choice[];
   /** Folded under "More options" in its section. */
   more?: boolean;
+  /** What it changes on the field, in a line ("In games: ..."). Only for settings that change play. */
+  plays?: string;
 }
 
 export interface Section {
@@ -278,3 +280,32 @@ export const FIELDS: Field[] = [
 ];
 
 export const FIELD_BY_PATH = new Map(FIELDS.map((f) => [f.path, f]));
+
+/** What a setting changes on the field (D-125), for the settings that change play. */
+const PLAYS: Record<string, string> = {
+  "basics.teams": "More clubs spread the stars thinner (when each player goes to one club) and make a pennant harder to win.",
+  "basics.cpuDifficulty": "Smarter CPU clubs build better rosters for the same money and drive harder trade bargains. The games themselves are never tilted.",
+  "pool.duplicates": "Shared players let every club chase the same great seasons; one club each turns the draft into a race for the few best cards.",
+  "economy.cap": "More money buys more stars per club: deeper lineups and staffs. A tight cap rewards bargains, platoons and smart parks.",
+  "roster.minRealPa": "Makes sure your hitters have real seasons behind them. Without enough, regulars run out of playing time and the bench plays more.",
+  "roster.minRealIp": "Makes sure your staff has real innings behind it. Without enough, starters run out of innings and the bullpen covers more.",
+  "roster.rotation": "Fewer starters means your best arms start more often, but with fatigue on they tire sooner.",
+  "draft.scouting": "Only changes what you see while building. Players play exactly the same.",
+  "season.games": "Short seasons are closer to a coin flip; over 162 games the better club usually wins out.",
+  "season.usageCap": "Lower makes a deep bench and rotation matter; 0 lets your stars play every day no matter how little they played for real.",
+  "playoffs.teams": "More playoff clubs keep more races alive into September; fewer make every regular-season game count.",
+  "playoffs.rounds": "A short series is close to a coin flip; a best-of-seven favors the better club.",
+  "rules.dh": "With the DH a ninth real hitter bats instead of the pitcher: more runs, and pitchers are never pinch-hit for.",
+  "rules.extraInningsRunner": "A runner starts on second base in every extra inning, so extra-inning games end sooner.",
+  "rules.threeBatterMin": "Relievers must face three batters (or finish the inning), so one-batter matchup lefties lose value.",
+  "rules.environment": "Sets how many runs the whole league scores. Every card is translated into it, so a pitcher's world shrinks every lineup and a slugger's world lifts them.",
+  "rules.eraBlend": "Lower lets raw era numbers through: 1930 hitters and dead-ball pitchers play bigger than their peers would allow.",
+  "rules.parkStrength": "Scales every park's effect on runs, homers and hits. 0 makes your choice of park irrelevant.",
+  "rules.chaos": "Lower makes the better club win more often; higher gives underdogs more days.",
+  "rules.injuries": "Players miss games (about 9 injuries a club a season in our tests), so depth matters.",
+  "rules.fatigue": "Tired hitters and pitchers play a little worse: rest days, rotation size and bullpen use start to matter.",
+  "rules.platoon": "Batters hit better against opposite-hand pitchers, as in real life, so lefty-righty balance and platoons pay off.",
+  "parks.home": "Each club's park changes runs, homers, doubles and triples in its home games, which favors some kinds of rosters.",
+  "parks.customParkLimit": "How far a built park can push scoring. Held to history keeps it inside the most extreme real park.",
+};
+for (const f of FIELDS) if (PLAYS[f.path]) f.plays = PLAYS[f.path];
