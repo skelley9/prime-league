@@ -17,7 +17,7 @@ office, and play the season and playoffs, watching games live in your park.
 Online leagues (accounts, invite links, live sync, chat) run on Supabase
 (D-106, D-111); trades, signings, waivers, injuries, game logs, a Hall of
 Fame, a seven-game series mode and a shareable season recap round out a
-league's life (D-112 to D-119). The site deploys to GitHub Pages from `main`. See [docs/PLAN.md](docs/PLAN.md).
+league's life (D-112 to D-119); park splits by field and hand, a sortable park picker and club seats for invites (D-120 to D-125). The site deploys to GitHub Pages from `main`. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Repository layout
 

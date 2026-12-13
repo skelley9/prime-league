@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-119 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-125 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -149,6 +149,15 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   (`season.games` 0, the "series" preset); a shareable season-recap PNG; one
   person running several clubs and self-trades, both off by default. Any
   member's device plays scheduled days that are due, on one league clock.
+- **Parks, rosters and polish (D-120 to D-125).** Park splits from Retrosheet
+  play-by-play: home runs to left, center and right, runs and home runs by
+  batter and pitcher hand, per park-decade (`etl/prime_etl/splits.py`); the
+  engine plays home runs by batter hand. Real parks are keyed by decade
+  (`PARKID-1920`, `n` for Negro Leagues) and the park picker is a sortable
+  table of every factor. CPU clubs never share a player. Negro Leagues cards
+  keep 93% of their edge in a majors league. Missing caught stealing is
+  estimated and shown with "~". Settings say what they do in games; sign-in
+  leads the title screen; the invite sheet shows every club's seat.
 - **Not built yet:** a true server job for scheduled sims (nothing plays while
   nobody has the league open; D-118 says what it needs), giving a club back
   to the CPU on screen, AAA, a luxury tax, dynasty seasons.
