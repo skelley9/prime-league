@@ -14,6 +14,7 @@ import { fits, payroll, clubCards, slotsFor, usageOf } from "../game/rules.js";
 import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
 import { Hand, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
 import { mergeSides, SplitsTable } from "../ui/Splits.js";
+import { Gate } from "../ui/Gate.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayerSeason } from "../ui/PlayerSeason.js";
 
@@ -111,6 +112,7 @@ export function Club() {
           </section>
         );
       })}
+      <Gate save={save} st={reg} club={club} rec={rec} />
       {st?.splits && (
         <section style={{ marginTop: 16 }}>
           <div className="spread">

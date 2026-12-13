@@ -3,6 +3,9 @@ import type { BatLine, PitLine, TeamBox } from "@prime/engine";
 import type { LeagueSave } from "../game/model.js";
 import type { StoredGame } from "../game/league.js";
 import { fmtIp } from "../game/stats.js";
+import { lastSeasonPct, seasonGate } from "../game/gate.js";
+import { parkName } from "../game/parks.js";
+import { placeLabel } from "../game/place.js";
 
 export function LineScore({ box, save }: { box: StoredGame["box"]; save: LeagueSave }) {
   const n = Math.max(9, box.innings);
@@ -28,10 +31,16 @@ export function BoxScore({ game, save, name }: { game: StoredGame; save: LeagueS
   const { box } = game;
   const club = (id: string) => save.clubs.find((c) => c.id === id)!;
   const dec = (id: string | null, tag: string) => (id ? <span key={tag}><b>{tag}</b> {name(id)} </span> : null);
+  // The crowd (D-131): from the season's games up to this one.
+  const m = /:(r|p):(\d+)$/.exec(game.key);
+  const games = m ? (m[1] === "r" ? save.season?.games : save.post?.state.games) : undefined;
+  const gate = m && games && games[Number(m[2])] ? seasonGate(save, games.slice(0, Number(m[2]) + 1), { post: m[1] === "p", lastPct: lastSeasonPct(save) }).at(-1) : undefined;
+  const home = club(box.home.id);
   return (
     <div className="stack">
       <LineScore box={box} save={save} />
       <p className="small" style={{ margin: 0 }}>{dec(box.winningPitcher, "W")}{dec(box.losingPitcher, "L")}{dec(box.savePitcher, "SV")}</p>
+      {gate && <p className="small muted" style={{ margin: 0 }}>At {parkName(home.park)}{home.home ? `, ${placeLabel(home.home)}` : ""} · Att: {gate.att.toLocaleString("en-US")}{gate.sellout ? " (sellout)" : ""}</p>}
       {[box.away, box.home].map((t) => (
         <div key={t.id} className="stack">
           <h3>{club(t.id).name}</h3>

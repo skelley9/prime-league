@@ -6,7 +6,7 @@
  * copied and pasted on another device. The league server, when it comes,
  * implements the same `SaveStore`.
  */
-import { SAVE_VERSION, type LeagueSave, type MyPark } from "./model.js";
+import { SAVE_VERSION, type LeagueSave, type MyPark, type Place } from "./model.js";
 import type { StoredGame } from "./league.js";
 import { table } from "@prime/season";
 import { PRESETS } from "@prime/league";
@@ -48,7 +48,14 @@ export interface SaveStore {
   parks(): Promise<MyPark[]>;
   savePark(p: MyPark): Promise<void>;
   removePark(id: string): Promise<void>;
+  /** The person's own made-up towns (D-131), newest first. */
+  towns(): Promise<MyTown[]>;
+  saveTown(t: MyTown): Promise<void>;
+  removeTown(id: string): Promise<void>;
 }
+
+/** A made-up town in the library: a place with an id and when it was last changed. */
+export type MyTown = Place & { id: string; updated: number };
 
 export function summarize(s: LeagueSave): LeagueSummary {
   const st = s.season;
@@ -140,13 +147,14 @@ let dbp: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   dbp ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 2);
+    const req = indexedDB.open(DB, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains("leagues")) db.createObjectStore("leagues", { keyPath: "id" });
       if (!db.objectStoreNames.contains("index")) db.createObjectStore("index", { keyPath: "id" });
       if (!db.objectStoreNames.contains("games")) db.createObjectStore("games", { keyPath: "key" });
       if (!db.objectStoreNames.contains("parks")) db.createObjectStore("parks", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("towns")) db.createObjectStore("towns", { keyPath: "id" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error("Couldn't open the save database."));
@@ -214,6 +222,12 @@ class IdbStore implements SaveStore {
   }
   async savePark(p: MyPark) { await tx(["parks"], "readwrite", (t) => { t.objectStore("parks").put(p); }); }
   async removePark(id: string) { await tx(["parks"], "readwrite", (t) => { t.objectStore("parks").delete(id); }); }
+  async towns() {
+    const rows = (await tx<MyTown[]>(["towns"], "readonly", (t) => t.objectStore("towns").getAll())) ?? [];
+    return rows.sort((a, b) => b.updated - a.updated);
+  }
+  async saveTown(x: MyTown) { await tx(["towns"], "readwrite", (t) => { t.objectStore("towns").put(x); }); }
+  async removeTown(id: string) { await tx(["towns"], "readwrite", (t) => { t.objectStore("towns").delete(id); }); }
 }
 
 /** When IndexedDB is missing (private mode in some browsers), leagues live in memory for this visit, and the app says so. */
@@ -231,6 +245,10 @@ class MemoryStore implements SaveStore {
   async parks() { return [...this.lib.values()].sort((a, b) => b.updated - a.updated); }
   async savePark(p: MyPark) { this.lib.set(p.id, p); }
   async removePark(id: string) { this.lib.delete(id); }
+  private townLib = new Map<string, MyTown>();
+  async towns() { return [...this.townLib.values()].sort((a, b) => b.updated - a.updated); }
+  async saveTown(t: MyTown) { this.townLib.set(t.id, t); }
+  async removeTown(id: string) { this.townLib.delete(id); }
 }
 
 export let persistent = true;

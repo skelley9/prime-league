@@ -72,6 +72,8 @@ export interface ParkSpec {
   /** Odd angles, nooks and caroms, 0 (symmetric bowl) to 1 (a carom maze). */
   quirk: number;
   backdrop: Backdrop;
+  /** Seats (D-131). How many fans fit; fills the stands in the drawing and caps the crowd. Never changes how the park plays. */
+  seats?: number;
 }
 
 /** The neutral park: every factor exactly 1. */

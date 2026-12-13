@@ -113,7 +113,9 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
     const phi = ((a - 45) * Math.PI) / 180;
     return phi < Math.PI / 2 ? Math.min(wall, foulDepth / Math.sin(phi)) : foulDepth;
   };
-  const deepAt = (deg: number) => 54 + 40 * smooth(Math.abs(deg), 38, 80);
+  // Seats set the depth of the stands (D-131): 40,000 is the usual bowl.
+  const standK = Math.max(0.35, Math.min(1.6, Math.sqrt((p.seats ?? 40000) / 40000)));
+  const deepAt = (deg: number) => (54 + 40 * smooth(Math.abs(deg), 38, 80)) * standK;
   // The outer rim follows the bowl loosely (a moving max), so the concourse has no pinches.
   const rim = new Map<number, number>();
   const outerAt = (deg: number) => {

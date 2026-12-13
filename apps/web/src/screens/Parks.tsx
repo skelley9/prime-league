@@ -163,6 +163,7 @@ export function Parks() {
             <div><span className="label">Surface</span><Seg label="Surface" value={spec.surface} onChange={(v) => set({ surface: v })} options={[{ value: "grass", label: "Grass" }, { value: "turf", label: "Turf" }]} /></div>
             <div style={{ marginTop: 10 }}><span className="label">Infield</span><Seg label="Infield" value={spec.infield} onChange={(v) => set({ infield: v })} options={[{ value: "slow", label: "Slow, thick grass" }, { value: "normal", label: "Normal" }, { value: "fast", label: "Fast, hard" }]} /></div>
             <Slider label="Foul territory" value={spec.foul} min={0} max={1} step={0.05} fmt={(v) => (v < 0.35 ? "Little" : v > 0.65 ? "Vast" : "Average")} onChange={(v) => set({ foul: v })} />
+            <Slider label="Seats" value={spec.seats ?? 40000} min={3000} max={80000} step={500} fmt={(v) => v.toLocaleString("en-US")} help="How many fans fit. It sizes the stands and caps the crowd; it never changes how the park plays." onChange={(v) => set({ seats: v })} />
             <Slider label="Odd angles and nooks" value={spec.quirk} min={0} max={1} step={0.05} fmt={(v) => (v < 0.15 ? "Symmetric" : v > 0.6 ? "Carom maze" : "Some")} onChange={(v) => set({ quirk: v })} />
             <div style={{ marginTop: 10 }}><span className="label">Batter's eye</span><Seg label="Batter's eye" value={spec.backdrop} onChange={(v) => set({ backdrop: v })} options={[{ value: "poor", label: "Poor" }, { value: "average", label: "Average" }, { value: "great", label: "Clean" }]} /></div>
           </details>
