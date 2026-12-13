@@ -48,6 +48,8 @@ export interface BatRow {
   bat: number; bsr: number; posAdj: number; repl: number; war: number;
   /** His real season's OPS+, for "playing above his card". */
   realOpsPlus?: number;
+  /** Win probability added (D-135), when the season kept it. */
+  wpa?: number;
 }
 
 export interface PitRow {
@@ -57,6 +59,7 @@ export interface PitRow {
   eraPlus: number; fipMinus: number;
   war: number; ra9War: number;
   realEraPlus?: number;
+  wpa?: number;
 }
 
 export interface TeamRow {
@@ -153,6 +156,7 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       opsPlus: lg.obp && lg.slg ? (100 * (o / lg.obp + s / lg.slg - 1)) / pf : 100,
       bat: batR, bsr, posAdj, repl, war: (batR + bsr + posAdj + repl) / lg.rpw,
       realOpsPlus: c?.line?.opsPlus,
+      wpa: st.splits?.[id]?.bat?.wpa,
     };
   });
 
@@ -177,6 +181,7 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       eraPlus: era > 0 ? (100 * lg.era * pf) / era : 999, fipMinus: lg.era ? (100 * fip) / pf / lg.era : 100,
       war: ip ? war9(fip + (lg.ra9 - lg.era)) : 0, ra9War: ip ? war9(ra9) : 0,
       realEraPlus: c?.pline?.eraPlus,
+      wpa: st.splits?.[id]?.pit?.wpa,
     };
   });
 

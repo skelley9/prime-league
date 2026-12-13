@@ -6,6 +6,7 @@ import { BB, D2, HBP, HR, K, N_OUTCOMES, OUT, S1, T3 } from "./outcomes.js";
 import { mergeConfig, paProbabilities } from "./probability.js";
 import { Rng } from "./rng.js";
 import { SPLIT_KEYS, SPLIT_SITS } from "./types.js";
+import { winExp } from "./winexp.js";
 import type {
   BatLine,
   BattingCard,
@@ -184,6 +185,8 @@ class GameSim {
   private probs = new Float64Array(N_OUTCOMES);
   /** The batter's line before this plate appearance, for splits (D-130). */
   private snap = new Float64Array(SPLIT_KEYS.length);
+  /** The home club's win expectancy before the plate appearance being recorded (D-135). */
+  private we0 = 0.5;
   private readonly splits: boolean;
   private pbp: PbpEvent[] | null;
   private bases: Bases = [null, null, null];
@@ -274,8 +277,14 @@ class GameSim {
   }
 
   /** Start a plate appearance's splits: remember the batter's line. */
+  /** The home club's chance to win from the game's state right now (D-135). */
+  private weNow(): number {
+    return winExp(this.inning, this.top, this.outs, this.baseMask(), this.teams[1].box.runs - this.teams[0].box.runs, { innings: this.rules.innings, ghost: !!this.rules.extraInningsRunner });
+  }
+
   private splitOpen(l: BatLine): void {
     if (!this.splits) return;
+    this.we0 = this.weNow();
     const a = this.snap;
     a[0] = l.PA; a[1] = l.AB; a[2] = l.H; a[3] = l["2B"]; a[4] = l["3B"]; a[5] = l.HR; a[6] = l.BB; a[7] = l.HBP; a[8] = l.SO; a[9] = l.SF; a[10] = l.RBI;
   }
@@ -295,6 +304,10 @@ class GameSim {
     addAt(b, sit, d); addAt(p, sit, d);
     if ((basesBefore & 6) !== 0) { addAt(b, 4, d); addAt(p, 4, d); }
     if (this.inning >= 7 && lead <= 1 && lead >= -1) { addAt(b, 5, d); addAt(p, 5, d); }
+    // Win probability added: the batting side's change in win expectancy, credited to the batter and charged to the pitcher.
+    const dw = (this.weNow() - this.we0) * (this.top ? -1 : 1);
+    l.wpa = (l.wpa ?? 0) + dw;
+    pl.wpa = (pl.wpa ?? 0) - dw;
   }
 
   /** Bases as a bitmask (1 first, 2 second, 4 third). */
@@ -1175,6 +1188,7 @@ class GameSim {
       pitcher: fld.pitcher.card.id,
       event,
       runs,
+      we: Math.round(this.weNow() * 1000) / 1000,
       ...(scored && scored.length ? { scored: scored.map((r) => r.id) } : {}),
     });
     void bat;

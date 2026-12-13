@@ -292,5 +292,14 @@ describe("season splits (D-130)", () => {
       expect(path.games.length).toBe(games([all]));
       expect(path.longestW).toBeGreaterThan(0);
     }
+
+    // WPA (D-135): a club's batters' and pitchers' WPA follow its wins.
+    const wpa = st.standings.map((sd) => {
+      const ids = new Set(clubs.find((c) => c.id === sd.club)!.roster.map((k) => k.id));
+      return Object.entries(st.splits!).filter(([id]) => ids.has(cardIdOf(id))).reduce((a, [, p]) => a + (p.bat?.wpa ?? 0) + (p.pit?.wpa ?? 0), 0);
+    });
+    const wl = st.standings.map((sd) => (sd.w - sd.l) / 2);
+    expect(wpa.some((v) => Math.abs(v) > 1)).toBe(true);
+    wpa.forEach((v, i) => expect(Math.abs(v - wl[i]!)).toBeLessThan(4));
   });
 });

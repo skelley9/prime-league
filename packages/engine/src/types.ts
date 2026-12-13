@@ -214,6 +214,8 @@ export type SplitSet = Partial<Record<(typeof SPLIT_SITS)[number], number[]>>;
 export interface BatLine {
   id: string;
   sp?: number[];
+  /** Win probability added, when splits are recorded (D-135). */
+  wpa?: number;
   /** Batting-order spot (0-8) and how he entered, for box scores (D-105). */
   slot?: number;
   sub?: "PH" | "PR" | "DEF";
@@ -239,6 +241,8 @@ export interface BatLine {
 export interface PitLine {
   id: string;
   sp?: number[];
+  /** Win probability added (negative is what he gave up), when splits are recorded (D-135). */
+  wpa?: number;
   BF: number;
   outs: number;
   H: number;
@@ -270,6 +274,8 @@ export interface PbpEvent {
   runs: number;
   /** Runner ids who scored on the event. */
   scored?: string[];
+  /** The home club's win expectancy after the event (D-135). */
+  we?: number;
 }
 
 export interface TeamBox {

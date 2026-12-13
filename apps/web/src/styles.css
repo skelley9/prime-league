@@ -585,3 +585,9 @@ table.splits td.topsc .bar[data-dir=bad]{background:var(--seam)}
 table.record td.wpct{position:relative;min-width:4.5em}
 table.record td.wpct .bar{position:absolute;left:0;bottom:2px;height:3px;background:var(--seam);opacity:.6}
 table.record td.wpct .bar[data-dir=good]{background:var(--good)}
+/* Win probability (D-135) */
+.wp svg{background:var(--paper)}
+ol.bigplays{margin:4px 0 0;padding-left:0;list-style:none;display:grid;gap:4px}
+ol.bigplays li{border-left:3px solid var(--rule);padding:2px 0 2px 8px;font-size:14px}
+ol.bigplays .pos{color:var(--good)}
+ol.bigplays .neg{color:var(--seam)}

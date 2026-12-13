@@ -69,8 +69,8 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
         <>
           <div className="board seasonline">
             {pitcher || (p && !b?.PA) ? (
-              p ? <Line items={[["G", p.G], ["GS", p.GS], ["W-L", `${p.W}-${p.L}`], ["SV", p.SV], ["IP", fmtIp(p.outs)], ["ERA", p.outs ? era(p).toFixed(2) : "–"], ["WHIP", p.outs ? whip(p).toFixed(2) : "–"], ["K", p.SO], ["BB", p.BB], ["HR", p.HR]]} /> : <span>No games yet.</span>
-            ) : b ? <Line items={[["G", b.G], ["PA", b.PA], ["AVG", b.AB ? rate3(avg(b)) : "–"], ["OBP", b.PA ? rate3(obp(b)) : "–"], ["SLG", b.AB ? rate3(slg(b)) : "–"], ["HR", b.HR], ["RBI", b.RBI], ["R", b.R], ["SB", b.SB], ["BB", b.BB], ["K", b.SO]]} /> : <span>No games yet.</span>}
+              p ? <Line items={[["G", p.G], ["GS", p.GS], ["W-L", `${p.W}-${p.L}`], ["SV", p.SV], ["IP", fmtIp(p.outs)], ["ERA", p.outs ? era(p).toFixed(2) : "–"], ["WHIP", p.outs ? whip(p).toFixed(2) : "–"], ["K", p.SO], ["BB", p.BB], ["HR", p.HR], ...wpaItem(st?.splits?.[who]?.pit?.wpa)]} /> : <span>No games yet.</span>
+            ) : b ? <Line items={[["G", b.G], ["PA", b.PA], ["AVG", b.AB ? rate3(avg(b)) : "–"], ["OBP", b.PA ? rate3(obp(b)) : "–"], ["SLG", b.AB ? rate3(slg(b)) : "–"], ["HR", b.HR], ["RBI", b.RBI], ["R", b.R], ["SB", b.SB], ["BB", b.BB], ["K", b.SO], ...wpaItem(st?.splits?.[who]?.bat?.wpa)]} /> : <span>No games yet.</span>}
           </div>
           {(pb || pp) && <div className="muted small">Postseason: {pp?.outs ? `${pp.W}-${pp.L}, ${fmtIp(pp.outs)} IP, ${era(pp).toFixed(2)} ERA, ${pp.SO} K` : pb ? `${pb.H} for ${pb.AB}, ${pb.HR} HR, ${pb.RBI} RBI` : ""}</div>}
           {hurt.length > 0 && <div className="note warn">{hurt.map((x) => `Day ${x.day + 1}: ${x.what}, ${injuryWords(x, last)}`).join(" · ")}</div>}
@@ -93,6 +93,9 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
     </div>
   );
 }
+
+/** Win probability added, when the season kept it (D-135). */
+const wpaItem = (v?: number): [string, string][] => (v === undefined ? [] : [["WPA", `${v >= 0 ? "+" : ""}${v.toFixed(2)}`]]);
 
 function Line({ items }: { items: [string, string | number][] }) {
   return <dl className="lineitems">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;

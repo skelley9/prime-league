@@ -52,6 +52,7 @@ const TERMS: { t: string; d: string; k?: string }[] = [
   { t: "AVG / OBP / SLG", d: "Batting average (hits per at-bat), on-base percentage (times on base per plate appearance), slugging (total bases per at-bat). .300 / .380 / .500 is a star line in most eras." },
   { t: "OPS", d: "OBP plus SLG. A quick read on a hitter. .900 is excellent." },
   { t: "OPS+", d: "OPS against the league and park, where 100 is average. 150 means 50% better than a league-average hitter. Lets you compare 1908 to 2001." },
+  { t: "WPA", d: "Win probability added: how much a player's plate appearances moved his club's chance to win, from the inning, outs, bases and score before and after. A walk-off homer can be worth +0.5 or more; a strikeout with the bases loaded in a tie game costs a lot. A season's WPA is roughly the wins a player swung, so a big hit late counts more than the same hit in a blowout. The chances come from how often this sim's clubs score from each spot. Box scores show the game's win probability as a chart and its biggest plays." },
   { t: "wRC+", d: "Weighted runs created plus: runs a hitter creates per plate appearance, against the league, where 100 is average. Weighs a walk, single, double and homer by what each is really worth." },
   { t: "ERA", d: "Earned runs per nine innings." },
   { t: "ERA+", d: "ERA against the league and park, where 100 is average and higher is better. 150 is an ace." },

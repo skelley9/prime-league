@@ -14,21 +14,9 @@ import { runs } from "../online/merge.js";
 import { LiveField } from "../ui/LiveField.js";
 import { windWords } from "@prime/parks";
 import { BoxScore } from "../ui/BoxScore.js";
+import { say } from "../game/pbp.js";
+import { WinProb } from "../ui/WinProb.js";
 import { Seg } from "../ui/kit.js";
-
-const SAY: Record<string, string> = {
-  K: "strikes out", BB: "walks", IBB: "is walked intentionally", HBP: "is hit by a pitch", "1B": "singles", "2B": "doubles", "3B": "triples", HR: "homers!",
-  "OUT:GB": "grounds out", "OUT:FB": "flies out", "OUT:LD": "lines out", "OUT:PU": "pops up", DP: "grounds into a double play", ROE: "reaches on an error",
-  SH: "lays down a sacrifice bunt", SF: "hits a sacrifice fly", FC: "reaches on a fielder's choice", WP: "Wild pitch", PB: "Passed ball", BK: "Balk",
-};
-function say(e: PbpEvent, name: (id: string) => string): string {
-  if (e.event.startsWith("SUB:")) return `Pitching change: ${name(e.pitcher)} comes in.`;
-  if (e.event.startsWith("SB")) return `${name(e.batter)} steals ${e.event === "SB2" ? "second" : e.event === "SB3" ? "third" : "home"}.`;
-  if (e.event.startsWith("CS")) return `${name(e.batter)} is caught stealing.`;
-  if (e.event === "WP" || e.event === "PB" || e.event === "BK") return `${SAY[e.event]}.${e.runs ? ` ${e.runs} scores.` : ""}`;
-  const verb = SAY[e.event] ?? (e.event.startsWith("OUT") ? "is out" : e.event.toLowerCase());
-  return `${name(e.batter)} ${verb}${e.runs ? ` (${e.runs} run${e.runs > 1 ? "s" : ""} score${e.runs > 1 ? "" : "s"})` : ""}.`;
-}
 
 export function Live() {
   const g = useGame();
@@ -117,6 +105,7 @@ export function Live() {
             </div>
             <div className="lf-park-name px">{spec ? `${spec.name}${spec.roof === "dome" ? " · dome" : spec.wind.mph >= 0.5 ? ` · wind ${Math.round(spec.wind.mph)} mph ${windWords(spec.wind.toward)}` : ""}` : ""}</div>
           </div>
+          <WinProb pbp={pbp} upto={at} away={A} home={H} />
           {cur && !done && <p className="board" style={{ margin: 0 }}><span className="px">At bat</span><br />{name(next?.batter ?? cur.batter)} vs. {name(next?.pitcher ?? cur.pitcher)}</p>}
         </div>
         <div>
