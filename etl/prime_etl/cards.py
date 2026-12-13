@@ -67,7 +67,7 @@ def build_batter_cards(bat: pd.DataFrame, ctx: pd.DataFrame, pfl: dict, people: 
         # Stints without a rate-model PA (pinch running, a sacrifice bunt) still
         # count toward the season's games, runs and steals.
         row = {o: float(r[o]) for o in OUTCOMES}
-        row["_k_missing"] = bool(r["_k_missing"])
+        row["_k_missing"] = bool(r["_k_missing"]) or bool(getattr(c, "so_bad", False))
         row["_hbp_missing"] = bool(r["_hbp_missing"]) and c.cov_HBP < 0.95
         row = _impute_row(row, c, "r")
         pa = sum(row[o] for o in OUTCOMES)
@@ -80,7 +80,7 @@ def build_batter_cards(bat: pd.DataFrame, ctx: pd.DataFrame, pfl: dict, people: 
             "G": float(r.G), "PA": float(r.PA), "PAr": pa, "AB": float(r.AB), "H": float(r.H), "R": float(r.R),
             "RBI": float(r.RBI), "SB": float(r.SB), "CS": float(r.CS), "CS_known": not pd.isna(bat.at[idx, "CS"]),
             "GIDP": float(r.GIDP), "SH": float(r.SH), "SF": float(r.SF), "IBB": float(r.IBB),
-            "K_missing": bool(r["_k_missing"]),
+            "K_missing": row["_k_missing"],
         }
         for o in OUTCOMES:
             rec[f"n_{o}"] = row[o]  # actual (imputed) counts

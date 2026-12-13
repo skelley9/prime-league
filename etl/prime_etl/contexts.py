@@ -20,6 +20,8 @@ ROE_SHARE_OF_ERRORS = 0.60
 
 # Coverage threshold above which a batting-side field is trusted for the league.
 COVERAGE_MIN = 0.95
+# Batter K per PA under this share of the pitchers' K per BF: batter SO is not a record (D-126).
+SO_TRUST = 0.5
 
 
 def _cov(series: pd.Series, weight: pd.Series) -> float:
@@ -94,6 +96,17 @@ def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, f
         p_so, p_bb, p_hbp, p_h, p_hr = pz("SO"), pz("BB"), pz("HBP"), pz("H"), pz("HR")
 
         pa_r = tot["AB"] + tot["BB"] + tot["HBP"] + tot["SF"]
+        # Batter strikeouts that are filled in but not really recorded (D-126): the
+        # Negro Leagues lines in Lahman carry SO of 0 or a few for most batters,
+        # about 0.5% of PA, while the same leagues' pitchers struck out about 11%
+        # of batters. Under half the pitchers' rate means the batter column is
+        # not a record; treat it as missing for the league and for every card.
+        so_bad = False
+        if cov["SO"] >= COVERAGE_MIN and p_so > 0 and pa_r > 0:
+            bf_chk = p_bfp if p_cov_bfp > 0.95 else p_ipouts + p_h + p_bb + p_hbp
+            if tot["SO"] / pa_r < SO_TRUST * p_so / max(bf_chk, 1):
+                so_bad = True
+                cov["SO"] = 0.0
         k = tot["SO"]
         if cov["SO"] < COVERAGE_MIN and p_so > 0:
             # Batter strikeouts not recorded: use pitchers' K per BF.
@@ -171,6 +184,7 @@ def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, f
                 "bf_per_out": bf_side / max(p_ipouts, 1),
                 "dh_games": dh_games,
                 **{f"cov_{c}": cov[c] for c in cov},
+                "so_bad": so_bad,
             }
         )
     ctx = pd.DataFrame(rows)
