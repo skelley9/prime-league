@@ -216,6 +216,8 @@ export interface BatLine {
   sp?: number[];
   /** Win probability added, when splits are recorded (D-135). */
   wpa?: number;
+  /** Runs added from the base-out state (RE24), when splits are recorded (D-135). */
+  re24?: number;
   /** Batting-order spot (0-8) and how he entered, for box scores (D-105). */
   slot?: number;
   sub?: "PH" | "PR" | "DEF";
@@ -243,6 +245,8 @@ export interface PitLine {
   sp?: number[];
   /** Win probability added (negative is what he gave up), when splits are recorded (D-135). */
   wpa?: number;
+  /** Runs added from the base-out state (negative is what he gave up), when splits are recorded. */
+  re24?: number;
   BF: number;
   outs: number;
   H: number;

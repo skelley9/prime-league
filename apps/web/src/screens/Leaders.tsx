@@ -184,6 +184,7 @@ const BAT_COLS: StatCol<BatRow>[] = [
   { key: "posr", label: "Pos", title: "Positional adjustment in runs", get: (r) => r.posAdj, fmt: sgn },
   { key: "war", label: "WAR", title: "Wins above replacement", get: (r) => r.war, fmt: f1 },
   { key: "wpa", label: "WPA", title: "Win probability added: the wins his plate appearances swung, from the inning, outs, bases and score", get: (r) => r.wpa, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}` },
+  { key: "re24", label: "RE24", title: "Runs added from the base-out state: runs that scored plus the change in runs expected for the rest of the inning, over his plate appearances", get: (r) => r.re24, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}` },
   { key: "real", label: "Real OPS+", title: "His real season's OPS+", get: (r) => r.realOpsPlus },
 ];
 
@@ -218,6 +219,7 @@ const PIT_COLS: StatCol<PitRow>[] = [
   { key: "war", label: "WAR", title: "FIP-based wins above replacement", get: (r) => r.war, fmt: f1 },
   { key: "ra9w", label: "RA9-W", title: "Wins above replacement from runs actually allowed", get: (r) => r.ra9War, fmt: f1 },
   { key: "wpa", label: "WPA", title: "Win probability added: the wins the batters he faced swung, from the inning, outs, bases and score", get: (r) => r.wpa, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}` },
+  { key: "re24", label: "RE24", title: "Runs added from the base-out state: runs that scored plus the change in runs expected for the rest of the inning, over the batters he faced", get: (r) => r.re24, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}` },
   { key: "real", label: "Real ERA+", title: "His real season's ERA+", get: (r) => r.realEraPlus },
 ];
 

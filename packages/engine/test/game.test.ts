@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { simulateGame, winExp } from "../src/index.js";
+import { RUN_EXP, simulateGame, winExp } from "../src/index.js";
 import { avgTeam, CTX_2019 } from "./helpers.js";
 
 describe("simulateGame", () => {
@@ -123,6 +123,23 @@ describe("win expectancy and WPA (D-135)", () => {
     // What a batter gains, the pitcher loses.
     expect(Math.abs(wpaSum)).toBeLessThan(1e-9);
     expect(wpaAbs).toBeGreaterThan(30);
+  });
+
+  it("RE24 adds up to the runs scored, less what each half starts with", () => {
+    let gap = 0, n = 0, sum = 0;
+    for (let i = 0; i < 80; i++) {
+      const r = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: `re-${i}`, recordSplits: true });
+      for (const t of [r.away, r.home]) {
+        const re = t.batting.reduce((a, l) => a + (l.re24 ?? 0), 0);
+        sum += re + t.pitching.reduce((a, l) => a + (l.re24 ?? 0), 0);
+        const halves = t.lineScore.filter(Number.isFinite).length;
+        gap += re - (t.runs - halves * RUN_EXP[0]!);
+        n++;
+      }
+    }
+    // Steals, wild pitches and outs on the bases move run expectancy outside plate appearances: a small share.
+    expect(Math.abs(gap / n)).toBeLessThan(0.35);
+    expect(Math.abs(sum)).toBeLessThan(1e-6);
   });
 
   it("recording WPA changes no result", () => {

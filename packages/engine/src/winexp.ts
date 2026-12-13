@@ -90,3 +90,7 @@ export function winExp(inning: number, top: boolean, outs: number, bases: number
   }
   return t[((i * 2 + (top ? 0 : 1)) * 24 + outs * 8 + bases) * W + d + D]!;
 }
+
+/** Expected runs for the rest of the half from each base-out state (outs * 8 + bases), from RUN_DIST; 0 once three are out. */
+export const RUN_EXP: readonly number[] = P.map((p) => p.reduce((a, x, r) => a + x * r, 0));
+export const runExp = (outs: number, bases: number): number => (outs >= 3 ? 0 : RUN_EXP[outs * 8 + bases]!);

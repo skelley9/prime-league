@@ -247,4 +247,6 @@ distribution by base-out state (`bench/win-exp.ts` regenerates it; rerun it if
 scoring changes a lot). With `recordSplits` on, each plate appearance credits the
 batter and charges the pitcher with the change (`BatLine.wpa`, `PitLine.wpa`),
 and the season adds it up in `splits[id].bat.wpa` / `.pit.wpa`. Play-by-play
-events carry `we`, the win expectancy after the play, for the charts.
+events carry `we`, the win expectancy after the play, for the charts. RE24
+(`runExp`, `BatLine.re24`) is kept the same way: runs scored plus the change
+in run expectancy over each plate appearance.

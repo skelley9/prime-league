@@ -34,6 +34,8 @@ export interface SideSplits {
   month: (number[] | null)[];
   /** Win probability added this season (D-135); absent before it was kept. */
   wpa?: number;
+  /** Runs added from the base-out state this season (RE24, D-135). */
+  re24?: number;
 }
 export interface PlayerSplits { bat?: SideSplits; pit?: SideSplits }
 
@@ -65,6 +67,7 @@ export function addSplits(all: Record<string, PlayerSplits>, lines: { bat: BatLi
     const s = ((all[l.id] ??= {}).bat ??= newSide());
     addSp(s.sp, l.sp);
     if (l.wpa !== undefined) s.wpa = Math.round(((s.wpa ?? 0) + l.wpa) * 1e4) / 1e4;
+    if (l.re24 !== undefined) s.re24 = Math.round(((s.re24 ?? 0) + l.re24) * 1e3) / 1e3;
     addLine(s, home ? "home" : "away", m, BAT_SPLIT_KEYS, l as unknown as Record<string, number>, { G: 1 });
     delete l.sp;
   }
@@ -72,6 +75,7 @@ export function addSplits(all: Record<string, PlayerSplits>, lines: { bat: BatLi
     const s = ((all[l.id] ??= {}).pit ??= newSide());
     addSp(s.sp, l.sp);
     if (l.wpa !== undefined) s.wpa = Math.round(((s.wpa ?? 0) + l.wpa) * 1e4) / 1e4;
+    if (l.re24 !== undefined) s.re24 = Math.round(((s.re24 ?? 0) + l.re24) * 1e3) / 1e3;
     addLine(s, home ? "home" : "away", m, PIT_SPLIT_KEYS, l as unknown as Record<string, number>, { G: 1 });
     delete l.sp;
   }
