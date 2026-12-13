@@ -581,3 +581,18 @@ table.splits td.topsc .bar[data-dir=bad]{background:var(--seam)}
 /* Park builder seat swatches (D-132) */
 .cswatch{width:44px;height:44px;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--shadow);cursor:pointer;padding:0}
 .cswatch[aria-checked=true]{outline:3px solid var(--amber);outline-offset:2px}
+/* Record splits (D-134) */
+table.record td.wpct{position:relative;min-width:4.5em}
+table.record td.wpct .bar{position:absolute;left:0;bottom:2px;height:3px;background:var(--seam);opacity:.6}
+table.record td.wpct .bar[data-dir=good]{background:var(--good)}
+/* Win probability (D-135) */
+.wp svg{background:var(--paper)}
+ol.bigplays{margin:4px 0 0;padding-left:0;list-style:none;display:grid;gap:4px}
+ol.bigplays li{border-left:3px solid var(--rule);padding:2px 0 2px 8px;font-size:14px}
+ol.bigplays .pos{color:var(--good)}
+ol.bigplays .neg{color:var(--seam)}
+.race polyline.pick{stroke:var(--amber);stroke-width:3.5;opacity:1}
+.race polyline.dim{opacity:.25}
+.race .end.pick{fill:var(--ink);font-weight:800}
+.race .mark{fill:var(--amber);stroke:var(--ink);stroke-width:1.5}
+.racechips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}

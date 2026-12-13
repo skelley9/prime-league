@@ -69,8 +69,8 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
         <>
           <div className="board seasonline">
             {pitcher || (p && !b?.PA) ? (
-              p ? <Line items={[["G", p.G], ["GS", p.GS], ["W-L", `${p.W}-${p.L}`], ["SV", p.SV], ["IP", fmtIp(p.outs)], ["ERA", p.outs ? era(p).toFixed(2) : "–"], ["WHIP", p.outs ? whip(p).toFixed(2) : "–"], ["K", p.SO], ["BB", p.BB], ["HR", p.HR]]} /> : <span>No games yet.</span>
-            ) : b ? <Line items={[["G", b.G], ["PA", b.PA], ["AVG", b.AB ? rate3(avg(b)) : "–"], ["OBP", b.PA ? rate3(obp(b)) : "–"], ["SLG", b.AB ? rate3(slg(b)) : "–"], ["HR", b.HR], ["RBI", b.RBI], ["R", b.R], ["SB", b.SB], ["BB", b.BB], ["K", b.SO]]} /> : <span>No games yet.</span>}
+              p ? <Line items={[["G", p.G], ["GS", p.GS], ["W-L", `${p.W}-${p.L}`], ["SV", p.SV], ["IP", fmtIp(p.outs)], ["ERA", p.outs ? era(p).toFixed(2) : "–"], ["WHIP", p.outs ? whip(p).toFixed(2) : "–"], ["K", p.SO], ["BB", p.BB], ["HR", p.HR], ...wpaItem(st?.splits?.[who]?.pit)]} /> : <span>No games yet.</span>
+            ) : b ? <Line items={[["G", b.G], ["PA", b.PA], ["AVG", b.AB ? rate3(avg(b)) : "–"], ["OBP", b.PA ? rate3(obp(b)) : "–"], ["SLG", b.AB ? rate3(slg(b)) : "–"], ["HR", b.HR], ["RBI", b.RBI], ["R", b.R], ["SB", b.SB], ["BB", b.BB], ["K", b.SO], ...wpaItem(st?.splits?.[who]?.bat)]} /> : <span>No games yet.</span>}
           </div>
           {(pb || pp) && <div className="muted small">Postseason: {pp?.outs ? `${pp.W}-${pp.L}, ${fmtIp(pp.outs)} IP, ${era(pp).toFixed(2)} ERA, ${pp.SO} K` : pb ? `${pb.H} for ${pb.AB}, ${pb.HR} HR, ${pb.RBI} RBI` : ""}</div>}
           {hurt.length > 0 && <div className="note warn">{hurt.map((x) => `Day ${x.day + 1}: ${x.what}, ${injuryWords(x, last)}`).join(" · ")}</div>}
@@ -93,6 +93,12 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
     </div>
   );
 }
+
+/** Win probability added, when the season kept it (D-135). */
+const wpaItem = (side?: { wpa?: number; re24?: number }): [string, string][] => [
+  ...(side?.wpa === undefined ? [] : [["WPA", `${side.wpa >= 0 ? "+" : ""}${side.wpa.toFixed(2)}`] as [string, string]]),
+  ...(side?.re24 === undefined ? [] : [["RE24", `${side.re24 >= 0 ? "+" : ""}${side.re24.toFixed(1)}`] as [string, string]]),
+];
 
 function Line({ items }: { items: [string, string | number][] }) {
   return <dl className="lineitems">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
@@ -195,23 +201,27 @@ function Form({ bat, pit }: { bat?: BatLog[]; pit?: PitLog[] }) {
   );
 }
 
+const sgw = (v?: number) => (v === undefined ? "–" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}`);
+
 function BatTable({ rows, abbr }: { rows: BatLog[]; abbr: (id: string) => string }) {
+  const bw = rows.some((x) => x.wpa !== undefined);
   return (
     <div className="scroll" style={{ maxHeight: 420 }}>
       <table className="t">
-        <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>K</th><th>SB</th></tr></thead>
-        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}</td><td className="l">{x.result}</td><td>{x.PA}</td><td>{x.AB}</td><td>{x.R}</td><td>{x.H}</td><td>{x.d2}</td><td>{x.d3}</td><td>{x.HR}</td><td>{x.RBI}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.SB}</td></tr>)}</tbody>
+        <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>K</th><th>SB</th>{bw && <th title="Win probability added">WPA</th>}</tr></thead>
+        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}</td><td className="l">{x.result}</td><td>{x.PA}</td><td>{x.AB}</td><td>{x.R}</td><td>{x.H}</td><td>{x.d2}</td><td>{x.d3}</td><td>{x.HR}</td><td>{x.RBI}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.SB}</td>{bw && <td>{sgw(x.wpa)}</td>}</tr>)}</tbody>
       </table>
     </div>
   );
 }
 
 function PitTable({ rows, abbr }: { rows: PitLog[]; abbr: (id: string) => string }) {
+  const pw = rows.some((x) => x.wpa !== undefined);
   return (
     <div className="scroll" style={{ maxHeight: 420 }}>
       <table className="t">
-        <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>Dec</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>K</th><th>HR</th><th>Pit</th></tr></thead>
-        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}{x.GS ? " (S)" : ""}</td><td className="l">{x.result}</td><td>{x.dec}</td><td>{fmtIp(x.outs)}</td><td>{x.H}</td><td>{x.R}</td><td>{x.ER}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.HR}</td><td>{x.pitches}</td></tr>)}</tbody>
+        <thead><tr><th>Day</th><th className="l">Opp</th><th className="l">Result</th><th>Dec</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>K</th><th>HR</th><th>Pit</th>{pw && <th title="Win probability added">WPA</th>}</tr></thead>
+        <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}{x.GS ? " (S)" : ""}</td><td className="l">{x.result}</td><td>{x.dec}</td><td>{fmtIp(x.outs)}</td><td>{x.H}</td><td>{x.R}</td><td>{x.ER}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.HR}</td><td>{x.pitches}</td>{pw && <td>{sgw(x.wpa)}</td>}</tr>)}</tbody>
       </table>
     </div>
   );

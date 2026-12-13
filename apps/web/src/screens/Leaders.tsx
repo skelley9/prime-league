@@ -183,6 +183,8 @@ const BAT_COLS: StatCol<BatRow>[] = [
   { key: "bsr", label: "BsR", title: "Stolen-base runs above average", get: (r) => r.bsr, fmt: sgn },
   { key: "posr", label: "Pos", title: "Positional adjustment in runs", get: (r) => r.posAdj, fmt: sgn },
   { key: "war", label: "WAR", title: "Wins above replacement", get: (r) => r.war, fmt: f1 },
+  { key: "wpa", label: "WPA", title: "Win probability added: the wins his plate appearances swung, from the inning, outs, bases and score", get: (r) => r.wpa, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}` },
+  { key: "re24", label: "RE24", title: "Runs added from the base-out state: runs that scored plus the change in runs expected for the rest of the inning, over his plate appearances", get: (r) => r.re24, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}` },
   { key: "real", label: "Real OPS+", title: "His real season's OPS+", get: (r) => r.realOpsPlus },
 ];
 
@@ -216,6 +218,9 @@ const PIT_COLS: StatCol<PitRow>[] = [
   { key: "fipm", label: "FIP-", title: "FIP against the league, park-adjusted; lower is better", get: (r) => r.fipMinus, low: true, heat: minusHeat },
   { key: "war", label: "WAR", title: "FIP-based wins above replacement", get: (r) => r.war, fmt: f1 },
   { key: "ra9w", label: "RA9-W", title: "Wins above replacement from runs actually allowed", get: (r) => r.ra9War, fmt: f1 },
+  { key: "wpa", label: "WPA", title: "Win probability added: the wins the batters he faced swung, from the inning, outs, bases and score", get: (r) => r.wpa, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}` },
+  { key: "re24", label: "RE24", title: "Runs added from the base-out state: runs that scored plus the change in runs expected for the rest of the inning, over the batters he faced", get: (r) => r.re24, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}` },
+  { key: "li", label: "LI", title: "Leverage: how much rode on the batters he faced, as their average win-probability swing against the league's (1.0 is average; closers run about 1.5 to 2.5, mop-up men under 1)", get: (r) => r.li, fmt: (v) => v.toFixed(2) },
   { key: "real", label: "Real ERA+", title: "His real season's ERA+", get: (r) => r.realEraPlus },
 ];
 
@@ -277,6 +282,7 @@ function LeaderBoards({ a, who, human, onOpen }: { a: Analytics; who: Who; human
       { label: "Hits", rows: top(a.bat, (r) => r.t.H), fmt: int },
       { label: "Stolen bases", rows: top(a.bat, (r) => r.t.SB), fmt: int },
       { label: "Walks", rows: top(a.bat, (r) => r.t.BB), fmt: int },
+      ...(a.bat.some((r) => r.wpa !== undefined) ? [{ label: "Win probability added", rows: top(a.bat, (r) => r.wpa ?? 0), fmt: (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}` }] : []),
     ]],
     ["Pitching", [
       { label: "Pitching WAR", rows: top(a.pit, (r) => r.war), fmt: f1 },
@@ -286,6 +292,7 @@ function LeaderBoards({ a, who, human, onOpen }: { a: Analytics; who: Who; human
       { label: "Wins", rows: top(a.pit, (r) => r.t.W), fmt: int },
       { label: "Strikeouts", rows: top(a.pit, (r) => r.t.SO), fmt: int },
       { label: "Saves", rows: top(a.pit, (r) => r.t.SV), fmt: int },
+      ...(a.pit.some((r) => r.wpa !== undefined) ? [{ label: "Win probability added", rows: top(a.pit, (r) => r.wpa ?? 0), fmt: (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}` }] : []),
       { label: "WHIP", rows: top(qp, (r) => r.whip, true), fmt: f2 },
       { label: "Strikeouts per 9", rows: top(qp, (r) => r.k9), fmt: f1 },
       { label: "Innings", rows: top(a.pit, (r) => r.t.outs), fmt: (x) => ipf(x) },

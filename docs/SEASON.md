@@ -191,6 +191,17 @@ month (a real calendar from April 1). Every group adds up to the season line
 (tested). The web app shows them on each player's season page, the club page
 and the Stats screen's Splits table.
 
+
+## Record splits (D-134)
+
+Each game summary keeps its starting pitchers and line score (`sp`, `ls`), so
+`clubRecords` (`packages/season/src/records.ts`) can cut a club's record:
+home and away, by the opposing starter's hand, one-run games, 2+ runs, blowouts,
+extra innings, low- and high-scoring games, who scored first, the score after
+six innings, by month and by opponent, each with the Pythagorean record. Each
+group of rows covers every game once (tested). The club page shows it with a
+season-path chart: games over .500, with each game's margin as a bar.
+
 ## Checks
 
 - Unit tests (`packages/season/test`): schedule balance for 4, 7 and 12 clubs;
@@ -227,3 +238,15 @@ from deliberately thin rosters (Stars and Scrubs, Ace Rotation).
 (slope 0.43-0.72). The value model spreads clubs further apart than the
 season sim does. That is a calibration of sim value (D-085) for usage leagues,
 next on the balance list.
+
+## Win probability and WPA (D-135)
+
+`winExp(inning, top, outs, bases, homeLead)` in `packages/engine/src/winexp.ts`
+gives the home club's chance to win, built from the engine's own run
+distribution by base-out state (`bench/win-exp.ts` regenerates it; rerun it if
+scoring changes a lot). With `recordSplits` on, each plate appearance credits the
+batter and charges the pitcher with the change (`BatLine.wpa`, `PitLine.wpa`),
+and the season adds it up in `splits[id].bat.wpa` / `.pit.wpa`. Play-by-play
+events carry `we`, the win expectancy after the play, for the charts. RE24
+(`runExp`, `BatLine.re24`) is kept the same way: runs scored plus the change
+in run expectancy over each plate appearance.

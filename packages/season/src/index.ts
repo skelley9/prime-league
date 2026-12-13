@@ -4,3 +4,4 @@ export * from "./manager.js";
 export * from "./season.js";
 export * from "./injury.js";
 export * from "./splits.js";
+export * from "./records.js";

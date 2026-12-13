@@ -48,6 +48,9 @@ export interface BatRow {
   bat: number; bsr: number; posAdj: number; repl: number; war: number;
   /** His real season's OPS+, for "playing above his card". */
   realOpsPlus?: number;
+  /** Win probability added and runs added from the base-out state (D-135), when the season kept them. */
+  wpa?: number;
+  re24?: number;
 }
 
 export interface PitRow {
@@ -57,6 +60,10 @@ export interface PitRow {
   eraPlus: number; fipMinus: number;
   war: number; ra9War: number;
   realEraPlus?: number;
+  wpa?: number;
+  re24?: number;
+  /** Leverage: the win-probability swing per batter faced against the league's per PA (1 is average). */
+  li?: number;
 }
 
 export interface TeamRow {
@@ -153,6 +160,8 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       opsPlus: lg.obp && lg.slg ? (100 * (o / lg.obp + s / lg.slg - 1)) / pf : 100,
       bat: batR, bsr, posAdj, repl, war: (batR + bsr + posAdj + repl) / lg.rpw,
       realOpsPlus: c?.line?.opsPlus,
+      wpa: st.splits?.[id]?.bat?.wpa,
+      re24: st.splits?.[id]?.bat?.re24,
     };
   });
 
@@ -177,6 +186,9 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       eraPlus: era > 0 ? (100 * lg.era * pf) / era : 999, fipMinus: lg.era ? (100 * fip) / pf / lg.era : 100,
       war: ip ? war9(fip + (lg.ra9 - lg.era)) : 0, ra9War: ip ? war9(ra9) : 0,
       realEraPlus: c?.pline?.eraPlus,
+      wpa: st.splits?.[id]?.pit?.wpa,
+      re24: st.splits?.[id]?.pit?.re24,
+      li: st.splits?.[id]?.pit?.swing,
     };
   });
 
@@ -201,6 +213,11 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       pf: lg.pf.get(r.club) ?? 1, batWar, pitWar, war: batWar + pitWar, payroll: payroll(r.club),
     };
   });
+  // Leverage: each pitcher's swing per batter faced (with splits kept), against the league's.
+  const kept = (id: string) => { const sp = st.splits?.[id]?.pit?.sp; return (sp?.E?.[0] ?? 0) + (sp?.O?.[0] ?? 0); };
+  let sw = 0, bf = 0;
+  for (const r of pit) if (r.li !== undefined) { sw += r.li; bf += kept(r.id); }
+  for (const r of pit) if (r.li !== undefined) { const k = kept(r.id); r.li = k && sw ? (r.li / k) / (sw / bf) : undefined; }
   return { lg, bat, pit, teams };
 }
 

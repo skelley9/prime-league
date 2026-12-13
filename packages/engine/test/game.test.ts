@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { simulateGame } from "../src/index.js";
+import { RUN_EXP, simulateGame, winExp } from "../src/index.js";
 import { avgTeam, CTX_2019 } from "./helpers.js";
 
 describe("simulateGame", () => {
@@ -99,5 +99,52 @@ describe("play-by-play state", () => {
       }
     }
     expect(hrs).toBeGreaterThan(0);
+  });
+});
+
+describe("win expectancy and WPA (D-135)", () => {
+  it("reads sensibly and ends every game at 0 or 1", () => {
+    expect(winExp(1, true, 0, 0, 0)).toBeCloseTo(0.5, 6);
+    expect(winExp(9, false, 1, 0, 1)).toBe(1);
+    expect(winExp(9, true, 0, 0, 1)).toBeGreaterThan(winExp(5, true, 0, 0, 1));
+    expect(winExp(9, false, 2, 7, -1)).toBeGreaterThan(winExp(9, false, 2, 0, -1));
+    for (let o = 0; o < 3; o++) for (let b = 0; b < 8; b++) for (const d of [-30, -3, 0, 3, 30]) {
+      const v = winExp(7, o % 2 === 0, o, b, d);
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+    let wpaSum = 0, wpaAbs = 0;
+    for (let i = 0; i < 60; i++) {
+      const r = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: `we-${i}`, recordPlayByPlay: true, recordSplits: true });
+      const last = r.pbp!.filter((e) => e.we !== undefined).at(-1)!;
+      expect(last.we).toBe(r.winner === "home" ? 1 : 0);
+      for (const t of [r.away, r.home]) for (const l of [...t.batting, ...t.pitching]) { wpaSum += l.wpa ?? 0; wpaAbs += Math.abs(l.wpa ?? 0); }
+    }
+    // What a batter gains, the pitcher loses.
+    expect(Math.abs(wpaSum)).toBeLessThan(1e-9);
+    expect(wpaAbs).toBeGreaterThan(30);
+  });
+
+  it("RE24 adds up to the runs scored, less what each half starts with", () => {
+    let gap = 0, n = 0, sum = 0;
+    for (let i = 0; i < 80; i++) {
+      const r = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: `re-${i}`, recordSplits: true });
+      for (const t of [r.away, r.home]) {
+        const re = t.batting.reduce((a, l) => a + (l.re24 ?? 0), 0);
+        sum += re + t.pitching.reduce((a, l) => a + (l.re24 ?? 0), 0);
+        const halves = t.lineScore.filter(Number.isFinite).length;
+        gap += re - (t.runs - halves * RUN_EXP[0]!);
+        n++;
+      }
+    }
+    // Steals, wild pitches and outs on the bases move run expectancy outside plate appearances: a small share.
+    expect(Math.abs(gap / n)).toBeLessThan(0.35);
+    expect(Math.abs(sum)).toBeLessThan(1e-6);
+  });
+
+  it("recording WPA changes no result", () => {
+    const base = { away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: "same" };
+    const a = simulateGame(base), b = simulateGame({ ...base, recordSplits: true, recordPlayByPlay: true });
+    expect([b.away.runs, b.home.runs, b.innings]).toEqual([a.away.runs, a.home.runs, a.innings]);
   });
 });
