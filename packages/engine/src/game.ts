@@ -313,6 +313,10 @@ class GameSim {
     const dw = (this.weNow() - this.we0) * (this.top ? -1 : 1);
     l.wpa = (l.wpa ?? 0) + dw;
     pl.wpa = (pl.wpa ?? 0) - dw;
+    // The size of the swing, for leverage: how much rode on his plate appearances.
+    const sw = dw < 0 ? -dw : dw;
+    l.swing = (l.swing ?? 0) + sw;
+    pl.swing = (pl.swing ?? 0) + sw;
     // RE24: runs that scored plus the change in run expectancy for the rest of the half.
     const dr = this.teams[this.top ? 0 : 1].box.runs - this.runs0 + runExp(this.outs, this.baseMask()) - this.re0;
     l.re24 = (l.re24 ?? 0) + dr;

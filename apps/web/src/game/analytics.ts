@@ -62,6 +62,8 @@ export interface PitRow {
   realEraPlus?: number;
   wpa?: number;
   re24?: number;
+  /** Leverage: the win-probability swing per batter faced against the league's per PA (1 is average). */
+  li?: number;
 }
 
 export interface TeamRow {
@@ -186,6 +188,7 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       realEraPlus: c?.pline?.eraPlus,
       wpa: st.splits?.[id]?.pit?.wpa,
       re24: st.splits?.[id]?.pit?.re24,
+      li: st.splits?.[id]?.pit?.swing,
     };
   });
 
@@ -210,6 +213,11 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       pf: lg.pf.get(r.club) ?? 1, batWar, pitWar, war: batWar + pitWar, payroll: payroll(r.club),
     };
   });
+  // Leverage: each pitcher's swing per batter faced (with splits kept), against the league's.
+  const kept = (id: string) => { const sp = st.splits?.[id]?.pit?.sp; return (sp?.E?.[0] ?? 0) + (sp?.O?.[0] ?? 0); };
+  let sw = 0, bf = 0;
+  for (const r of pit) if (r.li !== undefined) { sw += r.li; bf += kept(r.id); }
+  for (const r of pit) if (r.li !== undefined) { const k = kept(r.id); r.li = k && sw ? (r.li / k) / (sw / bf) : undefined; }
   return { lg, bat, pit, teams };
 }
 

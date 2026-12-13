@@ -218,6 +218,8 @@ export interface BatLine {
   wpa?: number;
   /** Runs added from the base-out state (RE24), when splits are recorded (D-135). */
   re24?: number;
+  /** Total win-probability swing of his plate appearances, win or lose (for leverage). */
+  swing?: number;
   /** Batting-order spot (0-8) and how he entered, for box scores (D-105). */
   slot?: number;
   sub?: "PH" | "PR" | "DEF";
@@ -247,6 +249,8 @@ export interface PitLine {
   wpa?: number;
   /** Runs added from the base-out state (negative is what he gave up), when splits are recorded. */
   re24?: number;
+  /** Total win-probability swing of the batters he faced (for leverage). */
+  swing?: number;
   BF: number;
   outs: number;
   H: number;
