@@ -25,6 +25,8 @@ export interface Column {
   sample?: "pa" | "ip";
   /** Least scouting report that shows it. */
   needs?: Scouting;
+  /** True where the value is our estimate, not a recorded stat (shown with a ~). */
+  est?: (c: Card) => boolean;
 }
 
 const memo = <T,>(f: (c: Card) => T) => {
@@ -45,6 +47,20 @@ const L = (c: Card) => c.line ?? {};
 const P = (c: Card) => c.pline ?? {};
 const bat = (f: (c: Card) => number | undefined) => (c: Card) => (c.line && c.pa ? f(c) : undefined);
 const pit = (f: (c: Card) => number | undefined) => (c: Card) => (c.pline && c.ip ? f(c) : undefined);
+
+/**
+ * Caught stealing where the record has none (most seasons before 1920 in the
+ * AL and 1951 in the NL): the steals and the success rate the sim plays this
+ * card at, which comes from his league's caught-per-steal ratio of the era.
+ */
+const csNone = (c: Card) => L(c).cs === undefined;
+const csOf = (c: Card): number | undefined => {
+  const cs = L(c).cs;
+  if (cs !== undefined) return cs;
+  const sb = n(L(c).sb), s = c.bat?.sbSucc;
+  if (sb === 0) return 0;
+  return s && s > 0 && s < 1 ? Math.round((sb * (1 - s)) / s) : undefined;
+};
 
 const singles = (c: Card) => n(L(c).h) - n(L(c)["2b"]) - n(L(c)["3b"]) - n(L(c).hr);
 const tb = (c: Card) => singles(c) + 2 * n(L(c)["2b"]) + 3 * n(L(c)["3b"]) + 4 * n(L(c).hr);
@@ -85,7 +101,7 @@ export const COLUMNS: Column[] = [
   { key: "hr", label: "HR", title: "Home runs", kind: "int", get: bat((c) => L(c).hr) },
   { key: "rbi", label: "RBI", title: "Runs batted in", kind: "int", get: bat((c) => L(c).rbi) },
   { key: "sb", label: "SB", title: "Stolen bases", kind: "int", get: bat((c) => L(c).sb) },
-  { key: "cs", label: "CS", title: "Caught stealing (not recorded in some early seasons)", kind: "int", get: bat((c) => L(c).cs), low: true },
+  { key: "cs", label: "CS", title: "Caught stealing. ~ marks an estimate for seasons that didn't record it, from the league's caught-per-steal ratio", kind: "int", get: bat(csOf), low: true, est: csNone },
   { key: "bb", label: "BB", title: "Walks", kind: "int", get: bat((c) => L(c).bb) },
   { key: "so", label: "SO", title: "Strikeouts", kind: "int", get: bat((c) => L(c).so), low: true },
   { key: "hbp", label: "HBP", title: "Hit by pitch", kind: "int", get: bat((c) => L(c).hbp) },
@@ -107,7 +123,7 @@ export const COLUMNS: Column[] = [
   { key: "hrPct", label: "HR%", title: "Home runs per plate appearance", kind: "pct", get: bat((c) => div(n(L(c).hr), n(c.pa))), sample: "pa" },
   { key: "bbk", label: "BB/K", title: "Walks per strikeout", kind: "fix2", get: bat((c) => div(n(L(c).bb), n(L(c).so))), sample: "pa" },
   { key: "xbh", label: "XBH", title: "Extra-base hits", kind: "int", get: bat((c) => n(L(c)["2b"]) + n(L(c)["3b"]) + n(L(c).hr)) },
-  { key: "sbPct", label: "SB%", title: "Stolen-base success rate", kind: "pct", get: bat((c) => (L(c).cs === undefined ? undefined : div(n(L(c).sb), n(L(c).sb) + n(L(c).cs)))) },
+  { key: "sbPct", label: "SB%", title: "Stolen-base success rate", kind: "pct", get: bat((c) => { const cs = csOf(c); return cs === undefined ? undefined : div(n(L(c).sb), n(L(c).sb) + cs); }), est: csNone },
   { key: "abHr", label: "AB/HR", title: "At bats per home run", kind: "fix1", get: bat((c) => div(n(L(c).ab), n(L(c).hr))), sample: "pa", low: true },
   { key: "hereObp", label: "OBP·lg", title: "His true-talent OBP translated into this league's era (regularized for sample size)", kind: "rate3", get: (c) => (isHitter(c) ? hp(c)?.obp : undefined) },
   { key: "hereSlg", label: "SLG·lg", title: "His true-talent SLG translated into this league's era", kind: "rate3", get: (c) => (isHitter(c) ? hp(c)?.slg : undefined) },

@@ -507,3 +507,4 @@ details.explain{margin:8px 0 0;border:2px solid var(--ink);background:var(--pape
 details.explain summary{cursor:pointer;font:600 14px var(--read);min-height:44px;display:flex;align-items:center}
 details.explain ul{margin:0 0 10px;padding-left:18px;font-size:14px;color:var(--ink2)}
 details.explain li{margin:4px 0}
+table.t td.est{color:var(--ink3);font-style:italic}

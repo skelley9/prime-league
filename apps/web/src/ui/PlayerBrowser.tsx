@@ -300,7 +300,8 @@ function Cell({ col, c, sorted }: { col: Column; c: Card; sorted: boolean }) {
   if (col.kind === "grade") return <td className={sorted ? "srt" : ""}>{typeof v === "number" ? <Grade g={v} /> : ""}</td>;
   if (col.kind === "money") return <td className={`price ${sorted ? "srt" : ""}`}>{typeof v === "number" ? money(v) : ""}</td>;
   if (col.kind === "plus" && typeof v === "number") return <td className={`${sorted ? "srt" : ""} ${v >= 150 ? "hot" : v <= 70 ? "cold" : ""}`}>{fmt(col, v)}</td>;
-  return <td className={`${col.kind === "text" ? "l" : ""} ${sorted ? "srt" : ""}`}>{fmt(col, v)}</td>;
+  const est = col.est?.(c) && v !== undefined;
+  return <td className={`${col.kind === "text" ? "l" : ""} ${sorted ? "srt" : ""}${est ? " est" : ""}`} title={est ? "Estimated: not recorded that season" : undefined}>{est ? "~" : ""}{fmt(col, v)}</td>;
 }
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
