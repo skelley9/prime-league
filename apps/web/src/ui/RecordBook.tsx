@@ -70,7 +70,7 @@ export function RecordBook({ save, current }: { save: LeagueSave; current?: Seas
                 return (
                   <tr key={rec.n} className={ch?.human ? "me" : ""}>
                     <td>{rec.n}{rec === current ? "*" : ""}</td>
-                    <td className="name">{ch ? <span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={ch.color} abbr={ch.abbr} />{ch.name}</span> : "–"}</td>
+                    <td className="name">{ch ? <span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={ch.color} abbr={ch.abbr} logo={ch.logo} />{ch.name}</span> : "–"}</td>
                     <td>{ch ? `${ch.w}-${ch.l}` : ""}</td>
                     <td className="txt">{ru?.name ?? "–"}</td>
                     <td className="txt">{pe ? `${pe.name} ${pe.w}-${pe.l}` : "–"}</td>
@@ -95,7 +95,7 @@ export function RecordBook({ save, current }: { save: LeagueSave; current?: Seas
             <tbody>
               {book.clubs.map((c) => (
                 <tr key={c.club} className={c.human ? "me" : ""}>
-                  <td className="name"><span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={c.color} abbr={c.abbr} />{c.name}</span></td>
+                  <td className="name"><span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={c.color} abbr={c.abbr} logo={c.logo} />{c.name}</span></td>
                   <td>{c.seasons}</td><td>{c.w}</td><td>{c.l}</td><td>{pct(c.w, c.l)}</td>
                   <td className={c.titles ? "srt" : ""}>{c.titles}</td><td>{c.pennants}</td><td>{c.playoffs}</td><td>{c.bestW}</td>
                 </tr>

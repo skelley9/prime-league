@@ -3,6 +3,7 @@
  * spot, search the whole pool, read the card, sign him; drop, swap and re-sign
  * until Opening Day. The cap bar and the checklist say what's left to do.
  */
+import { defaultLogo, LogoMaker, LogoMark } from "../ui/Logo.js";
 import { ScoutLadder } from "../ui/ScoutLadder.js";
 import { useMemo, useState } from "react";
 import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card } from "@prime/draft";
@@ -124,7 +125,7 @@ export function Draft() {
     <div className="wrap">
       <div className="spread" style={{ paddingTop: 16 }}>
         <div className="row">
-          <Pennant color={club.color} abbr={club.abbr} />
+          <Pennant color={club.color} abbr={club.abbr} logo={club.logo} />
           <div>
             <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{club.name}</h1>
             <div className="muted small">{club.manager} · {parkName(club.park)}{club.home ? ` · ${club.home.name}${club.home.state ? `, ${club.home.state}` : ""}` : ""}</div>
@@ -320,6 +321,8 @@ function ClubSettings({ club, onClose, onSave, others, customParks }: { club: Cl
   const [name, setName] = useState(club.name);
   const [ab, setAb] = useState(club.abbr);
   const [color, setColor] = useState(club.color);
+  const [logo, setLogo] = useState(club.logo);
+  const [designing, setDesigning] = useState(false);
   const [home, setHome] = useState(club.home);
   const [park, setPark] = useState(club.park);
   const err = validateClubName(name, others);
@@ -330,11 +333,20 @@ function ClubSettings({ club, onClose, onSave, others, customParks }: { club: Cl
         <div><label className="label" htmlFor="ca">Scoreboard letters</label><input id="ca" type="text" value={ab} maxLength={4} onChange={(e) => setAb(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} style={{ maxWidth: 120 }} /></div>
         <div>
           <span className="label">Pennant</span>
-          <div className="row">{PENNANTS.map((_, i) => <button key={i} className="chip" aria-pressed={color === i} aria-label={`Color ${i + 1}`} onClick={() => setColor(i)}><Pennant color={i} abbr={ab} /></button>)}</div>
+          <div className="row">{PENNANTS.map((_, i) => <button key={i} className="chip" aria-pressed={!logo && color === i} aria-label={`Color ${i + 1}`} onClick={() => { setColor(i); setLogo(undefined); }}><Pennant color={i} abbr={ab} /></button>)}</div>
+        </div>
+        <div>
+          <span className="label">Logo</span>
+          <div className="row">
+            {logo && <LogoMark logo={logo} size={44} title="Your logo" />}
+            <button className="btn small" onClick={() => { if (!logo) setLogo(defaultLogo(ab, color)); setDesigning((d) => !d); }}>{designing ? "Done designing" : logo ? "Change the logo" : "Design a logo"}</button>
+            {logo && <button className="btn small" onClick={() => { setLogo(undefined); setDesigning(false); }}>Use the pennant</button>}
+          </div>
+          {designing && logo && <div className="card flat" style={{ marginTop: 8 }}><LogoMaker value={logo} abbr={ab} onChange={setLogo} /></div>}
         </div>
         <HomeFields id="cs" home={home} park={park} onHome={setHome} onPark={setPark} customParks={customParks} />
         <p className="note">Batting orders, platoons, the bench, rest days, the rotation and every in-game strategy are in the <b>Manager's office</b> (the Manager tab).</p>
-        <div className="row"><button className="btn go" disabled={!!err} onClick={() => onSave({ name: name.trim(), abbr: ab || makeAbbr(name), color, home, park })}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
+        <div className="row"><button className="btn go" disabled={!!err} onClick={() => onSave({ name: name.trim(), abbr: ab || makeAbbr(name), color, logo, home, park })}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
       </div>
     </Sheet>
   );

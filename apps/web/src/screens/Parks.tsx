@@ -180,7 +180,7 @@ export function Parks() {
             <p className="help" style={{ marginTop: 0 }}>Paint and finish: none of it changes a game, except a hill in center and bullpens in foul ground, which add odd bounces (more triples), as they did in the old parks that had them.</p>
             <div><span className="label" id="pk-seat">Seat color</span>
               <div className="row" role="radiogroup" aria-labelledby="pk-seat" style={{ gap: 6, flexWrap: "wrap" }}>
-                {SEAT_COLORS.map(([hex, name]) => <button key={hex} role="radio" aria-checked={(look.seats ?? SEAT_COLORS[0]![0]) === hex} aria-label={name} title={name} className="swatch" style={{ background: hex }} onClick={() => setLook({ seats: hex })} />)}
+                {SEAT_COLORS.map(([hex, name]) => <button key={hex} role="radio" aria-checked={(look.seats ?? SEAT_COLORS[0]![0]) === hex} aria-label={name} title={name} className="cswatch" style={{ background: hex }} onClick={() => setLook({ seats: hex })} />)}
               </div>
             </div>
             <div style={{ marginTop: 10 }}><span className="label">Outfield wall</span><Seg label="Outfield wall" value={look.wall ?? "padded"} onChange={(v) => setLook({ wall: v })} options={[{ value: "padded", label: "Padded" }, { value: "ivy", label: "Ivy" }, { value: "brick", label: "Brick" }, { value: "wood", label: "Wood" }, { value: "chainlink", label: "Chain-link" }]} /></div>

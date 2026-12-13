@@ -66,7 +66,7 @@ export function Manager() {
     <div className="wrap">
       <div className="spread" style={{ paddingTop: 16 }}>
         <div className="row">
-          <Pennant color={club.color} abbr={club.abbr} />
+          <Pennant color={club.color} abbr={club.abbr} logo={club.logo} />
           <div>
             <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>Manager's office</h1>
             <div className="muted small">{club.name} · {club.manager}</div>

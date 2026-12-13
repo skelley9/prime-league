@@ -62,7 +62,7 @@ export function Season() {
             const last = prev?.standings.find((x) => x.club === c.id);
             return (
               <div key={c.id} className="card flat row" style={{ padding: 10 }}>
-                <Pennant color={c.color} abbr={c.abbr} />
+                <Pennant color={c.color} abbr={c.abbr} logo={c.logo} />
                 <div><b>{c.name}</b><div className="muted small">{c.manager} · {Object.keys(c.slots).length} signed{last ? ` · last season ${last.w}-${last.l}` : ""}</div></div>
               </div>
             );
@@ -77,7 +77,7 @@ export function Season() {
                 <button key={c.id} className="btn" onClick={() => {
                   try { void g.commit(claimClub(save, c.id, g.account!.id, myClubs(save, g.account!.id)[0]!.c.manager || g.account!.name || loadProfile()?.name || "Manager")); g.toast(`The ${c.name} are yours too.`); }
                   catch (e) { g.toast(e instanceof Error ? e.message : String(e)); }
-                }}><Pennant color={c.color} abbr={c.abbr} /> Take the {c.name}</button>
+                }}><Pennant color={c.color} abbr={c.abbr} logo={c.logo} /> Take the {c.name}</button>
               ))}
             </div>
           </div>
@@ -198,7 +198,7 @@ export function Season() {
                       const gb = ((top.w - r.w) + (r.l - top.l)) / 2;
                       return (
                         <tr key={r.club} className={human.has(r.club) ? "me" : ""}>
-                          <td className="name"><span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={c.color} abbr={c.abbr} />{c.name}</span></td>
+                          <td className="name"><span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={c.color} abbr={c.abbr} logo={c.logo} />{c.name}</span></td>
                           <td>{r.w}</td><td>{r.l}</td><td>{r.pct.toFixed(3).replace(/^0/, "")}</td><td>{gb === 0 ? "–" : gb.toFixed(1)}</td>
                           <td>{r.rs}</td><td>{r.ra}</td><td style={{ color: r.rs - r.ra > 0 ? "var(--good)" : r.rs - r.ra < 0 ? "var(--seam)" : undefined }}>{r.rs - r.ra > 0 ? "+" : ""}{r.rs - r.ra}</td>
                           <td>{r.homeW}-{r.homeL}</td>
