@@ -36,7 +36,7 @@ export function Parks() {
   const spec = park.spec;
   const L = limit === "off" ? LIMITS_OFF : LIMITS;
   const f = useMemo(() => parkFactors(spec, { limit }), [spec, limit]);
-  const svg = useMemo(() => fieldSvg(spec, { width: 640, heat: true, labels: true, time, limit, orient: park.place ? park.orient : undefined, aspect: 0.88 }), [spec, time, limit, park.place, park.orient]);
+  const svg = useMemo(() => fieldSvg(spec, { width: 640, heat: true, labels: true, time, limit, aspect: 0.88 }), [spec, time, limit]);
   const like = useMemo(() => (realParks ? playsLike(f, realParks.filter((p) => p.games >= 300), 3) : []), [f, realParks]);
   const set = (patch: Partial<ParkSpec>) => { setPark((p) => ({ ...p, spec: { ...p.spec, ...patch } })); setDirty(true); };
   const fence = (s: Sector, v: number) => set({ fence: { ...spec.fence, [s]: v } });

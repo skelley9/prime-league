@@ -123,7 +123,7 @@ export function toPlace(p: RealPlace): Place {
     kind: "town",
     name: p.kind === "z" ? `${p.near ?? "ZIP"} ${p.name}` : p.name,
     state: p.state, lat: p.lat, lon: p.lon, elev: p.elev, temp: p.temp, humidity: p.humidity,
-    windMph: p.windMph, windFrom: p.windFrom, station: p.station,
+    windMph: p.windMph, windFrom: p.windFrom, windAvg: p.windAvg, station: p.station,
   };
 }
 

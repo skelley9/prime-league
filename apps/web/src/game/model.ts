@@ -36,6 +36,8 @@ export interface Place {
   humidity: number;
   windMph: number;
   windFrom: number;
+  /** Average wind speed at game time, mph (a real place). The prevailing push above is what's left once a season of shifting winds cancels out. */
+  windAvg?: number;
   /** Where the climate came from (station name), for a real place. */
   station?: string;
 }

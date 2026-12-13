@@ -4,7 +4,7 @@
  * "out to left" or "in from center".
  */
 import { NEUTRAL, type ParkSpec } from "@prime/parks";
-import { compass, placeLabel } from "../data/places.js";
+import { placeLabel } from "../data/places.js";
 import { uid } from "./league.js";
 import type { MyPark, Place } from "./model.js";
 
@@ -56,7 +56,7 @@ export function applyPlace(spec: ParkSpec, place: Place, orient: number): ParkSp
 }
 
 export function weatherLine(p: Place): string {
-  return `${Math.round(p.elev).toLocaleString("en-US")} ft · ${Math.round(p.temp)}°F game time · ${Math.round(p.humidity)}% humidity · wind from the ${compass(p.windFrom)} at ${p.windMph.toFixed(1)} mph`;
+  return `${Math.round(p.elev).toLocaleString("en-US")} ft · ${Math.round(p.temp)}°F game time · ${Math.round(p.humidity)}% humidity · wind ${p.windMph.toFixed(1)} mph`;
 }
 
 /** A neutral-shaped park in a town's air: the quickest way to make a club's home town matter. */
