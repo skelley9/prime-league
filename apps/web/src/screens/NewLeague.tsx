@@ -30,7 +30,9 @@ export function NewLeague() {
   const [tpl] = useState(() => takeTemplate<LeagueSettings>());
   const [presetId, setPresetId] = useState(tpl?.presetId ?? "standard");
   const [s, setS] = useState<LeagueSettings>(() => tpl ? { ...tpl.settings, basics: { ...tpl.settings.basics, name: tpl.name.slice(0, 60) } } : fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
-  const [people, setPeople] = useState<Person[]>(() => { const me = loadProfile(); return [{ manager: me?.name ?? "", color: me?.color, club: suggestClubNames(String(Date.now()), 1)[0]! }]; });
+  const [me] = useState(() => loadProfile());
+  const [people, setPeople] = useState<Person[]>(() => {
+    return [{ manager: me?.name ?? "", color: me?.color, club: suggestClubNames(String(Date.now()), 1)[0]! }]; });
   const edit = (i: number, patch: Partial<Person>) => setPeople((ps) => ps.map((q, j) => (j === i ? { ...q, ...patch } : q)));
   const [open, setOpen] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -103,7 +105,8 @@ export function NewLeague() {
             {people.map((p, i) => (
               <div key={i} className="stack" style={{ borderTop: i ? "1px dashed var(--rule)" : 0, paddingTop: i ? 10 : 0 }}>
                 <div className="row">
-                  <div style={{ flex: "1 1 140px" }}><label className="label" htmlFor={`m${i}`}>Manager</label><input id={`m${i}`} type="text" value={p.manager} placeholder={`Manager ${i + 1}`} onChange={(e) => edit(i, { manager: e.target.value })} /></div>
+                  {i === 0 && me ? <div style={{ flex: "1 1 140px" }}><span className="label">Manager</span><b>{me.name}</b><div className="help" style={{ marginTop: 0 }}>Your name; change it on My leagues.</div></div>
+                    : <div style={{ flex: "1 1 140px" }}><label className="label" htmlFor={`m${i}`}>Manager</label><input id={`m${i}`} type="text" value={p.manager} placeholder={`Manager ${i + 1}`} onChange={(e) => edit(i, { manager: e.target.value })} /></div>}
                   <div style={{ flex: "2 1 200px" }}><label className="label" htmlFor={`c${i}`}>Club name</label><input id={`c${i}`} type="text" value={p.club} onChange={(e) => edit(i, { club: e.target.value, typed: true })} /></div>
                 </div>
                 {peopleErr[i] && <div className="note err">{peopleErr[i]}</div>}

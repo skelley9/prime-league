@@ -6,7 +6,7 @@
  * blows where you pick, the way real parks were built with the wind in mind.
  */
 import type { Carry, ParkSpec } from "@prime/parks";
-import { windStrength, windWhere } from "../game/place.js";
+import { orientFor, windStrength, windWhere } from "../game/place.js";
 import type { Place } from "../game/model.js";
 import { Slider } from "./kit.js";
 
@@ -16,9 +16,6 @@ const PAD: { toward: number | null; label: string }[] = [
   { toward: -90, label: "Across to left" }, { toward: null, label: "Calm" }, { toward: 90, label: "Across to right" },
   { toward: -135, label: "In from right" }, { toward: 180, label: "In from center" }, { toward: 135, label: "In from left" },
 ];
-
-/** The park orientation that makes a town's wind (blowing from `windFrom`) blow `toward` (D-127). */
-export const orientFor = (windFrom: number, toward: number) => (((Math.round(windFrom + 180 - toward) % 360) + 360) % 360);
 
 const near = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180) <= 22.5;
 

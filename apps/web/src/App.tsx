@@ -2,6 +2,7 @@
  * The app shell: one game state, hash routes (#draft, #season ...), the data
  * load with real progress, and saving after every change.
  */
+import { loadProfile, saveProfile as saveLocalProfile } from "./game/profile.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Pool } from "@prime/draft";
 import { fromPreset } from "@prime/league";
@@ -100,6 +101,8 @@ export function App() {
     let off = () => {};
     watchAccount((a) => {
       accountRef.current = a; setAccount(a);
+      // One manager name (D-128): signed in, the account's name is the profile on this device too.
+      if (a && a.name !== "Manager") { const me = loadProfile(); if (!me || me.name !== a.name) saveLocalProfile({ name: a.name, color: me?.color ?? a.color, created: me?.created ?? Date.now() }); }
       // Just signed in with an invite waiting: straight to it.
       if (a && pendingCode() && location.hash !== "#join") location.hash = "join";
     }).then((f) => { off = f; }).catch(() => {});

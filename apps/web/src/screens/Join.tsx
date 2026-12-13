@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { useGame } from "../App.js";
-import { loadProfile } from "../game/profile.js";
+import { loadProfile, saveProfile as saveLocalProfile } from "../game/profile.js";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
 import { fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publishLeague, pushLeague, saveProfile, signIn, signOut, type Peek } from "../online/cloud.js";
 import { claimClub, openClubs } from "../online/merge.js";
@@ -197,7 +197,7 @@ export function AccountBox() {
   return (
     <form className="card stack" onSubmit={async (e) => {
       e.preventDefault();
-      try { await saveProfile(a, name, loadProfile()?.color ?? a.color); setSaved(true); setTimeout(() => setSaved(false), 2000); } catch (x) { g.toast(x instanceof Error ? x.message : String(x)); }
+      try { await saveProfile(a, name, loadProfile()?.color ?? a.color); const me = loadProfile(); saveLocalProfile({ name: name.trim().slice(0, 40) || "Manager", color: me?.color ?? a.color, created: me?.created ?? Date.now() }); setSaved(true); setTimeout(() => setSaved(false), 2000); } catch (x) { g.toast(x instanceof Error ? x.message : String(x)); }
     }}>
       <div className="spread"><h2 style={{ fontSize: 22, margin: 0 }}>Signed in</h2><span className="muted small">{a.email}</span></div>
       <label className="field"><span>Manager name your friends see</span><input maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>

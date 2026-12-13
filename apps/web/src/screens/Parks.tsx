@@ -11,7 +11,7 @@ import { uid, updateClub } from "../game/league.js";
 import type { MyPark } from "../game/model.js";
 import { Confirm, Seg, Slider } from "../ui/kit.js";
 import { PlacePicker } from "../ui/PlacePicker.js";
-import { applyPlace, DEFAULT_ORIENT, placeLabel, weatherLine, windToward } from "../game/place.js";
+import { applyPlace, DEFAULT_ORIENT, placeLabel, siteIn, weatherLine, windToward } from "../game/place.js";
 import { WindControl } from "../ui/WindControl.js";
 import { useRealParks } from "../data/useParks.js";
 
@@ -59,8 +59,11 @@ export function Parks() {
   const human = g.league ? g.league.clubs.map((c, i) => ({ c, i })).filter((x) => runs(g.league!, x.c, g.account?.id)) : [];
   async function useFor(i: number) {
     const p = dirty || !lib.some((x) => x.id === park.id) ? await save() : park;
-    g.commit(updateClub(g.league!, i, { park: { kind: "custom", name: p.name, spec: p.spec, libId: p.id } }));
-    g.toast(`${p.name} is now the ${g.league!.clubs[i]!.name}' home park.`);
+    // A club's town is where its park stands (D-128): the park brings its town, or moves to the club's.
+    const club = g.league!.clubs[i]!;
+    const spec = !p.place && club.home ? siteIn(p.spec, club.home) : p.spec;
+    g.commit(updateClub(g.league!, i, { park: { kind: "custom", name: p.name, spec, libId: p.id }, ...(p.place ? { home: p.place } : {}) }));
+    g.toast(`${p.name} is now the ${club.name}' home park${p.place ? `, in ${p.place.name}` : club.home ? `, in ${club.home.name}'s air` : ""}.`);
   }
 
   return (
