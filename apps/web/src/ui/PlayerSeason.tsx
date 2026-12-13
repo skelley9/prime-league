@@ -76,8 +76,8 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
           {hurt.length > 0 && <div className="note warn">{hurt.map((x) => `Day ${x.day + 1}: ${x.what}, ${injuryWords(x, last)}`).join(" · ")}</div>}
           {!log ? <p className="muted">Reading the box scores…</p> : (
             <>
-              {log.pit.length > 0 && <><Strip pit={log.pit} /><PitTable rows={log.pit} abbr={abbr} /></>}
-              {log.bat.length > 0 && !(pitcher && log.pit.length) && <><Strip bat={log.bat} /><BatTable rows={log.bat} abbr={abbr} /></>}
+              {log.pit.length > 0 && <><Strip pit={log.pit} /><Form pit={log.pit} /><PitTable rows={log.pit} abbr={abbr} /></>}
+              {log.bat.length > 0 && !(pitcher && log.pit.length) && <><Strip bat={log.bat} /><Form bat={log.bat} /><BatTable rows={log.bat} abbr={abbr} /></>}
               {!log.bat.length && !log.pit.length && <p className="muted">No games in the log yet.</p>}
               {postLog && (postLog.bat.length > 0 || postLog.pit.length > 0) && (
                 <>
@@ -118,6 +118,79 @@ function Strip({ bat, pit }: { bat?: BatLog[]; pit?: PitLog[] }) {
         })}
       </svg>
       <figcaption className="help">{bat ? "Each game: total bases (amber: a home run; grey: hitless)." : "Each game: outs above the line (blue: a start), earned runs below in red."}</figcaption>
+    </figure>
+  );
+}
+
+/** Streaks in a game log: longest and current runs of games meeting `ok` (games with no PA don't break or extend one). */
+function streaks<T>(rows: T[], ok: (r: T) => boolean | null): { best: number; now: number } {
+  let best = 0, run = 0;
+  for (const r of rows) {
+    const v = ok(r);
+    if (v === null) continue;
+    run = v ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return { best, now: run };
+}
+
+/**
+ * Form: a rolling line through the season (OPS over the last 15 games for a
+ * hitter, ERA over the last 5 appearances for a pitcher) against his season
+ * mark, plus streaks. All from the game log.
+ */
+function Form({ bat, pit }: { bat?: BatLog[]; pit?: PitLog[] }) {
+  const W = 360, H = 110, L = 34, R = 6, T = 8, B = 18;
+  const win = bat ? 15 : 5;
+  const rows = (bat ?? pit ?? []) as (BatLog | PitLog)[];
+  if (rows.length < Math.max(4, Math.ceil(win / 2))) return null;
+  const val = (slice: (BatLog | PitLog)[]) => {
+    if (bat) {
+      const s = slice as BatLog[];
+      const ab = s.reduce((a, x) => a + x.AB, 0), h = s.reduce((a, x) => a + x.H, 0), bb = s.reduce((a, x) => a + x.BB + x.HBP, 0), pa = s.reduce((a, x) => a + x.PA, 0);
+      const tb = s.reduce((a, x) => a + x.H + x.d2 + 2 * x.d3 + 3 * x.HR, 0);
+      return (pa ? (h + bb) / pa : 0) + (ab ? tb / ab : 0);
+    }
+    const s = slice as PitLog[];
+    const outs = s.reduce((a, x) => a + x.outs, 0), er = s.reduce((a, x) => a + x.ER, 0);
+    return outs ? (27 * er) / outs : 0;
+  };
+  const pts = rows.map((_, i) => (i + 1 >= Math.min(win, rows.length) ? val(rows.slice(Math.max(0, i + 1 - win), i + 1)) : null));
+  const season = val(rows);
+  const vals = pts.filter((x): x is number => x !== null).concat(season);
+  const lo = bat ? Math.max(0, Math.floor((Math.min(...vals) - 0.02) * 10) / 10) : 0;
+  const hi = bat ? Math.ceil((Math.max(...vals) + 0.02) * 10) / 10 : Math.min(12, Math.max(6, Math.ceil((Math.max(...vals) + 0.3) / 3) * 3));
+  const step = bat ? (hi - lo > 0.6 ? 0.2 : 0.1) : 3;
+  const x = (i: number) => L + ((W - L - R) * i) / Math.max(1, rows.length - 1);
+  const y = (v: number) => T + (H - T - B) * (1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo || 1));
+  const path = pts.map((v, i) => (v === null ? "" : `${pts.slice(0, i).some((p) => p !== null) ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`)).join("");
+  const fmt = (v: number) => (bat ? (v >= 1 ? v.toFixed(3) : v.toFixed(3).replace(/^0/, "")) : v.toFixed(2));
+  const tickFmt = (v: number) => (bat ? fmt(v) : String(v));
+  const last = pts.at(-1);
+  const hitS = bat ? streaks(bat, (r) => (r.AB > 0 ? r.H > 0 : null)) : null;
+  const obS = bat ? streaks(bat, (r) => (r.PA > 0 ? r.H + r.BB + r.HBP > 0 : null)) : null;
+  const scorelessS = pit ? streaks(pit, (r) => (r.outs > 0 ? r.R === 0 : null)) : null;
+  const qs = pit ? pit.filter((r) => r.GS && r.outs >= 18 && r.ER <= 3).length : 0;
+  const starts = pit ? pit.filter((r) => r.GS).length : 0;
+  // Better form is up for a hitter and down for a pitcher; the line is drawn so up is always better.
+  const yv = (v: number) => (bat ? y(v) : T + (H - T - B) - (y(v) - T));
+  const pathP = bat ? path : pts.map((v, i) => (v === null ? "" : `${pts.slice(0, i).some((p) => p !== null) ? "L" : "M"}${x(i).toFixed(1)},${yv(v).toFixed(1)}`)).join("");
+  const ticks: number[] = [];
+  for (let t = lo; t <= hi + 1e-9; t += step) ticks.push(Math.round(t * 100) / 100);
+  return (
+    <figure className="form">
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={bat ? `OPS over the last ${win} games, game by game; season ${fmt(season)}` : `ERA over the last ${win} appearances; season ${fmt(season)}`}>
+        {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={yv(t)} y2={yv(t)} stroke="currentColor" strokeOpacity={0.12} /><text x={L - 4} y={yv(t) + 3} textAnchor="end" fontSize={9} fill="currentColor" opacity={0.7}>{tickFmt(t)}</text></g>)}
+        <line x1={L} x2={W - R} y1={yv(season)} y2={yv(season)} stroke="var(--amber)" strokeWidth={1.5} strokeDasharray="4 3" />
+        <path d={pathP} fill="none" stroke="var(--above)" strokeWidth={2} strokeLinejoin="round" />
+        {last != null && <circle cx={x(rows.length - 1)} cy={yv(last)} r={3} fill="var(--above)" />}
+        <text x={L} y={H - 4} fontSize={9} fill="currentColor" opacity={0.7}>Game 1</text>
+        <text x={W - R} y={H - 4} fontSize={9} fill="currentColor" opacity={0.7} textAnchor="end">Game {rows.length}</text>
+      </svg>
+      <figcaption className="help">
+        {bat ? <>OPS over his last {win} games (blue), against his season {fmt(season)} (amber). Now {last != null ? fmt(last) : "–"}. Hitting streak: {hitS!.now} now, {hitS!.best} best. On base: {obS!.now} straight, {obS!.best} best.</>
+          : <>ERA over his last {win} appearances (blue; up is better, so the scale runs down), against his season {fmt(season)} (amber). Now {last != null ? fmt(last) : "–"}. Scoreless appearances in a row: {scorelessS!.now} now, {scorelessS!.best} best.{starts ? ` Quality starts: ${qs} of ${starts}.` : ""}</>}
+      </figcaption>
     </figure>
   );
 }

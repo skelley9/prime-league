@@ -576,3 +576,5 @@ table.splits td.topsc{position:relative;min-width:4.5em}
 table.splits td.topsc .bar{position:absolute;left:4px;top:50%;height:6px;margin-top:-3px;opacity:.35;background:var(--ink3)}
 table.splits td.topsc .bar[data-dir=good]{background:var(--good)}
 table.splits td.topsc .bar[data-dir=bad]{background:var(--seam)}
+.form{margin:8px 0 0;color:var(--ink)}
+.form svg{display:block;border:2px solid var(--ink);background:var(--input);font-family:var(--mono)}
