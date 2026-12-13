@@ -33,6 +33,8 @@ export function Club() {
   const canMove = runs(save, club, g.account?.id) && save.phase !== "done";
   const rec = reg ? table(reg).find((r) => r.club === club.id) : undefined;
   const cards = clubCards(club, pool);
+  // Share of the schedule played: the on-pace tick on each playing-time meter.
+  const pace = rec && s.season.games > 0 ? Math.min(1, (rec.w + rec.l) / s.season.games) : 0;
 
   const tap = (slotId: string) => {
     if (!canMove) return;
@@ -63,7 +65,7 @@ export function Club() {
         </select>
       </div>
       {canMove && <p className="muted">{move ? `Moving ${slots.find((x) => x.id === move)?.label}: tap where he goes.` : "Tap Move on a player, then tap the spot to swap with: bench to lineup, bullpen to rotation, closer and setup."}</p>}
-      {usage && <p className="help">Playing time: each card can play about {Math.round(usage.cap * 100)}% of his real season's PA or innings over the full schedule. The manager rests players who run hot.</p>}
+      {usage && <p className="help">Playing time: each card can play about {Math.round(usage.cap * 100)}% of his real season's PA or innings, at a 162-game pace (short old schedules scale up; at most 750 PA or 260 IP before the cap). The tick on each bar is where he'd be on an even pace; past it, he's running hot and the manager rests him more.</p>}
 
       {(["lineup", "bench", "rotation", "closer", "bullpen"] as const).map((grp) => {
         const list = slots.filter((x) => x.group === grp);
@@ -76,9 +78,9 @@ export function Club() {
               <table className="t">
                 <thead>
                   <tr>
-                    <th className="l">Spot</th><th className="l">Player</th>
+                    <th className="l">Spot</th><th className="l">Player</th><th className="l" style={{ minWidth: 120 }}>Playing time</th>
                     {pitching ? <><th>G</th><th>GS</th><th>W-L</th><th>SV</th><th>IP</th><th>ERA</th><th>WHIP</th><th>K</th></> : <><th>G</th><th>PA</th><th>AVG</th><th>OBP</th><th>SLG</th><th>HR</th><th>RBI</th><th>SB</th></>}
-                    <th className="l" style={{ minWidth: 120 }}>Playing time</th>{canMove && <th />}
+                    {canMove && <th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -93,9 +95,10 @@ export function Club() {
                       <tr key={sl.id} className={move === sl.id ? "me" : ""}>
                         <td className="l">{sl.label}</td>
                         <td className="name">{c ? <><button style={{ all: "unset", cursor: "pointer" }} onClick={() => setCard({ card: c, who: sid })}><Hand bats={c.bats} throws={c.throws} role={showPit ? "pit" : "bat"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)}</span></button>{reg && (reg.injured?.[sid]?.until ?? -1) > (reg.schedule[reg.next]?.day ?? Infinity) ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }} title={reg.injured![sid]!.what}>IL</span> : null}</> : <span className="muted">Open</span>}</td>
+                        <td className="l">{c && budget > 0 ? <><Meter value={used} max={budget} mark={pace * budget} label={`${used} of ${Math.round(budget)} ${showPit ? "outs" : "PA"}`} /><span className="help" style={{ margin: 0 }}>{showPit ? `${fmtIp(used)} of ${fmtIp(Math.round(budget))} IP` : `${used} of ${Math.round(budget)} PA`}</span></> : <span className="muted">{usage ? "–" : "No cap"}</span>}</td>
                         {showPit ? <><td>{p?.G ?? 0}</td><td>{p?.GS ?? 0}</td><td>{p ? `${p.W}-${p.L}` : "0-0"}</td><td>{p?.SV ?? 0}</td><td>{fmtIp(p?.outs ?? 0)}</td><td>{p?.outs ? era(p).toFixed(2) : "–"}</td><td>{p?.outs ? whip(p).toFixed(2) : "–"}</td><td>{p?.SO ?? 0}</td></>
                           : <><td>{b?.G ?? 0}</td><td>{b?.PA ?? 0}</td><td>{b?.AB ? rate3(avg(b)) : "–"}</td><td>{b?.PA ? rate3(obp(b)) : "–"}</td><td>{b?.AB ? rate3(slg(b)) : "–"}</td><td>{b?.HR ?? 0}</td><td>{b?.RBI ?? 0}</td><td>{b?.SB ?? 0}</td></>}
-                        <td className="l">{c && budget > 0 ? <><Meter value={used} max={budget} label={`${used} of ${Math.round(budget)} ${showPit ? "outs" : "PA"}`} /><span className="help" style={{ margin: 0 }}>{showPit ? `${fmtIp(used)} of ${fmtIp(Math.round(budget))} IP` : `${used} of ${Math.round(budget)} PA`}</span></> : <span className="muted">{usage ? "–" : "No cap"}</span>}</td>
+                        
                         {canMove && <td><button className="btn small" onClick={() => tap(sl.id)} aria-pressed={move === sl.id}>{move ? (move === sl.id ? "Cancel" : "Here") : "Move"}</button></td>}
                       </tr>
                     );

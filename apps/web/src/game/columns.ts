@@ -62,6 +62,15 @@ const csOf = (c: Card): number | undefined => {
   return s && s > 0 && s < 1 ? Math.round((sb * (1 - s)) / s) : undefined;
 };
 
+/**
+ * Strikeouts and hit-by-pitches where the record has none (many seasons before
+ * 1913, and the Negro Leagues): the per-PA rate the sim plays this card at.
+ */
+const soNone = (c: Card) => L(c).so === undefined;
+const soOf = (c: Card): number | undefined => L(c).so ?? (c.bat && c.pa ? Math.round(c.bat.rates[0]! * c.pa) : undefined);
+const hbpNone = (c: Card) => L(c).hbp === undefined;
+const hbpOf = (c: Card): number | undefined => L(c).hbp ?? (c.bat && c.pa ? Math.round(c.bat.rates[2]! * c.pa) : undefined);
+
 const singles = (c: Card) => n(L(c).h) - n(L(c)["2b"]) - n(L(c)["3b"]) - n(L(c).hr);
 const tb = (c: Card) => singles(c) + 2 * n(L(c)["2b"]) + 3 * n(L(c)["3b"]) + 4 * n(L(c).hr);
 const avgOf = (c: Card) => div(n(L(c).h), n(L(c).ab));
@@ -103,8 +112,8 @@ export const COLUMNS: Column[] = [
   { key: "sb", label: "SB", title: "Stolen bases", kind: "int", get: bat((c) => L(c).sb) },
   { key: "cs", label: "CS", title: "Caught stealing. ~ marks an estimate for seasons that didn't record it, from the league's caught-per-steal ratio", kind: "int", get: bat(csOf), low: true, est: csNone },
   { key: "bb", label: "BB", title: "Walks", kind: "int", get: bat((c) => L(c).bb) },
-  { key: "so", label: "SO", title: "Strikeouts", kind: "int", get: bat((c) => L(c).so), low: true },
-  { key: "hbp", label: "HBP", title: "Hit by pitch", kind: "int", get: bat((c) => L(c).hbp) },
+  { key: "so", label: "SO", title: "Strikeouts. ~ marks an estimate for seasons that didn't record them, from the strikeout rate the sim plays", kind: "int", get: bat(soOf), low: true, est: soNone },
+  { key: "hbp", label: "HBP", title: "Hit by pitch. ~ marks an estimate, as for SO", kind: "int", get: bat(hbpOf), est: hbpNone },
   { key: "sh", label: "SH", title: "Sacrifice bunts", kind: "int", get: bat((c) => L(c).sh) },
   { key: "sf", label: "SF", title: "Sacrifice flies", kind: "int", get: bat((c) => L(c).sf) },
   { key: "ibb", label: "IBB", title: "Intentional walks", kind: "int", get: bat((c) => L(c).ibb) },
@@ -117,11 +126,11 @@ export const COLUMNS: Column[] = [
   { key: "opsPlus", label: "OPS+", title: "OPS against his league that season; 100 is average (not park-adjusted)", kind: "plus", get: bat((c) => L(c).opsPlus), sample: "pa" },
   // Batting, advanced
   { key: "iso", label: "ISO", title: "Isolated power: SLG minus AVG", kind: "rate3", get: bat((c) => div(tb(c) - n(L(c).h), n(L(c).ab))), sample: "pa" },
-  { key: "babip", label: "BABIP", title: "Average on balls in play", kind: "rate3", get: bat((c) => div(n(L(c).h) - n(L(c).hr), n(L(c).ab) - n(L(c).so) - n(L(c).hr) + n(L(c).sf))), sample: "pa" },
-  { key: "kPct", label: "K%", title: "Strikeouts per plate appearance", kind: "pct", get: bat((c) => div(n(L(c).so), n(c.pa))), sample: "pa", low: true },
+  { key: "babip", label: "BABIP", title: "Average on balls in play", kind: "rate3", get: bat((c) => div(n(L(c).h) - n(L(c).hr), n(L(c).ab) - n(soOf(c)) - n(L(c).hr) + n(L(c).sf))), sample: "pa", est: soNone },
+  { key: "kPct", label: "K%", title: "Strikeouts per plate appearance", kind: "pct", get: bat((c) => div(n(soOf(c)), n(c.pa))), sample: "pa", low: true, est: soNone },
   { key: "bbPct", label: "BB%", title: "Walks per plate appearance", kind: "pct", get: bat((c) => div(n(L(c).bb), n(c.pa))), sample: "pa" },
   { key: "hrPct", label: "HR%", title: "Home runs per plate appearance", kind: "pct", get: bat((c) => div(n(L(c).hr), n(c.pa))), sample: "pa" },
-  { key: "bbk", label: "BB/K", title: "Walks per strikeout", kind: "fix2", get: bat((c) => div(n(L(c).bb), n(L(c).so))), sample: "pa" },
+  { key: "bbk", label: "BB/K", title: "Walks per strikeout", kind: "fix2", get: bat((c) => div(n(L(c).bb), n(soOf(c)))), sample: "pa", est: soNone },
   { key: "xbh", label: "XBH", title: "Extra-base hits", kind: "int", get: bat((c) => n(L(c)["2b"]) + n(L(c)["3b"]) + n(L(c).hr)) },
   { key: "sbPct", label: "SB%", title: "Stolen-base success rate", kind: "pct", get: bat((c) => { const cs = csOf(c); return cs === undefined ? undefined : div(n(L(c).sb), n(L(c).sb) + cs); }), est: csNone },
   { key: "abHr", label: "AB/HR", title: "At bats per home run", kind: "fix1", get: bat((c) => div(n(L(c).ab), n(L(c).hr))), sample: "pa", low: true },

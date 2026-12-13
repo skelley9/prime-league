@@ -195,7 +195,7 @@ export interface LeagueSave {
 
 /** Pennant colors: ink-safe pairs drawn from the design palette (field, letter). */
 export const PENNANTS: [string, string][] = [
-  ["#1E3B2F", "#F2B53A"], ["#B3362B", "#F3EEE2"], ["#1F4E8C", "#F3EEE2"], ["#C8692F", "#1B1D1A"],
-  ["#1B1D1A", "#F2B53A"], ["#5B3A6E", "#F3EEE2"], ["#2F6B5A", "#F3EEE2"], ["#8C6A1F", "#1B1D1A"],
+  ["#1E3B2F", "#F2B53A"], ["#B3362B", "#F3EEE2"], ["#1F4E8C", "#F3EEE2"], ["#D0743A", "#1B1D1A"],
+  ["#1B1D1A", "#F2B53A"], ["#5B3A6E", "#F3EEE2"], ["#2F6B5A", "#F3EEE2"], ["#B08A2E", "#1B1D1A"],
   ["#6E97CB", "#1B1D1A"], ["#E39A6B", "#1B1D1A"], ["#4A4A42", "#F3EEE2"], ["#7A2E3A", "#F3EEE2"],
 ];
