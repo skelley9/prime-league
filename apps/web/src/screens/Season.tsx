@@ -2,6 +2,7 @@
  * The season hub: play a day, a week or the rest; standings, scores, the
  * news wire, then the playoff bracket and the awards.
  */
+import { RaceChart } from "../ui/RaceChart.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { spreadHours } from "@prime/league";
 import { due, finishAt, nextSlot, PACES } from "../game/clock.js";
@@ -208,6 +209,7 @@ export function Season() {
                   </tbody>
                 </table>
               </div>
+              <RaceChart games={st.games} mine={human} clubs={gr.rows.map((r) => save.clubs[idxOf(r.club)]!)} />
             </section>
           ))}
           {save.phase === "done" || save.phase === "post" ? <Awards save={save} /> : null}

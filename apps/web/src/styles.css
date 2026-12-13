@@ -551,3 +551,14 @@ table.t td.est{color:var(--ink3);font-style:italic}
 .plays{margin-top:6px;font-size:14px;color:var(--ink2);border-left:3px solid var(--amber);padding-left:8px}
 .plays .px{font-size:11px;color:var(--good);margin-right:4px}
 .hrfan{flex:none;display:block}
+.race{margin:8px 0 0}
+.race{max-width:560px}
+.race svg{display:block;width:100%;height:auto}
+.race .grid{stroke:var(--rule);stroke-width:1}
+.race .zero{stroke:var(--ink2);stroke-width:1.5}
+.race .tick{font:11px var(--mono);fill:var(--ink3)}
+.race polyline{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.race polyline.other{stroke:var(--ink3);stroke-width:1.5;opacity:.55}
+.race polyline.mine{stroke:var(--seam);stroke-width:3}
+.race .end{font:600 11px var(--read);fill:var(--ink2)}
+.race .end.mine{fill:var(--seam);font-weight:800}
