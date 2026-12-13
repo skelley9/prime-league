@@ -139,6 +139,7 @@ export function ParkPicker({ value, onPick, onClose }: { value: ParkChoice; onPi
           </table>
         </div>
         <div className="pick-bar">
+          {pick && <HrFan line={pick.line} />}
           <div className="pick-what">
             <b>{pick ? pick.name : "Nothing picked"}</b>
             {pick && <small>{pick.years ? `${pick.years} · ` : ""}Runs {fmt(pick.line.R)} · HR {fmt(pick.line.HR)}{pick.line.LF !== undefined ? ` · LF ${fmt(pick.line.LF)} CF ${fmt(pick.line.CF)} RF ${fmt(pick.line.RF)}` : ""}</small>}
@@ -147,5 +148,31 @@ export function ParkPicker({ value, onPick, onClose }: { value: ParkChoice; onPi
         </div>
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * Home runs by field as a little outfield: three wedges, red where the park
+ * gives more homers than average and blue where it gives fewer, deeper color
+ * for a bigger effect. A gray fan when the park has no play-by-play.
+ */
+function HrFan({ line }: { line: ParkLine }) {
+  const wedge = (a0: number, a1: number) => {
+    const r = 34, cx = 40, cy = 40, rad = (d: number) => ((d - 90) * Math.PI) / 180;
+    const p = (d: number) => `${(cx + r * Math.cos(rad(d))).toFixed(1)} ${(cy + r * Math.sin(rad(d))).toFixed(1)}`;
+    return `M${cx} ${cy}L${p(a0)}A${r} ${r} 0 0 1 ${p(a1)}Z`;
+  };
+  const fill = (v?: number) => {
+    if (v === undefined) return "#9a9384";
+    const t = Math.min(1, Math.abs(Math.log(v)) / Math.log(1.6));
+    const mix = (a: number[], b: number[]) => `rgb(${a.map((x, i) => Math.round(x + (b[i]! - x) * t)).join(",")})`;
+    return v >= 1 ? mix([226, 220, 200], [194, 65, 45]) : mix([226, 220, 200], [47, 93, 138]);
+  };
+  const parts: [string, number, number, number | undefined][] = [["LF", -45, -15, line.LF], ["CF", -15, 15, line.CF], ["RF", 15, 45, line.RF]];
+  return (
+    <svg className="hrfan" viewBox="0 0 80 44" width="80" height="44" role="img" aria-label={line.LF === undefined ? "No home-run direction data" : `Home runs: left ${line.LF.toFixed(2)}, center ${line.CF!.toFixed(2)}, right ${line.RF!.toFixed(2)}`}>
+      {parts.map(([k, a, b, v]) => <path key={k} d={wedge(a, b)} fill={fill(v)} stroke="#1B1D1A" strokeWidth="1.5" />)}
+      <path d="M40 40l-7-7 7-7 7 7z" fill="#b9824f" stroke="#1B1D1A" strokeWidth="1" />
+    </svg>
   );
 }

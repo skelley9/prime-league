@@ -549,3 +549,4 @@ table.t td.est{color:var(--ink3);font-style:italic}
 .seat.open{border-left:4px dashed var(--seam)}
 .plays{margin-top:6px;font-size:14px;color:var(--ink2);border-left:3px solid var(--amber);padding-left:8px}
 .plays .px{font-size:11px;color:var(--board);margin-right:4px}
+.hrfan{flex:none;display:block}
