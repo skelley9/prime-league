@@ -218,8 +218,11 @@ function LeaderBoards({ a, who, human, onOpen }: { a: Analytics; who: Who; human
     list.map((r) => ({ id: r.id, club: r.club, card: r.card, v: f(r) })).sort((x, y) => (low ? x.v - y.v : y.v - x.v)).slice(0, 10);
   const int = (x: number) => String(Math.round(x));
   const boards: [string, L[]][] = [
+    ["Most valuable", [
+      { label: "WAR, hitters and pitchers", rows: all.sort((x, y) => y.v - x.v).slice(0, 10), fmt: f1 },
+    ]],
     ["Hitting", [
-      { label: "WAR (all players)", rows: all.sort((x, y) => y.v - x.v).slice(0, 10), fmt: f1 },
+      { label: "Batting WAR", rows: top(a.bat, (r) => r.war), fmt: f1 },
       { label: "wRC+", rows: top(qb, (r) => r.wrcPlus), fmt: int },
       { label: "OPS+", rows: top(qb, (r) => r.opsPlus), fmt: int },
       { label: "Batting average", rows: top(qb, (r) => r.avg), fmt: r3 },
