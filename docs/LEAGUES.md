@@ -152,28 +152,29 @@ D-114; injuries (`rules.injuries`, off in Standard) in D-113.
 No preset runs a timed draft. A pick clock, a draft deadline or a lock date
 are options a commissioner can set (D-096).
 
-## The cap as a game (D-138)
+## The cap (D-138, D-139)
 
-The cap is more than a spending limit. Every money rule is a league setting
-with help text, and the consequences panel says what it does before saving.
+**Standard has a hard cap, and that's the whole rule:** no payroll may pass
+it, and a player you release comes off the books at once, in the build or in
+season. Nothing carries from one season to the next. The settings below
+appear only when a league picks a soft cap, which is for leagues that run
+several seasons (the Dynasty preset uses it).
 
 | Rule | Setting | What it does |
 |---|---|---|
-| Hard cap | `economy.capType` = hard (Standard) | No payroll may pass the cap. |
+| Hard cap | `economy.capType` = hard (Standard and every one-season preset) | No payroll may pass the cap. |
 | Soft cap | `economy.capType` = soft (Dynasty) | A club may go over, up to the apron. While over, it signs only minimum-salary players and can't take on salary in a trade. |
-| Luxury tax | `economy.luxuryTax` (1.5) | $M off next season's cap per $1M a payroll ends the season over; at most a quarter of the cap. |
-| Apron | `economy.apron` (0.15) | The furthest over the cap a soft-cap payroll may go, as a share of the cap; 0 = no limit. |
-| Payroll floor | `economy.floor` (0; 0.6 in Dynasty) | People's clubs spend at least this share of the cap by Opening Day, and no trade may drop a club below it. CPU clubs spend to the cap anyway. |
-| Dead money | `economy.deadMoney` (prorated) | A player released in season: the rest of his salary (prorated), all of it (full), or none stays on the cap this season. Releases before Opening Day are always free. |
-| Rollover | `economy.rollover` (0; 0.5 in Dynasty) | This share of unspent room carries into next season's cap, up to 10% of the cap. |
+| Luxury tax | `economy.luxuryTax` (1.5), soft only | $M off next season's cap per $1M a payroll ends the season over; at most a quarter of the cap. |
+| Apron | `economy.apron` (0.15), soft only | The furthest over the cap a payroll may go, as a share of the cap; 0 = no limit. |
+| Dead money | `economy.deadMoney` (prorated in Dynasty), soft only | A player released in season: the rest of his salary (prorated), all of it (full), or none stays on the cap this season. Releases before Opening Day are always free. |
+| Rollover | `economy.rollover` (0.5 in Dynasty), soft only | This share of unspent room carries into next season's cap, up to 10% of the cap. |
+| Payroll floor | `economy.floor` (0; 0.6 in Dynasty), any cap | People's clubs spend at least this share of the cap by Opening Day, and no trade may drop a club below it. |
 
-A club's books (`apps/web/src/game/money.ts`): its cap is the league cap plus
-the carry from last season (rollover in, tax out). Its payroll is salaries,
-plus cash sent in trades, plus dead money. Trade cash and dead money belong to
-one season; "Start season N" closes the books and sets each club's new carry,
-with a news line for every taxpayer. Auto-fill never spends past a club's own
-cap, so the tax is always a person's choice. Saves from before D-138 keep the
-rules they were played under (no tax, no apron, no dead money, no rollover).
+A club's books live in `apps/web/src/game/money.ts`. Under a hard cap, a
+club's cap is the league cap and its payroll is its salaries plus any trade
+cash; the soft-cap fields are ignored even if a save holds them. Under a soft
+cap, the cap adds last season's carry (rollover in, tax out) and payroll adds
+dead money. Auto-fill never spends past a club's own cap.
 
 ## Standard and the classic open-league format
 

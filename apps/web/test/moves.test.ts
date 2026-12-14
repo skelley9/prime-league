@@ -96,8 +96,8 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     expect(later.season!.next).toBeGreaterThan(after.season!.next);
   });
 
-  it("dead money: a player released in season leaves the rest of his salary on the cap (D-138)", () => {
-    const { save, pool } = setup();
+  it("dead money (soft cap): a player released in season leaves the rest of his salary on the cap (D-138)", () => {
+    const { save, pool } = setup((s) => setPath(setPath(s, "economy.capType", "soft"), "economy.deadMoney", "prorated"));
     const me = save.clubs[0]!;
     const out = Object.values(me.slots).map((id) => pool.byId.get(id)!).sort((a, b) => b.salary - a.salary)[0]!;
     const ci = save.season!.clubs.indexOf(me.id);
@@ -116,7 +116,7 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     const dear = fa.find((c) => c.salary > room + 1);
     if (dear) {
       const no = sign(r.save, pool, me.id, dear.id, slot);
-      expect("error" in no && no.error).toMatch(/over the cap/);
+      expect("error" in no && no.error).toMatch(/over the cap|minimum-salary|apron/);
     }
     const ok = fa.find((c) => c.salary <= room);
     if (ok) expect("save" in sign(r.save, pool, me.id, ok.id, slot)).toBe(true);
@@ -139,8 +139,8 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
   });
 
   it("release and sign: the spot opens, a free agent fills it, the cap holds", () => {
-    // The mechanics, with a released salary coming straight off the books (dead money is tested below).
-    const { save, pool } = setup((s) => setPath(s, "economy.deadMoney", "none"));
+    // Standard's hard cap: a released salary comes straight off the books (soft-cap dead money is tested below).
+    const { save, pool } = setup();
     const me = save.clubs[0]!;
     const slot = slotsFor(save.settings, me).find((x) => x.group === "bench")!;
     const out = me.slots[slot.id]!;

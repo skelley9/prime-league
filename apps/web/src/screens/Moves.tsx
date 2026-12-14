@@ -13,7 +13,7 @@ import {
   signingWindow, tradeProblem, tradeWindow, usesWaivers, withdraw, type TradeOffer,
 } from "../game/moves.js";
 import { clubCards, fits, legality, payroll, slotsFor } from "../game/rules.js";
-import { books, deadFor, signingProblem } from "../game/money.js";
+import { books, deadFor, econ, signingProblem } from "../game/money.js";
 import { Hand, Pennant, Sheet, money } from "../ui/kit.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 
@@ -231,7 +231,7 @@ function Signings({ save, me, onCard, onDone }: { save: LeagueSave; me: ClubSave
   return (
     <section className="card stack" style={{ marginTop: 16 }}>
       <div className="groupname" style={{ margin: 0 }}>Release and sign</div>
-      <p className="help" style={{ margin: 0 }}>Release a player to open his spot{s.economy.deadMoney === "full" ? ": his whole salary stays on your cap this season as dead money" : s.economy.deadMoney === "prorated" ? ": his salary for the games left stays on your cap as dead money" : " and take his salary off the books"}{usesWaivers(save) ? "; he goes on waivers for two game days, where the club with the worst record that claims him gets him" : ""}. Then sign any free agent who fits the spot and your cap room ({money(Math.max(0, room))}){s.economy.capType === "soft" ? "; over the cap, only minimum-salary players" : ""}. A spot left open is filled by the CPU's pick before the next game.</p>
+      <p className="help" style={{ margin: 0 }}>Release a player to open his spot{econ(s).dead === "full" ? ": his whole salary stays on your cap this season as dead money" : econ(s).dead === "prorated" ? ": his salary for the games left stays on your cap as dead money" : " and take his salary off the books"}{usesWaivers(save) ? "; he goes on waivers for two game days, where the club with the worst record that claims him gets him" : ""}. Then sign any free agent who fits the spot and your cap room ({money(Math.max(0, room))}){s.economy.capType === "soft" ? "; over the cap, only minimum-salary players" : ""}. A spot left open is filled by the CPU's pick before the next game.</p>
       <div className="row">
         <select aria-label="Release" value={drop} onChange={(e) => setDrop(e.target.value)} style={{ width: "auto", maxWidth: 320 }}>
           <option value="">Release a player…</option>
