@@ -215,7 +215,7 @@ export function Draft() {
                       <div key={sl.id} className={`slot ${c ? "" : "empty"} ${sel === sl.id ? "sel" : ""}`}>
                         <span className="pos">{sl.label}</span>
                         <button className="who" onClick={() => (c ? setCard(c) : mine && setSel(sel === sl.id ? null : sl.id))} aria-label={c ? `${c.name}, ${sl.label}: open card` : `Open spot ${sl.label}${mine ? ": find a player" : ""}`}>
-                          {c ? <><b><Hand bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
+                          {c ? <><b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
                         </button>
                         <span className="end">
                           {c && <span className="price">{money(c.salary)}</span>}

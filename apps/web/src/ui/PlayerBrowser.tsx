@@ -282,7 +282,7 @@ export function PlayerBrowser(p: {
             {first > 0 && <tr aria-hidden="true" style={{ height: first * ROW }}><td colSpan={cols.length + 1} /></tr>}
             {rows.map((c) => (
               <tr key={c.id} className={p.rowClass?.(c) ?? ""} style={{ height: ROW }} onClick={() => p.onOpen(c)}>
-                <td className="name stick"><button className="rowbtn" onClick={(e) => { e.stopPropagation(); p.onOpen(c); }}><HandBadge bats={c.bats} throws={c.throws} role={handRole} both={view.id === "bio"} />{c.name}</button></td>
+                <td className="name stick"><button className="rowbtn" onClick={(e) => { e.stopPropagation(); p.onOpen(c); }}><HandBadge est={c.handEst} bats={c.bats} throws={c.throws} role={handRole} both={view.id === "bio"} />{c.name}</button></td>
                 {cols.map((col) => <Cell key={col.key} col={col} c={c} sorted={col.key === sortKey} />)}
               </tr>
             ))}

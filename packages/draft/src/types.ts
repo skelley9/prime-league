@@ -89,6 +89,10 @@ export interface Card {
   def?: Partial<Record<Pos, (number | null)[]>>;
   /** Fielding runs above average that season (D-090). */
   fldRuns?: number;
+  /** The real fielding line by position (Lahman's "OF" covers all three outfield spots): [G, PO, A, E, DP], plus [PB, SB, CS] for a catcher where kept (D-136). */
+  fld?: Record<string, (number | null)[]>;
+  /** Hands never recorded and estimated from position and era (D-136): "b" bats, "t" throws, "bt" both. */
+  handEst?: string;
 }
 
 export interface TeamSeason {

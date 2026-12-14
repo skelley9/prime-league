@@ -109,11 +109,13 @@ export function Slider(p: { label: string; value: number; min: number; max: numb
  * bats, a pitcher how he throws; `both` shows bats and throws. L is ink on
  * amber, R plain paper, S (switch) field green.
  */
-export function Hand({ bats, throws, role = "bat", both }: { bats?: string; throws?: string; role?: "bat" | "pit"; both?: boolean }) {
+/** A hand badge. `est` ("b", "t" or "bt") marks hands never recorded and estimated from position and era (D-136): dashed, with "~". */
+export function Hand({ bats, throws, role = "bat", both, est }: { bats?: string; throws?: string; role?: "bat" | "pit"; both?: boolean; est?: string }) {
   const one = (h: string | undefined, kind: "bat" | "pit") => {
     const x = h === "B" ? "S" : h && h !== "?" ? h : "?";
-    const word = kind === "bat" ? (x === "S" ? "Switch hitter" : x === "?" ? "Bats: not recorded" : `Bats ${x === "L" ? "left" : "right"}`) : x === "?" ? "Throws: not recorded" : `Throws ${x === "L" ? "left" : "right"}`;
-    return <span className={`hand h${x === "?" ? "Q" : x}`} title={word} aria-label={word}>{kind === "pit" && both ? <small>T</small> : kind === "bat" && both ? <small>B</small> : null}{x}</span>;
+    const guess = !!est && est.includes(kind === "bat" ? "b" : "t") && x !== "?";
+    const word = (kind === "bat" ? (x === "S" ? "Switch hitter" : x === "?" ? "Bats: not recorded" : `Bats ${x === "L" ? "left" : "right"}`) : x === "?" ? "Throws: not recorded" : `Throws ${x === "L" ? "left" : "right"}`) + (guess ? " (estimated: never recorded)" : "");
+    return <span className={`hand h${x === "?" ? "Q" : x}${guess ? " est" : ""}`} title={word} aria-label={word}>{kind === "pit" && both ? <small>T</small> : kind === "bat" && both ? <small>B</small> : null}{guess ? "~" : ""}{x}</span>;
   };
   if (both) return <span className="hands">{one(bats, "bat")}{one(throws, "pit")}</span>;
   return role === "pit" ? one(throws, "pit") : one(bats, "bat");

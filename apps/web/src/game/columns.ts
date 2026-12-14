@@ -86,6 +86,17 @@ const primaryDef = (c: Card) => {
   return d?.[c.pos]?.[3] ?? undefined;
 };
 
+/** The real fielding line summed over his positions, pitchers' own fielding left out for a position player (D-136). */
+const fldSum = (c: Card) => {
+  const f = c.fld;
+  if (!f) return undefined;
+  const t = [0, 0, 0, 0, 0];
+  const keep = Object.entries(f).filter(([p]) => p !== "P" || c.pos === "P");
+  for (const [, l] of keep) for (let i = 0; i < 5; i++) t[i]! += l[i] ?? 0;
+  return t[0] ? t : undefined;
+};
+const fldPct = (c: Card) => { const t = fldSum(c); return t && t[1]! + t[2]! + t[3]! > 0 ? (t[1]! + t[2]!) / (t[1]! + t[2]! + t[3]!) : undefined; };
+
 export const ROLE_TEXT = (c: Card) => (isPitcher(c) && (c.pos === "P" || c.twoWay) ? (isStarter(c) ? "SP" : "RP") : c.pos);
 
 export const COLUMNS: Column[] = [
@@ -96,8 +107,8 @@ export const COLUMNS: Column[] = [
   { key: "lg", label: "Lg", title: "League", kind: "text", get: (c) => c.lg },
   { key: "pos", label: "Pos", title: "Primary position (SP/RP for pitchers)", kind: "text", get: ROLE_TEXT },
   { key: "age", label: "Age", title: "Age that season", kind: "int", get: (c) => c.age, low: true },
-  { key: "bats", label: "B", title: "Bats", kind: "text", get: (c) => c.bats },
-  { key: "throws", label: "T", title: "Throws", kind: "text", get: (c) => c.throws },
+  { key: "bats", label: "B", title: "Bats", kind: "text", get: (c) => (c.handEst?.includes("b") ? `~${c.bats}` : c.bats) },
+  { key: "throws", label: "T", title: "Throws", kind: "text", get: (c) => (c.handEst?.includes("t") ? `~${c.throws}` : c.throws) },
   { key: "salary", label: "$", title: "Salary in this league ($M), from what the card is worth in its sim", kind: "money", get: (c) => c.salary, low: true },
   // Batting, standard
   { key: "g", label: "G", title: "Games", kind: "int", get: (c) => L(c).g ?? c.pline?.g },
@@ -186,6 +197,9 @@ export const COLUMNS: Column[] = [
   { key: "debut", label: "Debut", title: "Debut season", kind: "int", get: (c) => c.bio?.debut },
   { key: "yrsIn", label: "Yr#", title: "Seasons since his debut, counting this one", kind: "int", get: (c) => (c.bio?.debut ? c.year - c.bio.debut + 1 : undefined), low: true },
   { key: "positions", label: "Games by position", title: "Games at each position this season", kind: "text", get: (c) => Object.entries(c.posG).filter(([, g]) => (g ?? 0) > 0).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([p, g]) => `${p} ${g}`).join(" · ") },
+  { key: "fpct", label: "Fld%", title: "Fielding percentage over all his positions: (PO + A) / (PO + A + E)", kind: "rate3", get: fldPct },
+  { key: "fe", label: "E", title: "Errors in the field", kind: "int", get: (c) => fldSum(c)?.[3] },
+  { key: "frf", label: "RF/G", title: "Range factor: putouts and assists per game in the field", kind: "fix2", get: (c) => { const t = fldSum(c); return t ? (t[1]! + t[2]!) / t[0]! : undefined; } },
   { key: "fld", needs: "stats", label: "Fld R", title: "Fielding runs above average from the real season's fielding (D-090)", kind: "fix1", get: (c) => (c as WebCard).fldRuns },
   { key: "g162", label: "G/162", title: "Games at a 162-game pace", kind: "int", get: (c) => c.g162 },
   { key: "teams", label: "Clubs", title: "Every club he played for that season", kind: "text", get: (c) => c.stints.map((s) => s[0]).join("/") },
@@ -232,7 +246,7 @@ export const VIEWS: View[] = [
   { id: "batx", sort: "opsPlus", label: "Hitting rates", short: "Rates & skills", role: "hitter", cols: ["year", "team", "pos", "salary", "pa", "opsPlus", "iso", "babip", "kPct", "bbPct", "hrPct", "bbk", "abHr", "xbh", "sbPct", "hereObp", "hereSlg", "hereHr", "hereBb", "hereK"] },
   { id: "pit", sort: "eraPlus", label: "Pitching line", short: "Season line", role: "pitcher", cols: ["year", "team", "pos", "age", "throws", "salary", "w", "l", "wpct", "era", "pg", "gs", "cg", "sho", "gf", "sv", "ip", "ph", "pr", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "bf", "phbp", "wp", "bk", "pibb"] },
   { id: "pitx", sort: "eraPlus", label: "Pitching rates", short: "Rates & skills", role: "pitcher", cols: ["year", "team", "pos", "salary", "ip", "eraPlus", "fip", "so9", "bb9", "hr9", "h9", "sobb", "pkPct", "pbbPct", "kbb", "pbabip", "hereK9", "hereBb9", "hereHr9"] },
-  { id: "bio", sort: "salary", label: "Bio & glove", cols: ["year", "team", "lg", "pos", "age", "bats", "throws", "salary", "born", "ht", "wt", "debut", "yrsIn", "g162", "fld", "teams", "positions"] },
+  { id: "bio", sort: "salary", label: "Bio & glove", cols: ["year", "team", "lg", "pos", "age", "bats", "throws", "salary", "born", "ht", "wt", "debut", "yrsIn", "g162", "fpct", "fe", "frf", "fld", "teams", "positions"] },
   { id: "grades", sort: "ovr", label: "Grades", needs: "grades", cols: ["year", "pos", "salary", "ovr", "gContact", "gPower", "gEye", "gAvoidK", "gSpeed", "gDef", "gStuff", "gControl", "gHrAvoid", "gContactMgmt", "gStamina"] },
   { id: "sim", sort: "war", label: "Sim value", needs: "full", cols: ["year", "pos", "salary", "war", "batWar", "pitWar", "wPer", "ovr", "pa", "ip"] },
 ];

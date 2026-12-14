@@ -156,8 +156,8 @@ def card(r, b: dict, p: dict, extra: dict, sig: int, raw=None) -> dict:
     c = {
         "id": f"{r.playerID}-{r.yearID}", "person": r.playerID, "year": int(r.yearID),
         "name": _name(r.nameFirst, r.nameLast),
-        # "?" = not recorded (common before 1900 and in the Negro Leagues); the
-        # engine applies no platoon split to an unknown hand.
+        # Hands never recorded are estimated from position and era (D-136, `hands.py`)
+        # and flagged in "handEst"; "?" only if even that is missing.
         "bats": r.bats if isinstance(r.bats, str) else "?",
         "throws": r.throws if isinstance(r.throws, str) else "?",
         "pos": _pos(r.pos, ex.get("posG", {}), key in b), "lg": r.lgID,
@@ -171,6 +171,12 @@ def card(r, b: dict, p: dict, extra: dict, sig: int, raw=None) -> dict:
     bio = _bio(r)
     if bio:
         c["bio"] = bio
+    he = getattr(r, "hand_est", "")
+    if isinstance(he, str) and he:
+        c["handEst"] = he
+    if ex.get("fld"):
+        # The real fielding line by position: [G, PO, A, E, DP] (+ [PB, SB, CS] for catchers where kept), D-136.
+        c["fld"] = ex["fld"]
     if ex.get("def"):
         # Fielding grades by position: [defense, range, hands, arm] on the 20-80 scale (null = not rated there), D-090.
         c["def"] = ex["def"]
@@ -251,9 +257,13 @@ def build_pools(ps, bval, pval, ppl, apps, sched, defense=None, bat_raw=None, pi
     if defense is not None:
         for r in defense.itertuples(index=False):
             ex = extra.setdefault((r.playerID, r.yearID), {})
-            ex["def"] = r.def_grades if isinstance(r.def_grades, dict) else {}
-            ex["fldRuns"] = float(r.fld_runs)
-    bio_cols = [c for c in ("birthCity", "birthState", "birthCountry", "height", "weight", "debut") if c in ppl.columns]
+            if isinstance(r.def_grades, dict):
+                ex["def"] = r.def_grades
+            if pd.notna(r.fld_runs):
+                ex["fldRuns"] = float(r.fld_runs)
+            if isinstance(getattr(r, "fld_lines", None), dict) and r.fld_lines:
+                ex["fld"] = r.fld_lines
+    bio_cols = [c for c in ("birthCity", "birthState", "birthCountry", "height", "weight", "debut", "hand_est") if c in ppl.columns]
     ps = ps.merge(ppl[["playerID", "nameFirst", "nameLast", "bats", "throws", "birthYear"] + bio_cols], on="playerID", how="left")
     ps["birthYear"] = pd.to_numeric(ps["birthYear"], errors="coerce")
     b = bval.drop_duplicates(["playerID", "yearID"]).set_index(["playerID", "yearID"]).to_dict("index")

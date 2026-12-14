@@ -32,8 +32,9 @@ toward the player's own seasons at the position within three years
 (weight 0.7^gap) and then toward league average with a constant k in
 exposure units, so a hot month at shortstop is not a Gold Glove.
 Grades: runs per 4,050 outs (150 games), on the 20-80 scale among
-qualified fielders at that position across all eras (2,000+ outs in the
-season), 50 = average, 10 points = one standard deviation.
+qualified fielders at that position (2,000+ outs in the season) from the
+same decade and the decades either side (D-137), 50 = average, 10 points =
+one standard deviation.
 """
 from __future__ import annotations
 
@@ -145,24 +146,55 @@ def defense_table(fld: pd.DataFrame, teams: pd.DataFrame) -> pd.DataFrame:
     ps["def_runs"] = ps["def_r150"] * ps["outs"] / PER  # season runs at the true-talent rate
 
     q = ps["outs"] >= QUALIFY_OUTS
+    dec = (ps["yearID"] // 10) * 10
     for col, name in [("def_r150", "defense"), ("range_r", "range"), ("hands_r", "hands"), ("arm_r", "arm")]:
         grade = pd.Series(np.nan, index=ps.index)
         for pos, g in ps.groupby("POS"):
-            ref = g.loc[q.loc[g.index], col]
             if pos == "C" and name == "range":
                 continue
             if pos in ("C", "1B", "2B", "3B", "SS") and name == "arm" and pos != "C":
                 continue
-            sd = float(ref.std()) if len(ref) > 30 else 0.0
-            if sd <= 1e-9:
-                continue
-            grade.loc[g.index] = 50 + 10 * (g[col] - float(ref.mean())) / sd
+            gq = g[q.loc[g.index]]
+            for d0 in sorted(dec.loc[g.index].unique()):
+                rows = g.index[dec.loc[g.index] == d0]
+                # Peers: qualified fielders at the position within a decade either side (D-137), widened
+                # until there are enough of them. Range and errors were far more spread out in the
+                # 1880s than now; one all-era scale put every modern glove near the middle.
+                for w in (10, 20, 30, 200):
+                    ref = gq.loc[(dec.loc[gq.index] - d0).abs() <= w, col]
+                    if len(ref) >= 60:
+                        break
+                sd = float(ref.std()) if len(ref) > 30 else 0.0
+                if sd <= 1e-9:
+                    continue
+                grade.loc[rows] = 50 + 10 * (g.loc[rows, col] - float(ref.mean())) / sd
         ps[f"rt_{name}"] = grade.clip(20, 80).round().astype("Int64")
     return ps
 
 
-def season_summary(d: pd.DataFrame, apps: pd.DataFrame) -> pd.DataFrame:
-    """Per player-season: total fielding runs, and grades at each position (outfield split by games in LF/CF/RF)."""
+def fielding_lines(fld: pd.DataFrame) -> pd.DataFrame:
+    """The real fielding line per player-season and position, summed over stints:
+    [G, PO, A, E, DP], plus [PB, SB, CS] for catchers when the season kept them."""
+    f = fld.copy()
+    for c in ["G", "PO", "A", "E", "DP", "PB", "SB", "CS"]:
+        f[c] = pd.to_numeric(f.get(c), errors="coerce")
+    g = f.groupby(["playerID", "yearID", "POS"])
+    s = g[["G", "PO", "A", "E", "DP"]].sum(min_count=1)
+    c = g[["PB", "SB", "CS"]].sum(min_count=1)
+    rows = {}
+    for (pid, yr, pos), r in s.iterrows():
+        line = [None if pd.isna(v) else int(v) for v in r.tolist()]
+        if pos == "C":
+            cr = c.loc[(pid, yr, pos)]
+            if cr.notna().any():
+                line += [None if pd.isna(v) else int(v) for v in cr.tolist()]
+        rows.setdefault((pid, int(yr)), {})[pos] = line
+    return pd.DataFrame([{"playerID": k[0], "yearID": k[1], "fld_lines": v} for k, v in rows.items()])
+
+
+def season_summary(d: pd.DataFrame, apps: pd.DataFrame, fld: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Per player-season: total fielding runs, grades at each position (outfield split by games in LF/CF/RF),
+    and, given the raw Fielding table, the real fielding lines."""
     tot = d.groupby(["playerID", "yearID"])["def_runs"].sum().rename("fld_runs").reset_index()
     a = apps.groupby(["playerID", "yearID"])[["G_lf", "G_cf", "G_rf"]].sum()
     rows = []
@@ -179,4 +211,8 @@ def season_summary(d: pd.DataFrame, apps: pd.DataFrame) -> pd.DataFrame:
             else:
                 grades[r.POS] = vals
         rows.append({"playerID": pid, "yearID": yr, "def_grades": grades})
-    return tot.merge(pd.DataFrame(rows), on=["playerID", "yearID"], how="left")
+    out = tot.merge(pd.DataFrame(rows), on=["playerID", "yearID"], how="left")
+    if fld is not None:
+        # Outer: a pitcher who played nowhere else has no rated position but still has a real line at P.
+        out = out.merge(fielding_lines(fld), on=["playerID", "yearID"], how="outer")
+    return out

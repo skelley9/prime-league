@@ -192,7 +192,7 @@ function Roster({ title, club: c, picked, onPick, onCard }: { title: string; clu
                 <tr key={k.id} className={picked.includes(k.id) ? "me" : ""}>
                   <td><input type="checkbox" aria-label={`Trade ${k.name}`} checked={picked.includes(k.id)} onChange={() => onPick(k.id)} style={{ width: 22, height: 22 }} /></td>
                   <td className="l">{posOf(k)}</td>
-                  <td className="name"><button style={{ all: "unset", cursor: "pointer" }} onClick={() => onCard(k)}><Hand bats={k.bats} throws={k.throws} role={posOf(k) === "P" ? "pit" : "bat"} />{short(k)}</button>{hurt ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }}>IL</span> : null}</td>
+                  <td className="name"><button style={{ all: "unset", cursor: "pointer" }} onClick={() => onCard(k)}><Hand est={k.handEst} bats={k.bats} throws={k.throws} role={posOf(k) === "P" ? "pit" : "bat"} />{short(k)}</button>{hurt ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }}>IL</span> : null}</td>
                   <td>{money(k.salary)}</td>
                 </tr>
               );
@@ -249,7 +249,7 @@ function Signings({ save, me, onCard, onDone }: { save: LeagueSave; me: ClubSave
               <tbody>
                 {list.map((c) => (
                   <tr key={c.id}>
-                    <td className="name"><button style={{ all: "unset", cursor: "pointer" }} onClick={() => onCard(c)}><Hand bats={c.bats} throws={c.throws} role={posOf(c) === "P" ? "pit" : "bat"} />{short(c)}</button></td>
+                    <td className="name"><button style={{ all: "unset", cursor: "pointer" }} onClick={() => onCard(c)}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={posOf(c) === "P" ? "pit" : "bat"} />{short(c)}</button></td>
                     <td>{posOf(c)}</td><td>{money(c.salary)}</td>
                     <td><button className="btn small go" onClick={() => onDone(sign(save, pool, me.id, c.id, sl.id), `Signed ${c.name}.`)}>Sign</button></td>
                   </tr>

@@ -21,6 +21,9 @@ Four kinds of evidence, written to <build>/audit.json and docs/DATA_AUDIT.md:
 6. Fielding. Every player-season-position in Lahman's fielding table has a
    fielding line whose games and chances equal the source, and grades put
    famous defenders where the record does.
+7. Ratings. Every 20-80 rating agrees with the real line it summarizes (rank
+   correlation gates), sits near 50 in every era, puts famous seasons where
+   any scout would, and every card has a hand and every fielder a line.
 
 Run: python3 -m etl.prime_etl.cli audit   (exit 1 if coverage, exactness or a
 benchmark fails; reconciliation is reported, not gated.)
@@ -351,8 +354,122 @@ DEF_ANCHORS = [
     ("Johnny Bench 1972 C arm", "benchjo01", 1972, "C", "rt_arm", ">=", 70),
     ("Roberto Clemente 1967 OF arm", "clemero01", 1967, "OF", "rt_arm", ">=", 60),
     ("Derek Jeter 2005 SS defense", "jeterde01", 2005, "SS", "rt_defense", "<=", 45),
+    ("Nolan Arenado 2015 3B defense", "arenano01", 2015, "3B", "rt_defense", ">=", 70),
+    ("Andrelton Simmons 2017 SS defense", "simmoan01", 2017, "SS", "rt_defense", ">=", 65),
+    ("Yadier Molina 2013 C arm", "molinya01", 2013, "C", "rt_arm", ">=", 65),
+    ("Kevin Kiermaier 2015 OF defense", "kiermke01", 2015, "OF", "rt_defense", ">=", 70),
     ("Mike Piazza 1997 C defense", "piazzmi01", 1997, "C", "rt_defense", "<=", 45),
 ]
+
+
+# Ratings anchors: famous seasons whose 20-80 ratings must land where any scout would put them.
+RATING_ANCHORS = [
+    # (label, card id, side, rating, op, threshold)
+    ("Ichiro Suzuki 2004 contact", "suzukic01-2004", "bat", "contact", ">=", 75),
+    ("Tony Gwynn 1994 contact", "gwynnto01-1994", "bat", "contact", ">=", 75),
+    ("Tony Gwynn 1994 avoid K", "gwynnto01-1994", "bat", "avoid_k", ">=", 75),
+    ("Babe Ruth 1927 power", "ruthba01-1927", "bat", "power", ">=", 75),
+    ("Barry Bonds 2004 eye", "bondsba01-2004", "bat", "eye", ">=", 75),
+    ("Rickey Henderson 1982 speed", "henderi01-1982", "bat", "speed", ">=", 75),
+    ("Vince Coleman 1985 speed", "colemvi01-1985", "bat", "speed", ">=", 75),
+    ("Dave Kingman 1979 contact", "kingmda01-1979", "bat", "contact", "<=", 45),
+    ("Adam Dunn 2012 avoid K", "dunnad01-2012", "bat", "avoid_k", "<=", 35),
+    ("Pedro Martinez 2000 stuff", "martipe02-2000", "pit", "stuff", ">=", 75),
+    ("Nolan Ryan 1973 stuff", "ryanno01-1973", "pit", "stuff", ">=", 75),
+    ("Nolan Ryan 1973 control", "ryanno01-1973", "pit", "control", "<=", 40),
+    ("Greg Maddux 1995 control", "maddugr01-1995", "pit", "control", ">=", 75),
+    ("Greg Maddux 1995 HR avoidance", "maddugr01-1995", "pit", "hr_avoid", ">=", 70),
+]
+# Rank correlation of each rating with the real season's rate against the same league baseline the
+# card uses (log of rate / league rate), among regulars. Ratings come from regressed true-talent
+# rates, so they agree with the raw line less than perfectly by design; the gate is the floor.
+RATING_GATES = {
+    "contact": 0.65, "power": 0.75, "eye": 0.85, "avoid_k": 0.85, "speed": 0.6,
+    "stuff": 0.85, "control": 0.85, "hr_avoid": 0.55, "contact_mgmt": 0.55,
+}
+
+
+# Seasons where Lahman's Appearances and Fielding tables disagree about a position played 5+ games
+# (e.g. Breton 1913: 2B x7 in Appearances, SS x7 in Fielding). Nothing real to show; listed, not gated.
+SOURCE_POSITION_DISAGREEMENTS = {"bragabo01-1943", "bresnro01-1909", "bretoji01-1913", "turnete01-1912"}
+
+
+def _rho(a: pd.Series, b: pd.Series) -> float:
+    ok = a.notna() & b.notna() & np.isfinite(b)
+    return round(float(a[ok].rank().corr(b[ok].rank())), 3)
+
+
+def ratings_audit(d: Path) -> dict:
+    """Each 20-80 rating against the real line it summarizes, its spread by era, famous anchors,
+    and how many cards carry estimated handedness or no fielding line."""
+    cards = json.loads((d / "season_pool.json").read_text())["cards"]
+    lr = lambda x, b: np.log(max(x, 1e-6) / max(b, 1e-6))  # noqa: E731
+    era = lambda y: next(lab for lo, lab in ((1993, "1993-"), (1969, "1969-92"), (1947, "1947-68"), (1920, "1920-46"), (1900, "1900-19"), (0, "-1899")) if y >= lo)  # noqa: E731
+    br, pr = [], []
+    for c in cards:
+        l, b = c.get("line"), c.get("bat")
+        if l and b and c.get("pa", 0) >= 300 and l.get("so") is not None:
+            pa, g, base = c["pa"], (lambda k: l.get(k) or 0), b["base"]
+            bip = max(g("ab") - g("so") - g("hr"), 1)
+            con = max(pa - g("so") - g("bb") - g("hbp"), 1)
+            bb = lambda r: r[1] + r[2]  # noqa: E731
+            hb = lambda r: (r[3] + r[4] + r[5]) / max(r[3] + r[4] + r[5] + r[7], 1e-9)  # noqa: E731
+            xb = lambda r: (r[4] + 2 * r[5] + 3 * r[6]) / max(1 - r[0] - r[1] - r[2], 1e-9)  # noqa: E731
+            br.append({"era": era(c["year"]), **{f"r_{k}": v for k, v in b["ratings"].items()},
+                       "contact": lr((g("h") - g("hr")) / bip, hb(base)), "power": lr((g("2b") + 2 * g("3b") + 3 * g("hr")) / con, xb(base)),
+                       "eye": lr((g("bb") + g("hbp")) / pa, bb(base)), "avoid_k": -lr(g("so") / pa, base[0]),
+                       "speed": (g("sb") + g("cs")) / pa})
+        l, p = c.get("pline"), c.get("pit")
+        if l and p and (l.get("bf") or 0) >= 400 and l.get("so") is not None:
+            bf, g, base = l["bf"], (lambda k: l.get(k) or 0), p["base"]
+            bip = max(bf - g("so") - g("bb") - g("hbp") - g("hr"), 1)
+            pr.append({"era": era(c["year"]), **{f"r_{k}": v for k, v in p["ratings"].items()},
+                       "stuff": lr(g("so") / bf, base[0]), "control": -lr((g("bb") + g("hbp")) / bf, base[1] + base[2]),
+                       "hr_avoid": -lr(g("hr") / bf, base[6]),
+                       "contact_mgmt": -lr((g("h") - g("hr")) / bip, (base[3] + base[4] + base[5]) / max(base[3] + base[4] + base[5] + base[7], 1e-9))})
+    B, P = pd.DataFrame(br), pd.DataFrame(pr)
+    corr = {}
+    for k in ["contact", "power", "eye", "avoid_k", "speed"]:
+        corr[k] = {"side": "batting", "n": int(len(B)), "rho": _rho(B[f"r_{k}"], B[k]), "gate": RATING_GATES[k]}
+    for k in ["stuff", "control", "hr_avoid", "contact_mgmt"]:
+        corr[k] = {"side": "pitching", "n": int(len(P)), "rho": _rho(P[f"r_{k}"], P[k]), "gate": RATING_GATES[k]}
+    spread = {}
+    for side, df, ks in (("batting", B, ["contact", "power", "eye", "avoid_k", "speed"]), ("pitching", P, ["stuff", "control", "hr_avoid", "contact_mgmt", "stamina"])):
+        for k in ks:
+            g = df.groupby("era")[f"r_{k}"]
+            spread[k] = {"side": side, "mean": {e: round(float(v), 1) for e, v in g.mean().items()},
+                         "sd": {e: round(float(v), 1) for e, v in g.std().items()}}
+    idx = {c["id"]: c for c in cards}
+    anchors = []
+    for label, cid, side, k, op, thr in RATING_ANCHORS:
+        c = idx.get(cid)
+        got = ((c or {}).get(side) or {}).get("ratings", {}).get(k)
+        ok = got is not None and (got >= thr if op == ">=" else got <= thr)
+        anchors.append({"label": label, "expected": f"{op} {thr}", "got": got, "ok": ok})
+    # Fielders: 5+ games at a position other than P or DH. A pitcher's one game in right field often has
+    # no row in Lahman's fielding table at all; those are counted, not gated.
+    fielders = [c for c in cards if sum(g for p, g in (c.get("posG") or {}).items() if p not in ("P", "DH")) >= 5]
+    cameos = [c for c in cards if c not in fielders and any(p not in ("P", "DH") for p in (c.get("posG") or {}))]
+    pitchers = [c for c in cards if (c.get("posG") or {}).get("P")]
+    of = {"LF": "OF", "CF": "OF", "RF": "OF"}
+    # A position he played with no line for it in the real record (outfield spots share Lahman's "OF" line).
+    # Gated at 5+ games there; a game or two at a second spot often has no row in the source at all.
+    gap = lambda c, n=5: any(g >= n and of.get(p, p) not in (c.get("fld") or {}) for p, g in (c.get("posG") or {}).items() if p != "DH")  # noqa: E731
+    hands = {
+        "cards": len(cards),
+        "no_bats": sum(1 for c in cards if c.get("bats") not in ("L", "R", "B")),
+        "no_throws": sum(1 for c in cards if c.get("throws") not in ("L", "R")),
+        "estimated": sum(1 for c in cards if c.get("handEst")),
+        "fielders": len(fielders),
+        "fielders_without_line": sum(1 for c in fielders if gap(c) and c["id"] not in SOURCE_POSITION_DISAGREEMENTS),
+        "source_disagreements": sorted(c["id"] for c in fielders if gap(c) and c["id"] in SOURCE_POSITION_DISAGREEMENTS),
+        "fielders_without_grade": sum(1 for c in fielders if not c.get("def")),
+        "cameos": len(cameos),
+        "cameos_without_line": sum(1 for c in cards if gap(c, 1) and not gap(c)),
+        "pitchers": len(pitchers),
+        "pitchers_with_line": sum(1 for c in pitchers if (c.get("fld") or {}).get("P")),
+    }
+    return {"correlations": corr, "spread": spread, "anchors": anchors, "hands": hands}
 
 
 def fielding_audit(d: Path, fld: pd.DataFrame) -> dict:
@@ -417,6 +534,7 @@ def audit(build: Path | None = None) -> int:
         "ballparks": ballparks(d, teams),
         "nel_parks": nel_parks(d, teams, bat_src),
         "fielding": fielding_audit(d, fld),
+        "ratings": ratings_audit(d),
     }
     (d / "audit.json").write_text(json.dumps(rep, indent=1, default=lambda o: None if isinstance(o, float) and np.isnan(o) else str(o)))
     md = render(rep)
@@ -471,6 +589,24 @@ def audit(build: Path | None = None) -> int:
     for a in fa["anchors"]:
         if not a["ok"]:
             fails.append(f"fielding anchor {a['label']}: expected {a['expected']}, got {a['got']}")
+    ra = rep["ratings"]
+    for k, v in ra["correlations"].items():
+        if v["rho"] < v["gate"]:
+            fails.append(f"rating {k}: rank correlation with the real line {v['rho']} < {v['gate']}")
+    for k, v in ra["spread"].items():
+        if k == "stamina":
+            continue
+        for e, m in v["mean"].items():
+            if abs(m - 50) > 3:
+                fails.append(f"rating {k}: era {e} mean {m} is more than 3 from 50")
+    for a in ra["anchors"]:
+        if not a["ok"]:
+            fails.append(f"rating anchor {a['label']}: expected {a['expected']}, got {a['got']}")
+    h = ra["hands"]
+    if h["no_bats"] or h["no_throws"]:
+        fails.append(f"cards without handedness: {h['no_bats']} bats, {h['no_throws']} throws")
+    if h["fielders_without_line"]:
+        fails.append(f"{h['fielders_without_line']} cards miss a fielding line at a position they played 5+ games")
     for f in fails:
         print("AUDIT FAIL:", f)
     print(f"audit {'failed' if fails else 'passed'}: {d.name} (report: docs/DATA_AUDIT.md)")
@@ -640,5 +776,41 @@ def render(rep: dict) -> str:
     ]
     for a in fa["anchors"]:
         L.append(f"| {a['label']} | {a['expected']} | {a['got']} | {'ok' if a['ok'] else 'FAIL'} |")
-    L += ["", "Spread of fielding runs per 150 games among regulars (SD): " + ", ".join(f"{k} {v}" for k, v in fa["runs_sd_per_150_by_pos"].items()) + ".", ""]
+    L += ["", "Spread of fielding runs per 150 games among regulars (SD): " + ", ".join(f"{k} {v}" for k, v in fa["runs_sd_per_150_by_pos"].items()) + ".",
+          "Grades compare a fielder with qualified fielders at his position in his decade and the decades either side (D-137).", ""]
+    ra = rep["ratings"]
+    h = ra["hands"]
+    L += [
+        "## Ratings",
+        "",
+        "Each 20-80 rating against the real season it summarizes: the rank correlation, among regulars (300+ PA,",
+        "400+ batters faced), between the rating and the real line's rate over the same league baseline the card",
+        "uses. Ratings are built from regressed true-talent rates, so a short or fluky season agrees less; the gate",
+        "is a floor, not a target. Speed is compared with steal attempts per PA (it also covers taking extra bases).",
+        "",
+        "| Rating | Side | Regulars | Rank corr. | Gate | |",
+        "|---|---|---:|---:|---:|---|",
+    ]
+    for k, v in ra["correlations"].items():
+        L.append(f"| {k} | {v['side']} | {v['n']:,} | {v['rho']} | {v['gate']} | {'ok' if v['rho'] >= v['gate'] else 'FAIL'} |")
+    eras = list(next(iter(ra["spread"].values()))["mean"].keys())
+    L += ["", "Mean (SD) of each rating among regulars by era. Every rating but stamina is relative to its own league,",
+          "so each era should sit near 50 (gate: within 3). Stamina is absolute (outs per outing), so it falls as",
+          "workloads fell.", "", "| Rating | " + " | ".join(eras) + " |", "|---|" + "---:|" * len(eras)]
+    for k, v in ra["spread"].items():
+        L.append(f"| {k} | " + " | ".join(f"{v['mean'][e]} ({v['sd'][e]})" for e in eras) + " |")
+    L += ["", "| Anchor | Expected | Rating | |", "|---|---:|---:|---|"]
+    for a in ra["anchors"]:
+        L.append(f"| {a['label']} | {a['expected']} | {a['got']} | {'ok' if a['ok'] else 'FAIL'} |")
+    L += [
+        "",
+        f"Handedness: {h['cards']:,} cards; {h['no_bats']} without bats, {h['no_throws']} without throws. "
+        f"{h['estimated']:,} cards carry a hand the record never had, estimated from position and era and marked \"~\" (D-136).",
+        f"Fielding: {h['fielders']:,} cards played 5+ games in the field; {h['fielders_without_line']} miss a line at a position they played 5+ games and "
+        f"{h['fielders_without_grade']} have no grade. {h['cameos']:,} more played fewer than 5 games in the field. "
+        f"{h['cameos_without_line']} cards have a game or a few at some position that the source's fielding table never recorded. {h['pitchers_with_line']:,} of "
+        f"{h['pitchers']:,} pitcher cards show their real fielding line at P.",
+        f"Known disagreements between the source's Appearances and Fielding tables (listed, not gated): {', '.join(h['source_disagreements']) or 'none'}.",
+        "",
+    ]
     return "\n".join(L)

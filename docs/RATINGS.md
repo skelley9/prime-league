@@ -53,16 +53,21 @@ Runs per event: range 0.30, error 0.50, outfield assist 0.45, caught stealing
 hitting cards: toward the player's own seasons at the position within three
 years (weight 0.7^gap), then toward league average, so a hot month at short is
 not a Gold Glove. The scale is set among qualified fielders (2,000+ outs) at
-each position across all eras: 50 = average, 10 points = one standard
-deviation. Lahman's main fielding table pools the outfield, so the OF grade
+each position in the same decade and the decades either side (D-137): 50 =
+average, 10 points = one standard deviation, so a grade means "how much
+better than the gloves of his time", like the batting ratings. (One all-era
+scale squeezed modern fielders, since range and errors spread far wider in
+the 1880s.) Every rating is checked against the real line on each build:
+see the Ratings section of `docs/DATA_AUDIT.md`. Lahman's main fielding table pools the outfield, so the OF grade
 is listed at each of LF, CF and RF where the player had games there
 (Appearances); a player is not graded at an outfield spot he never played.
 
 Spread among regulars (runs per 150 games, 1 SD): 2B 10.7, SS 10.6, OF 9.8,
-3B 7.2, 1B 4.5, C 3.5. Anchors checked on every build: Andruw Jones 1999 78,
-Keith Hernandez 1984 75, Willie Mays 1954 74, Bill Mazeroski 1966 73, Ozzie
-Smith 1980 71; arms: Pudge Rodriguez 1999 80, Johnny Bench 1972 80, Roberto
-Clemente 1967 68; Derek Jeter 2005 37, Mike Piazza 1997 33.
+3B 7.2, 1B 4.5, C 3.5. Anchors checked on every build: Andruw Jones 1999 79,
+Keith Hernandez 1984 76, Willie Mays 1954 73, Bill Mazeroski 1966 77, Ozzie
+Smith 1980 77, Nolan Arenado 2015 80, Kevin Kiermaier 2015 79, Andrelton
+Simmons 2017 70; arms: Pudge Rodriguez 1999 80, Johnny Bench 1972 76, Yadier
+Molina 2013 73, Roberto Clemente 1967 73; Derek Jeter 2005 38.
 
 Known limits: catcher steal data is partial for 1910-1959 (arm falls back to
 passed balls and is regressed harder), and innings are estimated from games
