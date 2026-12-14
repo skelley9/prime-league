@@ -157,7 +157,7 @@ export function NewLeague() {
           <h2 style={{ marginTop: 18 }}>Customize everything</h2>
           <p className="muted">{changedFrom(s, presetId).length ? `${changedFrom(s, presetId).length} changed from ${PRESETS.find((p) => p.id === presetId)?.name}.` : `Exactly ${PRESETS.find((p) => p.id === presetId)?.name}.`} Every setting has its help under it.</p>
           {SECTIONS.map((sec) => {
-            const fs = FIELDS.filter((f) => f.path.startsWith(`${sec.key}.`) && f.path !== "basics.name");
+            const fs = FIELDS.filter((f) => f.path.startsWith(`${sec.key}.`) && f.path !== "basics.name" && (!f.shownIf || f.shownIf(s)));
             const base = fromPreset(presetId, s.basics.name);
             const changed = fs.filter((f) => JSON.stringify((base as never)[sec.key]?.[f.path.split(".")[1]!]) !== JSON.stringify((s as never)[sec.key]?.[f.path.split(".")[1]!])).length;
             const isOpen = open === sec.key;

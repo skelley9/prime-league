@@ -29,7 +29,11 @@ export interface Field {
   more?: boolean;
   /** What it changes on the field, in a line ("In games: ..."). Only for settings that change play. */
   plays?: string;
+  /** Shown only when this holds (a setting that means nothing otherwise stays out of the way). */
+  shownIf?: (s: LeagueSettings) => boolean;
 }
+
+const softCap = (s: LeagueSettings) => s.economy.capType === "soft";
 
 export interface Section {
   key: keyof LeagueSettings;
@@ -113,24 +117,24 @@ export const FIELDS: Field[] = [
   // Money
   { path: "economy.cap", label: "Salary cap", help: "What a club may spend on its active roster. About $7.7M a player at the default 26.", kind: "money", min: 20, max: 1000, step: 5, unit: "$M" },
   {
-    path: "economy.capType", label: "Cap type", help: "Hard: no payroll may pass the cap. Soft: a club may go over, up to the apron, and pays luxury tax out of next season's cap.", kind: "choice", more: true,
+    path: "economy.capType", label: "Cap type", help: "Hard: no payroll may pass the cap, and that's the whole rule. Soft (for leagues that last several seasons): a club may go over, and pays for it next season.", kind: "choice", more: true,
     choices: [
-      { value: "hard", label: "Hard cap", help: "Every payroll stays at or under the cap. Simple and even." },
-      { value: "soft", label: "Soft cap", help: "Go over to keep a star, and pay for it: luxury tax off next season's cap, and while over you sign only minimum-salary players and can't take on salary in trades." },
+      { value: "hard", label: "Hard cap", help: "Every payroll stays at or under the cap. Release a player and his salary is off the books. Simple and even: the Standard game." },
+      { value: "soft", label: "Soft cap", help: "For leagues that run several seasons. Go over to keep a star and pay for it: luxury tax off next season's cap, and while over you sign only minimum-salary players. Opens the tax, apron, dead money and rollover settings." },
     ],
   },
-  { path: "economy.luxuryTax", label: "Luxury tax", help: "Soft cap only: $M taken off next season's cap for every $1M a payroll ends the season over the cap. 1.5 means $10M over costs $15M of next year's budget (at most a quarter of the cap).", kind: "number", min: 0, max: 3, step: 0.25, more: true },
-  { path: "economy.apron", label: "Apron", help: "Soft cap only: the furthest over the cap a payroll may go, as a share of the cap. 0.15 on a $200M cap stops at $230M. 0 = no limit.", kind: "share", min: 0, max: 1, step: 0.05, more: true },
+  { path: "economy.luxuryTax", label: "Luxury tax", help: "$M taken off next season's cap for every $1M a payroll ends the season over the cap. 1.5 means $10M over costs $15M of next year's budget (at most a quarter of the cap).", kind: "number", min: 0, max: 3, step: 0.25, more: true, shownIf: softCap },
+  { path: "economy.apron", label: "Apron", help: "The furthest over the cap a payroll may go, as a share of the cap. 0.15 on a $200M cap stops at $230M. 0 = no limit.", kind: "share", min: 0, max: 1, step: 0.05, more: true, shownIf: softCap },
   { path: "economy.floor", label: "Payroll floor", help: "Every club must spend at least this share of the cap by Opening Day, and no trade may drop it below. Stops a club from tanking on the cheap. 0 is off.", kind: "share", min: 0, max: 1, step: 0.05, more: true },
   {
-    path: "economy.deadMoney", label: "Dead money", help: "What a player released during the season still costs against the cap. Before Opening Day, a release always costs nothing.", kind: "choice", more: true,
+    path: "economy.deadMoney", label: "Dead money", help: "What a player released during the season still costs against the cap. Before Opening Day, a release always costs nothing.", kind: "choice", more: true, shownIf: softCap,
     choices: [
       { value: "prorated", label: "Rest of his salary", help: "His salary for the games left stays on the cap: cut a $20M star at the halfway mark and $10M stays. Like real contracts." },
       { value: "full", label: "All of it", help: "His whole salary stays on the cap for the season. In-season moves become big decisions." },
       { value: "none", label: "Nothing", help: "His salary comes off the books at once. Free swaps all year." },
     ],
   },
-  { path: "economy.rollover", label: "Rollover", help: "The share of a club's unspent cap room that carries into next season's cap, up to 10% of the cap. Spend now or bank it for a bigger build next year. 0 is off.", kind: "share", min: 0, max: 1, step: 0.25, more: true },
+  { path: "economy.rollover", label: "Rollover", help: "The share of a club's unspent cap room that carries into next season's cap, up to 10% of the cap. Spend now or bank it for a bigger build next year. 0 is off.", kind: "share", min: 0, max: 1, step: 0.25, more: true, shownIf: softCap },
   { path: "economy.minSalary", label: "Minimum salary", help: "The cheapest any card can cost.", kind: "money", min: 0, max: 5, step: 0.1, unit: "$M", more: true },
   {
     path: "economy.scale", label: "Price list", help: "How cards are priced.", kind: "choice",

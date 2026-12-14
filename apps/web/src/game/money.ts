@@ -9,22 +9,29 @@
  *   $1M over, taken out of next season's cap. While over, it signs only
  *   minimum-salary players and can't take on salary in a trade.
  * - Floor: every club spends at least this share of the league cap by Opening Day.
+ *
+ * A hard cap is just the cap (D-139): no tax, no apron, no dead money, no
+ * rollover, whatever the stored settings say. Those belong to the soft cap,
+ * for leagues that run several seasons (Dynasty). Standard stays one number.
  */
 import type { Card } from "@prime/draft";
 import type { LeagueSettings } from "@prime/league";
 import type { ClubSave, LeagueSave } from "./model.js";
 
 /** Settings older saves may lack (the 4 -> 5 save step fills them; these are belt and braces). */
-export const econ = (s: LeagueSettings) => ({
-  cap: s.economy.cap,
-  soft: s.economy.capType === "soft",
-  tax: s.economy.luxuryTax ?? 0,
-  apron: s.economy.apron ?? 0,
-  floor: s.economy.floor ?? 0,
-  dead: s.economy.deadMoney ?? "none",
-  rollover: s.economy.rollover ?? 0,
-  minSalary: s.economy.minSalary,
-});
+export const econ = (s: LeagueSettings) => {
+  const soft = s.economy.capType === "soft";
+  return {
+    cap: s.economy.cap,
+    soft,
+    tax: soft ? s.economy.luxuryTax ?? 0 : 0,
+    apron: soft ? s.economy.apron ?? 0 : 0,
+    floor: s.economy.floor ?? 0,
+    dead: soft ? s.economy.deadMoney ?? "none" : "none",
+    rollover: soft ? s.economy.rollover ?? 0 : 0,
+    minSalary: s.economy.minSalary,
+  };
+};
 
 /** Rollover can add at most this share of the league cap; tax can take at most this share away. */
 export const MAX_CARRY = 0.1;
@@ -60,10 +67,11 @@ export interface Books {
 
 export function books(s: LeagueSettings, club: Pick<ClubSave, "capAdj" | "dead" | "capBonus">, cards: Card[]): Books {
   const e = econ(s);
-  const bonus = club.capBonus ?? 0;
+  // A hard cap ignores any carry or dead money a save holds (D-139).
+  const bonus = e.soft ? club.capBonus ?? 0 : 0;
   const cap = r2(e.cap + bonus);
   const salaries = r2(cards.reduce((t, c) => t + c.salary, 0));
-  const cash = club.capAdj ?? 0, dead = club.dead ?? 0;
+  const cash = club.capAdj ?? 0, dead = e.soft ? club.dead ?? 0 : 0;
   const payroll = r2(salaries + cash + dead);
   const over = Math.max(0, payroll - cap);
   return {

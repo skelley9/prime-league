@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "@prime/draft";
-import { fromPreset, setPath, validate, type LeagueSettings } from "@prime/league";
-import { books, deadFor, nextBonus, signingProblem } from "../src/game/money.js";
+import { consequences, FIELDS, fromPreset, setPath, validate, type LeagueSettings } from "@prime/league";
+import { books, deadFor, econ, nextBonus, signingProblem } from "../src/game/money.js";
 import { migrate } from "../src/game/store.js";
 import type { LeagueSave } from "../src/game/model.js";
 
@@ -10,14 +10,29 @@ const roster = (...s: number[]) => s.map(card);
 const soft = (over: (s: LeagueSettings) => LeagueSettings = (s) => s) => over(setPath(fromPreset("standard", "Money"), "economy.capType", "soft"));
 
 describe("the cap as a game (D-138)", () => {
-  it("payroll counts salaries, trade cash and dead money against the club's own cap", () => {
+  it("Standard's hard cap is just the cap: no tax, apron, dead money or rollover (D-139)", () => {
     const s = fromPreset("standard", "Money");
+    expect(s.economy.capType).toBe("hard");
+    expect(econ(s)).toMatchObject({ tax: 0, apron: 0, dead: "none", rollover: 0 });
+    // Even soft-cap numbers stored on a hard-cap league do nothing.
+    const stored = setPath(setPath(s, "economy.deadMoney", "full"), "economy.rollover", 1);
+    expect(econ(stored)).toMatchObject({ dead: "none", rollover: 0 });
+    const b = books(s, { capAdj: 5, dead: 10, capBonus: -20 }, roster(100, 50));
+    expect(b).toMatchObject({ cap: 200, payroll: 155, room: 45, tax: 0, carry: 0, ceiling: 200 });
+    expect(nextBonus(s, books(s, {}, roster(100)))).toBe(0);
+    // The soft-cap settings stay out of a hard-cap league's settings screen.
+    const shown = FIELDS.filter((f) => f.path.startsWith("economy.") && (!f.shownIf || f.shownIf(s))).map((f) => f.path);
+    for (const p of ["economy.luxuryTax", "economy.apron", "economy.deadMoney", "economy.rollover"]) expect(shown).not.toContain(p);
+    expect(consequences(s).join(" ")).not.toMatch(/dead|luxury|rolls? over|carries/i);
+  });
+
+  it("soft cap: payroll counts salaries, trade cash and dead money against the club's own cap", () => {
+    const s = soft();
     const b = books(s, { capAdj: 5, dead: 10, capBonus: -20 }, roster(100, 50));
     expect(b.cap).toBe(180);
     expect(b.payroll).toBe(165);
     expect(b.room).toBe(15);
-    expect(b.tax).toBe(0); // a hard cap has no tax
-    expect(b.ceiling).toBe(180);
+    expect(b.ceiling).toBe(207);
   });
 
   it("soft cap: over the cap you owe tax, stop at the apron, and sign only minimum-salary players", () => {
@@ -49,8 +64,8 @@ describe("the cap as a game (D-138)", () => {
   });
 
   it("the floor and dead money", () => {
-    const s = setPath(fromPreset("standard", "Money"), "economy.floor", 0.6);
-    expect(books(s, {}, roster(100)).floor).toBe(120);
+    expect(books(setPath(fromPreset("standard", "Money"), "economy.floor", 0.6), {}, roster(100)).floor).toBe(120);
+    const s = soft((x) => setPath(x, "economy.deadMoney", "prorated"));
     const season = { clubs: ["a", "b"], next: 4, schedule: Array.from({ length: 10 }, (_, i) => ({ day: i, home: i % 2, away: 1 - (i % 2) })) };
     const save = { settings: s, phase: "season", season } as unknown as LeagueSave;
     expect(deadFor(save, "a", 20)).toBe(12); // 6 of 10 games left

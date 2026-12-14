@@ -76,9 +76,9 @@ export interface LeagueSettings {
     apron: number;
     /** Payroll floor as a share of the cap, checked on Opening Day and in trades (D-138). */
     floor: number;
-    /** A player released in season: what stays on the cap (D-138). */
+    /** Soft cap only: a player released in season, what stays on the cap (D-138, D-139). */
     deadMoney: DeadMoney;
-    /** Share of a club's unspent room that carries into next season's cap, up to 10% of the cap (D-138). */
+    /** Soft cap only: share of a club's unspent room that carries into next season's cap, up to 10% of the cap (D-138, D-139). */
     rollover: number;
     minSalary: number;
     scale: SalaryScale;
@@ -235,7 +235,7 @@ export const DEFAULTS: LeagueSettings = {
     mode: "season", yearFrom: 1871, yearTo: 2025, includeMlb: true, include19th: true, includeFederal: true, includeNegroLeagues: true,
     minCareerGames: 0, minSeasonAb: 50, minSeasonIp: 25, duplicates: "perClub", excluded: [],
   },
-  economy: { cap: 200, capType: "hard", luxuryTax: 1.5, apron: 0.15, floor: 0, deadMoney: "prorated", rollover: 0, minSalary: 0.5, scale: "sim", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true },
+  economy: { cap: 200, capType: "hard", luxuryTax: 1.5, apron: 0.15, floor: 0, deadMoney: "none", rollover: 0, minSalary: 0.5, scale: "sim", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true },
   roster: { active: 26, minPositionPlayers: 13, minPitchers: 6, maxPitchers: 13, coverPositions: true, minRealPa: 4800, minRealIp: 1200, rotation: 5, reserve: 0 },
   draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "", scouting: "stats" },
   season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },

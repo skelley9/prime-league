@@ -58,11 +58,11 @@ export const PRESETS: Preset[] = [
     id: "dynasty",
     name: "Dynasty",
     tagline: "A league that lasts for years.",
-    pitch: "Keep five players each spring; draft the rest again in a snake in reverse order of the standings, each player to one club. Kept players age into their next real season and kept salaries rise 10%. A soft cap: go over to keep a core together and pay luxury tax out of next year's budget, or bank half your unspent room. Awards, records and a Hall of Fame build a real history.",
+    pitch: "Keep five players each spring; draft the rest again in a snake in reverse order of the standings, each player to one club. Kept players age into their next real season and kept salaries rise 10%. A soft cap: go over to keep a core together and pay luxury tax out of next year's budget, or bank half your unspent room; a player cut in season leaves the rest of his salary on the books. Awards, records and a Hall of Fame build a real history.",
     length: "Seasons of about 8 weeks, forever",
     over: {
       dynasty: { on: true, keepers: 5, keeperRaise: 0.1, agingCards: true },
-      economy: { capType: "soft", luxuryTax: 1.5, apron: 0.15, floor: 0.6, rollover: 0.5 },
+      economy: { capType: "soft", luxuryTax: 1.5, apron: 0.15, floor: 0.6, deadMoney: "prorated", rollover: 0.5 },
       pool: { duplicates: "perLeague" },
       draft: { type: "snake", pickClock: 0, order: "reverseStandings" },
       roster: { reserve: 5 },
