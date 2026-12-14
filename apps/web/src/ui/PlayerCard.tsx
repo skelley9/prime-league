@@ -136,7 +136,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
               </table>
             </div>
           )}
-          <p className="help">In games, a club's defense comes from its fielders' grades at the positions they play: good gloves turn some hits into outs.{grades ? "" : " The 20-80 fielding grades show at the Scout's grades rung of this league's scouting."}</p>
+          <p className="help">In games, a club's defense comes from its fielders' grades at the positions they play: good gloves turn some hits into outs.{grades || !c.def || Object.keys(c.def).length === 0 ? "" : " The 20-80 fielding grades show at the Scout's grades rung of this league's scouting."}</p>
         </section>
       )}
       {career.length > 1 && (
