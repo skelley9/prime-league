@@ -129,7 +129,10 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
   const perPlayer = s.economy.cap / s.roster.active;
   if (perPlayer < 3) warn("economy.cap", `$${perPlayer.toFixed(1)}M a player is tight: expect one or two stars and a lot of bargain hunting.`);
   if (perPlayer > 25) warn("economy.cap", `$${perPlayer.toFixed(0)}M a player is loose: most clubs can afford most stars, so the draft order matters more than the budget.`);
-  if (s.economy.capType === "hard" && s.economy.luxuryTax > 0) info("economy.luxuryTax", "The luxury tax only applies with a soft cap.");
+  if (s.economy.capType === "soft" && !s.economy.luxuryTax && !s.economy.apron)
+    warn("economy.luxuryTax", "A soft cap with no luxury tax and no apron is no cap at all: the club that spends most wins.", { label: "Tax $1.50 per $1 over", set: [["economy.luxuryTax", 1.5]] });
+  if (s.economy.floor >= 0.95) warn("economy.floor", `A floor of ${Math.round(s.economy.floor * 100)}% leaves almost no room to build cheap: every club ends up spending the same.`);
+  if (s.economy.deadMoney === "full" && s.moves.freeAgency) info("economy.deadMoney", "With all of a released player's salary staying on the cap, expect few in-season releases.");
   if (s.economy.scale === "card") info("economy.scale", "Real-season prices failed the balance test (12 of 19 strategies in band); sim value passes (17 of 19).");
 
   // Roster.
@@ -227,6 +230,13 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   if (s.pool.duplicates === "perLeague") out.push(`${head}: ${drafted.toLocaleString("en-US")} of about ${pool.toLocaleString("en-US")} cards get drafted (${Math.max(1, Math.round((100 * drafted) / pool))}%).`);
   else out.push(`${head}, chosen from about ${pool.toLocaleString("en-US")} cards. The same player can be on several clubs.`);
   out.push(`The $${s.economy.cap}M cap is $${(s.economy.cap / s.roster.active).toFixed(1)}M a player on average. A 5-win star costs about $${(s.economy.curveA + s.economy.curveB * 5 + s.economy.curveC * 25).toFixed(0)}M.`);
+  if (s.economy.capType === "soft") {
+    const apron = s.economy.apron ? `, up to $${Math.round(s.economy.cap * (1 + s.economy.apron))}M` : "";
+    out.push(`Soft cap: a club may spend past $${s.economy.cap}M${apron}. Every $10M over costs $${(10 * s.economy.luxuryTax).toFixed(0)}M of next season's cap, and while over it signs only minimum-salary players.`);
+  }
+  if (s.economy.floor > 0) out.push(`Every club spends at least $${Math.round(s.economy.floor * s.economy.cap)}M by Opening Day.`);
+  if (s.moves.freeAgency && s.economy.deadMoney !== "none") out.push(s.economy.deadMoney === "full" ? "A player released in season keeps his whole salary on the cap." : "A player released in season keeps the rest of his salary on the cap: cut a $20M player halfway through and $10M stays.");
+  if (s.economy.rollover > 0) out.push(`${Math.round(s.economy.rollover * 100)}% of unspent cap room carries into next season (up to $${Math.round(0.1 * s.economy.cap)}M).`);
   if (s.roster.minRealPa || s.roster.minRealIp) out.push(`A legal club's real seasons add up to at least ${s.roster.minRealPa.toLocaleString("en-US")} plate appearances and ${s.roster.minRealIp.toLocaleString("en-US")} innings.`);
 
   // Draft length.

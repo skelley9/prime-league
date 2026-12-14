@@ -87,7 +87,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
             {c.age !== undefined && <> · age {c.age}</>}
           </div>
           <div className="row small" style={{ marginTop: 4 }}>
-            <span className="bt"><Hand bats={c.bats} throws={c.throws} role="bat" /><span>Bats {c.bats === "B" ? "both" : c.bats === "L" ? "left" : c.bats === "R" ? "right" : "?"}</span><Hand bats={c.bats} throws={c.throws} role="pit" /><span>Throws {c.throws === "L" ? "left" : c.throws === "R" ? "right" : "?"}</span></span>
+            <span className="bt"><Hand est={c.handEst} bats={c.bats} throws={c.throws} role="bat" /><span>Bats {c.bats === "B" ? "both" : c.bats === "L" ? "left" : c.bats === "R" ? "right" : "?"}</span><Hand est={c.handEst} bats={c.bats} throws={c.throws} role="pit" /><span>Throws {c.throws === "L" ? "left" : c.throws === "R" ? "right" : "?"}</span></span>
             <span className="tag">{c.pos}</span>
             {c.twoWay && <span className="tag">Two-way</span>}
             {pitcher && <span className="tag">{isStarter(c) ? "Starter" : "Reliever"}</span>}
@@ -122,11 +122,12 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
           {full && pp && <p className="small"><span className="label">Plays in a modern league like, per 9</span><span className="mono">{pp.k9.toFixed(1)} K · {pp.bb9.toFixed(1)} BB · {pp.hr9.toFixed(2)} HR</span></p>}
         </section>
       )}
-      {(games.length > 0 || c.fldRuns !== undefined) && (
+      {(games.length > 0 || c.fldRuns !== undefined || c.fld) && (
         <section>
           <h3>Fielding</h3>
           {games.length > 0 && <p className="small" style={{ margin: "4px 0" }}><span className="label">Games by position</span><span className="mono">{games.map(([p, g]) => `${p} ${g}`).join(" · ")}</span></p>}
-          {adjusted && c.fldRuns !== undefined && <p className="small" style={{ margin: "4px 0" }}><span className="label">Fielding runs</span><span className="mono">{c.fldRuns >= 0 ? "+" : ""}{c.fldRuns.toFixed(1)}</span> <span className="muted">above an average fielder, from the real season</span></p>}
+          {c.fld && <FieldingLine fld={c.fld} />}
+          {adjusted && c.fldRuns !== undefined && <p className="small" style={{ margin: "4px 0" }}><span className="label">Fielding runs</span><span className="mono">{c.fldRuns >= 0 ? "+" : ""}{c.fldRuns.toFixed(1)}</span> <span className="muted">above an average fielder at his positions, from plays made, errors, arm and double plays against his league</span></p>}
           {grades && c.def && Object.keys(c.def).length > 0 && (
             <div className="scroll">
               <table className="t" style={{ maxWidth: 420 }}>
@@ -135,7 +136,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
               </table>
             </div>
           )}
-          <p className="help">The engine doesn't use fielding yet: defense is still inside the pitchers' cards.</p>
+          <p className="help">In games, a club's defense comes from its fielders' grades at the positions they play: good gloves turn some hits into outs.{grades || !c.def || Object.keys(c.def).length === 0 ? "" : " The 20-80 fielding grades show at the Scout's grades rung of this league's scouting."}</p>
         </section>
       )}
       {career.length > 1 && (
@@ -159,6 +160,34 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         </section>
       )}
       <p className="help">The card plays as the real season regularized for sample size and era: a 40-PA hot streak plays like the hitter he was over his career, not like an all-time great.{grades ? " Ratings are 20-80; 50 is average." : ""} OPS+ and ERA+ compare him with his own league that season (100 is average).</p>
+    </div>
+  );
+}
+
+/** The real fielding line by position (D-136): putouts, assists, errors, double plays, fielding percentage, and plays per game; a catcher's passed balls and runners caught where kept. */
+function FieldingLine({ fld }: { fld: Record<string, (number | null)[]> }) {
+  const rows = Object.entries(fld).filter(([, l]) => (l[0] ?? 0) > 0).sort((a, b) => (b[1][0] ?? 0) - (a[1][0] ?? 0));
+  if (!rows.length) return null;
+  const catcher = rows.some(([p, l]) => p === "C" && l.length > 5);
+  const n = (v: number | null | undefined) => (v === null || v === undefined ? "–" : String(v));
+  return (
+    <div className="scroll">
+      <table className="t" style={{ maxWidth: 520 }}>
+        <thead><tr><th className="l">Pos</th><th>G</th><th>PO</th><th>A</th><th>E</th><th>DP</th><th title="Fielding percentage: (PO + A) / (PO + A + E)">Fld%</th><th title="Range factor: putouts and assists per game">RF/G</th>{catcher && <><th title="Passed balls">PB</th><th title="Stolen bases allowed">SB</th><th title="Runners caught stealing">CS</th><th title="Share of base stealers thrown out">CS%</th></>}</tr></thead>
+        <tbody>{rows.map(([p, l]) => {
+          const [g, po, a, e, dp, pb, sb, cs] = l;
+          const ch = (po ?? 0) + (a ?? 0) + (e ?? 0);
+          const c = p === "C" && l.length > 5;
+          return (
+            <tr key={p}>
+              <td className="l">{p}</td><td>{n(g)}</td><td>{n(po)}</td><td>{n(a)}</td><td>{n(e)}</td><td>{n(dp)}</td>
+              <td>{ch && po !== null && a !== null && e !== null ? (((po ?? 0) + (a ?? 0)) / ch).toFixed(3).replace(/^0/, "") : "–"}</td>
+              <td>{g && po !== null && a !== null ? (((po ?? 0) + (a ?? 0)) / g).toFixed(2) : "–"}</td>
+              {catcher && (c ? <><td>{n(pb)}</td><td>{n(sb)}</td><td>{n(cs)}</td><td>{sb != null && cs != null && sb + cs > 0 ? `${Math.round((100 * cs) / (sb + cs))}%` : "–"}</td></> : <><td /><td /><td /><td /></>)}
+            </tr>
+          );
+        })}</tbody>
+      </table>
     </div>
   );
 }

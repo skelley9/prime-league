@@ -12,6 +12,7 @@ import { runs, commissioner } from "../online/merge.js";
 import { canStart, cpuBuild, fillClub, setSlot, startSeason, updateClub, abbr as makeAbbr } from "../game/league.js";
 import { PENNANTS, type ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
+import { books } from "../game/money.js";
 import { clubCards, fits, legality, payroll, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere } from "../game/rules.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
@@ -51,9 +52,10 @@ export function Draft() {
   const [notes, setNotes] = useState<string[]>([]);
 
   const cards = clubCards(club, pool);
-  const pay = payroll(cards);
+  const bk = books(s, club, cards);
+  const pay = bk.payroll;
   const open = slots.filter((x) => !club.slots[x.id] || !pool.byId.has(club.slots[x.id]!));
-  const left = s.economy.cap - pay;
+  const left = bk.room;
   const pa = Math.round(cards.filter(isHitter).reduce((t, c) => t + pacePa(c), 0));
   const ip = Math.round(cards.filter(isPitcher).reduce((t, c) => t + paceOuts(c), 0) / 3);
   const checks = legality(save, idx, pool);
@@ -152,8 +154,8 @@ export function Draft() {
         </details>
       )}
       <div className="capbar" style={{ marginTop: 12 }} aria-label="Payroll and playing time">
-        <div><div className="k">Payroll</div><div className={`v ${pay > s.economy.cap ? "bad" : ""}`}>{money(pay)}</div><div className="s">of a {money(s.economy.cap)} {s.economy.capType} cap</div></div>
-        <div><div className="k">Left</div><div className={`v ${left < 0 ? "bad" : ""}`}>{money(Math.abs(left))}{left < 0 ? " over" : ""}</div><div className="s">{open.length ? `${money(Math.max(0, left) / open.length)} per open spot` : "Roster full"}</div></div>
+        <div><div className="k">Payroll</div><div className={`v ${pay > bk.cap ? "bad" : ""}`}>{money(pay)}</div><div className="s">of a {money(bk.cap)} {s.economy.capType} cap{bk.bonus ? ` (${bk.bonus > 0 ? "+" : ""}${money(bk.bonus)} from last season)` : ""}</div></div>
+        <div><div className="k">Left</div><div className={`v ${left < 0 ? "bad" : ""}`}>{money(Math.abs(left))}{left < 0 ? " over" : ""}</div><div className="s">{left < 0 && bk.tax > 0 ? `${money(bk.tax)} tax next season` : open.length ? `${money(Math.max(0, left) / open.length)} per open spot` : bk.floor > 0 && pay < bk.floor ? `${money(bk.floor - pay)} under the floor` : "Roster full"}</div></div>
         <div><div className="k">Roster</div><div className="v">{slots.length - open.length}/{slots.length}</div><div className="s">{open.length ? `${open.length} open` : "Every spot filled"}</div></div>
         {s.roster.minRealPa > 0 && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s keep"><span className="full">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</span><span className={`short ${pa < s.roster.minRealPa ? "bad" : ""}`}>{kfmt(pa)}/{kfmt(s.roster.minRealPa)}</span></div></div>}
         {s.roster.minRealIp > 0 && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s keep"><span className="full">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</span><span className={`short ${ip < s.roster.minRealIp ? "bad" : ""}`}>{kfmt(ip)}/{kfmt(s.roster.minRealIp)}</span></div></div>}
@@ -215,7 +217,7 @@ export function Draft() {
                       <div key={sl.id} className={`slot ${c ? "" : "empty"} ${sel === sl.id ? "sel" : ""}`}>
                         <span className="pos">{sl.label}</span>
                         <button className="who" onClick={() => (c ? setCard(c) : mine && setSel(sel === sl.id ? null : sl.id))} aria-label={c ? `${c.name}, ${sl.label}: open card` : `Open spot ${sl.label}${mine ? ": find a player" : ""}`}>
-                          {c ? <><b><Hand bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
+                          {c ? <><b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
                         </button>
                         <span className="end">
                           {c && <span className="price">{money(c.salary)}</span>}
@@ -302,10 +304,11 @@ export function Draft() {
     const fitsSel = selSlot && fits(c, selSlot);
     const opens = fitting(c).filter((x) => !club.slots[x.id]);
     const fulls = fitting(c).filter((x) => club.slots[x.id]);
-    const over = c.salary - (fitsSel && club.slots[selSlot!.id] ? pool.byId.get(club.slots[selSlot!.id]!)?.salary ?? 0 : 0) > left + 1e-9 && s.economy.capType === "hard";
+    const by = c.salary - (fitsSel && club.slots[selSlot!.id] ? pool.byId.get(club.slots[selSlot!.id]!)?.salary ?? 0 : 0) - left;
+    const over = by > 1e-9;
     return (
       <div className="stack" style={{ width: "100%" }}>
-        {over && <div className="note warn" style={{ margin: 0 }}>He'd put you {money(c.salary - left)} over the cap. You can still sign him and make room later.</div>}
+        {over && <div className="note warn" style={{ margin: 0 }}>He'd put you {money(by)} over the cap. {s.economy.capType === "soft" ? `A soft cap allows it${Number.isFinite(bk.ceiling) ? ` up to the ${money(bk.ceiling)} apron` : ""}; finish the season over and you owe ${money(by * s.economy.luxuryTax)} of luxury tax out of next season's cap.` : "You can still sign him and make room later."}</div>}
         <div className="row">
           {fitsSel && <button className="btn go" onClick={() => place(c, selSlot!.id)}>{club.slots[selSlot!.id] ? "Replace" : "Sign"} at {selSlot!.label}</button>}
           {opens.filter((x) => x.id !== sel).slice(0, 4).map((x) => <button key={x.id} className="btn" onClick={() => place(c, x.id)}>Sign at {x.label}</button>)}

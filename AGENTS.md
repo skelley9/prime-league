@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-135 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-138 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -159,7 +159,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   leads the title screen; the invite sheet shows every club's seat.
 - **Not built yet:** a true server job for scheduled sims (nothing plays while
   nobody has the league open; D-118 says what it needs), giving a club back
-  to the CPU on screen, AAA, a luxury tax, dynasty seasons.
+  to the CPU on screen, AAA, dynasty keepers. The cap rules (soft cap, luxury tax, apron, dead money, rollover, floor) are built (D-138).
 
 ## Priorities, in order
 

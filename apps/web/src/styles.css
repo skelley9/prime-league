@@ -596,3 +596,6 @@ ol.bigplays .neg{color:var(--seam)}
 .race .end.pick{fill:var(--ink);font-weight:800}
 .race .mark{fill:var(--amber);stroke:var(--ink);stroke-width:1.5}
 .racechips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+/* Estimated hands (D-136) */
+.hand.est{border-style:dashed}
+.hand.est.hL{background:color-mix(in srgb,var(--amber) 55%,var(--paper))}

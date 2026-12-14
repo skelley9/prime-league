@@ -212,7 +212,7 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
           {order.map((c, i) => (
             <li key={c.id}>
               <span className="n">{i + 1}</span>
-              <span className="who"><Hand bats={c.bats} />{c.name} <span className="muted">{posOf.get(c.id)}</span></span>
+              <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name} <span className="muted">{posOf.get(c.id)}</span></span>
               <span className="mono small">{r3(c.line?.obp)}/{r3(c.line?.slg)}</span>
               <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                 <button className="btn small icon" aria-label={`Move ${c.name} up`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
@@ -236,7 +236,7 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
                 return (
                   <tr key={l.slot}>
                     <td className="l">{l.pos}</td>
-                    <td className="l txt"><Hand bats={l.c.bats} />{l.c.name}</td>
+                    <td className="l txt"><Hand est={l.c.handEst} bats={l.c.bats} />{l.c.name}</td>
                     <td className="l txt">
                       <select aria-label={`${l.pos} against left-handers`} value={pair?.vsL ?? l.c.id} onChange={(e) => setPair(l.pos, l.c.id, e.target.value)} style={{ width: "auto", maxWidth: 220 }}>
                         {options.map((o) => <option key={o.id} value={o.id}>{o.id === l.c.id ? `Same (${o.name})` : `${o.name} (bats ${o.bats === "B" ? "S" : o.bats})`}</option>)}
@@ -265,7 +265,7 @@ function Order(p: { label: string; ids: string[]; cards: Map<string, Card>; extr
         return (
           <li key={id}>
             <span className="n">{i + 1}</span>
-            <span className="who"><Hand bats={c.bats} />{c.name}</span>
+            <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name}</span>
             <span className="mono small">{p.extra?.(c)}</span>
             <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
               <button className="btn small icon" aria-label={`Move ${c.name} up`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
@@ -344,7 +344,7 @@ function Rest({ lineup, plan, setPlan, save, club, fatigue }: { lineup: { slot: 
               const streak = save.season?.use[`${id}@${club.id}`]?.streak;
               return (
                 <tr key={l.slot}>
-                  <td className="l txt"><Hand bats={l.c.bats} />{l.c.name} <span className="muted">{l.pos}</span></td>
+                  <td className="l txt"><Hand est={l.c.handEst} bats={l.c.bats} />{l.c.name} <span className="muted">{l.pos}</span></td>
                   <td className="l">
                     <select aria-label={`Rest plan for ${l.c.name}`} value={n === undefined ? "" : String(n)} onChange={(e) => set(id, e.target.value === "" ? null : Number(e.target.value))} style={{ width: "auto" }}>
                       <option value="">Recommended ({def} in a row)</option>
@@ -376,7 +376,7 @@ function Pitching({ rotation, pen, plan, setPlan, swap }: {
           {rotation.map((r, i) => (
             <li key={r.slot}>
               <span className="n">{i + 1}</span>
-              <span className="who">{r.c ? <><Hand throws={r.c.throws} role="pit" />{r.c.name}</> : <span className="muted">Open</span>}</span>
+              <span className="who">{r.c ? <><Hand est={r.c.handEst} throws={r.c.throws} role="pit" />{r.c.name}</> : <span className="muted">Open</span>}</span>
               <span className="mono small">{r.c?.pline ? `${r.c.pline.era?.toFixed(2) ?? "–"} ERA · ${Math.round(r.c.ip ?? 0)} IP` : ""}</span>
               <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                 <button className="btn small icon" aria-label="Move up" onClick={() => swap(r.slot, rotation[i - 1]!.slot)} disabled={i === 0}>↑</button>
@@ -404,7 +404,7 @@ function Pitching({ rotation, pen, plan, setPlan, swap }: {
             <tbody>
               {pen.map((p, i) => (
                 <tr key={p.slot}>
-                  <td className="l txt"><Hand throws={p.c.throws} role="pit" />{p.c.name}</td>
+                  <td className="l txt"><Hand est={p.c.handEst} throws={p.c.throws} role="pit" />{p.c.name}</td>
                   <td>{p.c.pline?.era?.toFixed(2) ?? "–"}</td>
                   <td>{Math.round(p.c.ip ?? 0)}</td>
                   <td className="l">

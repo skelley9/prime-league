@@ -239,7 +239,7 @@ export function startSeason(save: LeagueSave, pool: Pool, data: GameData): Leagu
   const clubs = seasonClubs(save, pool, data);
   const season = createSeason({ clubs, settings: seasonSettings(save.settings), seed: save.seed });
   const clock = save.settings.season.advance === "scheduled" ? { start: Date.now(), done: 0, tz: new Date().getTimezoneOffset() } : undefined;
-  const started: LeagueSave = { ...save, phase: "season", season, clock, tx: [], done: [], clubs: save.clubs.map((c) => ({ ...c, capAdj: undefined })) };
+  const started: LeagueSave = { ...save, phase: "season", season, clock, tx: [], done: [], clubs: save.clubs.map((c) => ({ ...c, capAdj: undefined, dead: undefined })) };
   // No regular season (a series, D-112): straight to the playoffs.
   if (save.settings.season.games === 0) {
     const two = save.clubs.length === 2;

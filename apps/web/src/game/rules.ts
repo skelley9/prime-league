@@ -11,6 +11,7 @@ import type { LeagueContext } from "@prime/engine";
 import type { LeagueSettings } from "@prime/league";
 import type { Env, GameData } from "../data/load.js";
 import type { ClubSave, LeagueSave } from "./model.js";
+import { books } from "./money.js";
 
 export interface Environment {
   ctx: LeagueContext;
@@ -105,10 +106,13 @@ export function rosterShape(s: LeagueSettings, club?: Pick<ClubSave, "shape">): 
   return { bench: Math.max(0, s.roster.active - pitchers - r.lineup), rotation, bullpen: pitchers - rotation };
 }
 
-export function rosterRules(s: LeagueSettings, club?: Pick<ClubSave, "shape">, opts: { backupC?: boolean } = {}): RosterRules {
+export function rosterRules(s: LeagueSettings, club?: Pick<ClubSave, "shape" | "capAdj" | "dead" | "capBonus">, opts: { backupC?: boolean } = {}): RosterRules {
   const shape = rosterShape(s, club);
+  // What auto-fill may spend on salaries: the club's own cap (carry included) less trade cash and
+  // dead money. It never goes over on purpose, soft cap or hard (D-138): the tax is a person's call.
+  const b = books(s, club ?? {}, []);
   return {
-    dh: s.rules.dh, ...shape, backupC: opts.backupC ?? false, cap: s.economy.capType === "hard" ? s.economy.cap : s.economy.cap * 1.1, minSalary: s.economy.minSalary,
+    dh: s.rules.dh, ...shape, backupC: opts.backupC ?? false, cap: Math.max(0, b.cap - b.cash - b.dead), minSalary: s.economy.minSalary,
     salaryCurve: curveOf(s), minPa: s.roster.minRealPa, minOuts: s.roster.minRealIp * 3, usage: usageOf(s, club),
   };
 }
@@ -185,10 +189,19 @@ export function legality(save: LeagueSave, clubIdx: number, pool: Pool): Check[]
   const out: Check[] = [];
   const filled = slots.filter((sl) => club.slots[sl.id] && pool.byId.has(club.slots[sl.id]!)).length;
   out.push({ ok: filled === slots.length, hard: true, label: `Roster ${filled}/${slots.length}`, detail: filled === slots.length ? "Every spot is filled." : `${slots.length - filled} open spot${slots.length - filled === 1 ? "" : "s"}. Fill them yourself or let auto-fill finish the club.` });
-  // Cash sent or received in trades counts against the cap (D-114).
-  const pay = Math.round((payroll(cards) + (club.capAdj ?? 0)) * 100) / 100;
-  const capOk = s.economy.capType === "soft" || pay <= s.economy.cap + 1e-9;
-  out.push({ ok: capOk, hard: true, label: `Payroll $${pay.toFixed(1)}M of $${s.economy.cap}M`, detail: capOk ? `$${(s.economy.cap - pay).toFixed(1)}M left.` : `$${(pay - s.economy.cap).toFixed(1)}M over the cap. Swap a star for a bargain.` });
+  // Cash sent or received in trades and dead money count against the cap (D-114, D-138).
+  const b = books(s, club, cards);
+  const capOk = b.payroll <= b.ceiling + 1e-9;
+  const m = (x: number) => `$${x.toFixed(1)}M`;
+  const capDetail = !capOk
+    ? (s.economy.capType === "soft" ? `${m(b.payroll - b.ceiling)} past the ${m(b.ceiling)} apron, the most any payroll may be. Swap a star for a bargain.` : `${m(b.payroll - b.cap)} over the cap. Swap a star for a bargain.`)
+    : b.room >= 0 ? `${m(b.room)} left.` : `${m(-b.room)} over the cap: ${m(b.tax)} of luxury tax comes off next season's cap, and you can sign only minimum-salary players while over.`;
+  out.push({ ok: capOk, hard: true, label: `Payroll ${m(b.payroll)} of ${m(b.cap)}`, detail: capDetail });
+  if (b.floor > 0) {
+    const ok = b.payroll >= b.floor - 1e-9;
+    // Binding on people's clubs; CPU clubs spend to the cap anyway and never hold up Opening Day.
+    out.push({ ok, hard: club.human, label: `Floor ${m(b.floor)}`, detail: ok ? "Spending clears the payroll floor." : `${m(b.floor - b.payroll)} under the payroll floor. Upgrade a spot: a better player costs more.` });
+  }
   if (s.roster.minRealPa > 0) {
     const pa = Math.round(cards.filter(isHitter).reduce((t, c) => t + pacePa(c), 0));
     out.push({ ok: pa >= s.roster.minRealPa, hard: true, label: `Real PA ${pa.toLocaleString("en-US")} / ${s.roster.minRealPa.toLocaleString("en-US")}`, detail: pa >= s.roster.minRealPa ? "Enough real playing time to cover the season." : "Add everyday players: the hitters' real seasons don't add up to a full season yet." });

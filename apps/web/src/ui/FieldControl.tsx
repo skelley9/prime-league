@@ -12,7 +12,6 @@ export const NOT_YET: Record<string, Record<string, string>> = {
   "pool.mode": { career: "Career-average cards aren't built yet." },
 };
 const NOT_YET_FIELDS: Record<string, string> = {
-  "economy.luxuryTax": "Soft-cap taxes aren't built yet.",
   "roster.reserve": "Reserve (AAA) slots aren't built yet.",
   "dynasty.on": "Dynasty seasons come after the first full season ships.",
 };

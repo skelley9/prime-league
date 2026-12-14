@@ -8,6 +8,7 @@
  */
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { LeagueSave } from "../game/model.js";
+import { migrate } from "../game/store.js";
 import { inviteCode, mergeLeague } from "./merge.js";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 
@@ -101,7 +102,8 @@ export async function fetchLeague(id: string): Promise<LeagueSave> {
   const db = await sb();
   const { data, error } = await db.from("leagues").select("save,version,code,owner").eq("id", id).single();
   if (error) throw new Error(error.message);
-  return { ...(data.save as LeagueSave), online: { id, code: data.code, owner: data.owner, version: data.version } };
+  // An older client may have saved it: bring it forward like a local save (D-138).
+  return { ...migrate(data.save), online: { id, code: data.code, owner: data.owner, version: data.version } };
 }
 
 /**

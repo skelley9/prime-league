@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fromPreset, spreadHours, validate } from "@prime/league";
 import { due, nextSlot, slotsBetween } from "../src/game/clock.js";
-import type { LeagueSave } from "../src/game/model.js";
+import { SAVE_VERSION, type LeagueSave } from "../src/game/model.js";
 import { migrate } from "../src/game/store.js";
 
 const at = (y: number, m: number, d: number, h: number, min = 0) => new Date(y, m - 1, d, h, min).getTime();
@@ -62,7 +62,7 @@ describe("save migrations", () => {
     delete s.season!.advance;
     const old = { v: 1, id: "x", name: "Old", clubs: [], settings: s, news: [] };
     const m = migrate(old);
-    expect(m.v).toBe(4);
+    expect(m.v).toBe(SAVE_VERSION);
     expect(m.settings.roster.maxPitchers).toBe(0);
     expect(m.settings.draft.scouting).toBe("stats");
     expect(m.settings.season.advance).toBe("manual");
@@ -78,7 +78,7 @@ describe("save migrations", () => {
       { id: "c0", slots: { C: "a", "BN-C": "c2", BN1: "b1", BN3: "b3" } },
     ] };
     const m = migrate(old);
-    expect(m.v).toBe(4);
+    expect(m.v).toBe(SAVE_VERSION);
     expect(m.clubs[0]!.slots).toEqual({ C: "a", BN1: "c2", BN2: "b1", BN3: "b3" });
   });
 });

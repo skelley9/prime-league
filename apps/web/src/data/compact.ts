@@ -20,8 +20,8 @@ export interface PackedPool {
   format: typeof FORMAT;
   dataset: string;
   mode: "season" | "prime";
-  /** [person id, name, bats, throws, career games at a 162 pace x10, born, height in, weight lb, debut year]. */
-  persons: [string, string, string, string, number, string?, number?, number?, number?][];
+  /** [person id, name, bats, throws, career games at a 162 pace x10, born, height in, weight lb, debut year, estimated hands ("b"/"t"/"bt", D-136)]. */
+  persons: [string, string, string, string, number, string?, number?, number?, number?, string?][];
   /** League baselines, rates x 1e6. */
   bases: number[][];
   n: number;
@@ -54,7 +54,7 @@ export type WebCard = Card & { def?: DefGrades; fldRuns?: number };
 const COLS = [
   "person", "year", "pos", "lg", "age", "war", "batWar", "pitWar", "salary", "ovr", "twoWay", "g162", "stints", "posG", "pa", "outs",
   "line", "obp", "pline", "era", "fip", "batQ", "batBase", "speed", "sbAtt", "sbSucc", "batR", "pitQ", "pitBase", "startOuts", "reliefOuts", "bfPerOut", "pitR",
-  "def", "fldRuns", "team", "clubs",
+  "def", "fldRuns", "team", "clubs", "fld",
 ] as const;
 type Col = (typeof COLS)[number];
 
@@ -80,7 +80,8 @@ export function encodePool(cards: WebCard[], opts: { dataset: string; mode: "sea
       pi = persons.length;
       const b = c.bio ?? {};
       const row: PackedPool["persons"][number] = [c.person, c.name, c.bats, c.throws, q(c.careerG162, 10) ?? 0];
-      if (b.born || b.ht || b.wt || b.debut) row.push(b.born ?? "", b.ht ?? 0, b.wt ?? 0, b.debut ?? 0);
+      if (b.born || b.ht || b.wt || b.debut || c.handEst) row.push(b.born ?? "", b.ht ?? 0, b.wt ?? 0, b.debut ?? 0);
+      if (c.handEst) row.push(c.handEst);
       persons.push(row);
       personIdx.set(c.person, pi);
     }
@@ -103,6 +104,7 @@ export function encodePool(cards: WebCard[], opts: { dataset: string; mode: "sea
     put("fldRuns", q(c.fldRuns, 10));
     put("team", c.team && c.team !== c.stints[0]?.[0] ? c.team : null);
     put("clubs", c.clubs ?? null);
+    put("fld", c.fld ? Object.entries(c.fld).map(([p, l]) => [p, ...l]) : null);
   }
   // A column that is all null is left out.
   for (const k of COLS) if (cols[k].every((v) => v === null)) delete (cols as Partial<Record<Col, unknown[]>>)[k];
@@ -119,7 +121,7 @@ export function decodePool(p: PackedPool, personsFrom?: PackedPool["persons"]): 
   const out: WebCard[] = new Array(p.n);
   for (let i = 0; i < p.n; i++) {
     const v = (k: Col) => { const x = C[k][i]; return x === undefined ? null : x; };
-    const [person, name, bats, throws, cg, born, ht, wt, debut] = persons[v("person") as number]!;
+    const [person, name, bats, throws, cg, born, ht, wt, debut, handEst] = persons[v("person") as number]!;
     const year = v("year") as number;
     const lg = v("lg") as string;
     const stints = (v("stints") as (string | number)[][]).map(([t, g, l]) => [t as string, (l as string) ?? lg, g as number] as [string, string, number]);
@@ -132,6 +134,7 @@ export function decodePool(p: PackedPool, personsFrom?: PackedPool["persons"]): 
     };
     const set = <K extends keyof WebCard>(k: K, x: WebCard[K] | undefined) => { if (x !== undefined) c[k] = x; };
     set("age", (v("age") as number | null) ?? undefined);
+    if (handEst) c.handEst = handEst;
     if (born || ht || wt || debut) c.bio = { ...(born ? { born } : {}), ...(ht ? { ht } : {}), ...(wt ? { wt } : {}), ...(debut ? { debut } : {}) };
     set("batWar", uq(v("batWar"), 1000));
     set("pitWar", uq(v("pitWar"), 1000));
@@ -181,6 +184,8 @@ export function decodePool(p: PackedPool, personsFrom?: PackedPool["persons"]): 
     const def = v("def") as Num[][] | null;
     if (def) c.def = Object.fromEntries(def.map(([pp, ...g]) => [POS[pp!]!, g]));
     set("fldRuns", uq(v("fldRuns"), 10));
+    const fld = v("fld") as (string | number | null)[][] | null;
+    if (fld) c.fld = Object.fromEntries(fld.map(([pp, ...l]) => [pp as string, l as (number | null)[]]));
     c.team = (v("team") as string | null) ?? stints[0]?.[0];
     const clubs = v("clubs") as [number, string][] | null;
     if (clubs) c.clubs = clubs;

@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import DATASET_SCHEMA_VERSION, cards, contexts, fielding, load, packs, parks, pools, regularize, sources, value
+from . import DATASET_SCHEMA_VERSION, cards, contexts, fielding, hands, load, packs, parks, pools, regularize, sources, value
 from .contexts import OUTCOMES
 
 REPO = sources.REPO_ROOT
@@ -127,7 +127,7 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     sched = tg.groupby(["yearID", "lgID"]).median().rename("sched_g").reset_index()
     pos = value.primary_positions(apps)
     dtab = fielding.defense_table(fld, teams)
-    dsum = fielding.season_summary(dtab, apps)
+    dsum = fielding.season_summary(dtab, apps, fld)
     _log(f"fielding: {len(dtab)} player-season-positions", t0)
     bval = value.batter_value(bcards, ctx, lw, pos, sched)
     pval = value.pitcher_value(pcards, ctx, sched, pit, lw)
@@ -171,6 +171,9 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     ppl["chadwick_person"] = ppl["bbrefID"].map(ch["key_person"])
     ppl["chadwick_uuid"] = ppl["bbrefID"].map(ch["key_uuid"])
     ppl["wikidata"] = ppl["bbrefID"].map(ch["key_wikidata"])
+    # Hands never recorded: estimated from position and era, and marked (D-136).
+    ppl = hands.fill_hands(ppl, fld)
+    _log(f"hands estimated: bats {int(ppl.hand_est.str.contains('b').sum())}, throws {int(ppl.hand_est.str.contains('t').sum())}", t0)
 
     # Ballpark catalog (Lahman Parks keyed by Retrosheet park code) + games hosted.
     # Retrosheet's ballpark list is the authority for park codes; Lahman adds aliases (parks.catalog).
