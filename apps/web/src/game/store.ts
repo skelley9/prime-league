@@ -124,6 +124,16 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
       return { ...c, slots };
     }),
   }),
+  // 4 -> 5 (D-138): the cap as a game. An existing league keeps the rules it was
+  // playing: no dead money, no rollover, and a soft cap with no tax and no apron.
+  4: (s) => {
+    const st = s.settings as Record<string, Record<string, unknown>>;
+    const old = st.economy ?? {};
+    return {
+      ...s, v: 5,
+      settings: { ...st, economy: { ...old, luxuryTax: 0, apron: 0, deadMoney: "none", rollover: 0 } },
+    };
+  },
 };
 
 export function migrate(raw: unknown): LeagueSave {

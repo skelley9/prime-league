@@ -26,7 +26,8 @@ import { fieldPositions, isHitter, isPitcher, isStarter, type Card, type Pool, t
 import { table } from "@prime/season";
 import type { ClubSave, LeagueSave, Tx } from "./model.js";
 import { applyDepth, fillClub, touch, uid } from "./league.js";
-import { fits, legality, slotsFor } from "./rules.js";
+import { clubCards, fits, legality, slotsFor } from "./rules.js";
+import { books, deadFor, signingProblem } from "./money.js";
 
 type Trade = Extract<Tx, { kind: "trade" }>;
 const money = (x: number) => `$${x.toFixed(1)}M`;
@@ -186,6 +187,13 @@ export function applyTrade(save: LeagueSave, pool: Pool, t: TradeOffer): { save:
   clubs[ai] = { ...A, slots: ra.slots, capAdj: (A.capAdj ?? 0) + t.cash };
   clubs[bi] = { ...B, slots: rb.slots, capAdj: (B.capAdj ?? 0) - t.cash };
   const next: LeagueSave = { ...save, clubs };
+  // Soft cap (D-138): a club over the cap after the trade can't have taken on salary in it.
+  if (s.economy.capType === "soft") {
+    for (const i of [ai, bi]) {
+      const was = books(s, save.clubs[i]!, clubCards(save.clubs[i]!, pool)), now = books(s, clubs[i]!, clubCards(clubs[i]!, pool));
+      if (now.room < -1e-9 && now.payroll > was.payroll + 1e-9) return { error: `The ${clubs[i]!.name} would be over the cap and taking on ${money(now.payroll - was.payroll)} of salary. Over the cap, a trade must not add payroll.` };
+    }
+  }
   for (const [k, i] of [[0, ai], [1, bi]] as const) {
     const fresh = problems(next, i, pool).filter((p) => !before[k]!.includes(p));
     if (fresh.length) return { error: `It would leave the ${clubs[i]!.name} illegal: ${fresh[0]}` };
@@ -347,12 +355,7 @@ export function signProblem(save: LeagueSave, pool: Pool, club: string, cardId: 
   return weekProblem(save, club);
 }
 
-function cap(save: LeagueSave, i: number, pool: Pool): string | null {
-  const bad = legality(save, i, pool).find((x) => !x.ok && x.label.startsWith("Payroll"));
-  return bad ? bad.detail : null;
-}
-
-/** Release a player: his spot opens, his salary comes off the books. */
+/** Release a player: his spot opens; in season, dead money may stay on the cap (D-138). */
 export function release(save: LeagueSave, pool: Pool, club: string, cardId: string): { save: LeagueSave } | { error: string } {
   const w = signingWindow(save);
   if (!w.open) return { error: w.why };
@@ -409,20 +412,22 @@ function carryOut(save: LeagueSave, pool: Pool, t: Move): LeagueSave {
     const slots = Object.fromEntries(Object.entries(c.slots).filter(([, v]) => v !== t.card));
     if (Object.keys(slots).length === Object.keys(c.slots).length) return put(save, { ...t, note: "He had already left." });
     const clubs = [...save.clubs];
-    clubs[i] = { ...c, slots };
+    const owed = card ? deadFor(save, c.id, card.salary) : 0;
+    clubs[i] = { ...c, slots, ...(owed > 0 ? { dead: Math.round(((c.dead ?? 0) + owed) * 100) / 100 } : {}) };
     const wire = usesWaivers(save) ? " He goes on waivers for two game days." : "";
-    const next = afterRosterChange({ ...save, clubs, done: [...(save.done ?? []), t.id], news: [{ day: t.day, kind: "league" as const, clubs: [c.id], text: `The ${c.name} release ${who}.${wire}` }, ...save.news].slice(0, 300) }, pool, [c.id]);
+    const deadNote = owed > 0 ? ` ${money(owed)} of his salary stays on their cap.` : "";
+    const next = afterRosterChange({ ...save, clubs, done: [...(save.done ?? []), t.id], news: [{ day: t.day, kind: "league" as const, clubs: [c.id], text: `The ${c.name} release ${who}.${deadNote}${wire}` }, ...save.news].slice(0, 300) }, pool, [c.id]);
     return touch(next);
   }
   // A signing: check again (another copy may have filled the spot or signed him first).
   const sl = slotsFor(save.settings, c).find((x) => x.id === t.slot);
   const problem = !card ? "Not in this league's pool." : !sl ? "That spot no longer exists." : c.slots[t.slot] ? "That spot was filled meanwhile." : !fits(card, sl) ? `${card.name} can't play ${sl.label}.` : null;
   if (problem) return fail(save, t, problem);
+  const over = signingProblem(save.settings, books(save.settings, c, clubCards(c, pool)), card!);
+  if (over) return fail(save, t, over);
   const clubs = [...save.clubs];
   clubs[i] = { ...c, slots: { ...c.slots, [t.slot]: t.card } };
   const trial: LeagueSave = { ...save, clubs };
-  const over = cap(trial, i, pool);
-  if (over && save.settings.economy.capType === "hard") return fail(save, t, over);
   const verb = t.kind === "claim" ? "claim" : "sign";
   const signed = touch(afterRosterChange({ ...trial, done: [...(save.done ?? []), t.id], news: [{ day: t.day, kind: "league" as const, clubs: [c.id], text: `The ${c.name} ${verb} ${who}${t.kind === "claim" ? " off waivers" : ""}.` }, ...save.news].slice(0, 300) }, pool, [c.id]));
   return t.kind === "claim" ? put(signed, { ...t, status: "won" }) : signed;

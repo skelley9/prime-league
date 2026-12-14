@@ -13,6 +13,7 @@ import {
   signingWindow, tradeProblem, tradeWindow, usesWaivers, withdraw, type TradeOffer,
 } from "../game/moves.js";
 import { clubCards, fits, legality, payroll, slotsFor } from "../game/rules.js";
+import { books, deadFor, signingProblem } from "../game/money.js";
 import { Hand, Pennant, Sheet, money } from "../ui/kit.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 
@@ -27,6 +28,7 @@ export function Moves() {
   const mine = myClubs(save, uid);
   const [ci, setCi] = useState(() => (mine.find((x) => x.i === save.active) ?? mine[0])?.i ?? 0);
   const me = save.clubs[ci]!;
+  const myBooks = books(save.settings, me, clubCards(me, pool));
   const [card, setCard] = useState<Card | null>(null);
   const boss = commissioner(save, uid);
   const tw = tradeWindow(save), sw = signingWindow(save);
@@ -52,7 +54,7 @@ export function Moves() {
       <div className="spread">
         <div className="row">
           <Pennant color={me.color} abbr={me.abbr} logo={me.logo} />
-          <div><h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>Moves</h1><div className="muted small">{me.name} · payroll {money(payroll(clubCards(me, pool)) + (me.capAdj ?? 0))} of {money(s.economy.cap)}{me.capAdj ? ` (cash in trades ${me.capAdj > 0 ? "+" : ""}${money(me.capAdj)})` : ""}</div></div>
+          <div><h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>Moves</h1><div className="muted small">{me.name} · payroll {money(myBooks.payroll)} of {money(myBooks.cap)}{me.capAdj ? ` · cash in trades ${me.capAdj > 0 ? "+" : ""}${money(me.capAdj)}` : ""}{myBooks.dead ? ` · dead money ${money(myBooks.dead)}` : ""}{myBooks.tax > 0 ? ` · ${money(myBooks.tax)} luxury tax due next season` : ""}</div></div>
         </div>
         {mine.length > 1 && (
           <select aria-label="Your club" value={ci} onChange={(e) => setCi(Number(e.target.value))} style={{ width: "auto" }}>
@@ -136,7 +138,7 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
   const problem = them && (give.length || get.length) ? tradeProblem(save, pool, offer) : null;
   const view = them && !them.human ? cpuView(save, pool, offer) : null;
   const toggle = (list: string[], set: (x: string[]) => void, id: string) => set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  const after = (c: ClubSave, out: string[], inn: string[], dc: number) => payroll(clubCards(c, pool)) + (c.capAdj ?? 0) - out.reduce((t, id) => t + (pool.byId.get(id)?.salary ?? 0), 0) + inn.reduce((t, id) => t + (pool.byId.get(id)?.salary ?? 0), 0) + dc;
+  const after = (c: ClubSave, out: string[], inn: string[], dc: number) => books(s, c, clubCards(c, pool)).payroll - out.reduce((t, id) => t + (pool.byId.get(id)?.salary ?? 0), 0) + inn.reduce((t, id) => t + (pool.byId.get(id)?.salary ?? 0), 0) + dc;
   if (!others.length) return null;
   return (
     <section className="card stack" style={{ marginTop: 16 }}>
@@ -145,7 +147,7 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
           {others.map((c) => <option key={c.id} value={c.id}>{c.human ? "★ " : ""}{c.name}{c.human ? "" : " (CPU)"}</option>)}
         </select>
       </div>
-      <p className="help" style={{ margin: 0 }}>Tick the players each side sends. {them && !them.human ? "CPU clubs answer at once: they take a deal when they get more value back, by the sim's price." : "Your friend answers from their Moves page."} Both clubs must stay legal: under the cap, every spot fillable, the real playing-time minimums met.</p>
+      <p className="help" style={{ margin: 0 }}>Tick the players each side sends. {them && !them.human ? "CPU clubs answer at once: they take a deal when they get more value back, by the sim's price." : "Your friend answers from their Moves page."} Both clubs must stay legal: under the cap{s.economy.capType === "soft" ? " (or, over it, taking on no salary)" : ""}{s.economy.floor > 0 ? " and over the floor" : ""}, every spot fillable, the real playing-time minimums met.</p>
       <div className="trade2">
         <Roster title={`${me.abbr} send`} club={me} picked={give} onPick={(id) => toggle(give, setGive, id)} onCard={onCard} />
         {them && <Roster title={`${them.abbr} send`} club={them} picked={get} onPick={(id) => toggle(get, setGet, id)} onCard={onCard} />}
@@ -157,7 +159,7 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
       )}
       {them && (give.length > 0 || get.length > 0) && (
         <div className="muted small">
-          Payroll after: {me.abbr} {money(after(me, give, get, cash))} · {them.abbr} {money(after(them, get, give, -cash))} (cap {money(s.economy.cap)}).
+          Payroll after: {me.abbr} {money(after(me, give, get, cash))} · {them.abbr} {money(after(them, get, give, -cash))} (caps {money(books(s, me, clubCards(me, pool)).cap)} · {money(books(s, them, clubCards(them, pool)).cap)}).
           {view && (view.gets + 1e-9 >= view.wants ? ` The ${them.name} would take it.` : ` The ${them.name} want about ${money(view.wants - view.gets)} more in value.`)}
         </div>
       )}
@@ -213,25 +215,27 @@ function Signings({ save, me, onCard, onDone }: { save: LeagueSave; me: ClubSave
   const [slot, setSlot] = useState<string>(open[0]?.id ?? "");
   const [q, setQ] = useState("");
   const [drop, setDrop] = useState("");
-  const room = s.economy.cap - payroll(clubCards(me, pool)) - (me.capAdj ?? 0);
+  const bk = books(s, me, clubCards(me, pool));
+  const room = bk.room;
+  const dead = (c: Card) => deadFor(save, me.id, c.salary);
   const sl = spots.find((x) => x.id === slot && !me.slots[x.id]) ?? open[0];
   const fa = useMemo(() => (sl ? freeAgents(save, pool, me.id) : []), [save, pool, me.id, sl]);
   const list = useMemo(() => {
     if (!sl) return [];
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return fa.filter((c) => fits(c, sl) && (s.economy.capType === "soft" || c.salary <= room + 1e-9) && words.every((w) => `${c.name} ${c.year} ${c.team ?? ""}`.toLowerCase().includes(w)))
+    return fa.filter((c) => fits(c, sl) && !signingProblem(s, bk, c) && words.every((w) => `${c.name} ${c.year} ${c.team ?? ""}`.toLowerCase().includes(w)))
       .sort((a, b) => b.salary - a.salary).slice(0, 40);
-  }, [fa, sl, q, room, s.economy.capType]);
+  }, [fa, sl, q, bk, s]);
   const wire = onWaivers(save);
   const roster = clubCards(me, pool);
   return (
     <section className="card stack" style={{ marginTop: 16 }}>
       <div className="groupname" style={{ margin: 0 }}>Release and sign</div>
-      <p className="help" style={{ margin: 0 }}>Release a player to open his spot and take his salary off the books{usesWaivers(save) ? "; he goes on waivers for two game days, where the club with the worst record that claims him gets him" : ""}. Then sign any free agent who fits the spot and your cap room ({money(Math.max(0, room))}). A spot left open is filled by the CPU's pick before the next game.</p>
+      <p className="help" style={{ margin: 0 }}>Release a player to open his spot{s.economy.deadMoney === "full" ? ": his whole salary stays on your cap this season as dead money" : s.economy.deadMoney === "prorated" ? ": his salary for the games left stays on your cap as dead money" : " and take his salary off the books"}{usesWaivers(save) ? "; he goes on waivers for two game days, where the club with the worst record that claims him gets him" : ""}. Then sign any free agent who fits the spot and your cap room ({money(Math.max(0, room))}){s.economy.capType === "soft" ? "; over the cap, only minimum-salary players" : ""}. A spot left open is filled by the CPU's pick before the next game.</p>
       <div className="row">
         <select aria-label="Release" value={drop} onChange={(e) => setDrop(e.target.value)} style={{ width: "auto", maxWidth: 320 }}>
           <option value="">Release a player…</option>
-          {roster.map((c) => <option key={c.id} value={c.id}>{posOf(c)} · {short(c)} · {money(c.salary)}</option>)}
+          {roster.map((c) => <option key={c.id} value={c.id}>{posOf(c)} · {short(c)} · {money(c.salary)}{dead(c) > 0 ? ` (${money(dead(c))} dead)` : ""}</option>)}
         </select>
         <button className="btn" disabled={!drop} onClick={() => { onDone(release(save, pool, me.id, drop), "Released."); setDrop(""); }}>Release</button>
       </div>

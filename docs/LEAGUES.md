@@ -152,6 +152,29 @@ D-114; injuries (`rules.injuries`, off in Standard) in D-113.
 No preset runs a timed draft. A pick clock, a draft deadline or a lock date
 are options a commissioner can set (D-096).
 
+## The cap as a game (D-138)
+
+The cap is more than a spending limit. Every money rule is a league setting
+with help text, and the consequences panel says what it does before saving.
+
+| Rule | Setting | What it does |
+|---|---|---|
+| Hard cap | `economy.capType` = hard (Standard) | No payroll may pass the cap. |
+| Soft cap | `economy.capType` = soft (Dynasty) | A club may go over, up to the apron. While over, it signs only minimum-salary players and can't take on salary in a trade. |
+| Luxury tax | `economy.luxuryTax` (1.5) | $M off next season's cap per $1M a payroll ends the season over; at most a quarter of the cap. |
+| Apron | `economy.apron` (0.15) | The furthest over the cap a soft-cap payroll may go, as a share of the cap; 0 = no limit. |
+| Payroll floor | `economy.floor` (0; 0.6 in Dynasty) | People's clubs spend at least this share of the cap by Opening Day, and no trade may drop a club below it. CPU clubs spend to the cap anyway. |
+| Dead money | `economy.deadMoney` (prorated) | A player released in season: the rest of his salary (prorated), all of it (full), or none stays on the cap this season. Releases before Opening Day are always free. |
+| Rollover | `economy.rollover` (0; 0.5 in Dynasty) | This share of unspent room carries into next season's cap, up to 10% of the cap. |
+
+A club's books (`apps/web/src/game/money.ts`): its cap is the league cap plus
+the carry from last season (rollover in, tax out). Its payroll is salaries,
+plus cash sent in trades, plus dead money. Trade cash and dead money belong to
+one season; "Start season N" closes the books and sets each club's new carry,
+with a news line for every taxpayer. Auto-fill never spends past a club's own
+cap, so the tax is always a person's choice. Saves from before D-138 keep the
+rules they were played under (no tax, no apron, no dead money, no rollover).
+
 ## Standard and the classic open-league format
 
 Standard follows the format long-time sim players know from WhatIfSports'

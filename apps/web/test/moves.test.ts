@@ -9,7 +9,8 @@ import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { cpuBuild, newLeague, simPostAll, simulate, startSeason } from "../src/game/league.js";
 import { answer, cpuView, freeAgents, propose, release, settle, sign, tradeProblem } from "../src/game/moves.js";
-import { environment, isLegal, leaguePool, slotsFor } from "../src/game/rules.js";
+import { clubCards, environment, fits, isLegal, leaguePool, slotsFor } from "../src/game/rules.js";
+import { books } from "../src/game/money.js";
 import { mergeLeague } from "../src/online/merge.js";
 import type { LeagueSave } from "../src/game/model.js";
 
@@ -95,6 +96,33 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     expect(later.season!.next).toBeGreaterThan(after.season!.next);
   });
 
+  it("dead money: a player released in season leaves the rest of his salary on the cap (D-138)", () => {
+    const { save, pool } = setup();
+    const me = save.clubs[0]!;
+    const out = Object.values(me.slots).map((id) => pool.byId.get(id)!).sort((a, b) => b.salary - a.salary)[0]!;
+    const ci = save.season!.clubs.indexOf(me.id);
+    const games = save.season!.schedule.filter((g) => g.home === ci || g.away === ci);
+    const played = save.season!.schedule.slice(0, save.season!.next).filter((g) => g.home === ci || g.away === ci).length;
+    expect(played).toBeGreaterThan(0);
+    const r = release(save, pool, me.id, out.id) as { save: LeagueSave };
+    const dead = r.save.clubs[0]!.dead!;
+    expect(dead).toBeCloseTo(out.salary * (1 - played / games.length), 1);
+    expect(r.save.news[0]!.text).toMatch(/of his salary stays on their cap/);
+    // The dead money is payroll: a free agent who costs more than the room left is refused, and one who fits signs.
+    const room = books(r.save.settings, r.save.clubs[0]!, clubCards(r.save.clubs[0]!, pool)).room;
+    const slot = Object.entries(me.slots).find(([, id]) => id === out.id)![0];
+    const sl = slotsFor(save.settings, me).find((x) => x.id === slot)!;
+    const fa = freeAgents(r.save, pool, me.id).filter((c) => fits(c, sl));
+    const dear = fa.find((c) => c.salary > room + 1);
+    if (dear) {
+      const no = sign(r.save, pool, me.id, dear.id, slot);
+      expect("error" in no && no.error).toMatch(/over the cap/);
+    }
+    const ok = fa.find((c) => c.salary <= room);
+    if (ok) expect("save" in sign(r.save, pool, me.id, ok.id, slot)).toBe(true);
+    expect(dear ?? ok).toBeDefined();
+  });
+
   it("one person's two clubs can't trade with each other unless the league allows it", () => {
     const { save, pool } = setup((s) => setPath(s, "basics.multiClub", true));
     const a = save.clubs[0]!, b = save.clubs[1]!;
@@ -111,7 +139,8 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
   });
 
   it("release and sign: the spot opens, a free agent fills it, the cap holds", () => {
-    const { save, pool } = setup();
+    // The mechanics, with a released salary coming straight off the books (dead money is tested below).
+    const { save, pool } = setup((s) => setPath(s, "economy.deadMoney", "none"));
     const me = save.clubs[0]!;
     const slot = slotsFor(save.settings, me).find((x) => x.group === "bench")!;
     const out = me.slots[slot.id]!;

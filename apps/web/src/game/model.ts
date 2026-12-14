@@ -10,7 +10,7 @@ import type { ManagerPlan, SeasonState } from "@prime/season";
 import type { BullpenRole, ManagerSettings } from "@prime/engine";
 import type { SeasonRecord } from "./history.js";
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export type ParkChoice =
   | { kind: "neutral" }
@@ -104,6 +104,10 @@ export interface ClubSave {
   uid?: string;
   /** Cash sent or received in trades this season ($M): added to payroll against the cap (D-114). */
   capAdj?: number;
+  /** Dead money this season ($M): what's still owed to players released in season (D-138). */
+  dead?: number;
+  /** This season's cap change carried from last season ($M): rollover in, luxury tax out (D-138). */
+  capBonus?: number;
 }
 
 /**

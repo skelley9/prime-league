@@ -11,6 +11,10 @@ import { analyze, type Analytics } from "./analytics.js";
 import { awards, type Award } from "./stats.js";
 import type { ClubLogo, LeagueSave } from "./model.js";
 import { inductions, playerLines, type PlayerSeasonLine } from "./hall.js";
+import { books, nextBonus } from "./money.js";
+import { clubCards } from "./rules.js";
+
+const fmtM = (x: number) => `$${x.toFixed(1)}M`;
 
 export interface ClubLine {
   club: string; name: string; abbr: string; manager: string; human: boolean; color: number; logo?: ClubLogo;
@@ -124,7 +128,18 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
   const n = (save.seasonNo ?? 1) + 1;
   const base = save.seed.split("#")[0]!;
   const champ = rec.champion ? save.clubs.find((c) => c.id === rec.champion)?.name : undefined;
-  const clubs = save.clubs.map((c) => (opts.rebuildCpu && !c.human ? { ...c, slots: {} } : c));
+  // The books close (D-138): luxury tax and rollover set each club's cap for the new season;
+  // trade cash and dead money belong to the season that ended.
+  const money: string[] = [];
+  const clubs = save.clubs.map((c) => {
+    const b = books(save.settings, c, clubCards(c, pool));
+    const bonus = nextBonus(save.settings, b);
+    if (b.tax > 0) money.push(`The ${c.name} owe ${fmtM(b.tax)} of luxury tax: their cap next season is ${fmtM(b.leagueCap + bonus)}.`);
+    else if (bonus > 0) money.push(`The ${c.name} roll ${fmtM(bonus)} of unspent room into next season.`);
+    const kept = { ...c, capAdj: undefined, dead: undefined, capBonus: bonus || undefined };
+    return opts.rebuildCpu && !c.human ? { ...kept, slots: {} } : kept;
+  });
+  const moneyNews = money.map((text) => ({ day: 0, kind: "league" as const, clubs: [], text }));
   const { season: _s, post: _p, clock: _c, ...rest } = save;
   const history = [...(save.history ?? []), rec];
   const inducted = inductions(save, history);
@@ -132,7 +147,7 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
   return {
     ...rest, clubs, phase: "build", seasonNo: n, seed: `${base}#${n}`, history, updated: Date.now(),
     ...(inducted.length ? { hall: [...(save.hall ?? []), ...inducted] } : {}),
-    news: [{ day: 0, kind: "league" as const, clubs: [], text: `Season ${n} of ${save.name} is open for building${champ ? `. The ${champ} are the champions to beat` : ""}.` }, ...hallNews, ...save.news].slice(0, 300),
+    news: [{ day: 0, kind: "league" as const, clubs: [], text: `Season ${n} of ${save.name} is open for building${champ ? `. The ${champ} are the champions to beat` : ""}.` }, ...moneyNews, ...hallNews, ...save.news].slice(0, 300),
   };
 }
 
