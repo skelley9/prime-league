@@ -5,6 +5,7 @@
 import type { Scouting } from "@prime/league";
 import { ScoutLadder } from "./ScoutLadder.js";
 import { useEffect, useState } from "react";
+import { useSteady } from "./kit.js";
 import { getPath, type Field, type LeagueSettings } from "@prime/league";
 
 /** Settings the app can't play yet, said plainly instead of hidden. */
@@ -19,12 +20,13 @@ export const notYet = (path: string) => NOT_YET_FIELDS[path];
 
 function NumberInput({ f, value, onChange }: { f: Field; value: number; onChange: (v: number) => void }) {
   const [text, setText] = useState(String(value));
+  const st = useSteady<HTMLInputElement>();
   useEffect(() => setText(String(value)), [value]);
   const step = f.step ?? (f.kind === "int" ? 1 : f.kind === "share" ? 0.05 : 0.1);
   const show = f.kind === "share" && (f.max ?? 1) <= 2 ? `${Math.round(value * 100)}%` : `${f.kind === "money" ? "$" : ""}${value}${f.unit && f.unit !== "$M" ? ` ${f.unit}` : f.unit === "$M" ? "M" : ""}`;
   return (
-    <div className="sl">
-      <input type="range" min={f.min ?? 0} max={f.max ?? 100} step={step} value={value} aria-label={f.label} onChange={(e) => onChange(Number(e.target.value))} />
+    <div className="sl num">
+      <input ref={st.ref} type="range" min={f.min ?? 0} max={f.max ?? 100} step={step} value={value} aria-label={f.label} onChange={(e) => { st.hold(); onChange(Number(e.target.value)); }} />
       <input type="number" inputMode="decimal" aria-label={`${f.label} value`} value={text} step={step} min={f.min} max={f.max}
         onChange={(e) => { setText(e.target.value); const v = Number(e.target.value); if (e.target.value !== "" && Number.isFinite(v)) onChange(v); }} style={{ minHeight: 40, padding: "4px 6px" }} />
       <span className="help" style={{ gridColumn: "1/-1", marginTop: 0 }}>{show}</span>

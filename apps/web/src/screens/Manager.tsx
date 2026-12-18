@@ -12,7 +12,7 @@ import { runs } from "../online/merge.js";
 import { applyDepth, swapSlots, updateClub } from "../game/league.js";
 import type { ClubSave, LeagueSave } from "../game/model.js";
 import { slotsFor } from "../game/rules.js";
-import { Hand, Pennant, Seg } from "../ui/kit.js";
+import { Hand, Pennant, Seg, useSteady } from "../ui/kit.js";
 
 type Plan = NonNullable<ClubSave["plan"]>;
 type Tactics = ClubSave["tactics"];
@@ -114,10 +114,11 @@ function Section(p: { title: string; auto?: boolean; onReset?: () => void; child
 
 function Dial(p: { label: string; help: string; value: number; min?: number; max?: number; step?: number; words?: (v: number) => string; onChange: (v: number) => void }) {
   const min = p.min ?? 0, max = p.max ?? 2, step = p.step ?? 0.1;
+  const st = useSteady<HTMLInputElement>();
   return (
     <div className="sl">
       <span className="label">{p.label}</span>
-      <input type="range" min={min} max={max} step={step} value={p.value} onChange={(e) => p.onChange(Number(e.target.value))} aria-label={p.label} />
+      <input ref={st.ref} type="range" min={min} max={max} step={step} value={p.value} onChange={(e) => { st.hold(); p.onChange(Number(e.target.value)); }} aria-label={p.label} />
       <output>{(p.words ?? level)(p.value)}</output>
       <span className="help" style={{ gridColumn: "1/-1", marginTop: 0 }}>{p.help}</span>
     </div>
