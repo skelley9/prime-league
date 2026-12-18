@@ -5,10 +5,10 @@
  */
 import { ScoutLadder } from "../ui/ScoutLadder.js";
 import { useMemo, useState } from "react";
-import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card } from "@prime/draft";
+import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card, type Filters } from "@prime/draft";
 import { useGame } from "../App.js";
 import { runs, commissioner } from "../online/merge.js";
-import { canStart, cpuBuild, fillClub, setSlot, startSeason, updateClub } from "../game/league.js";
+import { canStart, cpuBuild, fillClub, fillSplit, setSlot, startSeason, updateClub } from "../game/league.js";
 import type { ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
@@ -16,12 +16,28 @@ import { clubCards, fits, legality, payroll, reshape, rosterShape, shapeRange, s
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { ClubSeats, seats } from "../ui/ClubSeats.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
-import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Stepper, money } from "../ui/kit.js";
+import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Slider, Stepper, money } from "../ui/kit.js";
 import { SCOUTING } from "@prime/league";
 
 const r3 = (x?: number) => (x === undefined ? "–" : x.toFixed(3).replace(/^0/, ""));
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
 const WILD = [{ value: 0.15, label: "By the book" }, { value: 0.4, label: "Some flair" }, { value: 0.85, label: "Wild" }];
+/** Styles that steer hitters, and styles that steer pitchers (D-151). */
+const PITCHING_ONLY = new Set(["ace", "pen", "gas", "control"]), HITTING_ONLY = new Set(["power", "speed", "obp", "contact"]);
+const BAT_STYLES = STYLES.filter((x) => !PITCHING_ONLY.has(x.id));
+const PIT_STYLES = STYLES.filter((x) => !HITTING_ONLY.has(x.id));
+const ERAS: { id: string; label: string; filters: Filters }[] = [
+  { id: "any", label: "Any era", filters: {} },
+  { id: "19c", label: "1871-1900: the 19th century", filters: { yearMin: 1871, yearMax: 1900 } },
+  { id: "dead", label: "1901-1919: dead ball", filters: { yearMin: 1901, yearMax: 1919 } },
+  { id: "live", label: "1920-1941: the live ball", filters: { yearMin: 1920, yearMax: 1941 } },
+  { id: "war", label: "1942-1960: war and integration", filters: { yearMin: 1942, yearMax: 1960 } },
+  { id: "exp", label: "1961-1976: expansion", filters: { yearMin: 1961, yearMax: 1976 } },
+  { id: "turf", label: "1977-1993: turf and speed", filters: { yearMin: 1977, yearMax: 1993 } },
+  { id: "bats", label: "1994-2005: big bats", filters: { yearMin: 1994, yearMax: 2005 } },
+  { id: "now", label: "2006 to now: modern", filters: { yearMin: 2006 } },
+  { id: "negro", label: "Negro Leagues only", filters: { family: ["negro"] } },
+];
 
 export function line(c: Card): string {
   if (isPitcher(c) && (c.pos === "P") && c.pline) return `${c.pline.era?.toFixed(2) ?? "–"} ERA · ${Math.round(c.ip ?? 0)} IP · ${c.pline.so ?? 0} K`;
@@ -45,6 +61,13 @@ export function Draft() {
   const [card, setCard] = useState<Card | null>(null);
   const [style, setStyle] = useState(club.style);
   const [wild, setWild] = useState(0.4);
+  const [what, setWhat] = useState<"all" | "bat" | "pit">("all");
+  const [split, setSplit] = useState(false);
+  const [batStyle, setBatStyle] = useState(BAT_STYLES.some((x) => x.id === club.style) ? club.style : "balanced");
+  const [pitStyle, setPitStyle] = useState("balanced");
+  const [batShare, setBatShare] = useState(58);
+  const [eraPick, setEraPick] = useState("any");
+  const [maxPrice, setMaxPrice] = useState(0);
   const [ask, setAsk] = useState<null | "clear" | "start">(null);
   const [notes, setNotes] = useState<string[]>([]);
 
@@ -90,11 +113,21 @@ export function Draft() {
     const nextOpen = slots.find((x) => x.id !== slotId && !next.clubs[idx]!.slots[x.id]);
     setSel(nextOpen?.id ?? null);
   };
+  const isBatSlot = (id: string) => { const gr = slots.find((x) => x.id === id)?.group; return gr === "lineup" || gr === "bench"; };
+  const openBat = open.filter((x) => isBatSlot(x.id)), openPit = open.filter((x) => !isBatSlot(x.id));
+  const target = what === "bat" ? openBat : what === "pit" ? openPit : open;
   const fill = () => {
-    const r = fillClub(save, idx, pool, data.teams, { styles: [{ id: style }], wildness: wild, fill: open.map((x) => x.id), seed: `${save.seed}:${club.id}:${Date.now()}` });
-    commit(updateClub(save, idx, { slots: r.club.slots, style }));
+    const era = ERAS.find((e) => e.id === eraPick)!;
+    const filters = { ...era.filters, ...(maxPrice ? { salaryMax: maxPrice } : {}) };
+    const seed = `${save.seed}:${club.id}:${Date.now()}`;
+    const ids = target.map((x) => x.id);
+    const r = split
+      ? fillSplit(save, idx, pool, data.teams, { fill: ids, bat: batStyle, pit: pitStyle, batShare: what === "all" ? batShare / 100 : undefined, wildness: wild, filters, seed })
+      : fillClub(save, idx, pool, data.teams, { styles: [{ id: style }], wildness: wild, fill: ids, filters, seed });
+    commit(updateClub(save, idx, { slots: r.club.slots, style: split ? batStyle : style }));
     setNotes(r.notes);
-    g.toast(open.length ? `Filled ${open.length} spot${open.length === 1 ? "" : "s"} in the ${styleById(style).name} style.` : "Nothing open to fill.");
+    const how = split ? `${styleById(batStyle).name} bats and ${styleById(pitStyle).name} arms` : `the ${styleById(style).name} style`;
+    g.toast(ids.length ? `Filled ${ids.length} spot${ids.length === 1 ? "" : "s"} with ${how}.` : "Nothing open to fill there.");
   };
   const start = () => {
     if (humanProblems.length || !boss) return;
@@ -225,17 +258,34 @@ export function Draft() {
           {mine && (
             <div className="card flat" style={{ marginBottom: 12 }}>
               <div className="spread"><b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Auto-fill</b><span className="help" style={{ margin: 0 }}>Fills only the open spots. Your picks stay.</span></div>
-              <div className="row" style={{ marginTop: 8 }}>
-                <select aria-label="Style" value={style} onChange={(e) => setStyle(e.target.value)} style={{ flex: "1 1 160px", width: "auto" }}>
-                  {STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}
-                </select>
-                <Seg label="Wildness" value={wild} onChange={setWild} options={WILD} />
+              <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+                <Seg label="What to fill" value={what} onChange={setWhat} options={[{ value: "all", label: `Every open spot (${open.length})` }, { value: "bat", label: `Hitters (${openBat.length})` }, { value: "pit", label: `Pitchers (${openPit.length})` }]} />
+                <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />A different style for hitters and pitchers</label>
+                {!split ? (
+                  <>
+                    <select aria-label="Style" value={style} onChange={(e) => setStyle(e.target.value)}>
+                      {STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}
+                    </select>
+                    <p className="help" style={{ margin: 0 }}>{styleById(style).help}</p>
+                  </>
+                ) : (
+                  <>
+                    {what !== "pit" && <div><label className="label" htmlFor="af-bat">Hitting style</label><select id="af-bat" value={batStyle} onChange={(e) => setBatStyle(e.target.value)}>{BAT_STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}</select><p className="help" style={{ margin: "4px 0 0" }}>{styleById(batStyle).help}</p></div>}
+                    {what !== "bat" && <div><label className="label" htmlFor="af-pit">Pitching style</label><select id="af-pit" value={pitStyle} onChange={(e) => setPitStyle(e.target.value)}>{PIT_STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}</select><p className="help" style={{ margin: "4px 0 0" }}>{styleById(pitStyle).help}</p></div>}
+                    {what === "all" && openBat.length > 0 && openPit.length > 0 && <Slider label="Money for hitters" unit="%" value={batShare} min={30} max={80} step={2} onChange={setBatShare} fmt={(v) => `${v}% bats · ${100 - v}% arms`} help={`Of the ${money(Math.max(0, left))} left. The pitchers get the rest, plus anything the hitters leave unspent.`} />}
+                  </>
+                )}
+                <div className="row">
+                  <div style={{ flex: "1 1 150px" }}><label className="label" htmlFor="af-era">Only from</label><select id="af-era" value={eraPick} onChange={(e) => setEraPick(e.target.value)}>{ERAS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></div>
+                  <div style={{ flex: "1 1 120px" }}><label className="label" htmlFor="af-max">Most for one player</label><select id="af-max" value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))}>{[0, 30, 20, 12, 6].map((v) => <option key={v} value={v}>{v ? `$${v}M` : "No limit"}</option>)}</select></div>
+                </div>
+                <div><span className="label">Surprise</span><Seg label="Wildness" value={wild} onChange={setWild} options={WILD} /></div>
               </div>
-              <p className="help">{styleById(style).help}</p>
-              <div className="row">
-                <button className="btn go" onClick={fill} disabled={!open.length}>Fill {open.length || ""} open spot{open.length === 1 ? "" : "s"}</button>
+              <div className="row" style={{ marginTop: 8 }}>
+                <button className="btn go" onClick={fill} disabled={!target.length}>Fill {target.length || ""} {what === "bat" ? "hitting " : what === "pit" ? "pitching " : "open "}spot{target.length === 1 ? "" : "s"}</button>
                 <button className="btn warn" onClick={() => setAsk("clear")} disabled={!cards.length}>Clear roster</button>
               </div>
+              <p className="help" style={{ margin: "6px 0 0" }}>Fill as often as you like: each fill is a fresh roll among sensible picks. If an era or price limit can't fill a spot, it goes outside it and says so.</p>
               {notes.length > 0 && <ul className="help" style={{ margin: "8px 0 0", paddingLeft: 18 }}>{notes.slice(0, 4).map((n) => <li key={n}>{n}</li>)}</ul>}
             </div>
           )}

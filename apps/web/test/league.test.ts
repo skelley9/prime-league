@@ -8,7 +8,7 @@ import { loadParkCatalog } from "@prime/parks/node";
 import { table } from "@prime/season";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
-import { canStart, cpuBuild, fillClub, newLeague, setSlot, simPostAll, simulate, startSeason } from "../src/game/league.js";
+import { canStart, cpuBuild, fillClub, fillSplit, newLeague, setSlot, simPostAll, simulate, startSeason } from "../src/game/league.js";
 import { analyze, races } from "../src/game/analytics.js";
 import { awards } from "../src/game/stats.js";
 import { nextSeason, recordBook } from "../src/game/history.js";
@@ -26,6 +26,34 @@ function gameData(): GameData {
 
 describe.skipIf(!dir)("a Standard league on one device, start to champion", () => {
   const data = dir ? gameData() : (null as unknown as GameData);
+
+  it("auto-fills hitters and pitchers in their own styles, with the money split and an era (D-151)", () => {
+    const settings = fromPreset("standard", "Split");
+    const save = newLeague({ settings, presetId: "standard", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "t-split" });
+    const env = environment(settings, data.envs);
+    const pool = leaguePool(data.season, settings, env, data.teams, data.spread);
+    const i = save.clubs.findIndex((c) => c.human);
+    const slots = slotsFor(settings, save.clubs[i]);
+    const bat = new Set(slots.filter((x) => x.group === "lineup" || x.group === "bench").map((x) => x.id));
+    const spend = (club: typeof save.clubs[number], side: boolean) => Object.entries(club.slots).filter(([k]) => bat.has(k) === side).reduce((t, [, id]) => t + pool.byId.get(id)!.salary, 0);
+    const lean = fillSplit(save, i, pool, data.teams, { fill: slots.map((x) => x.id), bat: "power", pit: "ace", batShare: 0.75, seed: "a" }).club;
+    const arms = fillSplit(save, i, pool, data.teams, { fill: slots.map((x) => x.id), bat: "power", pit: "ace", batShare: 0.35, seed: "a" }).club;
+    expect(Object.keys(lean.slots)).toHaveLength(slots.length);
+    for (const b of [0.35, 0.58, 0.75]) {
+      const c = fillSplit(save, i, pool, data.teams, { fill: slots.map((x) => x.id), bat: "balanced", pit: "balanced", batShare: b, seed: "z" }).club;
+      expect(Math.abs(spend(c, true) / (spend(c, true) + spend(c, false)) - b)).toBeLessThan(0.04);
+    }
+    expect(spend(lean, true) / (spend(lean, true) + spend(lean, false))).toBeGreaterThan(spend(arms, true) / (spend(arms, true) + spend(arms, false)) + 0.15);
+    const total = (c: typeof lean) => spend(c, true) + spend(c, false);
+    expect(total(lean)).toBeLessThanOrEqual(settings.economy.cap + 1e-6);
+    // Hitters only: the pitching spots stay open.
+    const only = fillSplit(save, i, pool, data.teams, { fill: [...bat], bat: "speed", pit: "gas", seed: "b" }).club;
+    expect(Object.keys(only.slots).every((k) => bat.has(k))).toBe(true);
+    // An era keeps to its years where it can.
+    const dead = fillClub(save, i, pool, data.teams, { fill: slots.map((x) => x.id), filters: { yearMin: 1901, yearMax: 1919 }, seed: "c" }).club;
+    const years = Object.values(dead.slots).map((id) => pool.byId.get(id)!.year);
+    expect(years.filter((y) => y >= 1901 && y <= 1919).length / years.length).toBeGreaterThan(0.85);
+  });
 
   it("creates, builds, plays and crowns a champion; rivals may share a player", () => {
     const settings = fromPreset("standard", "Test League");
