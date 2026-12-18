@@ -404,7 +404,7 @@ table.t td.txt{font-family:var(--read);text-align:left;white-space:nowrap}
 .order li{display:grid;grid-template-columns:32px 1fr auto auto;align-items:center;gap:8px;border:2px solid var(--ink);background:var(--paper);padding:2px 6px 2px 0;min-height:48px}
 .order .n{font:400 18px var(--vt);background:var(--board);color:var(--amber);align-self:stretch;display:flex;align-items:center;justify-content:center}
 .order .who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:520px){.order li{grid-template-columns:28px 1fr auto}.order li .mono{display:none}}
+@media (max-width:520px){.order li{grid-template-columns:28px minmax(0,1fr) auto;row-gap:0}.order li .n{grid-row:1/span 2;align-self:stretch}.order li .mono{grid-column:2;grid-row:2;font-size:12px}.order li .mono:empty{display:none}.order li > :last-child{grid-column:3;grid-row:1/span 2}}
 fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:.6}
 
 /* --- Online: join, invite, account (D-106) --- */
