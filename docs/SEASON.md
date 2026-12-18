@@ -56,6 +56,11 @@ The answer has three parts. Each fixes a different half of the problem.
    with an MVP-level rate is priced near the minimum, as a pinch hitter. An
    everyday regular keeps his full price.
 
+   Relievers are priced for how the season uses them (D-159): the daily
+   manager gives the best arms more outs and the late, close innings, so a
+   reliever's runs against average count twice (`RELIEF_LEVERAGE`, measured
+   with `bench/price-audit.ts`).
+
 The 30-PA card is still useful, as a pinch hitter or a platoon bat for a week.
 He just isn't a free MVP, and he isn't worthless either.
 
