@@ -169,4 +169,12 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   starters beat their price by about 0.4 wins, low-strikeout ones fall 0.3
   short; not the calibration, team defense, lineup-based pricing or the
   strikeout's run value (all measured, D-159). Next: the manager's hooks and
-  fatigue for strikeout pitchers; Lefty and Speed trail.
+  fatigue for strikeout pitchers; Lefty and Speed trail. The bench also
+  splits each style's leftover WPA by part (per club-season, bat / SP / RP /
+  bench) next to its lineup's glove runs: Lefty is short everywhere
+  (-3.3 / -4.2 / -2.8) with a -15-run glove, but left-handed pitchers as a
+  group are on price (SP +0.01, RP +0.06) and Power (-27) and Ace (-32 glove
+  runs) pitchers beat their price, so neither hand nor defense explains it;
+  next to check is how opponents' platoons treat an all-lefty staff. Gas's
+  relievers are +7.0 (high-strikeout relievers, see above). Batter WPA leaves
+  out baserunning and defense, so Speed's -5.8 on bats is mostly that.
