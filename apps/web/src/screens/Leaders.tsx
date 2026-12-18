@@ -344,7 +344,10 @@ function Races({ a, who, onOpen, done }: { a: Analytics; who: Who; onOpen: (c?: 
               {r.rows.map((x, i) => (
                 <li key={x.id} onClick={() => onOpen(card(x.id))}>
                   <span className="rk">{i + 1}</span>
-                  <span><b>{who(x.id, card(x.id))}</b><br /><span className="muted small">{x.line}</span></span>
+                  <span><b>{who(x.id, card(x.id))}</b><br /><span className="muted small">{x.line}</span>
+                    {x.team && <><br /><span className="small race-team">{x.team}</span></>}
+                    {x.parts && <span className="race-parts">{x.parts.map((p, k) => <span key={p.label} className={k && p.value < 0 ? "neg" : ""}>{k ? (p.value >= 0 ? "+" : "−") : ""}{Math.abs(p.value).toFixed(1)} {p.label}</span>)}</span>}
+                  </span>
                   <span className="sc">{x.scoreLabel}</span>
                 </li>
               ))}

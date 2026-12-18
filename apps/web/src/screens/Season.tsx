@@ -17,6 +17,8 @@ import { nextSeason, seasonRecord } from "../game/history.js";
 import { RecapButton } from "../ui/Recap.js";
 import { claimClub, commissioner, myClubs, openClubs, runs } from "../online/merge.js";
 import { loadProfile } from "../game/profile.js";
+import { AwardsNight, Champions, seen } from "../ui/Ceremony.js";
+import { Trophy, trophyFor } from "../ui/Trophy.js";
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
 
@@ -28,6 +30,15 @@ export function Season() {
   const save = g.league!, pool = g.pool!, data = g.data!;
   const [busy, setBusy] = useState<string | null>(null);
   const [box, setBox] = useState<StoredGame | null>(null);
+  // Pomp (D-143): Awards Night once the regular season ends, the celebration once the title is won.
+  const [show, setShow] = useState<"awards" | "title" | null>(null);
+  const nextShow = (): "awards" | "title" | null => {
+    const s = live.current.save;
+    if ((s.phase === "post" || s.phase === "done") && s.settings.season.games > 0 && !seen(s, "awards")) return "awards";
+    if (s.phase === "done" && s.post?.champion !== undefined && !seen(s, "title")) return "title";
+    return null;
+  };
+  useEffect(() => { setShow(nextShow()); }, [save.phase, save.id, save.seasonNo]); // eslint-disable-line react-hooks/exhaustive-deps
   // Online, the commissioner's device plays the days (D-106); everyone else follows along live.
   const boss = commissioner(save, g.account?.id);
   const name = useMemo(() => nameOf(pool), [pool]);
@@ -179,7 +190,7 @@ export function Season() {
       </div>
       {busy && <div className="board" role="status" style={{ marginTop: 10 }}><span className="px">{busy}…</span><div className="meter" style={{ marginTop: 8 }}><i style={{ position: "absolute", inset: 0, width: `${(played / Math.max(1, total)) * 100}%`, background: "var(--amber)" }} /></div></div>}
       {boss && (save.phase === "season" || save.phase === "post") && <Calendar save={save} busy={!!busy} lastDay={lastDay} day={day} />}
-      {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div>{save.phase === "done" && g.pool && <div style={{ marginTop: 10 }}><RecapButton save={save} rec={() => seasonRecord(save, g.pool!)} mine={save.clubs.find((c) => runs(save, c, g.account?.id))?.id} /></div>}</div>}
+      {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><Trophy kind="cup" size={72} /><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div><div className="row" style={{ justifyContent: "center", marginTop: 8 }}><button className="btn small" onClick={() => setShow("title")}>Relive the title</button>{save.settings.season.games > 0 && <button className="btn small" onClick={() => setShow("awards")}>Awards night</button>}</div>{save.phase === "done" && g.pool && <div style={{ marginTop: 10 }}><RecapButton save={save} rec={() => seasonRecord(save, g.pool!)} mine={save.clubs.find((c) => runs(save, c, g.account?.id))?.id} /></div>}</div>}
       {save.phase === "done" && (boss ? <NextSeason save={save} /> : <p className="muted">The commissioner starts the next season.</p>)}
 
       <div className="hub">
@@ -240,6 +251,8 @@ export function Season() {
         </div>
       </div>
       {box && <Sheet title="Box score" onClose={() => setBox(null)} wide><BoxScore game={box} save={save} name={name} /></Sheet>}
+      {show === "awards" && <AwardsNight save={save} pool={pool} onClose={() => setShow(nextShow())} />}
+      {show === "title" && <Champions save={save} pool={pool} onClose={() => setShow(nextShow())} />}
     </div>
   );
 }
@@ -317,15 +330,18 @@ function Bracket({ save }: { save: LeagueSave }) {
 
 function Awards({ save }: { save: LeagueSave }) {
   const g = useGame();
+  const [night, setNight] = useState(false);
   const [list, setList] = useState<ReturnType<typeof awards>>([]);
   useEffect(() => { setList(awards(save, g.pool!)); }, [save.season, g.pool]);
   if (!list.length) return null;
   return (
     <section>
-      <h2 style={{ fontSize: 24 }}>Awards</h2>
+      <div className="spread"><h2 style={{ fontSize: 24 }}>Awards</h2><button className="btn small" onClick={() => setNight(true)}>Awards night</button></div>
+      {night && <AwardsNight save={save} pool={g.pool!} onClose={() => setNight(false)} />}
       <div className="grid2" style={{ gap: 10 }}>
         {list.map((a) => (
-          <div key={a.title} className="card flat">
+          <div key={a.title} className="card flat award-card">
+            <Trophy kind={trophyFor(a.title)} size={40} />
             <div className="label">{a.title}</div>
             <div style={{ font: "900 24px var(--display)", textTransform: "uppercase" }}>{a.who}</div>
             <div className="muted small">{a.club} · {a.line}</div>

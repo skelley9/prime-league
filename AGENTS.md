@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-141 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-143 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -120,7 +120,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   toggle; a league calendar (scheduled N game days a day, or manual day /
   week / month / rest); our own WAR, wRC+, OPS+, FIP, ERA+ from the league's
   box scores, with award races. Open items: league scoring runs about 5.8
-  R/G; club WAR vs wins r = 0.70-0.77 until the sim plays defense.
+  R/G; club WAR vs wins r = 0.745 with fielding runs in WAR (D-142).
 - **Many leagues and many seasons (D-101).** The My leagues hub (cards
   with record, phase and next action; search, sort, rename, "new league like
   this one", save codes), a local manager profile with a career, "Start

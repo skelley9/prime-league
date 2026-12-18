@@ -162,13 +162,17 @@ Every number on the Stats page comes from this league's own box scores
 - **FIP** with the league's constant, **ERA+**, **FIP-**, LOB%, BABIP.
 - **WAR**, FanGraphs-style, sized to the league: 1,000 WAR per 2,430 games,
   57% to hitters; runs per win = 9 x R/IP x 1.5 + 3. Hitters: batting +
-  stolen-base runs + positional adjustment + replacement. Pitchers: FIP-based
+  stolen-base runs + fielding runs + positional adjustment + replacement.
+  Fielding runs (D-142) are the runs the engine plays from the fielder's
+  Defense grade at his position (`defRuns`, per 150 games) for the games he
+  started, centered so the league sums to zero. Pitchers: FIP-based
   with a dynamic runs per win and replacement at .12 (starters) / .03
-  (relievers) wins per nine. There are no fielding runs, because the sim
-  doesn't play defense yet.
-- **Award races**, live all season: MVP (WAR, nudged a tenth of a win per 100
-  points of the club's winning percentage), Cy Young (half FIP WAR, half
-  runs-allowed WAR), Reliever of the Year, Rookie of the Year (cards from a
+  (relievers) wins per nine.
+- **Award races**, live all season: MVP (D-142: WAR, less 15% of pitching
+  WAR, plus team (pct - .500) x 12 clamped to -1.5..+2.0, plus 1.0 for a
+  playoff spot and 0.5 more for the best record, plus a sixth of WPA; the team
+  terms grow with the share of the season played), Cy Young (half FIP WAR,
+  half runs-allowed WAR, plus a quarter win in a playoff spot), Reliever of the Year, Rookie of the Year (cards from a
   player's debut season), the Time Traveler Award (best card from 1919 or
   before), Silver Sluggers by position, the Triple Crown, Manager and
   Executive of the Year.
@@ -176,8 +180,9 @@ Every number on the Stats page comes from this league's own box scores
 Measured over three seeded Standard seasons (`m1`-`m3`): total WAR is 0.965,
 0.968 and 0.970 of the 1,000-per-2,430 target, with 55% to hitters; runs per
 win 11.7-12.0; park factors 0.83-1.22. Club WAR correlates with wins at
-r = 0.70-0.77, lower than real MLB, because the sim has no fielding yet and a
-season's luck is included. MVP winners had 10.0-13.0 WAR in a league scoring
+r = 0.70-0.77 without fielding runs; with them (D-142, 8 seeds `w0`-`w7`)
+r = 0.745 against 0.696 without, and the Pythagorean record 0.887. The rest
+is a season's luck and sequencing, which WAR leaves out by design. MVP winners had 10.0-13.0 WAR in a league scoring
 5.7-6.0 runs a game.
 
 ## Splits (D-130)
