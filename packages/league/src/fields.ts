@@ -163,9 +163,9 @@ export const FIELDS: Field[] = [
   {
     path: "draft.type", label: "Draft type", help: "How clubs are built.", kind: "choice",
     choices: [
-      { value: "snake", label: "Snake", help: "Take turns; the order reverses each round. The classic." },
-      { value: "open", label: "Open draft", help: "Build at your own pace: add, drop and swap players as often as you like until rosters lock." },
-      { value: "auction", label: "Auction", help: "Bid on players with your cap as your budget." },
+      { value: "open", label: "Open draft", help: "Build at your own pace: add, drop and swap players as often as you like until rosters lock. Standard's draft." },
+      { value: "snake", label: "Snake (beta)", help: "Take turns; the order reverses each round. Still being tuned." },
+      { value: "auction", label: "Auction (beta)", help: "Bid on players with your cap as your budget. Still being tuned." },
       { value: "auto", label: "Instant", help: "Every club auto-drafts in its chosen style. Play today." },
     ],
   },
@@ -191,6 +191,7 @@ export const FIELDS: Field[] = [
       { value: "full", label: "Front office", help: "Adds the sim's own numbers: translated stats and projected wins. Easiest; good for a first league." },
     ],
   },
+  bool("draft.ratings", "0-100 ratings", "Video-game ratings for every skill: contact, power, eye, speed, stealing, glove, range, arm, durability, stuff, control, stamina and more. Each is a percentile against regulars in history, measured against his own league (99 is the top 1%). Off keeps the GM game about real stats; on makes the pool quicker to read."),
   { path: "draft.lockDate", label: "Roster lock date", help: "Open draft: the commissioner's lock date. Blank locks rosters when the season starts.", kind: "text", more: true },
 
   // Season
@@ -306,6 +307,7 @@ const PLAYS: Record<string, string> = {
   "roster.minRealIp": "Makes sure your staff has real innings behind it. Without enough, starters run out of innings and the bullpen covers more.",
   "roster.rotation": "Fewer starters means your best arms start more often, but with fatigue on they tire sooner.",
   "draft.scouting": "Only changes what you see while building. Players play exactly the same.",
+  "draft.ratings": "Only changes what you see. The sim plays the real rates the ratings come from, so they never disagree with games.",
   "season.games": "Short seasons are closer to a coin flip; over 162 games the better club usually wins out.",
   "season.usageCap": "Lower makes a deep bench and rotation matter; 0 lets your stars play every day no matter how little they played for real.",
   "playoffs.teams": "More playoff clubs keep more races alive into September; fewer make every regular-season game count.",

@@ -4,11 +4,12 @@
  * Grades and the sim's own value appear only when the league's scouting
  * report allows them (D-100). Every number has a scale beside it (DESIGN.md rule 1).
  */
-import { defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
+import { ATTRS, attrWord, defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
 import { scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
 import type { WebCard } from "../data/compact.js";
 import { COL, fmt, visible } from "../game/columns.js";
 import { usageOf } from "../game/rules.js";
+import { attrsOf } from "../game/attrs.js";
 import { gloveWord, Grade, gradeColor, Hand, money } from "./kit.js";
 
 const HIT = [["contact", "Contact"], ["power", "Power"], ["eye", "Eye"], ["avoid_k", "Avoid K"], ["speed", "Speed"]] as const;
@@ -52,12 +53,46 @@ function StatRow({ card, keys, see }: { card: Card; keys: string[]; see: Scoutin
 
 const ft = (inches?: number) => (inches ? `${Math.floor(inches / 12)}'${inches % 12}"` : "");
 
-export function PlayerCard({ card, settings, teams, actions, scouting, pool, onPick }: {
+/** 0-100 ratings (D-147), grouped, with a bar and the number. */
+function Ratings({ card }: { card: Card }) {
+  const a = attrsOf(card);
+  const groups = ["Overall", "Hitting", "Running", "Fielding", "Pitching"] as const;
+  if (!Object.keys(a).length) return null;
+  return (
+    <section>
+      <h3>Ratings <small className="muted">0-100</small></h3>
+      <div className="r100">
+        {groups.map((g) => {
+          const rows = ATTRS.filter((x) => x.group === g && a[x.key] !== undefined);
+          if (!rows.length) return null;
+          return (
+            <div key={g} className="r100-g">
+              <span className="label">{g}</span>
+              {rows.map((x) => { const v = a[x.key]!; return (
+                <div key={x.key} className="r100-r" title={`${x.label}: ${x.help} ${v} means better than ${v}% of regulars in history, against his own league.`}>
+                  <span>{x.label}</span>
+                  <span className="track" aria-hidden="true"><i style={{ width: `${v}%`, background: gradeColor(20 + (v / 100) * 60) }} /></span>
+                  <b className="mono">{v}</b>
+                  <small className="muted">{attrWord(v)}</small>
+                </div>
+              ); })}
+            </div>
+          );
+        })}
+      </div>
+      <p className="help">Each rating is a percentile: 75 means better than 75% of the regulars in history at that skill, each measured against his own league that season. They come from the same rates the sim plays, so a rating never disagrees with what he does in games. Fielding is at his main position; stamina is outs per outing (99 is nine innings).</p>
+    </section>
+  );
+}
+
+export function PlayerCard({ card, settings, teams, actions, scouting, pool, onPick, ratings }: {
   card: Card; settings?: LeagueSettings; teams?: TeamIndex; actions?: React.ReactNode;
   /** Defaults to the league's; real stats only outside a league. */
   scouting?: Scouting;
   /** With a pool, the card lists his other seasons; tapping one opens it. */
   pool?: Pool; onPick?: (c: Card) => void;
+  /** Show 0-100 ratings; defaults to the league's setting. */
+  ratings?: boolean;
 }) {
   const c = card as WebCard;
   const see = scouting ?? settings?.draft.scouting ?? "stats";
@@ -111,6 +146,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         {c.bio?.debut && <div><dt>Debut</dt><dd>{c.bio.debut}{c.year > c.bio.debut ? ` (year ${c.year - c.bio.debut + 1})` : " (rookie)"}</dd></div>}
       </dl>
       {actions && <div className="row">{actions}</div>}
+      {(ratings ?? settings?.draft.ratings) && <Ratings card={c} />}
       {hitter && (
         <section>
           <h3>Hitting</h3>

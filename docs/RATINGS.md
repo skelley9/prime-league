@@ -1,4 +1,15 @@
-# Ratings (20-80 scouting scale)
+# Ratings: the scout's 20-80 and the 0-100 ratings
+
+Two scales, two jobs (D-147). Neither one drives the sim: the engine plays the
+regularized rates the ratings are read from, so a rating can never disagree
+with what a player does in games.
+
+- **20-80, the scout's read.** A rough look, shown in fives the way scouts
+  write them (55, 60, 70), at the league's Scout's grades level. Fielding
+  grades show at every level (D-146).
+- **0-100, the video-game ratings.** Precise percentiles for every skill,
+  shown only where the league's commissioner turns on `draft.ratings` (and on
+  the Players page with its toggle). See "0-100 ratings" below.
 
 Every card carries tool ratings on the classic scouting scale: **50 is league
 average, each 10 points is one standard deviation among regulars** (300+ PA or
@@ -81,9 +92,48 @@ where Lahman has none (mostly 1910s-1950s).
 
 ## Overall
 
-Linear in Prime Value (WAR per 162): 50 = a 2-WAR regular; 80 = the top 0.1% of
-Prime cards (about two dozen seasons). Current build: 28 cards at 80, 291 at
-70+, 1,834 at 60+.
+Five points a win, as scouts and FanGraphs' future-value scale read it (D-147):
+40 = a bench player (0 WAR per 162), 45 = platoon or utility (1), 50 = an
+average regular (2), 55 = above average (3), 60 = an all-star (4), 70 = an MVP
+candidate (6); above 6 wins it climbs half as fast, so 80 is a 10-win season.
+The old scale was linear to the top 0.1% of cards, 3 points a win, and
+crowded nearly every regular into 44-64.
+
+## 0-100 ratings (D-147)
+
+Each is a **percentile against regulars in history** (300+ PA for hitting and
+running, 400+ batters faced for pitching), each measured against his own
+league that season: 75 is better than 75% of them, 99 the top 1%. The tables
+(101 quantiles per skill) are built from the season pool at data export and
+ship in `meta.json`; `packages/draft/src/attributes.ts` reads a card against
+them.
+
+| Rating | From the card (against his league) |
+|---|---|
+| Overall | the 20-80 overall, against hitters or pitchers |
+| Hit for average | hits per at-bat |
+| Contact | hits per ball in play, homers aside |
+| Avoid K | strikeouts per PA, fewer is better |
+| Gap power | doubles and triples per ball in play |
+| Home-run power | home runs per ball in play |
+| Eye | walks and hit-by-pitches per PA |
+| Speed | the speed score the engine runs with |
+| Stealing | steal attempts per time on first, times success above 50% |
+| Glove, Range, Hands, Arm | the 20-80 fielding grade at his main position as a percentile (it is already a standard score against regulars there) |
+| Durability | games at a 162-game pace (99 is every day) |
+| Strikeout stuff | strikeouts per batter faced |
+| Control | walks and hit batters per batter faced, fewer is better |
+| Keeps it in the park | home runs per batter faced, fewer is better |
+| Weak contact | outs on balls in play |
+| Stamina | outs per outing: 99 is nine innings, about 10 is one inning in relief |
+| Workload | innings at a 162-game pace, against starters or relievers |
+
+Checked on every test run (`packages/draft/test/attributes.test.ts`): Ruth
+1927 power 97+, Bonds 2004 eye 98+, Gwynn 1994 hit and avoid-K 95+, Ichiro
+2004 hit 95+, Henderson 1982 stealing 97+, Kingman 1979 avoid-K 25 or less,
+Andruw Jones 1998 glove 97+, Jeter 2005 glove 20 or less, Pedro Martinez 2000
+stuff 97+, Maddux 1997 control 95+; and the regulars spread across the scale
+(about half above 50, 8%+ at 90 or more).
 
 Spot checks: Ichiro 2004 Contact 77; Tony Gwynn 1984 Avoid K 80; Rickey
 Henderson 1982 Speed 80; Ty Cobb 1911 Contact 80 / Speed 79; Bonds 2001

@@ -9,6 +9,8 @@
  */
 import { defRuns, hitterProfile, isHitter, isPitcher, isStarter, pitcherProfile, type Card, type Pos } from "@prime/draft";
 import { scoutSees, type Scouting } from "@prime/league";
+import { ATTRS } from "@prime/draft";
+import { attrsOf } from "./attrs.js";
 import type { WebCard } from "../data/compact.js";
 
 export type ColKind = "int" | "rate3" | "fix1" | "fix2" | "pct" | "money" | "text" | "grade" | "plus";
@@ -27,6 +29,8 @@ export interface Column {
   sample?: "pa" | "ip";
   /** Least scouting report that shows it. */
   needs?: Scouting;
+  /** A 0-100 rating (D-147): shown only where the league turns them on. */
+  rating?: boolean;
   /** True where the value is our estimate, not a recorded stat (shown with a ~). */
   est?: (c: Card) => boolean;
 }
@@ -228,6 +232,8 @@ export const COLUMNS: Column[] = [
   { key: "gHrAvoid", label: "HRA", title: "Home-run avoidance grade", kind: "grade", get: grade("hr_avoid", "pit"), needs: "grades" },
   { key: "gContactMgmt", label: "CMg", title: "Contact-management grade", kind: "grade", get: grade("contact_mgmt", "pit"), needs: "grades" },
   { key: "gStamina", label: "Sta", title: "Stamina grade", kind: "grade", get: grade("stamina", "pit"), needs: "grades" },
+  // 0-100 ratings (D-147), where the league turns them on
+  ...ATTRS.map((a): Column => ({ key: `r_${a.key}`, label: a.short, title: `${a.label}, 0-100: ${a.help} 50 is a typical regular; 99 the top 1% in history, against his own league.`, kind: "int", get: (c) => attrsOf(c)[a.key], rating: true })),
   // The sim's own numbers
   { key: "war", label: "Sim W", title: "Wins above replacement this card is worth in the league's sim, per its playing-time rules", kind: "fix1", get: (c) => c.war, needs: "full" },
   { key: "batWar", label: "Bat W", title: "The hitting part of Sim W", kind: "fix1", get: (c) => c.batWar, needs: "full" },
@@ -235,10 +241,13 @@ export const COLUMNS: Column[] = [
   { key: "wPer", label: "W/$M", title: "Sim wins per million dollars of salary: the bargain hunter's column", kind: "fix2", get: (c) => c.war / Math.max(c.salary, 0.5), needs: "full" },
 ];
 
+/** A 20-80 grade as a scout writes it: in fives (D-147). The exact value still sorts and plays. */
+export const scout5 = (g: number) => Math.round(g / 5) * 5;
+
 export const COL = new Map(COLUMNS.map((c) => [c.key, c]));
 
 /** Can a league at scouting level `s` see this column? (the D-129 ladder; unmarked columns are box-score stats) */
-export const visible = (col: { needs?: Scouting }, s: Scouting) => scoutSees(s, col.needs ?? "box");
+export const visible = (col: { needs?: Scouting; rating?: boolean }, s: Scouting, ratings = false) => (!col.rating || ratings) && scoutSees(s, col.needs ?? "box");
 
 export interface View {
   id: string;
@@ -249,6 +258,7 @@ export interface View {
   role?: "hitter" | "pitcher";
   cols: string[];
   needs?: Scouting;
+  rating?: boolean;
   /** Where the view sorts when the current sort isn't one of its columns. */
   sort: string;
 }
@@ -261,6 +271,8 @@ export const VIEWS: View[] = [
   { id: "bio", sort: "salary", label: "Bio", cols: ["year", "team", "lg", "pos", "age", "bats", "throws", "salary", "born", "ht", "wt", "debut", "yrsIn", "g162", "fpct", "fe", "frf", "fld", "teams", "positions"] },
   { id: "glove", sort: "gDef", label: "Glove", role: "hitter", cols: ["year", "team", "pos", "age", "salary", "g162", "gDef", "gRange", "gHands", "gArm", "defR", "fld", "fpct", "fe", "frf", "positions"] },
   { id: "grades", sort: "ovr", label: "Grades", needs: "grades", cols: ["year", "pos", "salary", "ovr", "gContact", "gPower", "gEye", "gAvoidK", "gSpeed", "gDef", "gStuff", "gControl", "gHrAvoid", "gContactMgmt", "gStamina"] },
+  { id: "rbat", sort: "r_ovr", label: "Ratings", short: "Ratings", role: "hitter", rating: true, cols: ["year", "team", "pos", "salary", "r_ovr", "r_hit", "r_contact", "r_avoidK", "r_gap", "r_power", "r_eye", "r_speed", "r_steal", "r_glove", "r_range", "r_hands", "r_arm", "r_durability"] },
+  { id: "rpit", sort: "r_ovr", label: "Ratings", short: "Ratings", role: "pitcher", rating: true, cols: ["year", "team", "pos", "salary", "r_ovr", "r_stuff", "r_control", "r_hrAvoid", "r_hitPrevent", "r_stamina", "r_workload"] },
   { id: "sim", sort: "war", label: "Sim value", needs: "full", cols: ["year", "pos", "salary", "war", "batWar", "pitWar", "wPer", "ovr", "pa", "ip"] },
 ];
 
@@ -301,7 +313,8 @@ export function fmt(col: Column, v: number | string | undefined): string {
     case "fix2": return v.toFixed(2);
     case "pct": return `${(v * 100).toFixed(1)}`;
     case "money": return v.toFixed(v >= 10 ? 1 : 2);
-    case "plus": case "int": case "grade": return String(Math.round(v));
+    case "plus": case "int": return String(Math.round(v));
+    case "grade": return String(scout5(v));
     default: return String(v);
   }
 }

@@ -53,6 +53,8 @@ const loadSaved = (): Saved[] => { try { return JSON.parse(localStorage.getItem(
 export function PlayerBrowser(p: {
   pool: Pool;
   scouting: Scouting;
+  /** Show the 0-100 ratings (D-147). */
+  ratings?: boolean;
   /** Remembers this browser's search under this name. */
   id: string;
   onOpen: (c: Card) => void;
@@ -76,16 +78,16 @@ export function PlayerBrowser(p: {
 
   // Tabs follow who's listed: hitters see hitting columns, pitchers pitching ones.
   const listRole = p.only?.role ?? q.role;
-  const views = VIEWS.filter((v) => (!v.needs || visible({ needs: v.needs } as Column, p.scouting)) && (!v.role || listRole === "any" || v.role === listRole));
+  const views = VIEWS.filter((v) => (!v.needs || visible({ needs: v.needs } as Column, p.scouting)) && (!v.rating || !!p.ratings) && (!v.role || listRole === "any" || v.role === listRole));
   const view = views.find((v) => v.id === q.view) ?? views[0]!;
   const tabLabel = (v: (typeof VIEWS)[number]) => (listRole !== "any" && v.short ? v.short : v.label);
   // The hand that matters for the row: throwing hand when pitchers are listed or pitching columns show.
   const handRole: "pit" | "bat" = view.role === "pitcher" || (listRole === "pitcher" && view.role !== "hitter") ? "pit" : "bat";
   /** A pitching filter (throwing hand, innings, a pitching stat) lists pitchers. */
   const toPitchers = (): Partial<Query> => (p.only || q.role === "pitcher" ? {} : { role: "pitcher", pos: q.pos === "SP" || q.pos === "RP" ? q.pos : "any", ...viewPatch(view.id === "batx" ? "pitx" : "pit") });
-  const cols = view.cols.map((k) => COL.get(k)!).filter((c) => visible(c, p.scouting));
+  const cols = view.cols.map((k) => COL.get(k)!).filter((c) => visible(c, p.scouting, p.ratings));
   const sortCol = COL.get(q.sort);
-  const sortKey = sortCol && visible(sortCol, p.scouting) ? q.sort : "salary";
+  const sortKey = sortCol && visible(sortCol, p.scouting, p.ratings) ? q.sort : "salary";
 
   const dq = useDeferredValue(q);
   // Payroll room matters only while "Only what I can afford" is on.
@@ -103,7 +105,7 @@ export function PlayerBrowser(p: {
     };
     const r = p.pool.search(f, "year");
     let list = p.only ? r.cards.filter(p.only.test) : r.cards;
-    if (dq.rules.length) list = list.filter((c) => passes(c, dq.rules.filter((x) => visible(COL.get(x.key)!, p.scouting))));
+    if (dq.rules.length) list = list.filter((c) => passes(c, dq.rules.filter((x) => visible(COL.get(x.key)!, p.scouting, p.ratings))));
     return { cards: sortBy(list, sortKey, dq.dir), understood: r.understood };
   }, [p.pool, p.only, p.exclude, room, p.scouting, dq, sortKey]);
 
@@ -194,7 +196,7 @@ export function PlayerBrowser(p: {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const statCols = COLUMNS.filter((c) => c.kind !== "text" && visible(c, p.scouting));
+  const statCols = COLUMNS.filter((c) => c.kind !== "text" && visible(c, p.scouting, p.ratings));
 
   return (
     <div className="pb-browser">

@@ -49,7 +49,9 @@ export function gloveWord(g: number | null | undefined): string {
 
 export function Grade({ g, title }: { g?: number | null; title?: string }) {
   if (g === undefined || g === null) return <span className="grade" style={{ background: "var(--paper2)" }} title="Not recorded">–</span>;
-  return <span className="grade" style={{ background: gradeColor(g) }} title={title ?? `${g} on the 20-80 scale (50 is average)`}>{g}</span>;
+  // Scouts write grades in fives (D-147): the 20-80 scale is a rough read, not the sim's exact number.
+  const s5 = Math.round(g / 5) * 5;
+  return <span className="grade" style={{ background: gradeColor(s5) }} title={title ?? `${s5} on the scout's 20-80 scale, in fives (50 is average, 60 plus, 70 plus-plus)`}>{s5}</span>;
 }
 
 export function Meter({ value, max, mark, label }: { value: number; max: number; mark?: number; label: string }) {

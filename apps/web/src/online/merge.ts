@@ -13,7 +13,7 @@ import { mergeTx } from "../game/moves.js";
 import type { ClubSave, LeagueSave } from "../game/model.js";
 
 /** Club fields a person edits. The season state is the league's. */
-const MINE: (keyof ClubSave)[] = ["name", "abbr", "color", "logo", "park", "home", "slots", "shape", "orderStyle", "tactics", "plan", "style", "manager", "human", "uid"];
+const MINE: (keyof ClubSave)[] = ["name", "abbr", "color", "logo", "park", "home", "slots", "shape", "orderStyle", "tactics", "plan", "style", "manager", "human", "uid", "ready"];
 
 const progress = (s: LeagueSave) => {
   const phase = ["build", "season", "post", "done"].indexOf(s.phase);

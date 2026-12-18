@@ -21,7 +21,7 @@ const townWord = (p: Place) => p.name.replace(/^Near /, "").replace(/\s+\d{5}$/,
 const LEAGUE_NAMES = ["Sunday Sandlot League", "Hot Stove League", "Lamplight League", "Back Porch Baseball", "Bleacher Club", "Scorecard Society"];
 
 /** The settings most leagues argue about first, up top on the review step (D-100). Everything else is below. */
-const BIG_SWITCHES = ["rules.dh", "draft.scouting", "season.games", "season.advance", "season.simsPerDay", "economy.cap"];
+const BIG_SWITCHES = ["rules.dh", "draft.scouting", "draft.ratings", "season.games", "season.advance", "season.simsPerDay", "economy.cap"];
 
 export function NewLeague() {
   const g = useGame();
@@ -74,15 +74,29 @@ export function NewLeague() {
         <>
           {tpl ? <div className="note">Settings copied from your other league. Keep them (Next), or pick a format to start over from it.</div> : <p className="muted">Every format is a starting point: change anything on the last step.</p>}
           <div className="presets">
-            {PRESETS.map((p) => (
-              <button key={p.id} className="preset" aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>
-                <span className="px">{p.id === "standard" ? "The main game" : p.length}</span>
+            {PRESETS.filter((p) => !p.beta).map((p) => (
+              <button key={p.id} className="preset main" aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>
+                <span className="px">The main game</span>
                 <h3>{p.name}</h3>
                 <span className="tagline">{p.tagline}</span>
                 <span className="muted small">{p.pitch}</span>
               </button>
             ))}
           </div>
+          <details className="explain" open={PRESETS.find((p) => p.id === presetId)?.beta}>
+            <summary>Other formats (beta)</summary>
+            <p className="help">Standard is the game we're polishing first. These work, but they're still being tuned and may change.</p>
+            <div className="presets">
+              {PRESETS.filter((p) => p.beta).map((p) => (
+                <button key={p.id} className="preset beta" aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>
+                  <span className="px">Beta · {p.length}</span>
+                  <h3>{p.name}</h3>
+                  <span className="tagline">{p.tagline}</span>
+                  <span className="muted small">{p.pitch}</span>
+                </button>
+              ))}
+            </div>
+          </details>
           <div className="row" style={{ marginTop: 18 }}><button className="btn go big" onClick={() => setStep(1)}>Next: name it</button></div>
         </>
       )}

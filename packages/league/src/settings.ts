@@ -129,6 +129,8 @@ export interface LeagueSettings {
      * Prices are always shown; they come from the sim.
      */
     scouting: Scouting;
+    /** Video-game ratings, 0-100 (D-147): percentiles of each skill against regulars in history. Display only; the sim plays the same rates either way. */
+    ratings: boolean;
   };
   /** The season. */
   season: {
@@ -237,7 +239,7 @@ export const DEFAULTS: LeagueSettings = {
   },
   economy: { cap: 200, capType: "hard", luxuryTax: 1.5, apron: 0.15, floor: 0, deadMoney: "none", rollover: 0, minSalary: 0.5, scale: "sim", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true },
   roster: { active: 26, minPositionPlayers: 13, minPitchers: 6, maxPitchers: 13, coverPositions: true, minRealPa: 4800, minRealIp: 1200, rotation: 5, reserve: 0 },
-  draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "", scouting: "stats" },
+  draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "", scouting: "stats", ratings: false },
   season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },
   playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "game163" },
   rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true },

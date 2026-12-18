@@ -12,6 +12,7 @@ export function Cards() {
   const [pool, setPool] = useState<Pool | null>(null);
   const [card, setCard] = useState<Card | null>(null);
   const [scouting, setScouting] = useState<Scouting>("stats");
+  const [ratings, setRatings] = useState(false);
   useEffect(() => { g.browsePool().then(setPool); }, []);
   if (!pool) return <Loading label="Pricing every player-season" />;
   return (
@@ -22,8 +23,12 @@ export function Cards() {
         <Seg label="Scouting report" value={scouting} onChange={setScouting} options={SCOUTING.map((x) => ({ value: x.value, label: x.label }))} />
         <span className="help" style={{ margin: 0 }}>See the pool at any scouting level. Standard leagues use the Stat sheet; a commissioner picks the level for a league.</span>
       </div>
-      <PlayerBrowser id="cards" pool={pool} scouting={scouting} onOpen={setCard} />
-      {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} teams={g.data?.teams} scouting={scouting} pool={pool} onPick={setCard} /></Sheet>}
+      <div className="row" style={{ marginBottom: 10 }}>
+        <Seg label="0-100 ratings" value={ratings ? "on" : "off"} onChange={(v) => setRatings(v === "on")} options={[{ value: "off", label: "Off" }, { value: "on", label: "0-100 ratings" }]} />
+        <span className="help" style={{ margin: 0 }}>Video-game ratings for every skill, as percentiles against regulars in history. A league shows them only if its commissioner turns them on.</span>
+      </div>
+      <PlayerBrowser id="cards" pool={pool} scouting={scouting} ratings={ratings} onOpen={setCard} />
+      {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} teams={g.data?.teams} scouting={scouting} ratings={ratings} pool={pool} onPick={setCard} /></Sheet>}
     </div>
   );
 }

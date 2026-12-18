@@ -100,6 +100,8 @@ export interface ClubSave {
    * Anything unset is the manager's call (recommended).
    */
   plan?: ManagerPlan & { roles?: Record<string, BullpenRole> };
+  /** Its manager says the roster is done (D-148). Any roster change clears it. */
+  ready?: boolean;
   /** Online (D-106): the account that runs this club. */
   uid?: string;
   /** Cash sent or received in trades this season ($M): added to payroll against the cap (D-114). */

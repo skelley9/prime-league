@@ -364,6 +364,8 @@ function TopBar() {
   const g = useGame();
   const l = g.league;
   const [invite, setInvite] = useState(false);
+  // The draft room's "Invite friends" step opens the same sheet (D-148).
+  useEffect(() => { const open = () => setInvite(true); window.addEventListener("pl-invite", open); return () => window.removeEventListener("pl-invite", open); }, []);
   const tabs: [View, string][] = l
     ? [
         ["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"],
