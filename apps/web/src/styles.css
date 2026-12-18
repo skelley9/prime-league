@@ -780,3 +780,23 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .clubcard .lineitems dt { color: var(--ink2); }
 .clubcard .lineitems dd { font: 600 18px/1.2 var(--read); color: var(--ink); }
 @media (pointer: fine) { .cswatch.sm { width: 28px; height: 28px; } }
+
+/* Playing time gauges (D-153) */
+.ptgs { --ptc: light-dark(#1E3B2F, #6fae7b); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-top: 10px; }
+.ptg { border: 2px solid var(--ink); background: var(--input); padding: 10px 12px; box-shadow: 3px 3px 0 var(--shadow); display: grid; gap: 6px; }
+.ptg-v { font: 400 12px var(--pixel); text-transform: uppercase; padding: 2px 6px; border: 2px solid var(--ink); }
+.ptg-v.ok { background: var(--good); color: var(--paper); }
+.ptg-v.warn { background: var(--amber); color: #1B1D1A; }
+.ptg-v.bad { background: var(--seam); color: var(--paper); }
+.ptg-track { position: relative; height: 18px; border: 2px solid var(--ink); background: var(--paper2); }
+.ptg-track i { position: absolute; left: 0; top: 0; bottom: 0; }
+.ptg-track i.can { background: repeating-linear-gradient(135deg, var(--ptc) 0 4px, transparent 4px 8px); opacity: .45; }
+.ptg-track i.real { background: var(--ptc); }
+.ptg-track .mark { position: absolute; top: -6px; bottom: -6px; width: 0; border-left: 3px solid var(--amber); }
+.ptg-track .mark.min { border-left: 3px dashed var(--seam); }
+.ptg-key { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink2); }
+.ptg-key .sw { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--ink); margin-right: 4px; vertical-align: -1px; }
+.ptg-key .sw.real { background: var(--ptc); }
+.ptg-key .sw.can { background: repeating-linear-gradient(135deg, var(--ptc) 0 3px, transparent 3px 6px); }
+.ptg-key .sw.need { background: var(--amber); }
+.ptg-key .sw.min { background: var(--seam); }

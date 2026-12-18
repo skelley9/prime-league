@@ -14,6 +14,7 @@ import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
 import { clubCards, fits, legality, payroll, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere } from "../game/rules.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
+import { PlayingTime } from "../ui/PlayingTime.js";
 import { ClubSeats, seats } from "../ui/ClubSeats.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Slider, Stepper, money } from "../ui/kit.js";
@@ -230,9 +231,10 @@ export function Draft() {
         {s.roster.minRealIp > 0 && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s keep"><span className="full">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</span><span className={`short ${ip < s.roster.minRealIp ? "bad" : ""}`}>{kfmt(ip)}/{kfmt(s.roster.minRealIp)}</span></div></div>}
       </div>
 
+      {build && <PlayingTime settings={s} cards={cards} />}
       {(s.roster.minRealPa > 0 || s.roster.minRealIp > 0 || s.season.usageCap > 0) && (
         <details className="explain">
-          <summary>Playing time: what real PA, real IP and stamina mean</summary>
+          <summary>How playing time works: real PA, real IP, the cap and stamina</summary>
           <ul>
             <li><b>Real PA and real IP</b> add up the plate appearances and innings your players had in their real seasons. They show your club has enough real playing time to cover a season, so you can't win with nine 40-game hot streaks.</li>
             {s.roster.minRealPa > 0 && <li>Your club needs at least <b>{s.roster.minRealPa.toLocaleString("en-US")} real PA</b> and <b>{s.roster.minRealIp.toLocaleString("en-US")} real IP</b>. A real team uses about 6,200 PA and 1,450 innings in 162 games; the gap is covered by the playing-time cap below.</li>}
