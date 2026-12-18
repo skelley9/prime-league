@@ -11,7 +11,7 @@
  *
  *   npx tsx --conditions @prime/source packages/season/bench/price-audit.ts --seeds 6
  */
-import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, translateCards, type Card } from "@prime/draft";
+import { autoFill, defRuns, DEFAULT_RULES, Pool, repriceForSim, STYLES, translateCards, type Card, type Pos } from "@prime/draft";
 import { loadPool, loadSpread } from "@prime/draft/node";
 import { DEFAULT_CONFIG } from "@prime/engine";
 import { loadPack } from "../../validation/src/pack.js";
@@ -37,6 +37,7 @@ interface Row { part: "bat" | "sp" | "rp" | "bench"; priced: number; wpa: number
 const rows: Row[] = [];
 let swingPA = 0, nPA = 0;
 const styleWins = new Map<string, number[]>();
+const glove = new Map<string, number>();
 for (let s = 1; s <= seeds; s++) {
   const clubs: SeasonClub[] = [];
   const picks: { club: string; style: string; part: Row["part"]; priced: number; card: Card }[] = [];
@@ -46,6 +47,7 @@ for (let s = 1; s <= seeds; s++) {
       rules: { ...DEFAULT_RULES, salaryCurve: curve, minPa: 4800, minOuts: 3600, usage } });
     const id = `${style.id}#${i}`;
     const roster = clubCards(id, fill.picks.map((p) => p.card));
+    glove.set(style.id, (glove.get(style.id) ?? 0) + fill.picks.filter((p) => p.slot.group === "lineup").reduce((t, p) => t + (defRuns(p.card, p.slot.pos as Pos) ?? 0), 0) / seeds);
     clubs.push({ id, name: style.name, roster });
     fill.picks.forEach((p, j) => {
       const g = p.slot.group;
@@ -126,4 +128,19 @@ for (const part of ["bat", "sp", "rp"] as const) {
   const f = fit(ps.map((x) => x.priced), ps.map((x) => x.wpa));
   const eras: [string, number, number][] = [["-1919", 0, 1919], ["1920-59", 1920, 1959], ["1960-92", 1960, 1992], ["1993-", 1993, 9999]];
   console.log(`${part} leftover WPA by era: ` + eras.map(([n, a, b]) => { const g = ps.filter((x) => x.card.year >= a && x.card.year <= b); return `${n} ${mean(g.map((x) => x.wpa - (f.icpt + f.slope * x.priced))).toFixed(2)} (n ${g.length})`; }).join(" | "));
+}
+// Where each style's wins come from: leftover WPA per club-season, by part (fits as above), and pitchers by throwing hand.
+{
+  const fits = Object.fromEntries((["bat", "sp", "rp", "bench"] as const).map((part) => { const r = rows.filter((x) => x.part === part); return [part, fit(r.map((x) => x.priced), r.map((x) => x.wpa))]; }));
+  const res = (x: Row) => x.wpa - (fits[x.part]!.icpt + fits[x.part]!.slope * x.priced);
+  for (const part of ["sp", "rp"] as const) for (const h of ["L", "R"]) {
+    const g = rows.filter((x) => x.part === part && x.card.throws === h);
+    console.log(`${part} throws ${h}: n ${g.length} leftover WPA ${mean(g.map(res)).toFixed(2)}`);
+  }
+  const names = [...new Set(rows.map((x) => x.style))];
+  console.log("leftover WPA per club-season by part (bat/sp/rp/bench):");
+  for (const st of names) {
+    const r = rows.filter((x) => x.style === st);
+    console.log(`   ${st.padEnd(9)} ` + (["bat", "sp", "rp", "bench"] as const).map((p) => (r.filter((x) => x.part === p).reduce((t, x) => t + res(x), 0) / seeds).toFixed(1).padStart(5)).join(" ") + `   lineup glove ${(glove.get(st) ?? 0).toFixed(1)} runs`);
+  }
 }
