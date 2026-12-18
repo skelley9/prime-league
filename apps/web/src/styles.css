@@ -11,6 +11,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
+html{scrollbar-gutter:stable}
 body{background:var(--paper);color:var(--ink);font:16px/1.5 var(--read);overflow-x:clip;-webkit-font-smoothing:antialiased}
 #root{min-height:100vh;display:flex;flex-direction:column}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -247,9 +248,13 @@ details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex
 .fx .track{position:relative;height:14px;background:var(--board2);border:1px solid #000}
 .fx .track .one{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--chalk);opacity:.6}
 .fx .track .dot{position:absolute;top:1px;width:10px;height:10px;margin-left:-5px;background:var(--amber);border:1px solid #000}
-.sl{display:grid;grid-template-columns:minmax(0,1fr) 4.6em;gap:4px 10px;align-items:center}
-.sl .label{grid-column:1/-1;margin:6px 0 0}
-.sl output{font:600 15px var(--mono);text-align:right}
+/* label and value share the top row, the track runs full width under them: a value that grows ("Carom maze", "8,336,817") never wraps and never moves the page */
+.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}
+.sl .label{grid-column:1;grid-row:1;margin:6px 0 0;min-width:0}
+.sl output{grid-column:2;grid-row:1;font:600 15px var(--mono);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sl input[type=range]{grid-column:1/-1;grid-row:2}
+.sl.num{grid-template-columns:minmax(0,1fr) 6.5em;align-items:center}
+.sl.num input[type=range]{grid-column:1;grid-row:1}
 /* A button that reads as a link inside a dense table row (still a 44px tap row via the row's padding). */
 .linkish{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 table.t tbody tr[style*="cursor"]:hover{background:color-mix(in srgb,var(--amber) 12%,transparent)}
@@ -481,6 +486,9 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 
 /* --- Player season (D-117) --- */
 .seasonline{padding:10px 12px}
+.vsreal table th[scope=row]{text-align:left;white-space:nowrap;font:600 12px var(--pixel,var(--mono));padding-right:10px}
+.vsreal tr.here td{font-weight:700}
+.vsreal p{margin:6px 0 0}
 .lineitems{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0}
 .lineitems div{display:flex;flex-direction:column;align-items:center;min-width:38px}
 .lineitems dt{font:11px var(--pixel);text-transform:uppercase;color:#b9c4b5}
@@ -780,3 +788,33 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .clubcard .lineitems dt { color: var(--ink2); }
 .clubcard .lineitems dd { font: 600 18px/1.2 var(--read); color: var(--ink); }
 @media (pointer: fine) { .cswatch.sm { width: 28px; height: 28px; } }
+
+/* Playing time gauges (D-153) */
+.ptgs { --ptc: light-dark(#1E3B2F, #6fae7b); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-top: 10px; }
+.ptg { border: 2px solid var(--ink); background: var(--input); padding: 10px 12px; box-shadow: 3px 3px 0 var(--shadow); display: grid; gap: 6px; }
+.ptg-v { font: 400 12px var(--pixel); text-transform: uppercase; padding: 2px 6px; border: 2px solid var(--ink); }
+.ptg-v.ok { background: var(--good); color: var(--paper); }
+.ptg-v.warn { background: var(--amber); color: #1B1D1A; }
+.ptg-v.bad { background: var(--seam); color: var(--paper); }
+.ptg-track { position: relative; height: 18px; border: 2px solid var(--ink); background: var(--paper2); }
+.ptg-track i { position: absolute; left: 0; top: 0; bottom: 0; }
+.ptg-track i.can { background: repeating-linear-gradient(135deg, var(--ptc) 0 4px, transparent 4px 8px); opacity: .45; }
+.ptg-track i.real { background: var(--ptc); }
+.ptg-track .mark { position: absolute; top: -6px; bottom: -6px; width: 0; border-left: 3px solid var(--amber); }
+.ptg-track .mark.min { border-left: 3px dashed var(--seam); }
+.ptg-key { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink2); }
+.ptg-key .sw { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--ink); margin-right: 4px; vertical-align: -1px; }
+.ptg-key .sw.real { background: var(--ptc); }
+.ptg-key .sw.can { background: repeating-linear-gradient(135deg, var(--ptc) 0 3px, transparent 3px 6px); }
+.ptg-key .sw.need { background: var(--amber); }
+.ptg-key .sw.min { background: var(--seam); }
+
+/* Trade value meter (D-156) */
+.valuemeter{display:grid;gap:4px;padding:8px 10px;border:2px solid var(--ink);background:var(--input)}
+.vm-row{display:grid;grid-template-columns:5.5em minmax(0,1fr) 5em;gap:8px;align-items:center}
+.vm-row .mono{text-align:right;font-variant-numeric:tabular-nums}
+.vm-bar{height:12px;border:2px solid var(--ink);background:var(--paper)}
+.vm-bar i{display:block;height:100%;transition:width .2s}
+.vm-bar.out i{background:var(--seam)}
+.vm-bar.in i{background:light-dark(#1E3B2F,#6fae7b)}
+table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}

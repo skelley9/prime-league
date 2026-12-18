@@ -4,7 +4,7 @@
  * then the playoffs. Pure functions over a LeagueSave (copy in, copy out), so
  * the same code can later run on the league server.
  */
-import { autoFill, STYLES, styleById, type Card, type Filters, type Pool, type StylePick, type TeamIndex } from "@prime/draft";
+import { autoFill, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex } from "@prime/draft";
 import { Rng, type GameResult } from "@prime/engine";
 import { suggestClubNames, type LeagueSettings } from "@prime/league";
 import type { RealPark } from "@prime/parks";
@@ -89,7 +89,7 @@ function personsElsewhere(save: LeagueSave, idx: number): Set<string> {
 }
 
 /** Fill a club's open slots (all of them, or `fill`) in a style. Returns the new club and auto-fill's notes. */
-export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamIndex, opts: { styles?: StylePick[]; wildness?: number; fill?: string[]; filters?: Filters; seed?: string } = {}): { club: ClubSave; notes: string[] } {
+export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamIndex, opts: { styles?: StylePick[]; wildness?: number; fill?: string[]; filters?: Filters; seed?: string; holdBack?: number } = {}): { club: ClubSave; notes: string[] } {
   const club = save.clubs[idx]!;
   const locked: Record<string, Card> = {};
   for (const [slot, id] of Object.entries(club.slots)) { const c = pool.byId.get(id); if (c) locked[slot] = c; }
@@ -99,12 +99,49 @@ export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamI
   // Auto-fill suggests a backup catcher only when the bench has none (D-104).
   const benchC = Object.entries(club.slots).some(([k, id]) => k.startsWith("BN") && pool.byId.get(id)?.posG.C);
   const r = autoFill({
-    pool, teams, rules: rosterRules(save.settings, club, { backupC: !benchC }), locked, fill: opts.fill, taken, styles: opts.styles ?? [{ id: club.style }],
+    pool, teams, rules: held(rosterRules(save.settings, club, { backupC: !benchC }), opts.holdBack ?? 0), locked, fill: opts.fill, taken, styles: opts.styles ?? [{ id: club.style }],
     wildness: opts.wildness ?? 0.35, seed: opts.seed ?? `${save.seed}:${club.id}:${Object.keys(club.slots).length}`, filters: opts.filters,
   });
   const slots = { ...club.slots };
   for (const p of r.picks) slots[p.slot.id] = p.card.id;
   return { club: { ...club, slots }, notes: r.notes };
+}
+
+const held = (r: RosterRules, by: number): RosterRules => (by > 0 ? { ...r, cap: Math.max(0, r.cap - by) } : r);
+
+/**
+ * Auto-fill with one style for the hitters and another for the pitchers
+ * (D-151). With both sides open, `batShare` of the money left goes to the
+ * hitters' pass (the pitchers get the rest, plus anything the hitters leave
+ * unspent); otherwise each side gets all of it.
+ */
+export function fillSplit(save: LeagueSave, idx: number, pool: Pool, teams: TeamIndex, o: { fill: string[]; bat: string; pit: string; batShare?: number; wildness?: number; filters?: Filters; seed: string }): { club: ClubSave; notes: string[] } {
+  const club = save.clubs[idx]!;
+  const slots = slotsFor(save.settings, club);
+  const group = new Map(slots.map((x) => [x.id, x.group]));
+  const bat = o.fill.filter((id) => group.get(id) === "lineup" || group.get(id) === "bench");
+  const pit = o.fill.filter((id) => !bat.includes(id));
+  const notes: string[] = [];
+  let cur = save;
+  if (bat.length) {
+    let holdBack = 0;
+    if (pit.length && o.batShare !== undefined) {
+      const rules = rosterRules(save.settings, club);
+      const spent = Object.values(club.slots).reduce((t, id) => t + (pool.byId.get(id)?.salary ?? 0), 0);
+      const left = Math.max(0, rules.cap - spent);
+      holdBack = Math.max(0, (1 - o.batShare) * left - pit.length * rules.minSalary);
+    }
+    const r = fillClub(cur, idx, pool, teams, { styles: [{ id: o.bat }], wildness: o.wildness, fill: bat, filters: o.filters, seed: `${o.seed}:bat`, holdBack });
+    cur = updateClub(cur, idx, { slots: r.club.slots });
+    // A pass only answers for its own side: the hitters can't add real outs.
+    notes.push(...r.notes.filter((n) => !n.startsWith("Kept $") && !n.includes("real outs")));
+  }
+  if (pit.length) {
+    const r = fillClub(cur, idx, pool, teams, { styles: [{ id: o.pit }], wildness: o.wildness, fill: pit, filters: o.filters, seed: `${o.seed}:pit` });
+    cur = updateClub(cur, idx, { slots: r.club.slots });
+    notes.push(...r.notes.filter((n) => !n.startsWith("Kept $") && !n.includes("real PA")));
+  }
+  return { club: cur.clubs[idx]!, notes: [...new Set(notes)] };
 }
 
 /** CPU clubs build their rosters (instantly). In a one-club-per-player league they draft in turn, so nobody gets everyone. */

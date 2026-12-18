@@ -126,6 +126,17 @@ Any search can be the source: "fill from the 1986 Red Sox" builds the club
 from that roster, and a slot the filter cannot fill (no backup catcher, say)
 goes outside it with a note.
 
+### Hitters and pitchers apart (D-151)
+
+In the draft room, auto-fill can fill every open spot, only the hitters or only
+the pitchers; use one style for the club, or a hitting style and a pitching
+style. With both sides open, "Money for hitters" (30-80%) sets the split: the
+hitters' pass spends that share of the money left and the pitchers' pass the
+rest. On the real pool the split lands within a point of what was asked.
+"Only from" keeps the fill to one era (or the Negro Leagues) and "Most for one
+player" caps any one salary; a spot the limits can't fill goes outside them,
+with a note.
+
 ## Lineup card
 
 Positions come from an exact search over assignments that maximizes wins at

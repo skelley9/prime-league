@@ -2,20 +2,22 @@
  * Moves (D-114): trades, offers waiting on you, releases and signings,
  * waivers, the injured list and the league's transaction log.
  */
-import { useMemo, useState } from "react";
-import { isPitcher, type Card } from "@prime/draft";
-import { injuryWords, isInjured } from "@prime/season";
+import { Fragment, useMemo, useState } from "react";
+import { isPitcher, isStarter, type Card } from "@prime/draft";
+import { scoutSees } from "@prime/league";
+import { injuryWords, isInjured, table } from "@prime/season";
 import { useGame } from "../App.js";
 import { commissioner, myClubs, runs } from "../online/merge.js";
 import type { ClubSave, LeagueSave, Tx } from "../game/model.js";
 import {
-  answer, claim, cpuView, deadlineDay, freeAgents, gameDay, movesThisWeek, object, onWaivers, propose, release, review, sameManager, sign,
-  signingWindow, tradeProblem, tradeWindow, usesWaivers, withdraw, type TradeOffer,
+  addDrop, answer, claim, cpuView, deadlineDay, freeAgents, gameDay, movesThisWeek, object, onWaivers, propose, release, review, sameManager, sign,
+  signingWindow, suggestDeal, tradeProblem, tradeWindow, usesWaivers, withdraw, type TradeOffer,
 } from "../game/moves.js";
 import { clubCards, fits, legality, payroll, slotsFor } from "../game/rules.js";
 import { books, deadFor, econ, signingProblem } from "../game/money.js";
 import { Hand, Pennant, Sheet, money } from "../ui/kit.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
+import { analyze, playerWar } from "../game/analytics.js";
 
 type Trade = Extract<Tx, { kind: "trade" }>;
 const short = (c: Card) => `${c.name} '${String(c.year).slice(2)}`;
@@ -147,7 +149,7 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
           {others.map((c) => <option key={c.id} value={c.id}>{c.human ? "★ " : ""}{c.name}{c.human ? "" : " (CPU)"}</option>)}
         </select>
       </div>
-      <p className="help" style={{ margin: 0 }}>Tick the players each side sends. {them && !them.human ? "CPU clubs answer at once: they take a deal when they get more value back, by the sim's price." : "Your friend answers from their Moves page."} Both clubs must stay legal: under the cap{s.economy.capType === "soft" ? " (or, over it, taking on no salary)" : ""}{s.economy.floor > 0 ? " and over the floor" : ""}, every spot fillable, the real playing-time minimums met.</p>
+      <p className="help" style={{ margin: 0 }}>Tick the players each side sends. {them && !them.human ? "CPU clubs answer at once. They value a player by his price, tilted by his form this season (sim OPS+ or ERA+, more as the sample grows), and want a little more back than they give: sell a hot player, buy a cold one. Pick only your side and tap What would they give? to shop him to every CPU club." : "Your friend answers from their Moves page."} Both clubs must stay legal: under the cap{s.economy.capType === "soft" ? " (or, over it, taking on no salary)" : ""}{s.economy.floor > 0 ? " and over the floor" : ""}, every spot fillable, the real playing-time minimums met.</p>
       <div className="trade2">
         <Roster title={`${me.abbr} send`} club={me} picked={give} onPick={(id) => toggle(give, setGive, id)} onCard={onCard} />
         {them && <Roster title={`${them.abbr} send`} club={them} picked={get} onPick={(id) => toggle(get, setGet, id)} onCard={onCard} />}
@@ -163,8 +165,23 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
           {view && (view.gets + 1e-9 >= view.wants ? ` The ${them.name} would take it.` : ` The ${them.name} want about ${money(view.wants - view.gets)} more in value.`)}
         </div>
       )}
+      {them && (give.length > 0 || get.length > 0) && <ValueMeter save={save} out={give} inn={get} cash={cash} me={me} them={them} />}
       {problem && <div className="note warn" role="status">{problem}</div>}
       <div className="row">
+        {them && !them.human && (
+          <button className="btn" disabled={(give.length > 0) === (get.length > 0)} title="Pick only your side (what would they give?) or only theirs (what would it take?)" onClick={() => {
+            let d = suggestDeal(save, pool, offer);
+            if (!d && give.length) {
+              // Shop him around: the best offer from any CPU club, by what you net.
+              const net = (t: TradeOffer) => t.get.reduce((x, id) => x + (pool.byId.get(id)?.salary ?? 0), 0) - t.cash;
+              const all = others.filter((c) => !c.human && c.id !== to).map((c) => suggestDeal(save, pool, { ...offer, to: c.id })).filter((t): t is TradeOffer => !!t);
+              d = all.sort((a, b) => net(b) - net(a))[0] ?? null;
+              if (d) { setTo(d.to); g.toast(`The ${them.name} pass. Best offer around the league: the ${club(save, d.to).name}.`); }
+            }
+            if (!d) { onDone({ error: give.length ? `No CPU club has a fair offer for that right now.` : `Nothing on your roster gets that done.` }, ""); return; }
+            setGive(d.give); setGet(d.get); setCash(d.cash);
+          }}>{give.length && !get.length ? "What would they give?" : !give.length && get.length ? "What would it take?" : "Find a deal"}</button>
+        )}
         <button className="btn go" disabled={!them || (!give.length && !get.length) || !!problem} onClick={() => {
           const r = propose(save, pool, offer);
           if ("error" in r) { onDone(r, ""); return; }
@@ -176,6 +193,37 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
     </section>
   );
 }
+
+/**
+ * The trade at a glance: salary out and in on one scale (salary is the sim's
+ * own price of each player), and, once games are played, what each side has
+ * done this season by WAR from the league's box scores (D-156).
+ */
+function ValueMeter({ save, out, inn, cash, me, them }: { save: LeagueSave; out: string[]; inn: string[]; cash: number; me: ClubSave; them: ClubSave }) {
+  const g = useGame();
+  const pool = g.pool!;
+  const sal = (ids: string[]) => ids.reduce((t, id) => t + (pool.byId.get(id)?.salary ?? 0), 0);
+  const war = useMemo(() => {
+    const st = save.season;
+    if (!st || !st.games.length) return null;
+    const m = playerWar(analyze(save, st, pool));
+    return (ids: string[], c: ClubSave) => ids.reduce((t, id) => t + (m.get(`${id}@${c.id}`)?.war ?? 0), 0);
+  }, [save, pool]);
+  const a = sal(out) + Math.max(0, cash), b = sal(inn) + Math.max(0, -cash);
+  const top = Math.max(a, b, 1);
+  const bar = (label: string, v: number, cls: string) => (
+    <div className="vm-row"><span className="small">{label}</span><span className={`vm-bar ${cls}`}><i style={{ width: `${(100 * v) / top}%` }} /></span><span className="mono small">{money(v)}</span></div>
+  );
+  const d = b - a;
+  return (
+    <div className="valuemeter" aria-label="Trade value">
+      {bar(`${me.abbr} send`, a, "out")}
+      {bar(`${me.abbr} get`, b, "in")}
+      <div className="small">{Math.abs(d) < 0.5 ? "Even by price." : d > 0 ? `You get ${money(d)} more by price.` : `You send ${money(-d)} more by price.`}{war ? ` This season so far: you send ${fmtW(war(out, me))} WAR, get ${fmtW(war(inn, them))}.` : ""} <span className="muted">Price is the sim's value of a full season; it doesn't know your needs.</span></div>
+    </div>
+  );
+}
+const fmtW = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}`;
 
 function Roster({ title, club: c, picked, onPick, onCard }: { title: string; club: ClubSave; picked: string[]; onPick: (id: string) => void; onCard: (c: Card) => void }) {
   const g = useGame();
@@ -206,64 +254,128 @@ function Roster({ title, club: c, picked, onPick, onCard }: { title: string; clu
   );
 }
 
+type FaPos = "all" | "C" | "1B" | "2B" | "3B" | "SS" | "OF" | "SP" | "RP";
+const FA_POS: { value: FaPos; label: string }[] = [
+  { value: "all", label: "All" }, { value: "C", label: "C" }, { value: "1B", label: "1B" }, { value: "2B", label: "2B" }, { value: "3B", label: "3B" },
+  { value: "SS", label: "SS" }, { value: "OF", label: "OF" }, { value: "SP", label: "SP" }, { value: "RP", label: "RP" },
+];
+const isArm = (c: Card) => isPitcher(c) && c.pos === "P";
+const inPos = (c: Card, p: FaPos) =>
+  p === "all" ? true : p === "SP" ? isArm(c) && isStarter(c) : p === "RP" ? isArm(c) && !isStarter(c) : p === "OF" ? ["LF", "CF", "RF"].includes(c.pos) : c.pos === p;
+/** The real season in one short line: what a box score shows, at every scouting level. */
+const realLine = (c: Card) => isArm(c)
+  ? `${(c.ip ?? 0).toFixed(0)} IP · ${c.pline?.era?.toFixed(2) ?? "–"} ERA · ${c.pline?.so ?? 0} K`
+  : `${c.pa ?? 0} PA · ${c.line?.hr ?? 0} HR · ${c.line?.avg !== undefined ? rate(c.line.avg) : "–"}/${c.line?.obp !== undefined ? rate(c.line.obp) : "–"}/${c.line?.slg !== undefined ? rate(c.line.slg) : "–"}`;
+const rate = (x: number) => x.toFixed(3).replace(/^0/, "");
+const plus = (c: Card) => (isArm(c) ? c.pline?.eraPlus : c.line?.opsPlus);
+const work = (c: Card) => (isArm(c) ? (c.ip ?? 0) * 4.3 : c.pa ?? 0);
+
+/**
+ * Free agents the fantasy way (D-156): filter by position, sort by the real
+ * plus stat, salary or playing time, and tap Add. With a spot open he signs
+ * into it; with none, the row asks who to drop, and the swap happens as one
+ * move, so a full roster never has to release first and hope.
+ */
 function Signings({ save, me, onCard, onDone }: { save: LeagueSave; me: ClubSave; onCard: (c: Card) => void; onDone: (r: { save: LeagueSave } | { error: string }, msg: string) => void }) {
   const g = useGame();
   const pool = g.pool!;
   const s = save.settings;
+  const full = scoutSees(s.draft.scouting, "full");
   const spots = slotsFor(s, me);
   const open = spots.filter((x) => !me.slots[x.id]);
-  const [slot, setSlot] = useState<string>(open[0]?.id ?? "");
+  const [pos, setPos] = useState<FaPos>("all");
+  const [sort, setSort] = useState<"plus" | "salary" | "work" | "value">("plus");
   const [q, setQ] = useState("");
+  const [adding, setAdding] = useState<string | null>(null);
   const [drop, setDrop] = useState("");
   const bk = books(s, me, clubCards(me, pool));
   const room = bk.room;
   const dead = (c: Card) => deadFor(save, me.id, c.salary);
-  const sl = spots.find((x) => x.id === slot && !me.slots[x.id]) ?? open[0];
-  const fa = useMemo(() => (sl ? freeAgents(save, pool, me.id) : []), [save, pool, me.id, sl]);
-  const list = useMemo(() => {
-    if (!sl) return [];
-    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return fa.filter((c) => fits(c, sl) && !signingProblem(s, bk, c) && words.every((w) => `${c.name} ${c.year} ${c.team ?? ""}`.toLowerCase().includes(w)))
-      .sort((a, b) => b.salary - a.salary).slice(0, 40);
-  }, [fa, sl, q, bk, s]);
-  const wire = onWaivers(save);
   const roster = clubCards(me, pool);
+  const slotOf = (id: string) => spots.find((x) => me.slots[x.id] === id);
+  const fa = useMemo(() => freeAgents(save, pool, me.id), [save, pool, me.id]);
+  const list = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const key = (c: Card) => (sort === "salary" ? c.salary : sort === "work" ? work(c) : sort === "value" ? c.war : (plus(c) ?? 0) + Math.min(1, work(c) / 300) * 1e-3);
+    return fa.filter((c) => inPos(c, pos) && (sort !== "plus" || work(c) >= 300) && words.every((w) => `${c.name} ${c.year} ${c.team ?? ""}`.toLowerCase().includes(w)))
+      .sort((a, b) => key(b) - key(a)).slice(0, 60);
+  }, [fa, pos, q, sort]);
+  // A spot he can step into now, if any, and the cap after.
+  const openFor = (c: Card) => open.find((x) => fits(c, x));
+  const capOk = (c: Card, out?: Card) => !signingProblem(s, out ? { ...bk, payroll: bk.payroll - out.salary + dead(out) } : bk, c);
+  const drops = (c: Card) => roster.filter((r) => { const sl = slotOf(r.id); return !!sl && fits(c, sl); }).sort((a, b) => a.war - b.war);
+  const wire = onWaivers(save);
+  const add = (c: Card) => {
+    const sl = openFor(c);
+    if (sl && capOk(c)) { onDone(sign(save, pool, me.id, c.id, sl.id), `Signed ${c.name} into ${sl.label}.`); setAdding(null); return; }
+    setAdding(adding === c.id ? null : c.id);
+  };
   return (
     <section className="card stack" style={{ marginTop: 16 }}>
-      <div className="groupname" style={{ margin: 0 }}>Release and sign</div>
-      <p className="help" style={{ margin: 0 }}>Release a player to open his spot{econ(s).dead === "full" ? ": his whole salary stays on your cap this season as dead money" : econ(s).dead === "prorated" ? ": his salary for the games left stays on your cap as dead money" : " and take his salary off the books"}{usesWaivers(save) ? "; he goes on waivers for two game days, where the club with the worst record that claims him gets him" : ""}. Then sign any free agent who fits the spot and your cap room ({money(Math.max(0, room))}){s.economy.capType === "soft" ? "; over the cap, only minimum-salary players" : ""}. A spot left open is filled by the CPU's pick before the next game.</p>
-      <div className="row">
-        <select aria-label="Release" value={drop} onChange={(e) => setDrop(e.target.value)} style={{ width: "auto", maxWidth: 320 }}>
-          <option value="">Release a player…</option>
-          {roster.map((c) => <option key={c.id} value={c.id}>{posOf(c)} · {short(c)} · {money(c.salary)}{dead(c) > 0 ? ` (${money(dead(c))} dead)` : ""}</option>)}
-        </select>
-        <button className="btn" disabled={!drop} onClick={() => { onDone(release(save, pool, me.id, drop), "Released."); setDrop(""); }}>Release</button>
+      <div className="spread"><div className="groupname" style={{ margin: 0 }}>Free agents</div><span className="muted small">Cap room {money(Math.max(0, room))} · {open.length ? `${open.length} open spot${open.length === 1 ? "" : "s"}` : "roster full"}</span></div>
+      <p className="help" style={{ margin: 0 }}>Tap <b>Add</b>. With a spot open that he can play, he signs into it. With none, pick who to drop and the swap is one move{econ(s).dead === "full" ? ": the dropped player's whole salary stays on your cap this season as dead money" : econ(s).dead === "prorated" ? ": the dropped player's salary for the games left stays on your cap as dead money" : ""}{usesWaivers(save) ? ". A dropped player goes on waivers for two game days; the club with the worst record that claims him gets him" : ""}. {s.economy.capType === "soft" ? "Over the cap, only minimum-salary players. " : ""}Real stats are his real season.</p>
+      <div className="row" role="group" aria-label="Position">
+        {FA_POS.map((p) => <button key={p.value} className="chip" aria-pressed={pos === p.value} onClick={() => setPos(p.value)}>{p.label}</button>)}
       </div>
-      {open.length > 0 && sl ? (
-        <>
-          <div className="row">
-            <select aria-label="Open spot" value={sl.id} onChange={(e) => setSlot(e.target.value)} style={{ width: "auto" }}>
-              {open.map((x) => <option key={x.id} value={x.id}>Open: {x.label}</option>)}
-            </select>
-            <input aria-label="Search free agents" placeholder="Search: name, year, team" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 260 }} />
-          </div>
-          <div className="scroll" style={{ maxHeight: 380 }}>
-            <table className="t">
-              <thead><tr><th className="l">Player</th><th>Pos</th><th>Salary</th><th /></tr></thead>
-              <tbody>
-                {list.map((c) => (
-                  <tr key={c.id}>
-                    <td className="name"><button style={{ all: "unset", cursor: "pointer" }} onClick={() => onCard(c)}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={posOf(c) === "P" ? "pit" : "bat"} />{short(c)}</button></td>
-                    <td>{posOf(c)}</td><td>{money(c.salary)}</td>
-                    <td><button className="btn small go" onClick={() => onDone(sign(save, pool, me.id, c.id, sl.id), `Signed ${c.name}.`)}>Sign</button></td>
+      <div className="row">
+        <input aria-label="Search free agents" placeholder="Search: name, year, team" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 240 }} />
+        <select aria-label="Sort free agents" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} style={{ width: "auto" }}>
+          <option value="plus">Best real OPS+ / ERA+ (300+ PA, 70+ IP)</option>
+          <option value="work">Most playing time</option>
+          <option value="salary">Highest salary</option>
+          {full && <option value="value">Sim value</option>}
+        </select>
+      </div>
+      <div className="scroll" style={{ maxHeight: 460 }}>
+        <table className="t fa">
+          <thead><tr><th className="l">Player</th><th>Pos</th><th className="l">Real season</th><th title="OPS+ for hitters, ERA+ for pitchers: 100 is his league's average">{pos === "SP" || pos === "RP" ? "ERA+" : pos === "all" ? "OPS+/ERA+" : "OPS+"}</th>{full && <th title="Sim value: wins over a replacement player">Val</th>}<th>Salary</th><th /></tr></thead>
+          <tbody>
+            {list.map((c) => {
+              const sl = openFor(c), ok = sl ? capOk(c) : false;
+              const choose = adding === c.id;
+              const out = choose ? drops(c) : [];
+              return (
+                <Fragment key={c.id}>
+                  <tr className={choose ? "me" : undefined}>
+                    <td className="name"><button style={{ all: "unset", cursor: "pointer" }} onClick={() => onCard(c)}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={isArm(c) ? "pit" : "bat"} />{short(c)}</button></td>
+                    <td>{isArm(c) ? (isStarter(c) ? "SP" : "RP") : c.pos}</td>
+                    <td className="l mono small">{realLine(c)}</td>
+                    <td>{plus(c) ?? "–"}</td>
+                    {full && <td>{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)}</td>}
+                    <td>{money(c.salary)}</td>
+                    <td><button className={`btn small${sl && ok ? " go" : ""}`} aria-expanded={sl && ok ? undefined : choose} onClick={() => add(c)}>{sl && ok ? "Add" : choose ? "Cancel" : "Add / drop"}</button></td>
                   </tr>
-                ))}
-                {!list.length && <tr><td colSpan={4} className="muted">Nobody fits that spot and your cap room{q ? " with that search" : ""}.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        </>
-      ) : <p className="muted" style={{ margin: 0 }}>Every spot is filled. Release someone to open one.</p>}
+                  {choose && (
+                    <tr className="dropwho"><td colSpan={full ? 7 : 6}>
+                      {out.length ? (
+                        <div className="row">
+                          <span className="small">Drop who for {c.name}?</span>
+                          <select aria-label={`Drop for ${c.name}`} value={drop} onChange={(e) => setDrop(e.target.value)} style={{ width: "auto", maxWidth: 340, fontSize: 14 }}>
+                            <option value="">Pick a player…</option>
+                            {out.map((r) => <option key={r.id} value={r.id} disabled={!capOk(c, r)}>{slotOf(r.id)?.label} · {short(r)} · {money(r.salary)}{dead(r) > 0 ? ` (${money(dead(r))} dead)` : ""}{capOk(c, r) ? "" : " · over the cap"}</option>)}
+                          </select>
+                          <button className="btn small go" disabled={!drop} onClick={() => { const r = pool.byId.get(drop); onDone(addDrop(save, pool, me.id, c.id, drop), `Added ${c.name}, dropped ${r?.name ?? "one"}.`); setAdding(null); setDrop(""); }}>Make the swap</button>
+                        </div>
+                      ) : <span className="small muted">Nobody on your roster holds a spot {c.name} can play. Open one first (release below), or change your roster split in the Manager's office.</span>}
+                    </td></tr>
+                  )}
+                </Fragment>
+              );
+            })}
+            {!list.length && <tr><td colSpan={full ? 7 : 6} className="muted">No free agents match{q ? " that search" : ""}{pos !== "all" ? ` at ${pos}` : ""}.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <details>
+        <summary className="small">Release a player without signing anyone</summary>
+        <div className="row" style={{ marginTop: 8 }}>
+          <select aria-label="Release" value={drop && !adding ? drop : ""} onChange={(e) => { setAdding(null); setDrop(e.target.value); }} style={{ width: "auto", maxWidth: 320 }}>
+            <option value="">Release a player…</option>
+            {roster.map((c) => <option key={c.id} value={c.id}>{posOf(c)} · {short(c)} · {money(c.salary)}{dead(c) > 0 ? ` (${money(dead(c))} dead)` : ""}</option>)}
+          </select>
+          <button className="btn" disabled={!drop || !!adding} onClick={() => { onDone(release(save, pool, me.id, drop), "Released."); setDrop(""); }}>Release</button>
+        </div>
+      </details>
       {wire.length > 0 && (
         <>
           <div className="groupname">On waivers</div>
@@ -281,10 +393,17 @@ function Signings({ save, me, onCard, onDone }: { save: LeagueSave; me: ClubSave
               );
             })}
           </tbody></table>
+          <p className="help" style={{ margin: 0 }}>Waiver order: worst record first. {waiverOrder(save).map((c) => c.abbr).join(" · ")}</p>
         </>
       )}
     </section>
   );
+}
+
+/** Who wins a waiver claim: the standings read from the bottom, as the claims settle (settleWaivers). */
+function waiverOrder(save: LeagueSave): ClubSave[] {
+  if (!save.season) return save.clubs;
+  return [...table(save.season)].reverse().map((r) => save.clubs.find((c) => c.id === r.club)).filter((c): c is ClubSave => !!c);
 }
 
 function Injured({ save, me }: { save: LeagueSave; me: ClubSave }) {

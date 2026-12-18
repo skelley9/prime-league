@@ -11,6 +11,7 @@ import { useGame } from "../App.js";
 import { cpuBuildAsync, nameOf, roundLabel, simPostAll, simPostDay, simulate, type StoredGame } from "../game/league.js";
 import type { LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
+import { deadlineDay } from "../game/moves.js";
 import { BoxScore } from "../ui/BoxScore.js";
 import { Pennant, Sheet } from "../ui/kit.js";
 import { nextSeason, seasonRecord } from "../game/history.js";
@@ -30,6 +31,7 @@ export function Season() {
   const g = useGame();
   const save = g.league!, pool = g.pool!, data = g.data!;
   const [busy, setBusy] = useState<string | null>(null);
+  const stop = useRef(false);
   const [box, setBox] = useState<StoredGame | null>(null);
   // Pomp (D-143): Awards Night once the regular season ends, the celebration once the title is won.
   const [show, setShow] = useState<"awards" | "title" | null>(null);
@@ -111,16 +113,23 @@ export function Season() {
   const day = st.games[st.games.length - 1]?.day ?? 0;
   const lastDay = st.schedule[st.schedule.length - 1]?.day ?? 0;
 
-  async function run(days: number, label: string) {
+  /**
+   * Play `days` game days, in chunks so the screen keeps breathing and Stop
+   * works (D-152). `until` stops early after the first game day it is true for.
+   */
+  async function run(days: number, label: string, until?: (cur: LeagueSave, games: StoredGame[]) => string | null) {
     setBusy(label);
+    stop.current = false;
     await pause();
     let cur: LeagueSave = save;
     const all: StoredGame[] = [];
-    // Chunks of a week, so the screen keeps breathing.
-    for (let left = days; left > 0 && cur.phase === "season"; left -= 7) {
-      const r = simulate(cur, pool, data, Math.min(7, left));
+    let why: string | null = null;
+    const chunk = until ? 1 : 7;
+    for (let left = days; left > 0 && cur.phase === "season" && !stop.current && !why; left -= chunk) {
+      const r = simulate(cur, pool, data, Math.min(chunk, left));
       cur = r.save;
       all.push(...r.games);
+      if (until) why = until(cur, r.games);
       const d = cur.season!.games[cur.season!.games.length - 1]?.day ?? 0;
       setBusy(`${label}: day ${d + 1} of ${lastDay + 1}`);
       await pause();
@@ -128,6 +137,32 @@ export function Season() {
     await g.commit(cur, all);
     setBusy(null);
     if (cur.phase !== "season") g.toast(cur.phase === "post" ? "The regular season is over. On to the playoffs!" : "The season is over.");
+    else if (why) g.toast(why);
+    else if (stop.current) g.toast("Stopped. Everything played so far is saved.");
+  }
+  /** Game days from the next one up to (not including) calendar day `target`. */
+  const daysTo = (target: number) => new Set(st.schedule.slice(st.next).map((x) => x.day).filter((x) => x < target)).size;
+  const mine = save.clubs.find((c) => runs(save, c, g.account?.id));
+  const skips = [
+    { id: "mid", label: "The All-Star break", day: Math.round(lastDay * 0.55) },
+    ...(save.settings.moves.trades ? [{ id: "dl", label: "The trade deadline", day: deadlineDay(save) }] : []),
+    ...(lastDay > 160 ? [{ id: "sep", label: "September 1", day: 153 }] : []),
+    { id: "last", label: "The last week", day: lastDay - 6 },
+  ].filter((x) => daysTo(x.day) > 0);
+  function skipTo(id: string) {
+    if (id === "loss" && mine) {
+      run(9999, `Playing until the ${mine.name} lose`, (_c, games) => {
+        const lost = games.find((x) => (x.summary.home === mine.id && x.summary.homeRuns < x.summary.awayRuns) || (x.summary.away === mine.id && x.summary.awayRuns < x.summary.homeRuns));
+        return lost ? `The ${mine.name} lost, ${Math.max(lost.summary.homeRuns, lost.summary.awayRuns)}-${Math.min(lost.summary.homeRuns, lost.summary.awayRuns)}. Stopped there.` : null;
+      });
+      return;
+    }
+    if (id === "first" && mine) {
+      run(9999, `Playing until the ${mine.name} are in first`, (c) => (table(c.season!)[0]?.club === mine.id ? `The ${mine.name} are in first place.` : null));
+      return;
+    }
+    const t = skips.find((x) => x.id === id);
+    if (t) run(daysTo(t.day), `Playing to ${t.label.toLowerCase()}`);
   }
   /** Play every sim time that has passed: game days, then playoff days. */
   async function catchUp() {
@@ -186,6 +221,12 @@ export function Season() {
             <button className="btn go" disabled={!!busy} onClick={() => run(7, "Playing the week")}>Play a week</button>
             <button className="btn" disabled={!!busy} onClick={() => run(30, "Playing the month")}>Play a month</button>
             <button className="btn" disabled={!!busy} onClick={() => run(9999, "Playing the rest of the season")}>Play to the end</button>
+            <select aria-label="Skip ahead to" disabled={!!busy} value="" onChange={(e) => { if (e.target.value) skipTo(e.target.value); }} style={{ width: "auto" }}>
+              <option value="">Skip to…</option>
+              {skips.map((x) => <option key={x.id} value={x.id}>{x.label} (day {x.day + 1})</option>)}
+              {mine && <option value="loss">Until the {mine.name} lose</option>}
+              {mine && <option value="first">Until the {mine.name} are in first</option>}
+            </select>
             {[...human].length > 0 && <button className="btn" disabled={!!busy} onClick={() => g.go("live")}>Watch my next game</button>}
           </>}
           {!boss && save.phase === "season" && [...human].length > 0 && <button className="btn" onClick={() => g.go("live")}>Watch my next game</button>}
@@ -195,7 +236,7 @@ export function Season() {
           </>}
         </div>
       </div>
-      {busy && <div className="board" role="status" style={{ marginTop: 10 }}><span className="px">{busy}…</span><div className="meter" style={{ marginTop: 8 }}><i style={{ position: "absolute", inset: 0, width: `${(played / Math.max(1, total)) * 100}%`, background: "var(--amber)" }} /></div></div>}
+      {busy && <div className="board" role="status" style={{ marginTop: 10 }}><div className="spread"><span className="px">{busy}…</span><button className="btn small" onClick={() => { stop.current = true; }}>Stop</button></div><div className="meter" style={{ marginTop: 8 }}><i style={{ position: "absolute", inset: 0, width: `${(played / Math.max(1, total)) * 100}%`, background: "var(--amber)" }} /></div></div>}
       {boss && (save.phase === "season" || save.phase === "post") && <Calendar save={save} busy={!!busy} lastDay={lastDay} day={day} />}
       {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><Trophy kind="cup" size={72} /><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div><div className="row" style={{ justifyContent: "center", marginTop: 8 }}><button className="btn small" onClick={() => setShow("title")}>Relive the title</button>{save.settings.season.games > 0 && <button className="btn small" onClick={() => setShow("awards")}>Awards night</button>}</div>{save.phase === "done" && g.pool && <div style={{ marginTop: 10 }}><RecapButton save={save} rec={() => seasonRecord(save, g.pool!)} mine={save.clubs.find((c) => runs(save, c, g.account?.id))?.id} /></div>}</div>}
       {save.phase === "done" && (boss ? <NextSeason save={save} /> : <p className="muted">The commissioner starts the next season.</p>)}

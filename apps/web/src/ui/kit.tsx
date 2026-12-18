@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PENNANTS, type ClubLogo } from "../game/model.js";
 import { LogoMark } from "./Logo.js";
 
@@ -100,12 +100,46 @@ export function Loading({ label, loaded, total }: { label: string; loaded?: numb
 export const money = (x: number) => `$${x.toFixed(x >= 10 ? 1 : 2)}M`;
 export const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
 
+const scroller = (el: HTMLElement | null): HTMLElement => {
+  for (let e = el?.parentElement; e; e = e.parentElement) {
+    const o = getComputedStyle(e).overflowY;
+    if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight) return e;
+  }
+  return (document.scrollingElement as HTMLElement) ?? document.documentElement;
+};
+
+/**
+ * Keeps a control where the finger is while it changes things around it: text
+ * above that grows a line, a drawing that redraws taller. Call `hold()` as the
+ * value changes; after the render the nearest scroller moves by however far the
+ * control moved, so the page never jumps under a drag (D-154).
+ */
+export function useSteady<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const top = useRef<number | null>(null);
+  const fix = () => {
+    const el = ref.current, t = top.current;
+    if (!el || t == null) return;
+    const d = el.getBoundingClientRect().top - t;
+    if (Math.abs(d) >= 1) scroller(el).scrollBy({ top: d, behavior: "instant" as ScrollBehavior });
+  };
+  useLayoutEffect(() => {
+    if (top.current == null) return;
+    fix();
+    // a part that redraws a frame later (a park drawing) gets one more look
+    const id = requestAnimationFrame(() => { fix(); top.current = null; });
+    return () => cancelAnimationFrame(id);
+  });
+  return { ref, hold: () => { if (ref.current) top.current = ref.current.getBoundingClientRect().top; } };
+}
+
 /** A labelled range slider with its value shown beside it. */
 export function Slider(p: { label: string; value: number; min: number; max: number; step: number; unit?: string; help?: string; fmt?: (v: number) => string; onChange: (v: number) => void }) {
+  const st = useSteady<HTMLInputElement>();
   return (
     <div className="sl">
       <span className="label">{p.label}</span>
-      <input type="range" min={p.min} max={p.max} step={p.step} value={p.value} onChange={(e) => p.onChange(Number(e.target.value))} aria-label={p.label} />
+      <input ref={st.ref} type="range" min={p.min} max={p.max} step={p.step} value={p.value} onChange={(e) => { st.hold(); p.onChange(Number(e.target.value)); }} aria-label={p.label} />
       <output>{p.fmt ? p.fmt(p.value) : `${p.value.toLocaleString("en-US")}${p.unit ? ` ${p.unit}` : ""}`}</output>
       {p.help && <span className="help" style={{ gridColumn: "1/-1", marginTop: 0 }}>{p.help}</span>}
     </div>

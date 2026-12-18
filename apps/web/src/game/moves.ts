@@ -28,6 +28,7 @@ import type { ClubSave, LeagueSave, Tx } from "./model.js";
 import { applyDepth, fillClub, touch, uid } from "./league.js";
 import { clubCards, fits, legality, slotsFor } from "./rules.js";
 import { books, deadFor, signingProblem } from "./money.js";
+import { analyze } from "./analytics.js";
 
 type Trade = Extract<Tx, { kind: "trade" }>;
 const money = (x: number) => `$${x.toFixed(1)}M`;
@@ -213,12 +214,92 @@ export function tradeProblem(save: LeagueSave, pool: Pool, t: TradeOffer): strin
   return "error" in r ? r.error : null;
 }
 
-/** How a CPU club values a deal: what it gets over what it gives, by price ($M, the sim's value). */
+/**
+ * A player's form this season, as a CPU club reads it (D-156): his sim OPS+
+ * (hitters) or ERA+ (pitchers) against 100, weighted by sample (full weight
+ * at 250 PA or 60 IP), turned into a price multiplier of 0.79 to 1.21. Before
+ * any games, or for a player who hasn't played, 1. Cached per season state.
+ */
+const formCache = new WeakMap<object, Map<string, number>>();
+export function formOf(save: LeagueSave, pool: Pool): Map<string, number> {
+  const st = save.season;
+  if (!st || !st.games.length) return new Map();
+  const hit = formCache.get(st);
+  if (hit) return hit;
+  const a = analyze(save, st, pool);
+  const m = new Map<string, number>();
+  const tilt = (plus: number, w: number) => 1 + 0.35 * Math.max(-0.6, Math.min(0.6, (plus - 100) / 100)) * Math.max(0, Math.min(1, w));
+  for (const b of a.bat) m.set(b.id, tilt(b.opsPlus, b.t.PA / 250));
+  for (const p of a.pit) {
+    const w = p.ip / 60, prev = a.bat.find((b) => b.id === p.id);
+    if (!prev || w > prev.t.PA / 250) m.set(p.id, tilt(p.eraPlus, w));
+  }
+  formCache.set(st, m);
+  return m;
+}
+
+/**
+ * How a CPU club values a deal: what it gets over what it gives, by price
+ * ($M, the sim's value) times each player's form this season (D-156), plus
+ * cash. It asks a premium by skill: none (Rookie), 4% (Pro), 8% (Hall of
+ * Fame). With every club built to a hard cap, a deal works when the players
+ * you send are playing better than their price and the ones you get worse:
+ * sell high, buy low.
+ */
 export function cpuView(save: LeagueSave, pool: Pool, t: TradeOffer): { gets: number; gives: number; wants: number } {
-  const sum = (ids: string[]) => ids.reduce((x, id) => x + (pool.byId.get(id)?.salary ?? 0), 0);
-  const k = save.settings.basics.cpuDifficulty === "hof" ? 1.15 : save.settings.basics.cpuDifficulty === "rookie" ? 1.0 : 1.08;
-  const gets = sum(t.give) + t.cash, gives = sum(t.get);
-  return { gets, gives, wants: gives * k + (gives > 0 ? 0.5 : 0) };
+  const f = formOf(save, pool);
+  const val = (ids: string[], club: string) => ids.reduce((x, id) => x + (pool.byId.get(id)?.salary ?? 0) * (f.get(`${id}@${club}`) ?? 1), 0);
+  const k = save.settings.basics.cpuDifficulty === "hof" ? 1.08 : save.settings.basics.cpuDifficulty === "rookie" ? 1.0 : 1.04;
+  const gets = val(t.give, t.from) + t.cash, gives = val(t.get, t.to);
+  return { gets, gives, wants: gives * k };
+}
+
+/**
+ * "Find a deal" with a CPU club (D-156). With only your side picked, the
+ * most a CPU club would give back for it (one player, or two); with only
+ * theirs picked, the least of yours that gets it done. Every package is
+ * checked by the same rules as a real offer; null when nothing works.
+ */
+export function suggestDeal(save: LeagueSave, pool: Pool, offer: TradeOffer): TradeOffer | null {
+  const A = save.clubs.find((c) => c.id === offer.from), B = save.clubs.find((c) => c.id === offer.to);
+  if (!A || !B || B.human) return null;
+  const sal = (id: string) => pool.byId.get(id)?.salary ?? 0;
+  const s = save.settings;
+  const roomA = books(s, A, clubCards(A, pool)).room, roomB = books(s, B, clubCards(B, pool)).room;
+  // With cash allowed, the least cash that keeps both payrolls under the cap
+  // (sent cash comes off the other club's payroll) and meets the CPU's price.
+  const withCash = (t: TradeOffer): TradeOffer => {
+    if (!s.economy.cashInTrades) return t;
+    const inB = t.give.reduce((x, id) => x + sal(id), 0) - t.get.reduce((x, id) => x + sal(id), 0);
+    const v = cpuView(save, pool, { ...t, cash: 0 });
+    const most = s.economy.cap * 0.1;
+    const cash = Math.max(inB - roomB, v.wants - v.gets, -most);
+    const c = Math.ceil(cash * 100 - 1e-6) / 100;
+    if (c > most + 1e-9 || c > roomA + inB + 1e-9) return t;
+    return { ...t, cash: Math.abs(c) < 0.005 ? 0 : c };
+  };
+  const ok = (t: TradeOffer) => { const v = cpuView(save, pool, t); return v.gets + 1e-9 >= v.wants && !tradeProblem(save, pool, t); };
+  const ids = (c: ClubSave) => Object.values(c.slots).filter((id) => pool.byId.has(id));
+  const pairs = (xs: string[]) => xs.flatMap((a, i) => xs.slice(i + 1).map((b) => [a, b]));
+  const total = (xs: string[]) => xs.reduce((t, x) => t + sal(x), 0);
+  const best = (cands: TradeOffer[], score: (t: TradeOffer) => number) => {
+    let top: TradeOffer | null = null, at = -Infinity;
+    for (const c of cands) { const t = withCash(c); if (!ok(t)) continue; const v = score(t); if (v > at) { at = v; top = t; } }
+    return top;
+  };
+  if (offer.give.length && !offer.get.length) {
+    // Theirs: the package that nets you the most (price back, less any cash you add), one player or two.
+    const theirs = ids(B).sort((a, b) => sal(b) - sal(a));
+    const d = best([...theirs.map((x) => [x]), ...pairs(theirs.slice(0, 14))].map((get) => ({ ...offer, get, cash: 0 })), (t) => total(t.get) - t.cash);
+    // Nothing close to fair (under 60% of what you send, by price): no suggestion.
+    return d && total(d.get) - d.cash >= 0.6 * total(offer.give) ? d : null;
+  }
+  if (offer.get.length && !offer.give.length) {
+    // Yours: the least you can send, counting cash, that gets it done.
+    const mine = ids(A).sort((a, b) => sal(a) - sal(b));
+    return best([...mine.map((x) => [x]), ...pairs(mine.slice(-14))].map((give) => ({ ...offer, give, cash: 0 })), (t) => -(total(t.give) + t.cash));
+  }
+  return null;
 }
 
 const vetoNeeded = (save: LeagueSave, t: TradeOffer) => {
@@ -377,6 +458,24 @@ export function sign(save: LeagueSave, pool: Pool, club: string, cardId: string,
   const done = next.tx!.find((x) => x.id === t.id)!;
   if ("status" in done && done.status === "failed") return { error: done.note ?? "That signing didn't go through." };
   return { save: next };
+}
+
+/**
+ * Add one, drop one, as a single move (D-156): release `dropId` and sign
+ * `addId` into the spot he leaves. Both happen or neither does: if the
+ * signing would fail (cap, the weekly limit, a position he can't play) the
+ * release is not kept either.
+ */
+export function addDrop(save: LeagueSave, pool: Pool, club: string, addId: string, dropId: string): { save: LeagueSave } | { error: string } {
+  const c = save.clubs[clubIdx(save, club)];
+  const slot = c && Object.entries(c.slots).find(([, id]) => id === dropId)?.[0];
+  if (!c || !slot) return { error: "He isn't on that roster." };
+  const add = pool.byId.get(addId);
+  const sl = slotsFor(save.settings, c).find((x) => x.id === slot);
+  if (!add || !sl || !fits(add, sl)) return { error: `${add?.name ?? "He"} can't take that spot (${sl?.label ?? slot}).` };
+  const r = release(save, pool, club, dropId);
+  if ("error" in r) return r;
+  return sign(r.save, pool, club, addId, slot);
 }
 
 /** Put in a waiver claim (worst record wins when the player clears). */
