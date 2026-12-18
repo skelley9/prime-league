@@ -168,6 +168,10 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
   club: ClubSave; lineup: { slot: string; pos: Pos; c: Card }[]; bench: Card[]; plan: Plan; setPlan: (p: Partial<Plan>) => void; setStyle: (o: ClubSave["orderStyle"]) => void;
 }) {
   const [hand, setHand] = useState<"R" | "L">("R");
+  const g = useGame();
+  const st = g.league?.season;
+  // This season in the sim, by card: OPS and PA (D-157).
+  const sim = (c: Card) => { const t = st?.bat[`${c.id}@${club.id}`]; if (!t || !t.PA) return null; const ob = (t.H + t.BB + t.HBP) / Math.max(1, t.AB + t.BB + t.HBP + t.SF), sl = (t.H + t["2B"] + 2 * t["3B"] + 3 * t.HR) / Math.max(1, t.AB); return { ops: ob + sl, pa: t.PA }; };
   const all = [...lineup.map((l) => l.c), ...bench];
   const byId = new Map(all.map((c) => [c.id, c]));
   const posOf = new Map(lineup.map((l) => [l.c.id, l.pos]));
@@ -209,12 +213,17 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
             <p className="help">{ORDER_STYLES.find((o) => o.id === club.orderStyle)?.help}</p>
           </div>
         )}
+        <div className="row" style={{ marginTop: 8, gap: 6 }}>
+          {st && st.games.length > 0 && <button className="btn small" onClick={() => setPlan({ [key]: [...order].sort((a, b) => (sim(b)?.ops ?? 0) - (sim(a)?.ops ?? 0)).map((c) => c.id) })} title="Best OPS this season leads off, then down the list">Order by this season's OPS</button>}
+          {(plan[hand === "L" ? "orderR" : "orderL"]?.length ?? 0) > 0 && <button className="btn small" onClick={() => { const other = plan[hand === "L" ? "orderR" : "orderL"]!; setPlan({ [key]: [...order].sort((a, b) => (other.indexOf(a.id) + 1 || 99) - (other.indexOf(b.id) + 1 || 99)).map((c) => c.id) }); }}>Copy the order {hand === "L" ? "against righties" : "against lefties"}</button>}
+          {manual?.length ? <button className="btn small" onClick={() => setPlan({ [key]: undefined })}>Back to the recommended order</button> : null}
+        </div>
         <ol className="order">
           {order.map((c, i) => (
             <li key={c.id}>
               <span className="n">{i + 1}</span>
               <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name} <span className="muted">{posOf.get(c.id)}</span></span>
-              <span className="mono small">{r3(c.line?.obp)}/{r3(c.line?.slg)}</span>
+              <span className="mono small" title="Real OBP/SLG, then OPS in this league this season"><span className="realpart">{r3(c.line?.obp)}/{r3(c.line?.slg)}{sim(c) ? " · " : ""}</span>{sim(c) ? <><b>{r3(sim(c)!.ops)}</b> <span className="muted">here</span></> : null}</span>
               <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                 <button className="btn small icon" aria-label={`Move ${c.name} up`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
                 <button className="btn small icon" aria-label={`Move ${c.name} down`} onClick={() => move(i, 1)} disabled={i === order.length - 1}>↓</button>
