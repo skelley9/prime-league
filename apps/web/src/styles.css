@@ -709,3 +709,9 @@ table.t thead tr.base td.name{font:400 10px var(--pixel);text-transform:uppercas
 .colhelp dl div{display:grid;grid-template-columns:72px 1fr;gap:8px;font-size:13px}
 .colhelp dt{font:600 13px var(--mono)}
 .colhelp dd{margin:0;color:var(--ink2)}
+
+/* Fielding panel (D-146) */
+.glove-sum { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.glove-sum .grade { font-size: 18px; min-width: 40px; }
+table.glove { max-width: 520px; }
+table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }

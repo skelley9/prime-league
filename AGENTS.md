@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-145 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-146 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -86,7 +86,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
 ## Where things stand
 
 - **Data.** 117,786 playable player-seasons; dataset
-  `pl1-lahman2025-6503d5771e3b-5c35e2b7`. Park factors cover 3,181
+  `pl1-lahman2025-6503d5771e3b-ded3a502`. Park factors cover 3,181
   major-league and 990 Negro Leagues park-seasons; 75% of Negro Leagues
   plate appearances use a real or borrowed park (D-093). Fielding grades by
   position (D-090) are on the cards; the engine doesn't use them yet.

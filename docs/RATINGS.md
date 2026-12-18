@@ -58,9 +58,15 @@ average, 10 points = one standard deviation, so a grade means "how much
 better than the gloves of his time", like the batting ratings. (One all-era
 scale squeezed modern fielders, since range and errors spread far wider in
 the 1880s.) Every rating is checked against the real line on each build:
-see the Ratings section of `docs/DATA_AUDIT.md`. Lahman's main fielding table pools the outfield, so the OF grade
-is listed at each of LF, CF and RF where the player had games there
-(Appearances); a player is not graded at an outfield spot he never played.
+see the Ratings section of `docs/DATA_AUDIT.md`. Lahman's main fielding table pools the outfield, so each outfield
+spot is graded against the regulars who played mostly there (D-146): the
+pooled runs, less that spot's typical regular, on that spot's own spread. An
+average regular is 50 at every position, center field included (the pooled
+scale had center fielders at 60 and corner men at 45, because the best gloves
+are sent to center). A player is graded only at the spots he played
+(Appearances). The card shows the grades at every scouting level, in the
+order Glove (the whole package), Range, Hands, Arm, with the runs per 150
+games each grade is worth in the sim.
 
 Spread among regulars (runs per 150 games, 1 SD): 2B 10.7, SS 10.6, OF 9.8,
 3B 7.2, 1B 4.5, C 3.5. Anchors checked on every build: Andruw Jones 1999 79,

@@ -41,6 +41,12 @@ export function gradeColor(g: number): string {
   return `var(${GRADE_TINT[i]})`;
 }
 
+/** A scout's word for a 20-80 fielding grade at a position (D-146). */
+export function gloveWord(g: number | null | undefined): string {
+  if (g === undefined || g === null) return "Not rated";
+  return g >= 70 ? "Gold Glove" : g >= 60 ? "Plus" : g >= 55 ? "Above average" : g >= 45 ? "Average" : g >= 40 ? "Fringe" : g >= 30 ? "Poor" : "Liability";
+}
+
 export function Grade({ g, title }: { g?: number | null; title?: string }) {
   if (g === undefined || g === null) return <span className="grade" style={{ background: "var(--paper2)" }} title="Not recorded">–</span>;
   return <span className="grade" style={{ background: gradeColor(g) }} title={title ?? `${g} on the 20-80 scale (50 is average)`}>{g}</span>;

@@ -362,6 +362,19 @@ DEF_ANCHORS = [
 ]
 
 
+# Outfield spot grades on the cards (D-146): each spot graded against its own regulars.
+SPOT_ANCHORS = [
+    # (label, card id, spot, grade index 0 defense / 3 arm, op, threshold)
+    ("Andruw Jones 1998 CF defense", "jonesan01-1998", "CF", 0, ">=", 70),
+    ("Kevin Kiermaier 2015 CF defense", "kiermke01-2015", "CF", 0, ">=", 70),
+    ("Willie Mays 1954 CF defense", "mayswi01-1954", "CF", 0, ">=", 62),
+    ("Roberto Clemente 1967 RF arm", "clemero01-1967", "RF", 3, ">=", 60),
+    ("Manny Ramirez 2004 LF defense", "ramirma02-2004", "LF", 0, "<=", 40),
+    ("Adam Dunn 2009 LF defense", "dunnad01-2009", "LF", 0, "<=", 40),
+    ("Bernie Williams 2005 CF defense", "willibe02-2005", "CF", 0, "<=", 40),
+]
+
+
 # Ratings anchors: famous seasons whose 20-80 ratings must land where any scout would put them.
 RATING_ANCHORS = [
     # (label, card id, side, rating, op, threshold)
@@ -493,10 +506,25 @@ def fielding_audit(d: Path, fld: pd.DataFrame) -> dict:
         anchors.append({"label": label, "expected": f"{op} {thr}", "got": got, "ok": ok})
     q = fs[fs["outs"] >= 2000]
     spread = q.groupby("POS")["def_r150"].std().round(1).to_dict()
+    # Outfield spots on the cards (D-146): anchors, and the mean grade of regulars at each spot, which must sit near 50.
+    pool = d / "season_pool.json"
+    spot_anchors, spot_means = [], {}
+    if pool.exists():
+        cards = {c["id"]: c for c in json.loads(pool.read_text())["cards"]}
+        for label, cid, spot, i, op, thr in SPOT_ANCHORS:
+            g = ((cards.get(cid) or {}).get("def") or {}).get(spot)
+            got = g[i] if g and len(g) > i else None
+            ok = got is not None and (got >= thr if op == ">=" else got <= thr)
+            spot_anchors.append({"label": label, "expected": f"{op} {thr}", "got": got, "ok": ok})
+        for spot in ("LF", "CF", "RF", "C", "1B", "2B", "3B", "SS"):
+            v = [c["def"][spot][0] for c in cards.values() if c.get("pos") == spot and (c.get("pa") or 0) >= 400
+                 and (c.get("def") or {}).get(spot) and c["def"][spot][0] is not None]
+            spot_means[spot] = {"n": len(v), "mean": round(float(np.mean(v)), 1) if v else None}
     return {
         "player_season_positions": int(len(fs)), "source_rows_with_games": int(len(need)),
         "missing": [list(map(str, k)) for k in missing[:10]], "missing_count": int(len(missing)),
         "mismatches": mism, "anchors": anchors, "runs_sd_per_150_by_pos": spread,
+        "spot_anchors": spot_anchors, "regular_grade_by_pos": spot_means,
     }
 
 
@@ -589,6 +617,13 @@ def audit(build: Path | None = None) -> int:
     for a in fa["anchors"]:
         if not a["ok"]:
             fails.append(f"fielding anchor {a['label']}: expected {a['expected']}, got {a['got']}")
+    for a in fa.get("spot_anchors", []):
+        if not a["ok"]:
+            fails.append(f"fielding spot anchor {a['label']}: expected {a['expected']}, got {a['got']}")
+    for spot, v in fa.get("regular_grade_by_pos", {}).items():
+        # Regulars (400+ PA) at a position grade about 50 there; part-time gloves pull the regulars a little above.
+        if v["mean"] is not None and not 46 <= v["mean"] <= 56:
+            fails.append(f"fielding: regulars at {spot} average {v['mean']}, not near 50")
     ra = rep["ratings"]
     for k, v in ra["correlations"].items():
         if v["rho"] < v["gate"]:

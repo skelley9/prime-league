@@ -4,17 +4,19 @@
  * Grades and the sim's own value appear only when the league's scouting
  * report allows them (D-100). Every number has a scale beside it (DESIGN.md rule 1).
  */
-import { fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
+import { defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
 import { scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
 import type { WebCard } from "../data/compact.js";
 import { COL, fmt, visible } from "../game/columns.js";
 import { usageOf } from "../game/rules.js";
-import { Grade, gradeColor, Hand, money } from "./kit.js";
+import { gloveWord, Grade, gradeColor, Hand, money } from "./kit.js";
 
 const HIT = [["contact", "Contact"], ["power", "Power"], ["eye", "Eye"], ["avoid_k", "Avoid K"], ["speed", "Speed"]] as const;
 const PIT = [["stuff", "Stuff"], ["control", "Control"], ["hr_avoid", "HR avoid"], ["contact_mgmt", "Contact mgmt"], ["stamina", "Stamina"]] as const;
 const LEAGUE_NAME: Record<string, string> = { AL: "American League", NL: "National League", NA: "National Association", AA: "American Association", UA: "Union Association", PL: "Players' League", FL: "Federal League" };
-const DEF_LABEL = ["Range", "Hands", "Arm", "Overall"];
+/** The order the ETL writes fielding grades in (D-090): [defense, range, hands, arm]. */
+const DEF_LABEL = ["Glove", "Range", "Hands", "Arm"];
+const FIELD_ORDER = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
 const BAT_LINE = ["g", "pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "sb", "cs", "bb", "so", "hbp", "avg", "obp", "slg", "ops", "opsPlus", "tb", "iso", "babip", "kPct", "bbPct"];
 const PIT_LINE = ["w", "l", "era", "pg", "gs", "cg", "sho", "sv", "ip", "ph", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "so9", "bb9", "hr9", "pkPct", "pbbPct"];
 
@@ -70,6 +72,9 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
   const avail = usage ? (pitcher ? pitcherAvailability(c, usage, isStarter(c)) : hitterAvailability(c, usage)) : null;
   const plus = pitcher && !c.twoWay ? c.pline?.eraPlus : c.line?.opsPlus;
   const career = pool?.byPerson.get(c.person)?.slice().sort((a, b) => a.year - b.year) ?? [];
+  const defs = Object.entries(c.def ?? {}).filter((e): e is [string, (number | null)[]] => !!e[1])
+    .sort((a, b) => (c.posG[b[0] as keyof typeof c.posG] ?? 0) - (c.posG[a[0] as keyof typeof c.posG] ?? 0) || FIELD_ORDER.indexOf(a[0]) - FIELD_ORDER.indexOf(b[0]))
+    .map(([p, g]) => [p, g, defRuns(c, p as never)] as const);
   const games = Object.entries(c.posG).filter(([, g]) => (g ?? 0) > 0).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
   return (
     <div className="pcard">
@@ -128,15 +133,23 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
           {games.length > 0 && <p className="small" style={{ margin: "4px 0" }}><span className="label">Games by position</span><span className="mono">{games.map(([p, g]) => `${p} ${g}`).join(" · ")}</span></p>}
           {c.fld && <FieldingLine fld={c.fld} />}
           {adjusted && c.fldRuns !== undefined && <p className="small" style={{ margin: "4px 0" }}><span className="label">Fielding runs</span><span className="mono">{c.fldRuns >= 0 ? "+" : ""}{c.fldRuns.toFixed(1)}</span> <span className="muted">above an average fielder at his positions, from plays made, errors, arm and double plays against his league</span></p>}
-          {grades && c.def && Object.keys(c.def).length > 0 && (
-            <div className="scroll">
-              <table className="t" style={{ maxWidth: 420 }}>
-                <thead><tr><th className="l">Pos</th>{DEF_LABEL.map((l) => <th key={l}>{l}</th>)}<th>G</th></tr></thead>
-                <tbody>{Object.entries(c.def).map(([p, g]) => <tr key={p}><td className="l">{p}</td>{g.map((x, i) => <td key={i}><Grade g={x} /></td>)}<td>{c.posG[p as keyof typeof c.posG] ?? 0}</td></tr>)}</tbody>
-              </table>
-            </div>
+          {defs.length > 0 && (
+            <>
+              <p className="glove-sum">
+                <Grade g={defs[0]![1][0]} />
+                <span><b>{gloveWord(defs[0]![1][0])}</b> at {defs[0]![0]}{defs[0]![2] !== null ? <span className="mono"> · {defs[0]![2]! >= 0 ? "+" : ""}{defs[0]![2]!.toFixed(0)} runs per 150 games in the sim</span> : null}</span>
+              </p>
+              <div className="scroll">
+                <table className="t glove">
+                  <thead><tr><th className="l">Pos</th><th>G</th>{DEF_LABEL.map((l) => <th key={l}>{l}</th>)}<th title="Runs per 150 games his glove saves at this position in the sim, against an average fielder there">Runs</th><th className="l">Scout says</th></tr></thead>
+                  <tbody>{defs.map(([p, g, r]) => (
+                    <tr key={p}><td className="l">{p}</td><td>{c.posG[p as keyof typeof c.posG] ?? 0}</td>{DEF_LABEL.map((_, i) => <td key={i}><Grade g={g[i]} title={g[i] == null ? (i === 1 ? "Catchers have no range grade" : i === 3 ? "Infield arms count in range and double plays" : "Not rated") : undefined} /></td>)}<td className="mono">{r === null ? "–" : `${r >= 0 ? "+" : ""}${r.toFixed(0)}`}</td><td className="l small">{gloveWord(g[0])}</td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </>
           )}
-          <p className="help">In games, a club's defense comes from its fielders' grades at the positions they play: good gloves turn some hits into outs.{grades || !c.def || Object.keys(c.def).length === 0 ? "" : " The 20-80 fielding grades show at the Scout's grades rung of this league's scouting."}</p>
+          <p className="help">Fielding grades are on the 20-80 scout's scale against regulars at the same position in his era: 50 is an average regular there, 60 plus, 70 Gold Glove, 40 a liability. Glove is the whole package; range is plays made, hands is errors avoided, arm is outfield assists or a catcher's runners caught. In games, the grade at the position he plays turns hits into outs (or outs into hits), worth the runs shown. Every league sees these, at any scouting level.</p>
         </section>
       )}
       {career.length > 1 && (

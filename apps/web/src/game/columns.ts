@@ -4,9 +4,10 @@
  *
  * What a column may show depends on the league's scouting ladder (D-129):
  * box-score stats and price always; league-adjusted stats from "stats"; 20-80
- * grades from "grades"; the sim's translated stats and wins from "full".
+ * grades from "grades" (fielding grades at every level, D-146); the sim's
+ * translated stats and wins from "full".
  */
-import { hitterProfile, isHitter, isPitcher, isStarter, pitcherProfile, type Card } from "@prime/draft";
+import { defRuns, hitterProfile, isHitter, isPitcher, isStarter, pitcherProfile, type Card, type Pos } from "@prime/draft";
 import { scoutSees, type Scouting } from "@prime/league";
 import type { WebCard } from "../data/compact.js";
 
@@ -81,10 +82,16 @@ const outsOf = (c: Card) => Math.round(n(c.ip) * 3);
 const per9 = (x: number | undefined, c: Card) => div(27 * n(x), outsOf(c));
 const bfOf = (c: Card) => P(c).bf ?? outsOf(c) + n(P(c).h) + n(P(c).bb) + n(P(c).hbp);
 const grade = (k: string, side: "bat" | "pit") => (c: Card) => (side === "bat" ? c.bat?.ratings : c.pit?.ratings)?.[k as never] as number | undefined;
-const primaryDef = (c: Card) => {
+/** Fielding grades [defense, range, hands, arm] at a position (D-090); the primary position by default, else his most-played rated one. */
+export const gloveAt = (c: Card, pos?: string): (number | null)[] | undefined => {
   const d = (c as WebCard).def;
-  return d?.[c.pos]?.[3] ?? undefined;
+  if (!d) return undefined;
+  if (pos) return d[pos as Pos] ?? undefined;
+  if (d[c.pos]) return d[c.pos];
+  const best = Object.keys(d).sort((a, b) => (c.posG[b as Pos] ?? 0) - (c.posG[a as Pos] ?? 0))[0];
+  return best ? d[best as Pos] : undefined;
 };
+const glove = (i: number) => (c: Card) => (c.pos === "P" && !c.twoWay ? undefined : gloveAt(c)?.[i] ?? undefined);
 
 /** The real fielding line summed over his positions, pitchers' own fielding left out for a position player (D-136). */
 const fldSum = (c: Card) => {
@@ -210,7 +217,12 @@ export const COLUMNS: Column[] = [
   { key: "gEye", label: "Eye", title: "Eye grade", kind: "grade", get: grade("eye", "bat"), needs: "grades" },
   { key: "gAvoidK", label: "AvK", title: "Avoid-strikeout grade", kind: "grade", get: grade("avoid_k", "bat"), needs: "grades" },
   { key: "gSpeed", label: "Spd", title: "Speed grade", kind: "grade", get: grade("speed", "bat"), needs: "grades" },
-  { key: "gDef", label: "Def", title: "Fielding grade at his primary position", kind: "grade", get: primaryDef, needs: "grades" },
+  // Fielding grades: shown at every scouting level (D-146), like a scout's glove report on draft day.
+  { key: "gDef", label: "Glove", title: "Fielding grade at his main position, 20-80: 50 is an average regular there, 60 plus, 70 Gold Glove, 40 a liability", kind: "grade", get: glove(0) },
+  { key: "gRange", label: "Rng", title: "Range grade: plays made beyond an average fielder at his position (not rated at catcher)", kind: "grade", get: glove(1) },
+  { key: "gHands", label: "Hnd", title: "Hands grade: errors avoided against an average fielder at his position", kind: "grade", get: glove(2) },
+  { key: "gArm", label: "Arm", title: "Arm grade: outfield assists, or a catcher's runners caught and passed balls (infield arms are part of range)", kind: "grade", get: glove(3) },
+  { key: "defR", label: "Def R", title: "Fielding runs per 150 games his glove saves at his main position in the sim, against an average fielder there", kind: "fix1", get: (c) => (c.pos === "P" && !c.twoWay ? undefined : defRuns(c, c.pos === "DH" ? ((Object.keys((c as WebCard).def ?? {})[0] as Pos) ?? "DH") : c.pos) ?? undefined) },
   { key: "gStuff", label: "Stf", title: "Stuff grade", kind: "grade", get: grade("stuff", "pit"), needs: "grades" },
   { key: "gControl", label: "Ctl", title: "Control grade", kind: "grade", get: grade("control", "pit"), needs: "grades" },
   { key: "gHrAvoid", label: "HRA", title: "Home-run avoidance grade", kind: "grade", get: grade("hr_avoid", "pit"), needs: "grades" },
@@ -246,7 +258,8 @@ export const VIEWS: View[] = [
   { id: "batx", sort: "opsPlus", label: "Hitting rates", short: "Rates & skills", role: "hitter", cols: ["year", "team", "pos", "salary", "pa", "opsPlus", "iso", "babip", "kPct", "bbPct", "hrPct", "bbk", "abHr", "xbh", "sbPct", "hereObp", "hereSlg", "hereHr", "hereBb", "hereK"] },
   { id: "pit", sort: "eraPlus", label: "Pitching line", short: "Season line", role: "pitcher", cols: ["year", "team", "pos", "age", "throws", "salary", "w", "l", "wpct", "era", "pg", "gs", "cg", "sho", "gf", "sv", "ip", "ph", "pr", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "bf", "phbp", "wp", "bk", "pibb"] },
   { id: "pitx", sort: "eraPlus", label: "Pitching rates", short: "Rates & skills", role: "pitcher", cols: ["year", "team", "pos", "salary", "ip", "eraPlus", "fip", "so9", "bb9", "hr9", "h9", "sobb", "pkPct", "pbbPct", "kbb", "pbabip", "hereK9", "hereBb9", "hereHr9"] },
-  { id: "bio", sort: "salary", label: "Bio & glove", cols: ["year", "team", "lg", "pos", "age", "bats", "throws", "salary", "born", "ht", "wt", "debut", "yrsIn", "g162", "fpct", "fe", "frf", "fld", "teams", "positions"] },
+  { id: "bio", sort: "salary", label: "Bio", cols: ["year", "team", "lg", "pos", "age", "bats", "throws", "salary", "born", "ht", "wt", "debut", "yrsIn", "g162", "fpct", "fe", "frf", "fld", "teams", "positions"] },
+  { id: "glove", sort: "gDef", label: "Glove", role: "hitter", cols: ["year", "team", "pos", "age", "salary", "g162", "gDef", "gRange", "gHands", "gArm", "defR", "fld", "fpct", "fe", "frf", "positions"] },
   { id: "grades", sort: "ovr", label: "Grades", needs: "grades", cols: ["year", "pos", "salary", "ovr", "gContact", "gPower", "gEye", "gAvoidK", "gSpeed", "gDef", "gStuff", "gControl", "gHrAvoid", "gContactMgmt", "gStamina"] },
   { id: "sim", sort: "war", label: "Sim value", needs: "full", cols: ["year", "pos", "salary", "war", "batWar", "pitWar", "wPer", "ovr", "pa", "ip"] },
 ];
