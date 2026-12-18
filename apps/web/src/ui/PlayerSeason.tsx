@@ -7,6 +7,7 @@ import { isPitcher, type Card } from "@prime/draft";
 import { injuryWords } from "@prime/season";
 import { useGame } from "../App.js";
 import { gameLog, type BatLog, type PitLog } from "../game/boxes.js";
+import { analyze, type BatRow, type PitRow } from "../game/analytics.js";
 import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
 import type { CompactBox } from "../online/cloud.js";
 import { allBoxes } from "../online/backup.js";
@@ -42,6 +43,13 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
   const hurt = (st?.injuries ?? []).filter((x) => x.id === who);
   const last = st?.schedule.at(-1)?.day;
   const played = (st?.games.length ?? 0);
+  // His real season beside his season here, on plus stats so the eras compare (D-155)
+  const vs = useMemo(() => {
+    if (!st || !st.games.length) return null;
+    const a = analyze(save, st, pool);
+    const rank = <T extends { id: string; war: number }>(rows: T[]) => { const r = [...rows].sort((x, y) => y.war - x.war); const i = r.findIndex((x) => x.id === who); return i < 0 ? null : { row: r[i]!, n: i + 1, of: r.length }; };
+    return { bat: rank<BatRow>(a.bat), pit: rank<PitRow>(a.pit) };
+  }, [st, save, pool, who]);
   const missing = log && played > 0 && boxes && boxes.filter((x) => x.key.includes(":r:")).length < played;
 
   return (
@@ -61,6 +69,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
       ) : (
         <>
           {club?.human && (b?.PA || p?.outs) ? <div className="row" style={{ justifyContent: "flex-end" }}><KeepButton key={who} make={() => playerSeason(save, pool, who)} /></div> : null}
+          {vs && <VsReal card={card} {...vs} />}
           <div className="board seasonline">
             {pitcher || (p && !b?.PA) ? (
               p ? <Line items={[["G", p.G], ["GS", p.GS], ["W-L", `${p.W}-${p.L}`], ["SV", p.SV], ["IP", fmtIp(p.outs)], ["ERA", p.outs ? era(p).toFixed(2) : "–"], ["WHIP", p.outs ? whip(p).toFixed(2) : "–"], ["K", p.SO], ["BB", p.BB], ["HR", p.HR], ...wpaItem(st?.splits?.[who]?.pit)]} /> : <span>No games yet.</span>
@@ -218,5 +227,64 @@ function PitTable({ rows, abbr }: { rows: PitLog[]; abbr: (id: string) => string
         <tbody>{[...rows].reverse().map((x) => <tr key={x.key}><td>{x.day + 1}</td><td className="l">{x.home ? "" : "@"}{abbr(x.opp)}{x.GS ? " (S)" : ""}</td><td className="l">{x.result}</td><td>{x.dec}</td><td>{fmtIp(x.outs)}</td><td>{x.H}</td><td>{x.R}</td><td>{x.ER}</td><td>{x.BB}</td><td>{x.SO}</td><td>{x.HR}</td><td>{x.pitches}</td>{pw && <td>{sgw(x.wpa)}</td>}</tr>)}</tbody>
       </table>
     </div>
+  );
+}
+
+const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+const r3 = (x?: number) => (x === undefined || !Number.isFinite(x) ? "–" : rate3(x));
+const f2 = (x?: number) => (x === undefined || !Number.isFinite(x) ? "–" : x.toFixed(2));
+const f1 = (x?: number) => (x === undefined || !Number.isFinite(x) ? "–" : x.toFixed(1));
+const n0 = (x?: number) => (x === undefined || !Number.isFinite(x) ? "–" : String(Math.round(x)));
+
+type Ranked<T> = { row: T; n: number; of: number } | null;
+
+/**
+ * His real season and his season in this league, one row each, on the same
+ * columns. Counting stats differ with playing time, so the plus stats (100 =
+ * his league's average, real league or this one) carry the comparison, and a
+ * sentence says which way it went (D-155).
+ */
+function VsReal({ card, bat, pit }: { card: Card; bat: Ranked<BatRow>; pit: Ranked<PitRow> }) {
+  const asPit = !!pit && (card.pos === "P" || !bat || pit.row.t.outs * 3 > bat.row.t.PA);
+  if (asPit && pit) {
+    const t = pit.row, L = card.pline, ip = card.ip ?? 0;
+    const per9 = (x?: number) => (ip && x !== undefined ? (9 * x) / ip : undefined);
+    const realPlus = L?.eraPlus, simPlus = t.eraPlus;
+    const d = realPlus !== undefined ? simPlus - realPlus : undefined;
+    const cols = ["IP", "ERA", "FIP", "WHIP", "K/9", "BB/9", "HR/9", "ERA+", "WAR"];
+    const real = [ip ? f1(ip) : "–", f2(L?.era), f2(L?.fip), ip && L?.h !== undefined && L.bb !== undefined ? f2((L.h + L.bb) / ip) : "–", f1(per9(L?.so)), f1(per9(L?.bb)), f2(per9(L?.hr)), n0(realPlus), "–"];
+    const here = [f1(t.ip), f2(t.era), f2(t.fip), f2(t.whip), f1(t.k9), f1(t.bb9), f2(t.hr9), n0(simPlus), `${t.war >= 0 ? "+" : ""}${t.war.toFixed(1)}`];
+    return <VsTable card={card} cols={cols} real={real} here={here} rank={pit} what="pitchers" verdict={verdict(d, "ERA+", t.ip < 20)} />;
+  }
+  if (!bat) return null;
+  const t = bat.row, L = card.line;
+  const realOps = L?.obp !== undefined && L.slg !== undefined ? L.obp + L.slg : undefined;
+  const d = L?.opsPlus !== undefined ? t.opsPlus - L.opsPlus : undefined;
+  const cols = ["PA", "AVG", "OBP", "SLG", "OPS", "HR", "SB", "OPS+", "wRC+", "WAR"];
+  const real = [n0(card.pa), r3(L?.avg), r3(L?.obp), r3(L?.slg), r3(realOps), n0(L?.hr), n0(L?.sb), n0(L?.opsPlus), "–", "–"];
+  const here = [String(t.t.PA), r3(t.avg), r3(t.obp), r3(t.slg), r3(t.ops), String(t.t.HR), String(t.t.SB), n0(t.opsPlus), n0(t.wrcPlus), `${t.war >= 0 ? "+" : ""}${t.war.toFixed(1)}`];
+  return <VsTable card={card} cols={cols} real={real} here={here} rank={bat} what="hitters" verdict={verdict(d, "OPS+", t.t.PA < 60)} />;
+}
+
+function verdict(d: number | undefined, stat: string, small: boolean): string {
+  if (d === undefined) return `No real ${stat} on record to compare.`;
+  const size = Math.abs(d) < 8 ? "right about his real level" : d > 0 ? (d > 30 ? "far better than his real season" : "better than his real season") : d < -30 ? "far below his real season" : "below his real season";
+  return `${stat} ${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d))} against his real year: ${size}${small ? " (a small sample so far)" : ""}.`;
+}
+
+function VsTable({ card, cols, real, here, rank, what, verdict }: { card: Card; cols: string[]; real: string[]; here: string[]; rank: { n: number; of: number }; what: string; verdict: string }) {
+  return (
+    <section className="vsreal" aria-label="Real season and this season">
+      <div className="scroll">
+        <table className="t statline">
+          <thead><tr><th scope="col"></th>{cols.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
+          <tbody>
+            <tr><th scope="row">Real {card.year}</th>{real.map((v, i) => <td key={i}>{v}</td>)}</tr>
+            <tr className="here"><th scope="row">Here</th>{here.map((v, i) => <td key={i}>{v}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="small"><b>{ord(rank.n)}</b> in WAR of {rank.of} {what} in the league. {verdict} <span className="muted">Plus stats: 100 is league average, his real league or this one, so eras compare.</span></p>
+    </section>
   );
 }

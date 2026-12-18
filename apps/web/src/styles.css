@@ -486,6 +486,9 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 
 /* --- Player season (D-117) --- */
 .seasonline{padding:10px 12px}
+.vsreal table th[scope=row]{text-align:left;white-space:nowrap;font:600 12px var(--pixel,var(--mono));padding-right:10px}
+.vsreal tr.here td{font-weight:700}
+.vsreal p{margin:6px 0 0}
 .lineitems{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0}
 .lineitems div{display:flex;flex-direction:column;align-items:center;min-width:38px}
 .lineitems dt{font:11px var(--pixel);text-transform:uppercase;color:#b9c4b5}
