@@ -104,6 +104,7 @@ export function paProbabilities(
 
     let wi = li * Math.pow(B, cfg.batterWeights[i]!) * Math.pow(P, cfg.pitcherWeights[i]!);
     if (mods.park) wi *= mods.park[i]!;
+    if (ctx.calib) wi *= ctx.calib[i]!;
     let logAdj = platoonSign * cfg.platoon[i]! + half * cfg.home[i]!;
     // Fatigue helps the batter on everything but outs and strikeouts.
     if (fatigue !== 0) logAdj += i === 0 ? -fatigue : i === 7 ? 0 : fatigue;

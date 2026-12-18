@@ -8,7 +8,7 @@ import { autoFill, STYLES, styleById, type Card, type Filters, type Pool, type R
 import { Rng, type GameResult } from "@prime/engine";
 import { suggestClubNames, type LeagueSettings } from "@prime/league";
 import type { RealPark } from "@prime/parks";
-import { cardIdOf, clubCards as scope, cpuDepth, createSeason, injuryWords, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState } from "@prime/season";
+import { calibrate, cardIdOf, clubCards as scope, cpuDepth, createSeason, injuryWords, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState } from "@prime/season";
 import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
 import { enginePark } from "./parks.js";
 import { environment, legality, rosterRules, rosterShape, slotsFor, takenElsewhere } from "./rules.js";
@@ -278,6 +278,8 @@ export function canStart(save: LeagueSave, pool: Pool): { ok: boolean; problems:
 export function startSeason(save: LeagueSave, pool: Pool, data: GameData): LeagueSave {
   const clubs = seasonClubs(save, pool, data);
   const season = createSeason({ clubs, settings: seasonSettings(save.settings), seed: save.seed });
+  // Score like the environment (D-158): measured on a preseason of these rosters, kept in the season so every device plays the same.
+  if (save.settings.rules.calibrate !== false && save.settings.season.games > 0) season.calib = calibrate(season, { clubs, context: environment(save.settings, data.envs).ctx });
   const clock = save.settings.season.advance === "scheduled" ? { start: Date.now(), done: 0, tz: new Date().getTimezoneOffset() } : undefined;
   const started: LeagueSave = { ...save, phase: "season", season, clock, tx: [], done: [], clubs: save.clubs.map((c) => ({ ...c, capAdj: undefined, dead: undefined })) };
   // No regular season (a series, D-112): straight to the playoffs.
@@ -418,6 +420,8 @@ function startPostseason(save: LeagueSave, pool: Pool, data: GameData): LeagueSa
   state.depth = structuredClone(reg.depth);
   state.schedule = [];
   state.injured = structuredClone(reg.injured);
+  // The playoffs score like the regular season (D-158).
+  if (reg.calib) state.calib = [...reg.calib];
   // A playoff is short: playing-time budgets don't apply.
   state.settings = { ...state.settings, usageCap: 0 };
   const alive = sd.map((club, i) => ({ club, seed: i + 1 }));

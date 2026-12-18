@@ -110,8 +110,13 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
       expect(legality({ ...save, clubs: [more, ...save.clubs.slice(1)] }, 0, pool).filter((c) => !c.ok && c.hard)).toEqual([]);
     }
     for (let i = 0; i < 12; i++) expect(isLegal(save, i, pool), `${save.clubs[i]!.name}: ${JSON.stringify(legality(save, i, pool).filter((c) => !c.ok))}`).toBe(true);
+    const before = save;
     save = startSeason(save, pool, data);
     expect(save.phase).toBe("season");
+    // Score like the era (D-158): one multiplier per outcome, measured at Opening Day, the same on every device.
+    expect(save.season!.calib).toHaveLength(8);
+    expect(startSeason(before, pool, data).season!.calib).toEqual(save.season!.calib);
+    for (const c of save.season!.calib!) { expect(c).toBeGreaterThanOrEqual(0.5); expect(c).toBeLessThanOrEqual(2); }
     let r = simulate(save, pool, data, 7);
     save = r.save;
     expect(r.games.length).toBeGreaterThan(30);
@@ -122,8 +127,8 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     const t = table(save.season!);
     expect(t.reduce((s, x) => s + x.w + x.l + x.t, 0)).toBe(12 * 162);
     const rpg = t.reduce((s, x) => s + x.rs, 0) / (12 * 162);
-    expect(rpg).toBeGreaterThan(3.5);
-    expect(rpg).toBeLessThan(7);
+    // Calibrated to the modern environment (4.85 a game); uncalibrated this league ran 5.88 (D-158).
+    expect(Math.abs(rpg - env.rPerG)).toBeLessThan(0.45);
     // The same player-season on two clubs keeps two stat lines.
     const shared = save.clubs.slice(1).find((c) => Object.values(c.slots).includes(star.id));
     if (shared) {
