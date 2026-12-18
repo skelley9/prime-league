@@ -808,3 +808,13 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .ptg-key .sw.can { background: repeating-linear-gradient(135deg, var(--ptc) 0 3px, transparent 3px 6px); }
 .ptg-key .sw.need { background: var(--amber); }
 .ptg-key .sw.min { background: var(--seam); }
+
+/* Trade value meter (D-156) */
+.valuemeter{display:grid;gap:4px;padding:8px 10px;border:2px solid var(--ink);background:var(--input)}
+.vm-row{display:grid;grid-template-columns:5.5em minmax(0,1fr) 5em;gap:8px;align-items:center}
+.vm-row .mono{text-align:right;font-variant-numeric:tabular-nums}
+.vm-bar{height:12px;border:2px solid var(--ink);background:var(--paper)}
+.vm-bar i{display:block;height:100%;transition:width .2s}
+.vm-bar.out i{background:var(--seam)}
+.vm-bar.in i{background:light-dark(#1E3B2F,#6fae7b)}
+table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}

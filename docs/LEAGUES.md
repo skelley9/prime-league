@@ -151,7 +151,10 @@ Two settings decide how many clubs one person may run (D-112): **One
 person, several clubs** (`basics.multiClub`, off) and **Trades between your
 own clubs** (`moves.selfTrades`, off; it needs the first). In-season moves
 (trades, signings, waivers, the deadline, review or vote) are described in
-D-114; injuries (`rules.injuries`, off in Standard) in D-113.
+D-114, with the fantasy-style free agents (add / drop as one move), the
+trade value meter, "What would they give?" and how CPU clubs value a deal
+(price times this season's form) in D-156; injuries (`rules.injuries`, off in
+Standard) in D-113.
 
 No preset runs a timed draft. A pick clock, a draft deadline or a lock date
 are options a commissioner can set (D-096).

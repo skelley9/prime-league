@@ -8,7 +8,7 @@ import { loadParkCatalog } from "@prime/parks/node";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { cpuBuild, newLeague, simPostAll, simulate, startSeason } from "../src/game/league.js";
-import { answer, cpuView, freeAgents, propose, release, settle, sign, tradeProblem } from "../src/game/moves.js";
+import { addDrop, answer, cpuView, freeAgents, propose, release, settle, sign, suggestDeal, tradeProblem } from "../src/game/moves.js";
 import { clubCards, environment, fits, isLegal, leaguePool, slotsFor } from "../src/game/rules.js";
 import { books } from "../src/game/money.js";
 import { mergeLeague } from "../src/online/merge.js";
@@ -54,7 +54,9 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     let lopsided = false;
     for (const g of [...mine].sort((a, b) => a.salary - b.salary)) {
       for (const t of [...theirs].sort((a, b) => b.salary - a.salary)) {
-        const offer = { from: me.id, to: cpu.id, give: [g.id], get: [t.id], cash: 0 };
+        // Asking for cash back keeps my payroll legal (both clubs are built to the cap).
+        const need = t.salary - g.salary - books(save.settings, me, clubCards(me, pool)).room;
+        const offer = { from: me.id, to: cpu.id, give: [g.id], get: [t.id], cash: need > 0 ? -Math.ceil(need * 100) / 100 : 0 };
         const v = cpuView(save, pool, offer);
         if (v.gets >= v.wants * 0.7 || tradeProblem(save, pool, offer)) continue;
         const no = propose(save, pool, offer);
@@ -94,6 +96,55 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     // And the season keeps playing with the new rosters.
     const later = simulate(after, pool, data, 2).save;
     expect(later.season!.next).toBeGreaterThan(after.season!.next);
+  });
+
+  it("find a deal (D-156): what a CPU club would give for a player, and what it would take, both go through", () => {
+    const { save, pool } = setup();
+    const me = save.clubs[0]!, cpu = save.clubs[2]!;
+    const mine = Object.values(me.slots).map((id) => pool.byId.get(id)!).filter((c) => c.pos !== "P").sort((a, b) => b.salary - a.salary);
+    let found = 0;
+    for (const g of mine.slice(0, 6)) {
+      const d = suggestDeal(save, pool, { from: me.id, to: cpu.id, give: [g.id], get: [], cash: 0 });
+      if (!d) continue;
+      expect(d.get.length).toBeGreaterThan(0);
+      const r = propose(save, pool, d);
+      expect("tx" in r && r.tx.status).toBe("accepted");
+      found++;
+    }
+    expect(found).toBeGreaterThan(0);
+    const theirs = Object.values(cpu.slots).map((id) => pool.byId.get(id)!).filter((c) => c.pos !== "P").sort((a, b) => a.salary - b.salary);
+    const ask = suggestDeal(save, pool, { from: me.id, to: cpu.id, give: [], get: [theirs[2]!.id], cash: 0 });
+    expect(ask).not.toBeNull();
+    expect("tx" in propose(save, pool, ask!) && (propose(save, pool, ask!) as { tx: { status: string } }).tx.status).toBe("accepted");
+  });
+
+  it("add / drop (D-156): one move, or nothing when the signing can't happen", () => {
+    const { save, pool } = setup();
+    const me = save.clubs[0]!;
+    const fa = freeAgents(save, pool, me.id);
+    const slots = slotsFor(save.settings, me);
+    const room = books(save.settings, me, clubCards(me, pool)).room;
+    let done = false;
+    for (const id of Object.values(me.slots)) {
+      const out = pool.byId.get(id)!, sl = slots.find((x) => me.slots[x.id] === id)!;
+      const add = fa.find((c) => fits(c, sl) && c.salary <= out.salary + room && c.person !== out.person);
+      if (!add) continue;
+      const r = addDrop(save, pool, me.id, add.id, id);
+      expect("save" in r).toBe(true);
+      const after = (r as { save: LeagueSave }).save.clubs[0]!;
+      expect(after.slots[sl.id]).toBe(add.id);
+      expect(Object.values(after.slots)).not.toContain(id);
+      done = true;
+      break;
+    }
+    expect(done).toBe(true);
+    // Too dear: the release isn't kept either.
+    const first = Object.values(me.slots)[0]!, sl0 = slots.find((x) => me.slots[x.id] === first)!;
+    const dear = fa.filter((c) => fits(c, sl0)).sort((a, b) => b.salary - a.salary)[0]!;
+    if (dear.salary > pool.byId.get(first)!.salary + room) {
+      const r = addDrop(save, pool, me.id, dear.id, first);
+      expect("error" in r).toBe(true);
+    }
   });
 
   it("dead money (soft cap): a player released in season leaves the rest of his salary on the cap (D-138)", () => {
