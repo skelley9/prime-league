@@ -698,3 +698,14 @@ table.t tfoot td{border-top:2px solid var(--ink);font-weight:700}
 .keep-x{position:absolute;right:10px;bottom:8px}
 .btn.on{background:var(--amber);color:#1B1D1A}
 @media (max-width:420px){.room-sum .px{font-size:8px}}
+/* Stat tables: the league-average row, shading key, column help (D-145) */
+table.t thead tr.base td{position:sticky;top:31px;z-index:2;background:var(--paper2);font:600 12px var(--mono);color:var(--ink2);border-bottom:2px solid var(--ink)}
+table.t thead tr.base td.name{font:400 10px var(--pixel);text-transform:uppercase;color:var(--seam)}
+.stat-key{justify-content:space-between;margin:6px 0 4px;color:var(--ink2)}
+.sw-g{display:inline-block;width:12px;height:12px;border:1px solid var(--ink);vertical-align:-1px;margin:0 2px 0 8px}
+.sw-g.good{background:color-mix(in srgb,#d2472f 42%,var(--paper))}
+.sw-g.bad{background:color-mix(in srgb,#2f6fb0 42%,var(--paper))}
+.colhelp dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:4px 16px;margin:8px 0}
+.colhelp dl div{display:grid;grid-template-columns:72px 1fr;gap:8px;font-size:13px}
+.colhelp dt{font:600 13px var(--mono)}
+.colhelp dd{margin:0;color:var(--ink2)}

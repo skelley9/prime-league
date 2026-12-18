@@ -78,6 +78,8 @@ export interface TeamRow {
   avg: number; obp: number; slg: number; hr: number; sb: number; rpg: number;
   era: number; fip: number; whip: number; k9: number; bb9: number; rapg: number;
   pf: number; batWar: number; pitWar: number; war: number; payroll: number;
+  /** Runs the club's fielders saved against an average defense (D-142). */
+  fld: number;
 }
 
 /** Where each club stands, for award voting (D-142). */
@@ -238,7 +240,7 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       slg: div(s(B, (x) => x.t.H + x.t["2B"] + 2 * x.t["3B"] + 3 * x.t.HR), ab), hr: s(B, (x) => x.t.HR), sb: s(B, (x) => x.t.SB), rpg: div(r.rs, g),
       era: div(27 * s(P, (x) => x.t.ER), outs), fip: outs ? s(P, (x) => fipNum(x.t)) / (outs / 3) + lg.fipC : 0,
       whip: div(3 * s(P, (x) => x.t.H + x.t.BB), outs), k9: div(27 * s(P, (x) => x.t.SO), outs), bb9: div(27 * s(P, (x) => x.t.BB), outs), rapg: div(r.ra, g),
-      pf: lg.pf.get(r.club) ?? 1, batWar, pitWar, war: batWar + pitWar, payroll: payroll(r.club),
+      pf: lg.pf.get(r.club) ?? 1, batWar, pitWar, war: batWar + pitWar, payroll: payroll(r.club), fld: s(B, (x) => x.fld),
     };
   });
   // Leverage: each pitcher's swing per batter faced (with splits kept), against the league's.
