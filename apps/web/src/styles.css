@@ -599,3 +599,47 @@ ol.bigplays .neg{color:var(--seam)}
 /* Estimated hands (D-136) */
 .hand.est{border-style:dashed}
 .hand.est.hL{background:color-mix(in srgb,var(--amber) 55%,var(--paper))}
+
+/* The scoreboard (D-141) */
+.sg-club select{min-height:44px}
+.daystrip{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:stretch;margin:10px 0 14px}
+.daystrip>.btn{min-height:52px;font-size:22px;padding:0}
+.days{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px;position:relative}
+.days button{flex:none;min-width:52px;min-height:52px;background:var(--board);color:var(--amber);border:2px solid #000;font:26px/1 var(--vt);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer}
+.days button small{font:400 9px var(--pixel);color:#b9b29c;text-transform:uppercase}
+.days button[aria-pressed=true]{background:var(--amber);color:#1B1D1A;box-shadow:inset 0 0 0 2px #000}
+.days button[aria-pressed=true] small{color:#1B1D1A}
+.sboard{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.sgame{background:var(--board);color:var(--chalk);border:2px solid #000;box-shadow:4px 4px 0 var(--shadow);padding:8px 10px 10px;text-align:left;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:transform .08s ease-out,box-shadow .08s ease-out}
+.sgame:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--shadow)}
+.sgame:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--shadow)}
+.sgame.won{border-left:6px solid var(--good)}
+.sgame.lost{border-left:6px solid var(--seam)}
+.sg-top{display:flex;justify-content:space-between;gap:8px;font:400 11px var(--pixel);text-transform:uppercase;color:#b9b29c}
+.sg-tag{color:var(--amber);text-align:right}
+.linescore.mini{font-size:20px}
+.linescore.mini th,.linescore.mini td{padding:1px 3px;text-align:center}
+.linescore.mini .team{text-align:left;white-space:nowrap;display:flex;align-items:center;gap:6px;font:600 15px var(--read);color:var(--chalk)}
+.linescore.mini .team small{font:400 10px var(--pixel);color:#b9b29c}
+.linescore.mini .team .pennant{transform:scale(.8)}
+.linescore.mini td.r{border-left:2px solid #000;color:#fff}
+.linescore.mini tr.lose td,.linescore.mini tr.lose .team span{opacity:.6}
+.sg-dec{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#d8d1bd}
+.sg-dec b{font:400 10px var(--pixel);color:var(--amber);margin-right:2px}
+@media (prefers-reduced-motion:reduce){.sgame{transition:none}}
+.bx-head{display:grid;gap:6px}
+.bx-side{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;opacity:.72}
+.bx-side.won{opacity:1}
+.bx-side b{font:800 clamp(20px,4vw,28px)/1.05 var(--display);text-transform:uppercase;letter-spacing:.02em;display:block}
+.bx-side small{font:400 11px var(--pixel);color:#b9b29c}
+.bx-r{font:clamp(44px,9vw,64px)/.9 var(--vt);color:var(--amber);text-shadow:3px 3px 0 #000;min-width:1.4em;text-align:right}
+.bx-dec{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}
+.bx-dec b,.bx-notes b{font:400 11px var(--pixel);color:var(--seam);margin-right:3px}
+.bx-star{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;border:2px solid var(--ink);background:color-mix(in srgb,var(--amber) 25%,var(--paper));box-shadow:3px 3px 0 var(--shadow);padding:8px 12px}
+.bx-star .px{font-size:11px;text-transform:uppercase}
+.bx-star b{font:800 20px/1 var(--display);text-transform:uppercase}
+.bx-team h3{display:flex;align-items:center;gap:8px}
+.bx-notes{font-size:13px;line-height:1.45;margin:0;color:var(--ink2)}
+.bx-sub{font:400 9px var(--pixel);color:var(--ink3);margin-right:6px}
+table.t tr.sub td.name{padding-left:18px}
+table.t tfoot td{border-top:2px solid var(--ink);font-weight:700}

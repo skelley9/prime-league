@@ -216,7 +216,7 @@ export function Season() {
         </div>
         <div className="stack">
           <section>
-            <h2 style={{ fontSize: 24 }}>Scores</h2>
+            <div className="spread"><h2 style={{ fontSize: 24 }}>Scores</h2>{recent.length > 0 && <button className="btn small" onClick={() => g.go("scores")}>Every game</button>}</div>
             {!recent.length && <p className="muted">No games yet. {seriesOnly ? "Play a game to get the series going." : "Play a day to get started."}</p>}
             <div className="scores">
               {recent.map(({ x, i }) => {

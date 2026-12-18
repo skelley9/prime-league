@@ -7,15 +7,18 @@ import { lastSeasonPct, seasonGate } from "../game/gate.js";
 import { parkName } from "../game/parks.js";
 import { placeLabel } from "../game/place.js";
 import { BigPlays, WinProb } from "./WinProb.js";
+import type { GameSummary } from "@prime/season";
+import { Pennant } from "./kit.js";
 
 export function LineScore({ box, save }: { box: StoredGame["box"]; save: LeagueSave }) {
   const n = Math.max(9, box.innings);
   const name = (id: string) => save.clubs.find((c) => c.id === id)?.abbr ?? id;
+  const num = (v: number) => (Number.isFinite(v) ? v : "–");
   const row = (t: TeamBox) => (
     <tr>
       <td className="team">{name(t.id)}</td>
-      {Array.from({ length: n }, (_, i) => { const v = t.lineScore[i]; return <td key={i}>{v != null && Number.isFinite(v) ? v : i < box.innings ? "x" : ""}</td>; })}
-      <td style={{ borderLeftWidth: 2 }}>{t.runs}</td><td>{t.hits}</td><td>{t.errors}</td>
+      {Array.from({ length: n }, (_, i) => { const v = t.lineScore[i]; return <td key={i}>{v != null && Number.isFinite(v) ? v : !t.lineScore.length ? "–" : i < box.innings ? "x" : ""}</td>; })}
+      <td style={{ borderLeftWidth: 2 }}>{t.runs}</td><td>{num(t.hits)}</td><td>{num(t.errors)}</td>
     </tr>
   );
   return (
@@ -28,29 +31,78 @@ export function LineScore({ box, save }: { box: StoredGame["box"]; save: LeagueS
   );
 }
 
+/** Each club's record after this game, from the season's results. */
+function recordsAfter(games: GameSummary[] | undefined, upto: number): Map<string, string> {
+  const wl = new Map<string, [number, number]>();
+  for (const g of (games ?? []).slice(0, upto + 1)) {
+    const hw = g.homeRuns > g.awayRuns;
+    for (const [id, won] of [[g.home, hw], [g.away, !hw]] as const) { const r = wl.get(id) ?? [0, 0]; r[won ? 0 : 1]++; wl.set(id, r); }
+  }
+  return new Map([...wl].map(([k, [w, l]]) => [k, `${w}-${l}`]));
+}
+
+/** The classic notes under a box score: "2B: Smith, Jones 2. HR: Ruth (1st inning not kept)". */
+function notes(t: TeamBox, name: (id: string) => string): [string, string][] {
+  const list = (pick: (b: BatLine) => number) => t.batting.filter((b) => pick(b) > 0).map((b) => `${name(b.id)}${pick(b) > 1 ? ` ${pick(b)}` : ""}`).join(", ");
+  const rows: [string, string][] = [["2B", list((b) => b["2B"])], ["3B", list((b) => b["3B"])], ["HR", list((b) => b.HR)], ["RBI", list((b) => b.RBI)], ["SB", list((b) => b.SB)], ["CS", list((b) => b.CS)], ["SF", list((b) => b.SF)], ["SH", list((b) => b.SH)], ["GIDP", list((b) => b.GIDP)], ["HBP", list((b) => b.HBP)], ["Reached on error", list((b) => b.ROE)]];
+  return rows.filter(([, v]) => v);
+}
+
 export function BoxScore({ game, save, name }: { game: StoredGame; save: LeagueSave; name: (id: string) => string }) {
   const { box } = game;
   const club = (id: string) => save.clubs.find((c) => c.id === id)!;
-  const dec = (id: string | null, tag: string) => (id ? <span key={tag}><b>{tag}</b> {name(id)} </span> : null);
   // The crowd (D-131): from the season's games up to this one.
   const m = /:(r|p):(\d+)$/.exec(game.key);
   const games = m ? (m[1] === "r" ? save.season?.games : save.post?.state.games) : undefined;
-  const gate = m && games && games[Number(m[2])] ? seasonGate(save, games.slice(0, Number(m[2]) + 1), { post: m[1] === "p", lastPct: lastSeasonPct(save) }).at(-1) : undefined;
-  const home = club(box.home.id);
+  const idx = m ? Number(m[2]) : -1;
+  const gate = m && games && games[idx] ? seasonGate(save, games.slice(0, idx + 1), { post: m[1] === "p", lastPct: lastSeasonPct(save) }).at(-1) : undefined;
+  const recs = m?.[1] === "r" ? recordsAfter(games, idx) : new Map<string, string>();
+  const away = club(box.away.id), home = club(box.home.id);
+  const homeWon = box.home.runs > box.away.runs;
+  // Star of the game: the biggest win probability added on the winning side (or the most bases and runs without WPA).
+  const winners = homeWon ? box.home : box.away;
+  const cands = [
+    ...winners.batting.map((b) => ({ id: b.id, v: b.wpa ?? (b.H + b["2B"] + 2 * b["3B"] + 3 * b.HR + b.RBI + b.R + b.SB * 0.5) / 10, line: `${b.H}-for-${b.AB}${b.HR ? `, ${b.HR} HR` : ""}${b.RBI ? `, ${b.RBI} RBI` : ""}${b.R ? `, ${b.R} R` : ""}${b.SB ? `, ${b.SB} SB` : ""}` })),
+    ...winners.pitching.map((p) => ({ id: p.id, v: p.wpa ?? (p.outs / 3 - p.ER * 1.5 + p.SO * 0.3) / 10, line: `${fmtIp(p.outs)} IP, ${p.H} H, ${p.ER} ER, ${p.SO} K${p.W ? ", the win" : p.SV ? ", the save" : ""}` })),
+  ].sort((a, b) => b.v - a.v);
+  const star = cands[0];
+  const final = box.innings !== 9 ? `Final/${box.innings}` : "Final";
+  const side = (c: typeof away, t: TeamBox, won: boolean) => (
+    <div className={`bx-side${won ? " won" : ""}`}>
+      <Pennant color={c.color} abbr={c.abbr} logo={c.logo} />
+      <div><b>{c.name}</b>{recs.get(c.id) && <small>{recs.get(c.id)}</small>}</div>
+      <span className="bx-r">{t.runs}</span>
+    </div>
+  );
   return (
     <div className="stack">
+      <div className="board bx-head">
+        <div className="px">{final}{m?.[1] === "p" ? " · Playoffs" : games?.[idx] ? ` · Day ${games[idx]!.day + 1}` : ""}</div>
+        {side(away, box.away, !homeWon)}
+        {side(home, box.home, homeWon)}
+        {gate && <div className="muted small">{parkName(home.park)}{home.home ? `, ${placeLabel(home.home)}` : ""} · Attendance {gate.att.toLocaleString("en-US")}{gate.sellout ? " (sellout)" : ""}</div>}
+      </div>
       <LineScore box={box} save={save} />
-      {game.pbp && <WinProb pbp={game.pbp} away={club(box.away.id)} home={home} />}
-      {game.pbp && <BigPlays pbp={game.pbp} name={name} away={club(box.away.id)} home={home} />}
-      <p className="small" style={{ margin: 0 }}>{dec(box.winningPitcher, "W")}{dec(box.losingPitcher, "L")}{dec(box.savePitcher, "SV")}</p>
-      {gate && <p className="small muted" style={{ margin: 0 }}>At {parkName(home.park)}{home.home ? `, ${placeLabel(home.home)}` : ""} · Att: {gate.att.toLocaleString("en-US")}{gate.sellout ? " (sellout)" : ""}</p>}
-      {[box.away, box.home].map((t) => (
-        <div key={t.id} className="stack">
-          <h3>{club(t.id).name}</h3>
-          <div className="scroll"><Batting rows={t.batting} name={name} /></div>
-          <div className="scroll"><Pitching rows={t.pitching} name={name} /></div>
-        </div>
-      ))}
+      <div className="bx-dec">
+        {box.winningPitcher && <span><b>W</b> {name(box.winningPitcher)}</span>}
+        {box.losingPitcher && <span><b>L</b> {name(box.losingPitcher)}</span>}
+        {box.savePitcher && <span><b>SV</b> {name(box.savePitcher)}</span>}
+      </div>
+      {star && <div className="bx-star"><span className="px">Star of the game</span><b>{name(star.id)}</b><span>{star.line}</span></div>}
+      {game.pbp && <WinProb pbp={game.pbp} away={away} home={home} />}
+      {game.pbp && <BigPlays pbp={game.pbp} name={name} away={away} home={home} />}
+      {!game.pbp && <p className="help" style={{ margin: 0 }}>Play-by-play and the win-probability chart are kept for your own club's games and the playoffs.</p>}
+      {[box.away, box.home].map((t) => {
+        const ns = notes(t, name);
+        return (
+          <div key={t.id} className="stack bx-team">
+            <h3><Pennant color={club(t.id).color} abbr={club(t.id).abbr} logo={club(t.id).logo} /> {club(t.id).name}</h3>
+            <div className="scroll"><Batting rows={t.batting} name={name} /></div>
+            {ns.length > 0 && <p className="bx-notes">{ns.map(([k, v]) => <span key={k}><b>{k}:</b> {v}. </span>)}</p>}
+            <div className="scroll"><Pitching rows={t.pitching} name={name} /></div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -62,7 +114,8 @@ function Batting({ rows, name }: { rows: BatLine[]; name: (id: string) => string
   return (
     <table className="t">
       <thead><tr><th className="l">Batting</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>SO</th><th>SB</th>{w && <th title="Win probability added">WPA</th>}</tr></thead>
-      <tbody>{rows.map((b) => <tr key={b.id}><td className="name">{name(b.id)}</td><td>{b.AB}</td><td>{b.R}</td><td>{b.H}</td><td>{b["2B"]}</td><td>{b["3B"]}</td><td>{b.HR}</td><td>{b.RBI}</td><td>{b.BB}</td><td>{b.SO}</td><td>{b.SB}</td>{w && <td>{wpa(b.wpa)}</td>}</tr>)}</tbody>
+      <tbody>{rows.map((b) => <tr key={b.id} className={b.sub ? "sub" : ""}><td className="name">{b.sub ? <small className="bx-sub">{b.sub}</small> : null}{name(b.id)}</td><td>{b.AB}</td><td>{b.R}</td><td>{b.H}</td><td>{b["2B"]}</td><td>{b["3B"]}</td><td>{b.HR}</td><td>{b.RBI}</td><td>{b.BB}</td><td>{b.SO}</td><td>{b.SB}</td>{w && <td>{wpa(b.wpa)}</td>}</tr>)}</tbody>
+      <tfoot><tr><td className="name">Totals</td>{(["AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "SO", "SB"] as const).map((k) => <td key={k}>{rows.reduce((t, b) => t + b[k], 0)}</td>)}{w && <td />}</tr></tfoot>
     </table>
   );
 }
@@ -73,6 +126,7 @@ function Pitching({ rows, name }: { rows: PitLine[]; name: (id: string) => strin
     <table className="t">
       <thead><tr><th className="l">Pitching</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>SO</th><th>HR</th><th>PC</th>{w && <th title="Win probability added">WPA</th>}</tr></thead>
       <tbody>{rows.map((p) => <tr key={p.id}><td className="name">{name(p.id)}{p.W ? " (W)" : p.L ? " (L)" : p.SV ? " (S)" : ""}</td><td>{fmtIp(p.outs)}</td><td>{p.H}</td><td>{p.R}</td><td>{p.ER}</td><td>{p.BB}</td><td>{p.SO}</td><td>{p.HR}</td><td>{p.pitches}</td>{w && <td>{wpa(p.wpa)}</td>}</tr>)}</tbody>
+      <tfoot><tr><td className="name">Totals</td><td>{fmtIp(rows.reduce((t, p) => t + p.outs, 0))}</td>{(["H", "R", "ER", "BB", "SO", "HR", "pitches"] as const).map((k) => <td key={k}>{rows.reduce((t, p) => t + p[k], 0)}</td>)}{w && <td />}</tr></tfoot>
     </table>
   );
 }
