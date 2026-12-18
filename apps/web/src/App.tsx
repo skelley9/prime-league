@@ -33,12 +33,13 @@ import { Parks } from "./screens/Parks.js";
 import { About } from "./screens/Info.js";
 import { Live } from "./screens/Live.js";
 import { Manager } from "./screens/Manager.js";
-import { backupBoxes, backupLeague, syncAccount } from "./online/backup.js";
+import { backupBoxes, backupLeague, pushRoom, syncAccount, syncRoom } from "./online/backup.js";
+import { Room } from "./screens/Room.js";
 
 export const APP_NAME = "Pennant Chase";
 
-export type View = "title" | "new" | "saves" | "draft" | "season" | "scores" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat";
-const VIEWS: View[] = ["join", "help", "title", "new", "saves", "draft", "season", "scores", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat"];
+export type View = "title" | "new" | "saves" | "room" | "draft" | "season" | "scores" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat";
+const VIEWS: View[] = ["join", "help", "title", "new", "saves", "room", "draft", "season", "scores", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat"];
 const LEAGUE_VIEWS = new Set<View>(["draft", "season", "scores", "club", "manager", "leaders", "live", "moves", "chat"]);
 
 export interface Game {
@@ -126,7 +127,12 @@ export function App() {
       if (r.restored) toast(`Brought back ${r.restored} league${r.restored === 1 ? "" : "s"} from your account.`);
       else if (r.sent) toast(`Backed up ${r.sent} league${r.sent === 1 ? "" : "s"} to your account.`);
     }).catch(() => { /* offline: the next sign-in or change tries again */ });
-    return () => { alive = false; };
+    void syncRoom(account).catch(() => {});
+    // The trophy room follows the account too (D-144): a moment after each change.
+    let t = 0;
+    const onRoom = () => { window.clearTimeout(t); t = window.setTimeout(() => { if (accountRef.current) void pushRoom(accountRef.current).catch(() => {}); }, 1500); };
+    window.addEventListener("pl-room", onRoom);
+    return () => { alive = false; window.removeEventListener("pl-room", onRoom); window.clearTimeout(t); };
   }, [store, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = () => setView(readHash());
@@ -325,6 +331,7 @@ export function App() {
       {view === "title" && <Title />}
       {view === "new" && <NewLeague />}
       {view === "saves" && <Saves />}
+      {view === "room" && <Room />}
       {view === "draft" && <Draft />}
       {view === "season" && <Season />}
       {view === "scores" && <Scores />}
@@ -367,7 +374,7 @@ function TopBar() {
         ...(l.settings.social.chat ? [["chat", "Chat"] as [View, string]] : []),
         ["parks", "Parks"], ["saves", "My leagues"],
       ]
-    : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
+    : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["room", "Trophy room"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
   return (
     <header className="top">
       <div className="wrap">

@@ -18,6 +18,8 @@ import { mergeSides, SplitsTable } from "../ui/Splits.js";
 import { Gate } from "../ui/Gate.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayerSeason } from "../ui/PlayerSeason.js";
+import { KeepButton } from "../ui/KeepButton.js";
+import { clubSeason } from "../game/room.js";
 
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
 
@@ -65,6 +67,7 @@ export function Club() {
             <div className="muted small">{club.manager}{club.home ? ` · ${placeLabel(club.home)}` : ""} · {parkName(club.park)} · payroll {money(payroll(cards))}{rec ? ` · ${rec.w}-${rec.l}, ${rec.rs} RS ${rec.ra} RA` : ""}</div>
           </div>
         </div>
+        {save.phase !== "build" && save.season && club.human && <KeepButton key={club.id} make={() => clubSeason(save, pool, club.id)} />}
         <select aria-label="Club" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setMove(null); }} style={{ width: "auto", maxWidth: 260 }}>
           {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
         </select>

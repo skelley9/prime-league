@@ -682,3 +682,19 @@ table.t tfoot td{border-top:2px solid var(--ink);font-weight:700}
 .award-card{position:relative;padding-right:56px}
 .award-card .trophy{position:absolute;right:10px;top:10px}
 .stage-x .muted{color:#c4bda8}
+
+/* The trophy room (D-144) */
+.room-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:10px 0;text-align:center}
+.room-sum>div{display:flex;flex-direction:column;align-items:center;gap:2px}
+.room-sum b{font-size:34px;line-height:1}
+.room-sum .px{font-size:9px;text-transform:uppercase;color:#b9b29c}
+.room-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.keep{position:relative;display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;background:var(--paper);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:12px 12px 48px}
+.keep.k-title{background:color-mix(in srgb,var(--amber) 22%,var(--paper))}
+.keep h3{font:800 22px/1.05 var(--display);text-transform:uppercase;margin:2px 0}
+.keep-title{font-size:10px;text-transform:uppercase;color:var(--seam)}
+.keep-line{font:13px var(--mono);margin:4px 0}
+.keep-d{margin:4px 0;padding-left:16px;font-size:13px;color:var(--ink2)}
+.keep-x{position:absolute;right:10px;bottom:8px}
+.btn.on{background:var(--amber);color:#1B1D1A}
+@media (max-width:420px){.room-sum .px{font-size:8px}}

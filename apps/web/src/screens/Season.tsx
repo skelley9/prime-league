@@ -18,6 +18,7 @@ import { RecapButton } from "../ui/Recap.js";
 import { claimClub, commissioner, myClubs, openClubs, runs } from "../online/merge.js";
 import { loadProfile } from "../game/profile.js";
 import { AwardsNight, Champions, seen } from "../ui/Ceremony.js";
+import { collect } from "../game/room.js";
 import { Trophy, trophyFor } from "../ui/Trophy.js";
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
@@ -39,6 +40,12 @@ export function Season() {
     return null;
   };
   useEffect(() => { setShow(nextShow()); }, [save.phase, save.id, save.seasonNo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The trophy room (D-144): this person's titles, best records and awards, kept once the season is done.
+  useEffect(() => {
+    if (save.phase !== "done") return;
+    const n = collect(save, pool, (id) => { const c = save.clubs.find((x) => x.id === id); return !!c && runs(save, c, g.account?.id); });
+    if (n) g.toast(`${n} new ${n === 1 ? "trophy" : "trophies"} in your trophy room.`);
+  }, [save.phase, save.id, save.seasonNo]); // eslint-disable-line react-hooks/exhaustive-deps
   // Online, the commissioner's device plays the days (D-106); everyone else follows along live.
   const boss = commissioner(save, g.account?.id);
   const name = useMemo(() => nameOf(pool), [pool]);

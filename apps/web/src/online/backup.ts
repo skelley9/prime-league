@@ -14,12 +14,15 @@
  */
 import type { LeagueSave } from "../game/model.js";
 import { migrate, type SaveStore } from "../game/store.js";
+import { loadRoom, mergeRoom, type Keepsake } from "../game/room.js";
 import { compactBox } from "../game/boxes.js";
 import { fetchLeague, loadBoxes, myLeagues, putBoxes, sb, type Account, type CompactBox } from "./cloud.js";
 
 export const BACKUP = "bk:";
 export const backupId = (leagueId: string) => `${BACKUP}${leagueId}`;
 export const isBackup = (id: string) => id.startsWith(BACKUP);
+/** The trophy room's row (D-144): not a league. */
+const ROOM = `${BACKUP}~room`;
 
 const SENT = "pl-backup-sent";
 /** What this device last sent, per league: its `updated` stamp. */
@@ -74,6 +77,25 @@ export async function dropBackup(leagueId: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/** The trophy room in the account: merge both copies, keep the union in both places. */
+export async function syncRoom(me: Account): Promise<number> {
+  const db = await sb();
+  const { data } = await db.from("leagues").select("save").eq("id", ROOM).maybeSingle();
+  const remote = Array.isArray(data?.save) ? (data.save as Keepsake[]) : [];
+  const all = mergeRoom(remote);
+  if (all.length !== remote.length || all.some((k, i) => k.id !== remote[i]?.id)) await pushRoom(me, all);
+  return all.length;
+}
+export async function pushRoom(me: Account, list: Keepsake[] = loadRoom()): Promise<void> {
+  const db = await sb();
+  const { data, error } = await db.from("leagues").update({ save: list, updated_at: new Date().toISOString() }).eq("id", ROOM).select("id");
+  if (error) throw new Error(error.message);
+  if (!data?.length) {
+    const ins = await db.from("leagues").insert({ id: ROOM, name: "Trophy room", code: `bk-${secret()}`, owner: me.id, save: list, version: 1 });
+    if (ins.error && ins.error.code !== "23505") throw new Error(ins.error.message);
+  }
+}
+
 export interface SyncReport { sent: number; restored: number; failed: number }
 
 /**
@@ -90,7 +112,7 @@ export async function syncAccount(store: SaveStore, me: Account): Promise<SyncRe
   const local = await store.list();
   const have = new Map(local.map((x) => [x.id, x.updated]));
   for (const [id, updated] of remote) {
-    if ((have.get(id) ?? -1) >= updated) continue;
+    if (id === "~room" || (have.get(id) ?? -1) >= updated) continue;
     try {
       const { data: row, error: e } = await db.from("leagues").select("save").eq("id", backupId(id)).single();
       if (e) throw e;

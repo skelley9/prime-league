@@ -110,6 +110,7 @@ export function Title() {
     ...(lastSummary ? [{ label: "Continue", sub: `${lastSummary.name}${lastSummary.next ? ` · ${lastSummary.next}` : lastSummary.day ? ` · day ${lastSummary.day}` : ""}`, act: () => g.open(lastSummary.id) }] : []),
     { label: "New league", sub: "Standard or any preset", act: () => g.go("new") },
     { label: g.summaries.length ? `My leagues (${g.summaries.length})` : "My leagues", sub: g.summaries.length ? "find, open, rename, copy" : "or bring one in with a save code", act: () => g.go("saves") },
+    { label: "Trophy room", sub: "your titles, awards and kept seasons", act: () => g.go("room") },
     { label: "Park builder", act: () => g.go("parks") },
     { label: "Player cards", sub: "117,786 seasons", act: () => g.go("cards") },
     { label: "Join a league", sub: g.online ? "got a code from a friend?" : "play with friends", act: () => g.go("join") },

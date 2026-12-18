@@ -1,0 +1,132 @@
+/**
+ * The trophy room (D-144): a personal hall of fame across every league.
+ * Titles, pennants and awards your clubs win are kept on their own at the end
+ * of each season; any club season or player season can be kept by hand.
+ * Stored on this device and, signed in, in the account (backup.ts).
+ */
+import type { Pool } from "@prime/draft";
+import { cardIdOf, table } from "@prime/season";
+import type { LeagueSave } from "./model.js";
+import { awards } from "./stats.js";
+
+export type KeepKind = "title" | "pennant" | "award" | "club" | "player";
+export interface Keepsake {
+  /** Deterministic for automatic ones, so they are kept once. */
+  id: string;
+  kind: KeepKind;
+  at: number;
+  league: string;
+  leagueName: string;
+  season: number;
+  /** "World champions", "Most Valuable Player", "Club season", "Player season". */
+  title: string;
+  /** The club or the player. */
+  who: string;
+  club?: { name: string; abbr: string; color: number };
+  /** The headline numbers. */
+  line: string;
+  /** More lines: the roster's best, the why. */
+  detail?: string[];
+}
+
+const KEY = "pl-trophy-room";
+export function loadRoom(): Keepsake[] {
+  try { const x = JSON.parse(localStorage.getItem(KEY) ?? "[]"); return Array.isArray(x) ? (x as Keepsake[]) : []; } catch { return []; }
+}
+function saveRoom(list: Keepsake[]) {
+  try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 1000))); } catch { /* storage full or off */ }
+  try { window.dispatchEvent(new Event("pl-room")); } catch { /* not in a browser */ }
+}
+/** Add (or replace by id). Returns whether it was new. */
+export function keep(k: Keepsake): boolean {
+  const list = loadRoom();
+  const had = list.some((x) => x.id === k.id);
+  saveRoom([k, ...list.filter((x) => x.id !== k.id)]);
+  return !had;
+}
+const GONE = "pl-trophy-gone";
+const gone = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(GONE) ?? "[]") as string[]); } catch { return new Set(); } };
+/** Take one out; an automatic one isn't added back. */
+export function unkeep(id: string) {
+  saveRoom(loadRoom().filter((x) => x.id !== id));
+  try { localStorage.setItem(GONE, JSON.stringify([...gone(), id].slice(-2000))); } catch { /* ignore */ }
+}
+const auto = (k: Keepsake) => (gone().has(k.id) ? false : keep(k));
+export const kept = (id: string) => loadRoom().some((x) => x.id === id);
+/** Union with the account's copy; newest first. */
+export function mergeRoom(remote: Keepsake[]): Keepsake[] {
+  const m = new Map<string, Keepsake>();
+  const out_ = gone();
+  for (const k of [...remote, ...loadRoom()]) if (!out_.has(k.id)) m.set(k.id, k);
+  const out = [...m.values()].sort((a, b) => b.at - a.at);
+  saveRoom(out);
+  return out;
+}
+
+const nameOf = (pool: Pool, id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? `${c.name} '${String(c.year).slice(2)}` : id; };
+
+/** A club's season as a keepsake: record, finish, and its best players. */
+export function clubSeason(save: LeagueSave, pool: Pool, clubId: string): Keepsake | null {
+  const st = save.season;
+  const c = save.clubs.find((x) => x.id === clubId);
+  if (!st || !c) return null;
+  const t = table(st);
+  const rank = t.findIndex((r) => r.club === clubId) + 1;
+  const r = t[rank - 1];
+  if (!r) return null;
+  const champ = save.post?.champion !== undefined && save.clubs[save.post.champion]?.id === clubId;
+  const bats = Object.entries(st.bat).filter(([id, b]) => id.endsWith(`@${clubId}`) && b.PA >= 200).sort((a, b) => b[1].HR * 3 + b[1].H - (a[1].HR * 3 + a[1].H)).slice(0, 3);
+  const arms = Object.entries(st.pit).filter(([id, p]) => id.endsWith(`@${clubId}`) && p.outs >= 150).sort((a, b) => a[1].ER / a[1].outs - b[1].ER / b[1].outs).slice(0, 2);
+  const detail = [
+    ...bats.map(([id, b]) => `${nameOf(pool, id)}: ${b.HR} HR, ${b.RBI} RBI, ${(b.AB ? b.H / b.AB : 0).toFixed(3).replace(/^0/, "")}`),
+    ...arms.map(([id, p]) => `${nameOf(pool, id)}: ${p.W}-${p.L}, ${((27 * p.ER) / p.outs).toFixed(2)} ERA`),
+  ];
+  return {
+    id: `club:${save.id}:${save.seasonNo ?? 1}:${clubId}`, kind: "club", at: Date.now(), league: save.id, leagueName: save.name, season: save.seasonNo ?? 1,
+    title: champ ? "Champions' season" : "Club season", who: c.name, club: { name: c.name, abbr: c.abbr, color: c.color },
+    line: `${r.w}-${r.l}, ${rank === 1 ? "1st" : rank === 2 ? "2nd" : rank === 3 ? "3rd" : `${rank}th`} of ${t.length} · ${r.rs} runs scored, ${r.ra} allowed${champ ? " · won it all" : ""}`,
+    detail,
+  };
+}
+
+/** A player's sim season as a keepsake. */
+export function playerSeason(save: LeagueSave, pool: Pool, who: string): Keepsake | null {
+  const st = save.season;
+  if (!st) return null;
+  const b = st.bat[who], p = st.pit[who];
+  const clubId = who.slice(who.indexOf("@") + 1);
+  const c = save.clubs.find((x) => x.id === clubId);
+  const pitcher = !!p && p.outs > 0 && (!b || p.outs / 3 > b.PA / 4);
+  const line = pitcher ? `${p!.W}-${p!.L}${p!.SV ? `, ${p!.SV} SV` : ""}, ${((27 * p!.ER) / Math.max(1, p!.outs)).toFixed(2)} ERA, ${p!.SO} K in ${Math.floor(p!.outs / 3)}.${p!.outs % 3} IP`
+    : b ? `${(b.AB ? b.H / b.AB : 0).toFixed(3).replace(/^0/, "")}, ${b.HR} HR, ${b.RBI} RBI, ${b.R} R, ${b.SB} SB in ${b.G} games` : "";
+  if (!line) return null;
+  return {
+    id: `player:${save.id}:${save.seasonNo ?? 1}:${who}`, kind: "player", at: Date.now(), league: save.id, leagueName: save.name, season: save.seasonNo ?? 1,
+    title: "Player season", who: nameOf(pool, who), club: c ? { name: c.name, abbr: c.abbr, color: c.color } : undefined, line,
+  };
+}
+
+/** At a season's end: the titles, pennants and awards of the clubs this person runs. Idempotent. */
+export function collect(save: LeagueSave, pool: Pool, mine: (clubId: string) => boolean): number {
+  if (save.phase !== "done" || !save.season) return 0;
+  const n = save.seasonNo ?? 1;
+  const base = { at: Date.now(), league: save.id, leagueName: save.name, season: n };
+  let added = 0;
+  const champ = save.post?.champion !== undefined ? save.clubs[save.post.champion] : undefined;
+  if (champ && mine(champ.id)) {
+    const k = clubSeason(save, pool, champ.id);
+    if (k && auto({ ...k, id: `title:${save.id}:${n}`, kind: "title", title: "World champions" })) added++;
+  }
+  const best = table(save.season)[0];
+  const pennant = best ? save.clubs.find((c) => c.id === best.club) : undefined;
+  if (pennant && mine(pennant.id) && pennant.id !== champ?.id) {
+    const k = clubSeason(save, pool, pennant.id);
+    if (k && auto({ ...k, id: `pennant:${save.id}:${n}`, kind: "pennant", title: "Best record" })) added++;
+  }
+  for (const a of awards(save, pool)) {
+    const c = save.clubs.find((x) => x.name === a.club);
+    if (!c || !mine(c.id)) continue;
+    if (auto({ ...base, id: `award:${save.id}:${n}:${a.title}`, kind: "award", title: a.title, who: a.who, club: { name: c.name, abbr: c.abbr, color: c.color }, line: a.line, detail: [a.why] })) added++;
+  }
+  return added;
+}
