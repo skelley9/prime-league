@@ -109,7 +109,11 @@ export interface ParkLook {
   gridiron?: boolean;
   /** Words painted behind home plate and lit on the scoreboard (40 letters). */
   brand?: string;
+  /** What surrounds the park (D-150): the neighborhood in the drawing. Never changes how it plays. Unset: Main Street. */
+  setting?: Setting;
 }
+
+export type Setting = "town" | "downtown" | "waterfront" | "farm" | "desert" | "woods" | "mountains";
 
 /** Odd bounces from the park's shape plus a hill or bullpens in play (D-132), 0 to 1. */
 export const quirkOf = (p: ParkSpec) => Math.min(1, Math.max(0, p.quirk + (p.look?.hill ? 0.15 : 0) + (p.look?.bullpens === "foul" ? 0.05 : 0)));

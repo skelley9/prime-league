@@ -16,6 +16,7 @@ import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
 import { Hand, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
 import { mergeSides, SplitsTable } from "../ui/Splits.js";
 import { Gate } from "../ui/Gate.js";
+import { Press } from "../ui/Press.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayerSeason } from "../ui/PlayerSeason.js";
 import { KeepButton } from "../ui/KeepButton.js";
@@ -68,10 +69,12 @@ export function Club() {
           </div>
         </div>
         {save.phase !== "build" && save.season && club.human && <KeepButton key={club.id} make={() => clubSeason(save, pool, club.id)} />}
+        {runs(save, club, g.account?.id) && <button className="btn small" onClick={() => g.go("studio")}>Club studio</button>}
         <select aria-label="Club" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setMove(null); }} style={{ width: "auto", maxWidth: 260 }}>
           {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
         </select>
       </div>
+      <Press save={save} club={club} />
       {canMove && <p className="muted">{move ? `Moving ${slots.find((x) => x.id === move)?.label}: tap where he goes.` : "Tap Move on a player, then tap the spot to swap with: bench to lineup, bullpen to rotation, closer and setup."}</p>}
       {usage && <p className="help">Playing time: each card can play about {Math.round(usage.cap * 100)}% of his real season's PA or innings, at a 162-game pace (short old schedules scale up; at most 750 PA or 260 IP before the cap). The tick on each bar is where he'd be on an even pace; past it, he's running hot and the manager rests him more.</p>}
 

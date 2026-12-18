@@ -27,6 +27,7 @@ import { Draft } from "./screens/Draft.js";
 import { Season } from "./screens/Season.js";
 import { Scores } from "./screens/Scores.js";
 import { Club } from "./screens/Club.js";
+import { Studio } from "./screens/Studio.js";
 import { Leaders } from "./screens/Leaders.js";
 import { Cards } from "./screens/Cards.js";
 import { Parks } from "./screens/Parks.js";
@@ -38,9 +39,9 @@ import { Room } from "./screens/Room.js";
 
 export const APP_NAME = "Pennant Chase";
 
-export type View = "title" | "new" | "saves" | "room" | "draft" | "season" | "scores" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat";
-const VIEWS: View[] = ["join", "help", "title", "new", "saves", "room", "draft", "season", "scores", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat"];
-const LEAGUE_VIEWS = new Set<View>(["draft", "season", "scores", "club", "manager", "leaders", "live", "moves", "chat"]);
+export type View = "title" | "new" | "saves" | "room" | "draft" | "season" | "scores" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat" | "studio";
+const VIEWS: View[] = ["join", "help", "title", "new", "saves", "room", "draft", "season", "scores", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat", "studio"];
+const LEAGUE_VIEWS = new Set<View>(["draft", "season", "scores", "club", "manager", "leaders", "live", "moves", "chat", "studio"]);
 
 export interface Game {
   store: SaveStore;
@@ -336,6 +337,7 @@ export function App() {
       {view === "season" && <Season />}
       {view === "scores" && <Scores />}
       {view === "club" && <Club />}
+      {view === "studio" && <Studio />}
       {view === "manager" && <Manager />}
       {view === "leaders" && <Leaders />}
       {view === "live" && <Live />}
@@ -370,7 +372,7 @@ function TopBar() {
     ? [
         ["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"],
         ...(l.phase !== "build" ? [["scores", "Scores"] as [View, string]] : []),
-        ["club", "My club"], ["manager", "Manager"],
+        ["club", "My club"], ...(l.phase === "build" ? [["studio", "Club studio"] as [View, string]] : []), ["manager", "Manager"],
         ...(l.phase !== "build" && (l.settings.moves.trades || l.settings.moves.freeAgency || l.settings.rules.injuries) ? [["moves", "Moves"] as [View, string]] : []),
         ["leaders", "Stats"],
         ...(l.settings.social.chat ? [["chat", "Chat"] as [View, string]] : []),

@@ -3,23 +3,21 @@
  * spot, search the whole pool, read the card, sign him; drop, swap and re-sign
  * until Opening Day. The cap bar and the checklist say what's left to do.
  */
-import { defaultLogo, LogoMaker, LogoMark } from "../ui/Logo.js";
 import { ScoutLadder } from "../ui/ScoutLadder.js";
 import { useMemo, useState } from "react";
 import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card } from "@prime/draft";
 import { useGame } from "../App.js";
 import { runs, commissioner } from "../online/merge.js";
-import { canStart, cpuBuild, fillClub, setSlot, startSeason, updateClub, abbr as makeAbbr } from "../game/league.js";
-import { PENNANTS, type ClubSave } from "../game/model.js";
+import { canStart, cpuBuild, fillClub, setSlot, startSeason, updateClub } from "../game/league.js";
+import type { ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
 import { clubCards, fits, legality, payroll, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere } from "../game/rules.js";
-import { HomeFields } from "../ui/HomeFields.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { ClubSeats, seats } from "../ui/ClubSeats.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Stepper, money } from "../ui/kit.js";
-import { SCOUTING, validateClubName } from "@prime/league";
+import { SCOUTING } from "@prime/league";
 
 const r3 = (x?: number) => (x === undefined ? "–" : x.toFixed(3).replace(/^0/, ""));
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
@@ -48,7 +46,6 @@ export function Draft() {
   const [style, setStyle] = useState(club.style);
   const [wild, setWild] = useState(0.4);
   const [ask, setAsk] = useState<null | "clear" | "start">(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
 
   const cards = clubCards(club, pool);
@@ -148,7 +145,7 @@ export function Draft() {
           <select id="clubpick" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setSel(null); }} style={{ width: "auto", maxWidth: 260 }}>
             {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
           </select>
-          {mine && <button className="btn" onClick={() => setSettingsOpen(true)}>Club settings</button>}
+          {mine && <button className="btn" onClick={() => g.go("studio")}>Club studio</button>}
         </div>
       </div>
       {!build && <div className="note">The season has started: rosters are locked. Lineup and rotation changes are on My club.</div>}
@@ -158,7 +155,7 @@ export function Draft() {
 
       {build && (
         <ol className="lsteps" aria-label="Getting to Opening Day">
-          <li className="done"><span className="n">1</span><div><b>League created</b><small>{save.clubs.length} clubs · {s.season.games ? `${s.season.games} games` : "series"}</small></div></li>
+          <li className="done"><span className="n">1</span><div><b>League created</b><small>{save.clubs.length} clubs · {s.season.games ? `${s.season.games} games` : "series"}. Make your club in the studio: town, name, colors, park.</small>{mine && <button className="btn small" onClick={() => g.go("studio")}>Club studio</button>}</div></li>
           <li className={openSeats > 0 ? "now" : "done"}>
             <span className="n">2</span>
             <div>
@@ -301,7 +298,6 @@ export function Draft() {
           <PlayerCard card={card} settings={s} teams={data.teams} pool={pool} onPick={setCard} actions={mine ? <CardActions card={card} /> : undefined} />
         </Sheet>
       )}
-      {settingsOpen && <ClubSettings club={club} customParks={save.settings.parks.customParks && save.settings.parks.home !== "neutral"} onClose={() => setSettingsOpen(false)} onSave={(patch) => { commit(updateClub(save, idx, patch)); setSettingsOpen(false); }} others={save.clubs.filter((_, i) => i !== idx).map((c) => c.name)} />}
       {ask === "clear" && <Confirm title="Clear the roster?" body="Every player leaves the club. You can rebuild or auto-fill right after." yes="Clear it" danger onYes={() => { commit(updateClub(save, idx, { slots: {} })); setAsk(null); }} onNo={() => setAsk(null)} />}
       {ask === "start" && <Confirm title="Start the season?" body={<>Rosters lock for the whole season. {save.clubs.filter((c) => !c.human).length} CPU clubs will finish any open spots. {s.season.games} games, then the playoffs.</>} yes="Play ball" onYes={() => { setAsk(null); start(); }} onNo={() => setAsk(null)} />}
     </div>
@@ -360,39 +356,4 @@ export function Draft() {
       </div>
     );
   }
-}
-
-function ClubSettings({ club, onClose, onSave, others, customParks }: { club: ClubSave; onClose: () => void; onSave: (p: Partial<ClubSave>) => void; others: string[]; customParks: boolean }) {
-  const [name, setName] = useState(club.name);
-  const [ab, setAb] = useState(club.abbr);
-  const [color, setColor] = useState(club.color);
-  const [logo, setLogo] = useState(club.logo);
-  const [designing, setDesigning] = useState(false);
-  const [home, setHome] = useState(club.home);
-  const [park, setPark] = useState(club.park);
-  const err = validateClubName(name, others);
-  return (
-    <Sheet title="Club settings" onClose={onClose}>
-      <div className="stack">
-        <div><label className="label" htmlFor="cn">Club name</label><input id="cn" type="text" value={name} maxLength={32} onChange={(e) => { setName(e.target.value); setAb(makeAbbr(e.target.value)); }} />{err && <div className="note err">{err}</div>}</div>
-        <div><label className="label" htmlFor="ca">Scoreboard letters</label><input id="ca" type="text" value={ab} maxLength={4} onChange={(e) => setAb(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} style={{ maxWidth: 120 }} /></div>
-        <div>
-          <span className="label">Pennant</span>
-          <div className="row">{PENNANTS.map((_, i) => <button key={i} className="chip" aria-pressed={!logo && color === i} aria-label={`Color ${i + 1}`} onClick={() => { setColor(i); setLogo(undefined); }}><Pennant color={i} abbr={ab} /></button>)}</div>
-        </div>
-        <div>
-          <span className="label">Logo</span>
-          <div className="row">
-            {logo && <LogoMark logo={logo} size={44} title="Your logo" />}
-            <button className="btn small" onClick={() => { if (!logo) setLogo(defaultLogo(ab, color)); setDesigning((d) => !d); }}>{designing ? "Done designing" : logo ? "Change the logo" : "Design a logo"}</button>
-            {logo && <button className="btn small" onClick={() => { setLogo(undefined); setDesigning(false); }}>Use the pennant</button>}
-          </div>
-          {designing && logo && <div className="card flat" style={{ marginTop: 8 }}><LogoMaker value={logo} abbr={ab} onChange={setLogo} /></div>}
-        </div>
-        <HomeFields id="cs" home={home} park={park} onHome={setHome} onPark={setPark} customParks={customParks} />
-        <p className="note">Batting orders, platoons, the bench, rest days, the rotation and every in-game strategy are in the <b>Manager's office</b> (the Manager tab).</p>
-        <div className="row"><button className="btn go" disabled={!!err} onClick={() => onSave({ name: name.trim(), abbr: ab || makeAbbr(name), color, logo, home, park })}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
-      </div>
-    </Sheet>
-  );
 }

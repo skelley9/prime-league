@@ -741,3 +741,42 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .preset.beta[aria-pressed="true"], .preset.beta:hover { opacity: 1; filter: none; }
 .preset.main { grid-column: 1 / -1; }
 .shape-row { display: grid; gap: 4px; margin: 6px 0 4px; padding: 6px 8px; border-left: 3px solid var(--field, #1f5c3a); background: var(--paper2); }
+
+/* Club studio (D-150) */
+.studio-steps { list-style: none; padding: 0; margin: 14px 0 12px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.studio-steps li { flex: 1 0 auto; }
+.studio-steps button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 2px solid var(--ink); background: var(--paper); font: 600 15px var(--read); white-space: nowrap; width: 100%; box-sizing: border-box; }
+.studio-steps button .n { font: 400 18px var(--pixel, monospace); width: 26px; height: 26px; display: grid; place-items: center; border: 2px solid var(--ink); background: var(--paper2); }
+.studio-steps button[aria-current=step] { background: var(--board); color: var(--chalk); box-shadow: 3px 3px 0 var(--ink); }
+.studio-steps button[aria-current=step] .n { background: var(--amber); color: var(--ink); }
+.studio-steps button:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.studio-pane { min-height: 360px; }
+.studio-pane h2 { margin: 0 0 6px; }
+.towncard h3 { color: var(--chalk); margin: 4px 0 0; font-size: 30px; }
+.towncard .tnick { font: 400 20px var(--vt); color: var(--amber); }
+.personas { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.persona { all: unset; cursor: pointer; border: 2px solid var(--ink); background: var(--input, var(--paper)); padding: 10px 12px; display: grid; gap: 4px; box-shadow: 3px 3px 0 var(--shadow); }
+.persona small { font-size: 13px; line-height: 1.3; color: var(--ink2, #555); }
+.persona[aria-checked=true] { background: var(--board); color: var(--chalk); box-shadow: 3px 3px 0 #000; }
+.persona[aria-checked=true] small { color: #cfc8b2; }
+.persona:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.cswatch.sm { width: 32px; height: 32px; box-shadow: 1px 1px 0 var(--shadow); }
+@media (pointer: coarse) { .cswatch.sm { width: 40px; height: 40px; } }
+.uni-preview { position: sticky; top: 124px; background: var(--paper2); border: 2px solid var(--ink); padding: 16px; box-shadow: 4px 4px 0 var(--shadow); }
+.studio-bar { position: sticky; bottom: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; padding: 10px 12px; background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 -3px 0 var(--shadow); }
+.clubcard { max-width: 560px; margin: 0 auto; border: 3px solid var(--ink); background: var(--paper2); box-shadow: 6px 6px 0 var(--ink); padding: 16px; display: grid; gap: 14px; }
+.clubcard .cc-top { display: flex; gap: 14px; align-items: center; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
+.clubcard h2 { font-size: clamp(30px, 6vw, 44px); margin: 0; line-height: 1; }
+.clubcard .cc-body { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.clubcard .cc-body dl { flex: 1 1 220px; margin: 0; }
+.press { margin: 12px 0 0; border: 2px solid var(--ink); background: light-dark(#f7f1e1, #20272a); padding: 10px 14px; box-shadow: 3px 3px 0 var(--shadow); color: var(--ink); }
+.press .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px double var(--ink); padding-bottom: 4px; font: 700 18px Georgia, "Times New Roman", serif; letter-spacing: .02em; }
+.press .masthead small { font: 400 12px var(--read); text-transform: uppercase; letter-spacing: .08em; }
+.press blockquote { margin: 8px 0 4px; font: 800 clamp(20px, 3.6vw, 28px)/1.1 var(--display); text-transform: uppercase; }
+.press figcaption { font-size: 14px; color: var(--ink2, #555); }
+.clubcard .lineitems { gap: 8px 18px; }
+.clubcard .lineitems div { align-items: flex-start; }
+.clubcard .lineitems dt { color: var(--ink2); }
+.clubcard .lineitems dd { font: 600 18px/1.2 var(--read); color: var(--ink); }
+@media (pointer: fine) { .cswatch.sm { width: 28px; height: 28px; } }

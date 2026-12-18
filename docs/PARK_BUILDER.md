@@ -172,3 +172,18 @@ hill, football yard lines and words painted behind the plate. Only the hill
 and bullpens in foul ground change play, through the park's odd bounces
 (`quirkOf`); everything else is paint (tested).
 
+## Around the park and the club studio (D-150)
+
+`look.setting` draws what surrounds a park: Main Street (houses and shade
+trees), Downtown (towers with shadows, lit windows at night), Waterfront (water
+past the outfield, a shore and piers), Farm country (crop rows, a barn and a
+silo), Desert (sand and scrub), North woods (pines) or Mountains (pines and
+contour lines). Looks only. A park built in a town starts with the town's
+scene: its own for a made-up town, otherwise from its size and elevation
+(700,000+ people is downtown, 4,500+ ft is mountains, hot and dry is desert).
+
+The club studio (Club studio tab, or the draft room) brings the town, the
+club's identity and its park into one flow, separate from picking players:
+home town, name and story, colors (logo and uniform), ballpark, club card. The
+park builder opens on the club's own park from there.
+

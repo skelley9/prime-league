@@ -207,23 +207,43 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
 
   // Outside: the neighborhood. A street grid squared to the page, rooftops,
   // rows of trees, and a striped lot behind the plate.
-  let outside = `<rect x="${f1(minX)}" y="${f1(minY)}" width="${f1(vw)}" height="${f1(vh)}" fill="${S.ground}"/>`;
+  const setting = look.setting ?? "town";
+  const G = {
+    ground: setting === "desert" ? (night ? "#3b3326" : "#cfb17a") : setting === "farm" ? (night ? "#1e2618" : "#8e9a56") : setting === "woods" || setting === "mountains" ? (night ? "#142019" : "#5c7444") : S.ground,
+    water: night ? "#132a3d" : "#2f6690", wave: night ? "#3f5f78" : "#9cc3dc", sand: night ? "#4a4434" : "#e2cf9c",
+    crop: night ? ["#26301b", "#2d2a1a"] : ["#a3a95b", "#b89c58", "#7e9a4a"], tower: night ? ["#232629", "#2b2e33", "#1e2124"] : ["#6f7a86", "#8a929a", "#5d6670", "#a29a8a"],
+  };
+  let outside = `<rect x="${f1(minX)}" y="${f1(minY)}" width="${f1(vw)}" height="${f1(vh)}" fill="${G.ground}"/>`;
   const block = 92, street = 14;
   const gx0 = Math.floor(minX / block) * block, gy0 = Math.floor(minY / block) * block;
   const clear = (x: number, y: number) => {
     const d = (Math.atan2(x, -y) * 180) / Math.PI;
     return Math.hypot(x, y) > walkOut(d) + 10;
   };
-  for (let gx = gx0; gx < maxX; gx += block) outside += `<rect x="${f1(gx)}" y="${f1(minY)}" width="${street}" height="${f1(vh)}" fill="${S.street}"/><line x1="${f1(gx + street / 2)}" y1="${f1(minY)}" x2="${f1(gx + street / 2)}" y2="${f1(maxY)}" stroke="${S.streetLine}" stroke-width="0.8" stroke-dasharray="6 6"/>`;
-  for (let gy = gy0; gy < maxY; gy += block) outside += `<rect x="${f1(minX)}" y="${f1(gy)}" width="${f1(vw)}" height="${street}" fill="${S.street}"/><line x1="${f1(minX)}" y1="${f1(gy + street / 2)}" x2="${f1(maxX)}" y2="${f1(gy + street / 2)}" stroke="${S.streetLine}" stroke-width="0.8" stroke-dasharray="6 6"/>`;
+  const boxClear = (x: number, y: number, w: number, h: number) => clear(x, y) && clear(x + w, y) && clear(x, y + h) && clear(x + w, y + h);
+  const treeAt = (tx: number, ty: number, pine = false) => pine
+    ? `<path d="M${f1(tx)} ${f1(ty - 8)}L${f1(tx + 6)} ${f1(ty + 5)}H${f1(tx - 6)}Z" fill="${S.tree}" stroke="${S.tree2}" stroke-width="1"/>`
+    : `<rect x="${f1(tx - 6)}" y="${f1(ty - 6)}" width="12" height="12" fill="${S.tree}"/><rect x="${f1(tx - 6)}" y="${f1(ty + 2)}" width="12" height="4" fill="${S.tree2}"/>`;
+  // A waterfront: water past the outfield, a sandy shore, and piers.
+  const shore = setting === "waterfront" ? Math.min(...ext.map((q) => q[1])) + 30 : -Infinity;
+  if (setting === "waterfront") {
+    outside += `<rect x="${f1(minX)}" y="${f1(minY)}" width="${f1(vw)}" height="${f1(shore - minY)}" fill="${G.water}"/><rect x="${f1(minX)}" y="${f1(shore - 4)}" width="${f1(vw)}" height="10" fill="${G.sand}"/>`;
+    for (let k = 0; k < 40; k++) { const x = minX + r() * vw, y = minY + 6 + r() * Math.max(0, shore - minY - 16); outside += `<line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x + 9)}" y2="${f1(y)}" stroke="${G.wave}" stroke-width="1.2" stroke-opacity="0.7"/>`; }
+    for (let x = gx0 + 40; x < maxX; x += block * 2) outside += `<rect x="${f1(x)}" y="${f1(shore - 46)}" width="7" height="44" fill="#8a6a45" stroke="${S.roofEdge}" stroke-width="1"/>`;
+  }
+  const roads = setting === "farm" || setting === "desert" ? 2 : 1;
+  const top = setting === "waterfront" ? shore + 6 : minY;
+  for (let gx = gx0, k = 0; gx < maxX; gx += block, k++) if (k % roads === 0) outside += `<rect x="${f1(gx)}" y="${f1(top)}" width="${street}" height="${f1(maxY - top)}" fill="${S.street}"/><line x1="${f1(gx + street / 2)}" y1="${f1(top)}" x2="${f1(gx + street / 2)}" y2="${f1(maxY)}" stroke="${S.streetLine}" stroke-width="0.8" stroke-dasharray="6 6"/>`;
+  for (let gy = gy0, k = 0; gy < maxY; gy += block, k++) if (k % roads === 0 && gy > top) outside += `<rect x="${f1(minX)}" y="${f1(gy)}" width="${f1(vw)}" height="${street}" fill="${S.street}"/><line x1="${f1(minX)}" y1="${f1(gy + street / 2)}" x2="${f1(maxX)}" y2="${f1(gy + street / 2)}" stroke="${S.streetLine}" stroke-width="0.8" stroke-dasharray="6 6"/>`;
   for (let gx = gx0; gx < maxX; gx += block) {
     for (let gy = gy0; gy < maxY; gy += block) {
       const bx = gx + street + 4, by = gy + street + 4, bw = block - street - 8;
       const cx = bx + bw / 2, cy = by + bw / 2;
+      if (by < top) continue;
       const behind = cy > 0 && Math.abs(cx) < Math.max(160, cy * 0.9);
       if (behind) {
         // The lot: stall rows and a few cars.
-        if (!clear(bx, by) || !clear(bx + bw, by) || !clear(bx, by + bw) || !clear(bx + bw, by + bw)) continue;
+        if (!boxClear(bx, by, bw, bw)) continue;
         outside += `<rect x="${f1(bx)}" y="${f1(by)}" width="${f1(bw)}" height="${f1(bw)}" fill="${S.lot}"/>`;
         for (let row = 0; row < 3; row++) {
           const y = by + 6 + row * 24;
@@ -235,21 +255,49 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
         }
         continue;
       }
-      // Houses and shops: two to four rooftops a block, or a little park of trees.
-      if (r() < 0.22) {
-        for (let k = 0; k < 7; k++) {
+      if (setting === "downtown") {
+        // One tower a block: a shadow, a roof, rooftop boxes, lit windows at night.
+        const w = bw - 6 - r() * 14, h = bw - 6 - r() * 14, x = bx + (bw - w) / 2, y = by + (bw - h) / 2;
+        if (!boxClear(x, y, w + 6, h + 6)) { if (r() < 0.5 && clear(cx, cy)) outside += treeAt(cx, cy); continue; }
+        const tall = 3 + r() * 7;
+        outside += `<rect x="${f1(x + tall)}" y="${f1(y + tall)}" width="${f1(w)}" height="${f1(h)}" fill="#000" fill-opacity="0.28"/>`
+          + `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${G.tower[Math.floor(r() * G.tower.length)]}" stroke="${S.roofEdge}" stroke-width="1.4"/>`
+          + `<rect x="${f1(x + w * 0.2)}" y="${f1(y + h * 0.2)}" width="${f1(w * 0.25)}" height="${f1(h * 0.2)}" fill="${S.roofEdge}" fill-opacity="0.35"/>`;
+        if (night) for (let k = 0; k < 6; k++) if (r() > 0.4) outside += `<rect x="${f1(x + 4 + r() * (w - 8))}" y="${f1(y + 4 + r() * (h - 8))}" width="2.5" height="2.5" fill="#ffd98a" fill-opacity="0.85"/>`;
+        continue;
+      }
+      if (setting === "farm") {
+        // Crop rows across the block, a red barn and a silo now and then.
+        if (!boxClear(bx, by, bw, bw)) continue;
+        const crop = G.crop[Math.floor(r() * G.crop.length)]!, across = r() < 0.5;
+        outside += `<rect x="${f1(bx)}" y="${f1(by)}" width="${f1(bw)}" height="${f1(bw)}" fill="${crop}"/>`;
+        for (let k = 4; k < bw; k += 6) outside += across
+          ? `<line x1="${f1(bx)}" y1="${f1(by + k)}" x2="${f1(bx + bw)}" y2="${f1(by + k)}" stroke="${S.roofEdge}" stroke-opacity="0.25" stroke-width="1"/>`
+          : `<line x1="${f1(bx + k)}" y1="${f1(by)}" x2="${f1(bx + k)}" y2="${f1(by + bw)}" stroke="${S.roofEdge}" stroke-opacity="0.25" stroke-width="1"/>`;
+        if (r() < 0.25) outside += `<rect x="${f1(bx + 8)}" y="${f1(by + 8)}" width="18" height="12" fill="${night ? "#4a2420" : "#a8402f"}" stroke="${S.roofEdge}" stroke-width="1.2"/><circle cx="${f1(bx + 34)}" cy="${f1(by + 13)}" r="5" fill="${night ? "#555" : "#c9c4b6"}" stroke="${S.roofEdge}" stroke-width="1.2"/>`;
+        continue;
+      }
+      if (setting === "desert") {
+        // Scrub, a few flat adobe roofs.
+        for (let k = 0; k < 5; k++) { const tx = bx + r() * bw, ty = by + r() * bw; if (clear(tx, ty)) outside += `<rect x="${f1(tx)}" y="${f1(ty)}" width="4" height="4" fill="${night ? "#2c3322" : "#7d8a4f"}"/>`; }
+        if (r() < 0.45) { const w = 18 + r() * 16, x = bx + r() * (bw - w), y = by + r() * (bw - w); if (boxClear(x, y, w, w * 0.7)) outside += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(w * 0.7)}" fill="${night ? "#4a3a2c" : "#d9a777"}" stroke="${S.roofEdge}" stroke-width="1.2"/>`; }
+        continue;
+      }
+      // Main Street, the woods and the mountains: rooftops or a stand of trees.
+      const wooded = setting === "woods" || setting === "mountains";
+      if (r() < (wooded ? 0.8 : 0.22)) {
+        for (let k = 0; k < (wooded ? 12 : 7); k++) {
           const tx = bx + 8 + r() * (bw - 16), ty = by + 8 + r() * (bw - 16);
-          if (!clear(tx, ty)) continue;
-          outside += `<rect x="${f1(tx - 6)}" y="${f1(ty - 6)}" width="12" height="12" fill="${S.tree}"/><rect x="${f1(tx - 6)}" y="${f1(ty + 2)}" width="12" height="4" fill="${S.tree2}"/>`;
+          if (clear(tx, ty)) outside += treeAt(tx, ty, wooded);
         }
         continue;
       }
-      const n = 2 + Math.floor(r() * 3);
+      const n = wooded ? 1 : 2 + Math.floor(r() * 3);
       for (let k = 0; k < n; k++) {
         const half = k % 2, row = Math.floor(k / 2);
         const w = bw / 2 - 4 - r() * 6, h = bw / 2 - 4 - r() * 8;
         const x = bx + half * (bw / 2) + 2, y = by + row * (bw / 2) + 2;
-        if (!clear(x, y) || !clear(x + w, y) || !clear(x, y + h) || !clear(x + w, y + h)) continue;
+        if (!boxClear(x, y, w, h)) continue;
         const roofC = S.roofs[Math.floor(r() * S.roofs.length)]!;
         outside += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${roofC}" stroke="${S.roofEdge}" stroke-width="1.2"/>`
           + `<line x1="${f1(x)}" y1="${f1(y + h / 2)}" x2="${f1(x + w)}" y2="${f1(y + h / 2)}" stroke="${S.roofEdge}" stroke-opacity="0.45" stroke-width="1"/>`;
@@ -257,8 +305,8 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
       }
     }
   }
-  if (p.altitude >= 3000) {
-    const rings = Math.min(4, 1 + Math.floor(p.altitude / 3000));
+  if (p.altitude >= 3000 || setting === "mountains") {
+    const rings = Math.min(4, Math.max(setting === "mountains" ? 3 : 1, 1 + Math.floor(p.altitude / 3000)));
     for (let k = 0; k < rings; k++) {
       const pts: [number, number][] = [];
       for (let d = -180; d <= 180; d += 6) pts.push(at(walkOut(d) + 18 + k * 14 + 5 * Math.sin(d / 9 + k), d));

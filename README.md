@@ -102,6 +102,11 @@ plain English and held inside what real parks have produced. It names the
 real park-seasons yours plays most like. Eleven original archetypes, from the
 Bandbox to the Cathedral. See [docs/PARK_BUILDER.md](docs/PARK_BUILDER.md).
 
+**Club studio** (D-150): one flow apart from the draft. Pick a real U.S. town
+or build one, name the club and give it a story and a persona (media and fans
+only), design the logo and a drawn uniform, then pick or build the ballpark
+(wall shapes, and surroundings that follow the town).
+
 **Balance harness v1** (`pnpm balance:styles`): 19 auto-filled clubs, one per
 style, play a round robin under one cap. Over 82,080 games it showed the
 dataset's prices disagree with the sim (club value explained 1% of record), and
