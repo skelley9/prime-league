@@ -14,8 +14,9 @@ describe("0-100 ratings (D-147)", () => {
 
 const pool = loadPool("season");
 describe.skipIf(!pool)("0-100 ratings on the real pool", () => {
-  const cards = pool!.pool.cards;
-  const scale = buildAttrScale(cards);
+  // the body runs at collection even when skipped: no data build on CI, so guard it
+  const cards = pool?.pool.cards ?? [];
+  const scale = pool ? buildAttrScale(cards) : (null as never);
   const find = (id: string) => { const c = cards.find((x) => x.id === id); expect(c, id).toBeDefined(); return attributes(c!, scale); };
 
   it("puts famous skills where anyone would", () => {

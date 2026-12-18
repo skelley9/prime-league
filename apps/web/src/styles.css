@@ -740,3 +740,4 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .preset.beta { opacity: .72; filter: grayscale(.5); }
 .preset.beta[aria-pressed="true"], .preset.beta:hover { opacity: 1; filter: none; }
 .preset.main { grid-column: 1 / -1; }
+.shape-row { display: grid; gap: 4px; margin: 6px 0 4px; padding: 6px 8px; border-left: 3px solid var(--field, #1f5c3a); background: var(--paper2); }

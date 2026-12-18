@@ -43,6 +43,18 @@ export type Sector = (typeof SECTORS)[number];
 /** Spray angle of each point, degrees from center (negative = left field). */
 export const SECTOR_ANGLE: Record<Sector, number> = { lf: -45, lcf: -22.5, cf: 0, rcf: 22.5, rf: 45 };
 
+/** The four stretches of wall between the five fence points. */
+export const SEGMENTS = ["lf-lcf", "lcf-cf", "cf-rcf", "rcf-rf"] as const;
+export type Segment = (typeof SEGMENTS)[number];
+/**
+ * How a stretch of wall runs between its two fence points (D-149):
+ * "curve" bends smoothly through them (the classic bowl); "straight" is a flat
+ * wall with a sharp corner at each point (old city-block parks); "step" is two
+ * flat walls with a jog halfway, in or out (a notch, a jutting bullpen corner).
+ */
+export type WallShape = "curve" | "straight" | "step";
+export type Shape = Partial<Record<Segment, WallShape>>;
+
 export type Roof = "open" | "retractable" | "dome";
 export type Surface = "grass" | "turf";
 export type Infield = "slow" | "normal" | "fast";
@@ -54,6 +66,8 @@ export interface ParkSpec {
   fence: Record<Sector, number>;
   /** Wall height, ft. */
   wall: Record<Sector, number>;
+  /** How each stretch of wall runs between its points (D-149); unset is a curve. Changes homers and the gaps like the distances do. */
+  shape?: Shape;
   /** Elevation, ft above sea level. */
   altitude: number;
   roof: Roof;
@@ -262,7 +276,7 @@ interface Slice { deg: number; ratio: number; keptIn: number }
 function slices(p: ParkSpec, c: Carry): Slice[] {
   const air = c.altitude + c.weather + c.humidor;
   return ANGLES.map((deg) => {
-    const fence = fenceAt(p.fence, deg), lift = air + windAlong(c.windMph, c.toward, deg);
+    const fence = fenceAt(p.fence, deg, p.shape), lift = air + windAlong(c.windMph, c.toward, deg);
     const ratio = clearsAt(deg, fence + WALL_FT * (wallAt(p.wall, deg) - BASE_WALL) - lift);
     return { deg, ratio, keptIn: Math.max(0, clearsAt(deg, fence - lift) - ratio) };
   });
@@ -292,12 +306,30 @@ export function wallAt(wall: Record<Sector, number>, deg: number): number {
 
 // --- the field ----------------------------------------------------------
 
-/** Fence distance at any spray angle (degrees), by a smooth curve through the five points. */
-export function fenceAt(fence: Record<Sector, number>, angle: number): number {
+/** Distance along a ray at `deg` to the straight line through two polar points (degrees from center, ft). */
+function rayToLine(deg: number, a1: number, r1: number, a2: number, r2: number): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const px = r1 * Math.sin(rad(a1)), py = r1 * Math.cos(rad(a1));
+  const qx = r2 * Math.sin(rad(a2)) - px, qy = r2 * Math.cos(rad(a2)) - py;
+  const dx = Math.sin(rad(deg)), dy = Math.cos(rad(deg));
+  const den = dx * qy - dy * qx;
+  if (Math.abs(den) < 1e-9) return Math.min(r1, r2);
+  return (px * qy - py * qx) / den;
+}
+
+/** Fence distance at any spray angle (degrees): through the five points, each stretch curved, straight or stepped (D-149). */
+export function fenceAt(fence: Record<Sector, number>, angle: number, shape?: Shape): number {
   const xs = SECTORS.map((s) => SECTOR_ANGLE[s]), ys = SECTORS.map((s) => fence[s]);
   const a = Math.min(Math.max(angle, -45), 45);
   let i = 0;
   while (i < 3 && a > xs[i + 1]!) i++;
+  const kind = shape?.[SEGMENTS[i]!] ?? "curve";
+  if (kind === "straight") return rayToLine(a, xs[i]!, ys[i]!, xs[i + 1]!, ys[i + 1]!);
+  if (kind === "step") {
+    // Flat to the halfway angle at the first point's depth, a jog, then flat at the second's.
+    const mid = (xs[i]! + xs[i + 1]!) / 2;
+    return a <= mid ? rayToLine(a, xs[i]!, ys[i]!, mid, ys[i]!) : rayToLine(a, mid, ys[i + 1]!, xs[i + 1]!, ys[i + 1]!);
+  }
   // Catmull-Rom with mirrored end points.
   const y = (k: number) => ys[Math.min(Math.max(k, 0), 4)]! + (k < 0 ? ys[0]! - ys[1]! : k > 4 ? ys[4]! - ys[3]! : 0);
   const t = (a - xs[i]!) / 22.5;
@@ -306,11 +338,11 @@ export function fenceAt(fence: Record<Sector, number>, angle: number): number {
 }
 
 /** Fair territory inside the fence, sq ft. */
-export function fairArea(fence: Record<Sector, number>): number {
+export function fairArea(fence: Record<Sector, number>, shape?: Shape): number {
   const n = 180, h = (Math.PI / 2) / n;
   let a = 0;
   for (let k = 0; k < n; k++) {
-    const r = fenceAt(fence, -45 + (k + 0.5) * (90 / n));
+    const r = fenceAt(fence, -45 + (k + 0.5) * (90 / n), shape);
     a += 0.5 * r * r * h;
   }
   return a;
@@ -375,7 +407,7 @@ export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): Park
     return { hr: hr / w, kept: kept / w };
   };
   const L = side((d) => sprayR(-d)), R = side(sprayR);
-  const area = fairArea(p.fence) / fairArea(NEUTRAL.fence);
+  const area = fairArea(p.fence, p.shape) / fairArea(NEUTRAL.fence);
   const room = (s: Sector) => Math.max(p.fence[s] - REACH, 5) / (NEUTRAL.fence[s] - REACH);
   const gapDoubles = SECTORS.reduce((t, s) => t + DOUBLE_SPRAY[s] * room(s) ** 0.7, 0);
   const gapTriples = SECTORS.reduce((t, s) => t + TRIPLE_SPRAY[s] * room(s) ** 1.6, 0);
@@ -452,7 +484,7 @@ export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): Park
   }
   const wall2B = (rawL[4]! * LEFT_SHARE + rawR[4]! * (1 - LEFT_SHARE)) / doubleBase;
   if (wall2B > 1.03) effects.push({ label: "Wall balls", detail: `Drives that would clear an 8-ft wall bang off it instead: doubles ${pct(wall2B)}.` });
-  if (Math.abs(gapDoubles - 1) >= 0.03 || Math.abs(gapTriples - 1) >= 0.05) effects.push({ label: `Outfield ${Math.round(fairArea(p.fence) / 1000)}k sq ft`, detail: `${gapTriples > 1 ? "Deep" : "Shallow"} gaps and corners: doubles ${pct(gapDoubles)}, triples ${pct(gapTriples)}.` });
+  if (Math.abs(gapDoubles - 1) >= 0.03 || Math.abs(gapTriples - 1) >= 0.05) effects.push({ label: `Outfield ${Math.round(fairArea(p.fence, p.shape) / 1000)}k sq ft`, detail: `${gapTriples > 1 ? "Deep" : "Shallow"} gaps and corners: doubles ${pct(gapDoubles)}, triples ${pct(gapTriples)}.` });
   if (quirkOf(p) >= 0.15) effects.push({ label: p.look?.hill ? "A hill in center" : "Odd corners", detail: `${p.look?.hill ? "The incline and its flagpole, " : ""}${p.look?.bullpens === "foul" ? "bullpens in play, " : ""}caroms and nooks: triples ${pct(1 + 0.3 * quirkOf(p))}.` });
   if (turf) effects.push({ label: "Artificial turf", detail: "Grounders skip through and balls bounce past outfielders: singles +2%, doubles +5%, triples +12%." });
   if (p.infield !== "normal" && !turf) effects.push({ label: p.infield === "fast" ? "Fast infield" : "Slow infield", detail: `Grounders ${p.infield === "fast" ? "get through" : "die in the grass"}: singles ${p.infield === "fast" ? "+2%" : "-2%"}.` });

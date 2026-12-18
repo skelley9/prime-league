@@ -18,7 +18,8 @@ leagueFactors(f, { limit: "mild", strength: 1 }); // what the league actually pl
 
 | Control | Range | What it does |
 |---|---|---|
-| Fence at 5 points (lines, alleys, center) | lines 250-380, alleys 300-470, center 330-510 ft | A smooth fence through the five points. Homers are computed slice by slice along the fence exactly as drawn. |
+| Fence at 5 points (lines, alleys, center) | lines 250-380, alleys 300-470, center 330-510 ft | A fence through the five points, shaped stretch by stretch (below). Homers are computed slice by slice along the fence exactly as drawn. |
+| Wall shape, 4 stretches (D-149) | curve / straight / step | Each stretch of wall between two of the five points is a smooth curve, a straight wall with sharp corners (it cuts inside the curve: a little shallower, a few more homers), or a step that holds the first point's depth to halfway, then jogs to the next. Kits: Bowl, City block, Center notch, Short porch. Homers, fair area and the drawing all follow the shape. |
 | Wall height at the same 5 points | 3-50 ft | Each foot over 8 ft plays like 1.2 ft of distance. Balls a tall wall keeps in become doubles off it. |
 | Elevation | 0-7,500 ft | Thinner air: about 27 ft more carry at 5,200 ft. Breaking balls flatten (fewer strikeouts). Outfielders play deep (more bloops fall). |
 | Temperature, humidity | 45-100 F, 10-95% | Warm, humid air is thinner: about 2.4 ft of carry per 10 F. |

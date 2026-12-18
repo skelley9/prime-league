@@ -14,7 +14,7 @@
  * plain words and streamers across the field. Day or night. Motion stops under
  * prefers-reduced-motion.
  */
-import { conditions, fenceAt, parkFactors, SECTOR_ANGLE, SECTORS, wallAt, type ParkLimit, type ParkSpec } from "./model.js";
+import { conditions, fenceAt, parkFactors, SECTOR_ANGLE, SECTORS, SEGMENTS, wallAt, type ParkLimit, type ParkSpec } from "./model.js";
 
 export interface FieldSvgOptions {
   /** Rendered width in px (height follows). */
@@ -114,10 +114,10 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const seatHex = look.seats && /^#[0-9a-f]{6}$/i.test(look.seats) ? (night ? shade(look.seats, 0.68) : look.seats) : null;
   const S = seatHex ? { ...base0, seat: seatHex, seatRow: shade(seatHex, 1.25), upper: shade(seatHex, 0.78), upperRow: shade(seatHex, 1.05) } : base0;
   const turf = p.surface === "turf";
-  const key = `${p.name}|${SECTORS.map((s) => p.fence[s]).join(",")}`;
+  const key = `${p.name}|${SECTORS.map((s) => p.fence[s]).join(",")}|${JSON.stringify(p.shape ?? {})}`;
   const id = `pk${(rng(key)() * 1e9).toFixed(0)}`;
   // Fences can be anything with limits off: keep the drawing on the page (the model is not clamped).
-  const F = (deg: number) => Math.max(60, Math.min(fenceAt(p.fence, deg), 1200));
+  const F = (deg: number) => Math.max(60, Math.min(fenceAt(p.fence, deg, p.shape), 1200));
   const wallH = (deg: number) => Math.max(0, Math.min(wallAt(p.wall, deg), 120));
   const wallT = (deg: number) => 3.5 + wallH(deg) * 0.22;
 
@@ -171,11 +171,16 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const vw = maxX - minX, vh = maxY - minY;
   const height = Math.round((width * vh) / vw);
 
+  // Wall angles: every 1.5 degrees, plus each side of a stepped wall's jog so it draws square (D-149).
+  const wallDegs: number[] = [];
+  for (let d = -45; d <= 45 + 1e-9; d += 1.5) wallDegs.push(d);
+  SEGMENTS.forEach((sg, i) => { if (p.shape?.[sg] === "step") { const mid = -33.75 + 22.5 * i; wallDegs.push(mid - 0.01, mid + 0.01); } });
+  wallDegs.sort((x, y) => x - y);
   const fence: [number, number][] = [];
-  for (let d = -45; d <= 45; d += 1.5) fence.push(at(F(d), d));
+  for (const d of wallDegs) fence.push(at(F(d), d));
   const fair = `M0 0${pathOf(fence).replace(/^M/, "L")}Z`;
   const trackIn: [number, number][] = [];
-  for (let d = 45; d >= -45; d -= 1.5) trackIn.push(at(F(d) - 15, d));
+  for (const d of [...wallDegs].reverse()) trackIn.push(at(F(d) - 15, d));
   const trackPath = `${pathOf(fence)}${pathOf(trackIn).replace(/^M/, "L")}Z`;
   const insideBowl = `${pathOf(inner)}Z`;
   const r = rng(key);
@@ -359,7 +364,7 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   // The wall: a solid band outside the fence line, as thick as the wall is
   // tall (to scale-ish), with padding seams, the yellow line and foul poles.
   const wallOut: [number, number][] = [];
-  for (let d = 45; d >= -45; d -= 1.5) wallOut.push(at(F(d) + wallT(d), d));
+  for (const d of [...wallDegs].reverse()) wallOut.push(at(F(d) + wallT(d), d));
   const finish = look.wall ?? "padded";
   const W = WALLS[finish];
   let wall = `<path d="${pathOf(fence)}${pathOf(wallOut).replace(/^M/, "L")}Z" fill="${W.fill}" stroke="${PALETTE.ink}" stroke-width="1.4" stroke-linejoin="round"/>`;

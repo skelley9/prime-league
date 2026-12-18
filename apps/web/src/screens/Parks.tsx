@@ -4,7 +4,7 @@
  * in any league. The numbers come from the park model (docs/PARK_BUILDER.md).
  */
 import { useEffect, useMemo, useState } from "react";
-import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, NEUTRAL, parkFactors, playsLike, REAL_RANGE, SECTORS, type ParkLimit, type ParkLook, type ParkSpec, type Sector } from "@prime/parks";
+import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, NEUTRAL, parkFactors, playsLike, REAL_RANGE, SECTORS, SEGMENTS, type ParkLimit, type Shape, type ParkLook, type ParkSpec, type Sector } from "@prime/parks";
 import { useGame } from "../App.js";
 import { runs } from "../online/merge.js";
 import { uid, updateClub } from "../game/league.js";
@@ -25,6 +25,14 @@ const blank = (): MyPark => ({ id: uid(), name: "My Park", spec: { ...structured
 const SEAT_COLORS: [string, string][] = [
   ["#2f5f86", "Navy"], ["#4f8fbf", "Sky blue"], ["#2e6b45", "Green"], ["#2a7a7a", "Teal"], ["#9e2f2a", "Red"], ["#8a3b2a", "Brick"],
   ["#c8692f", "Orange"], ["#c79a2b", "Gold"], ["#5b3f7f", "Purple"], ["#6b6f73", "Gray"], ["#3a3a3a", "Charcoal"], ["#b8ad94", "Wooden"],
+];
+
+/** One-tap wall shapes (D-149); each stretch can still be changed on its own. */
+const SHAPE_KITS: { id: string; label: string; shape: Shape }[] = [
+  { id: "bowl", label: "Bowl", shape: {} },
+  { id: "block", label: "City block", shape: { "lf-lcf": "straight", "lcf-cf": "straight", "cf-rcf": "straight", "rcf-rf": "straight" } },
+  { id: "notch", label: "Center notch", shape: { "lcf-cf": "step", "cf-rcf": "step" } },
+  { id: "lean", label: "Short porch", shape: { "rcf-rf": "straight", "cf-rcf": "straight" } },
 ];
 
 export function Parks() {
@@ -147,10 +155,23 @@ export function Parks() {
           </div>
           <details className="card flat" open>
             <summary style={{ font: "900 20px var(--display)", textTransform: "uppercase", cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Fences and walls</summary>
-            {SECTORS.map((s) => (
+            <div style={{ marginTop: 8 }}>
+              <span className="label">Wall shape</span>
+              <div className="row">
+                {SHAPE_KITS.map((k) => <button key={k.id} className="btn small" aria-pressed={JSON.stringify(spec.shape ?? {}) === JSON.stringify(k.shape)} onClick={() => set({ shape: k.shape })}>{k.label}</button>)}
+              </div>
+              <p className="help">Shape each stretch of wall below: a curve, a straight wall with sharp corners, or a step that jogs in or out halfway. A straight wall cuts inside the curve (shallower, more homers); a step holds one depth, then jumps to the next.</p>
+            </div>
+            {SECTORS.map((s, i) => (
               <div key={s} style={{ marginTop: 8 }}>
                 <Slider label={`${SECTOR_LABEL[s]} distance`} unit="ft" value={spec.fence[s]} min={range(s)[0]} max={range(s)[1]} step={1} onChange={(v) => fence(s, v)} />
                 <Slider label={`${SECTOR_LABEL[s]} wall`} unit="ft" value={spec.wall[s]} min={L.wall[0]} max={L.wall[1]} step={1} onChange={(v) => wall(s, v)} />
+                {i < SEGMENTS.length && (
+                  <div className="shape-row">
+                    <span className="small">Wall from {SECTOR_LABEL[s].toLowerCase()} to {SECTOR_LABEL[SECTORS[i + 1]!].toLowerCase()}</span>
+                    <Seg label={`Wall from ${SECTOR_LABEL[s]} to ${SECTOR_LABEL[SECTORS[i + 1]!]}`} value={spec.shape?.[SEGMENTS[i]!] ?? "curve"} onChange={(v) => set({ shape: { ...spec.shape, [SEGMENTS[i]!]: v } })} options={[{ value: "curve", label: "Curve" }, { value: "straight", label: "Straight" }, { value: "step", label: "Step" }]} />
+                  </div>
+                )}
               </div>
             ))}
           </details>
