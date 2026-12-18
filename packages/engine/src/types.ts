@@ -40,6 +40,15 @@ export interface PlayerCard {
 /** League environment the game is played in (target context). */
 export interface LeagueContext {
   rates: Rates;
+  /**
+   * Per-outcome multipliers on every plate appearance (D-158), in outcome
+   * order. A drafted league of stars can sit far above its environment's
+   * average; the season layer measures that at Opening Day and sets these so
+   * the league scores like its environment. One constant per outcome shifts
+   * every matchup alike in odds terms, so who beats whom is unchanged. Unset
+   * for real-season replays.
+   */
+  calib?: Rates;
   pitRates?: Rates;
   /** Typical pitcher batting rates (fallback when a pitcher has no batting card). */
   pitcherBatRates?: Rates;

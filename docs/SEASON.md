@@ -112,6 +112,41 @@ With fatigue off nobody needs rest, a pure ratings game. With the cap at 0
 nobody runs out of playing time. The two switches are independent. "No cap,
 no fatigue" is the classic tabletop game where cards play every day.
 
+## Scoring like the era (D-158)
+
+A league of drafted stars is not an average league. In a CPU-built 12-club
+Standard league the hitters who bat are about 10.5% better than average by
+wOBA (their card rates against their own baseline), while the pitchers who
+pitch are only about 1% better, so the odds-ratio matchup plays every game
+against a much better lineup than the environment assumes: .359 wOBA and
+5.88 runs a game against the modern environment's .334 and 4.85.
+
+`calibrate(st, { clubs, context })` measures that at Opening Day. It plays a
+30-day preseason of the real rosters on a copy of the season (its own seed,
+no injuries), reads the league's per-PA rates of each outcome (K, BB, HBP,
+1B, 2B, 3B, HR, out) and sets one multiplier per outcome to the
+environment's rate over the league's, then plays a second round with them in
+place and refines. The multipliers (each held to 0.5-2) live in
+`SeasonState.calib`; `simDays` hands them to the engine as
+`LeagueContext.calib`, which multiplies each outcome's weight on every plate
+appearance. A constant per outcome is the same shift in odds for every
+matchup, so who is better than whom is unchanged; the league just scores at
+its environment's level, the level prices are set at. Playoffs carry the
+regular season's multipliers.
+
+| Standard league, 162 games | R/G | wOBA | K% | BB% | HR/PA | AVG |
+|---|---|---|---|---|---|---|
+| Environment (modern, neutral) | 4.85 | .334 | .230 | .085 | .0374 | |
+| Uncalibrated | 5.88 | .359 | .179 | .104 | .0331 | .278 |
+| Calibrated | 4.97 | .333 | .235 | .086 | .0355 | .251 |
+
+Style bench (`style-check.ts --seeds 6`, add `--calib`): R/G 5.73 to 4.95,
+style RMS 5.9 to 5.0 wins; Pen still leads (92) and value predicts wins
+weakly (r 0.17 to 0.12), both still open. A league setting,
+`rules.calibrate` ("Score like the era", on), turns it off; older saves
+count as on but keep any season already under way uncalibrated. It costs
+about half a second at Opening Day.
+
 ## Schedule
 
 `makeSchedule` builds a balanced schedule for any number of clubs (odd counts

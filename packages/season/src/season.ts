@@ -74,6 +74,8 @@ export type PitTotals = Omit<PitLine, "id"> & { G: number };
 
 export interface SeasonState {
   seed: string;
+  /** The league's scoring calibration (D-158), set at Opening Day; absent in older saves and uncalibrated leagues. */
+  calib?: number[];
   settings: SeasonSettings;
   clubs: string[];
   depth: DepthChart[];
@@ -202,7 +204,7 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
       });
       const r = simulateGame({
         away: team(g.away, away), home: team(g.home, home), park: clubs[g.home]!.park ?? null,
-        context: opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner, threeBatterMin: !!s.threeBatterMin }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay, recordSplits: opts.splits !== false,
+        context: st.calib ? { ...opts.context, calib: st.calib } : opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner, threeBatterMin: !!s.threeBatterMin }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay, recordSplits: opts.splits !== false,
       });
       const started = [away, home].map((p) => new Set(p.lineup.filter((l) => l.pos !== 1).map((l) => l.player.id))) as [Set<string>, Set<string>];
       if (s.injuries) hurt(st, r, day, `${seed}|inj`, started, [st.clubs[g.away]!, st.clubs[g.home]!]);
@@ -299,6 +301,34 @@ export function table(st: SeasonState): (Standing & { pct: number; gb: number })
 }
 
 /** Play a whole season (tests, the balance harness, a solo league). */
+/**
+ * The league's scoring calibration (D-158). Plays a preseason of `days` game
+ * days on a copy of a fresh season (its own seed, no injuries, no splits),
+ * reads the league's per-PA outcome rates from the box scores and sets one
+ * multiplier per outcome so the league's rates meet its environment's; a
+ * second round measures with the first round's multipliers in place. Each
+ * multiplier is kept within 0.5 to 2. Deterministic: the same clubs and seed
+ * give the same calibration on any device.
+ */
+export function calibrate(st: SeasonState, opts: { clubs: SeasonClub[]; context: LeagueContext; days?: number; rounds?: number }): number[] {
+  const env = opts.context.rates;
+  let calib = env.map(() => 1);
+  for (let round = 0; round < (opts.rounds ?? 2); round++) {
+    const t: SeasonState = structuredClone(st);
+    t.seed = `${st.seed}|calib${round}`;
+    t.settings = { ...t.settings, injuries: false };
+    t.calib = calib;
+    simDays(t, { clubs: opts.clubs, context: opts.context, days: opts.days ?? 30, splits: false });
+    const T = Object.values(t.bat).reduce((a, b) => { for (const k of ["PA", "SO", "BB", "HBP", "H", "2B", "3B", "HR"] as const) a[k] += b[k]; return a; }, { PA: 0, SO: 0, BB: 0, HBP: 0, H: 0, "2B": 0, "3B": 0, HR: 0 });
+    if (T.PA < 1000) return calib;
+    const one = T.H - T["2B"] - T["3B"] - T.HR;
+    const obs = [T.SO, T.BB, T.HBP, one, T["2B"], T["3B"], T.HR].map((x) => x / T.PA);
+    obs.push(1 - obs.reduce((a, b) => a + b, 0));
+    calib = calib.map((c, i) => (env[i]! > 0 && obs[i]! > 0 ? Math.min(2, Math.max(0.5, (c * env[i]!) / obs[i]!)) : c));
+  }
+  return calib.map((c) => Math.round(c * 1e4) / 1e4);
+}
+
 export function runSeason(args: { clubs: SeasonClub[]; settings: SeasonSettings; seed: string | number; context: LeagueContext; config?: SimOptions["config"] }): SeasonState {
   const st = createSeason(args);
   return simDays(st, { clubs: args.clubs, context: args.context, days: Infinity, config: args.config });

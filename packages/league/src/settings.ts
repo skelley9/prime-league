@@ -178,6 +178,8 @@ export interface LeagueSettings {
     injuries: boolean;
     fatigue: boolean;
     platoon: boolean;
+    /** Score like the environment (D-158): at Opening Day the league is measured and every outcome scaled so its scoring meets the environment's. Older saves without it count as on. */
+    calibrate: boolean;
   };
   /** Ballparks. */
   parks: {
@@ -242,7 +244,7 @@ export const DEFAULTS: LeagueSettings = {
   draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "", scouting: "stats", ratings: false },
   season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },
   playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "game163" },
-  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true },
+  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true, calibrate: true },
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
   dynasty: { on: false, keepers: 5, keeperRaise: 0.1, agingCards: false },

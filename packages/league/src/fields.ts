@@ -241,6 +241,7 @@ export const FIELDS: Field[] = [
   bool("rules.injuries", "Injuries", "Players miss games at real-life rates, more for heavy workloads.", true),
   bool("rules.fatigue", "Fatigue", "Tired pitchers lose stuff; catchers and everyday players need days off.", true),
   bool("rules.platoon", "Platoon splits", "Lefties hit righties better and the other way round.", true),
+  bool("rules.calibrate", "Score like the era", "A league of drafted stars hits far better than an average league. On: at Opening Day the sim measures your league and scales every outcome so it scores like the environment (about 4.8 runs a game in the modern game). Who's better than whom doesn't change. Off: the talent decides, and scoring runs near 6.", true),
 
   // Parks
   {
@@ -322,6 +323,7 @@ const PLAYS: Record<string, string> = {
   "rules.injuries": "Players miss games (about 9 injuries a club a season in our tests), so depth matters.",
   "rules.fatigue": "Tired hitters and pitchers play a little worse: rest days, rotation size and bullpen use start to matter.",
   "rules.platoon": "Batters hit better against opposite-hand pitchers, as in real life, so lefty-righty balance and platoons pay off.",
+  "rules.calibrate": "Scoring stays at the environment's level, so stat lines look like real ones and a run is worth what prices assume. Off, a league of stars scores about 6 a game.",
   "parks.home": "Each club's park changes runs, homers, doubles and triples in its home games, which favors some kinds of rosters.",
   "parks.customParkLimit": "How far a built park can push scoring. Held to history keeps it inside the most extreme real park.",
 };

@@ -10,7 +10,7 @@ import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, translateCards } 
 import { loadPool, loadSpread } from "@prime/draft/node";
 import { loadPack } from "../../validation/src/pack.js";
 import { ctxFor } from "../../validation/src/replay.js";
-import { clubCards, runSeason, table, type SeasonClub } from "../src/index.js";
+import { calibrate, clubCards, createSeason, runSeason, simDays, table, type SeasonClub } from "../src/index.js";
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] ? argv[i + 1]! : d; };
@@ -50,7 +50,11 @@ for (const [bat, starter, reliever] of configs) {
       const part = (f: (g: string) => boolean) => fill.picks.filter((p) => f(p.slot.group)).reduce((t, p) => t + p.wins, 0);
       parts.set(id, [part((g) => g !== "bench" && g !== "rotation" && g !== "bullpen" && g !== "closer"), part((g) => g === "rotation"), part((g) => g === "bullpen" || g === "closer"), part((g) => g === "bench")]);
     }
-    const st = runSeason({ clubs, settings: { games, seriesLength: 3, dh: true, usageCap: cap, fatigue: true, platoon: true, rotation: 5 }, seed: String(s), context: ctx });
+    const settings = { games, seriesLength: 3, dh: true, usageCap: cap, fatigue: true, platoon: true, rotation: 5 };
+    // --calib: score like the environment, as a new web league does (D-158).
+    const st = argv.includes("--calib")
+      ? (() => { const t = createSeason({ clubs, settings, seed: String(s) }); t.calib = calibrate(t, { clubs, context: ctx }); return simDays(t, { clubs, context: ctx, days: Infinity, splits: false }); })()
+      : runSeason({ clubs, settings, seed: String(s), context: ctx });
     for (const r of table(st)) {
       const k = r.club.split("#")[0]!;
       wins.set(k, [...(wins.get(k) ?? []), r.w]);
