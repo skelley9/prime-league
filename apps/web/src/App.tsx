@@ -32,6 +32,7 @@ import { Parks } from "./screens/Parks.js";
 import { About } from "./screens/Info.js";
 import { Live } from "./screens/Live.js";
 import { Manager } from "./screens/Manager.js";
+import { backupBoxes, backupLeague, syncAccount } from "./online/backup.js";
 
 export const APP_NAME = "Pennant Chase";
 
@@ -97,6 +98,8 @@ export function App() {
   const leagueRef = useRef<LeagueSave | null>(null);
   leagueRef.current = league;
   const pushTimer = useRef<number | null>(null);
+  const backupTimer = useRef<number | null>(null);
+  const backupBox = useRef<{ id: string; rows: { key: string; box: ReturnType<typeof compactBox> }[] }[]>([]);
   useEffect(() => {
     let off = () => {};
     watchAccount((a) => {
@@ -110,6 +113,20 @@ export function App() {
   }, []);
 
   useEffect(() => { makeStore().then(async (s) => { setStore(s); setSummaries(await s.list()); }); }, []);
+
+  // Account backup (D-140): signed in, every league on this device goes to the
+  // account and every league in the account comes back to this device.
+  useEffect(() => {
+    if (!store || !account) return;
+    let alive = true;
+    syncAccount(store, account).then(async (r) => {
+      if (!alive) return;
+      setSummaries(await store.list());
+      if (r.restored) toast(`Brought back ${r.restored} league${r.restored === 1 ? "" : "s"} from your account.`);
+      else if (r.sent) toast(`Backed up ${r.sent} league${r.sent === 1 ? "" : "s"} to your account.`);
+    }).catch(() => { /* offline: the next sign-in or change tries again */ });
+    return () => { alive = false; };
+  }, [store, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = () => setView(readHash());
     window.addEventListener("hashchange", on);
@@ -177,7 +194,25 @@ export function App() {
     }, 1200);
   }, [store, toast]);
 
-  const commit = useCallback(async (s: LeagueSave, games?: StoredGame[]) => {
+  /** Back up an offline league to the account, a few seconds after the last change (D-140). */
+  const scheduleBackup = useCallback((s: LeagueSave, games?: StoredGame[]) => {
+    if (s.online || !accountRef.current) return;
+    if (games?.length) backupBox.current.push({ id: s.id, rows: games.map((x) => ({ key: x.key, box: compactBox(x) })) });
+    if (backupTimer.current) window.clearTimeout(backupTimer.current);
+    backupTimer.current = window.setTimeout(async () => {
+      const me = accountRef.current, cur = leagueRef.current;
+      if (!me || !cur || cur.online) return;
+      try {
+        await backupLeague(cur, me);
+        const queued = backupBox.current;
+        backupBox.current = [];
+        for (const q of queued) if (q.id === cur.id) await backupBoxes(q.id, q.rows);
+      } catch { /* the next change or sign-in tries again */ }
+    }, 2500);
+  }, []);
+
+  const commit = useCallback(async (s0: LeagueSave, games?: StoredGame[]) => {
+    const s = { ...s0, updated: Date.now() };
     setLeague(s);
     leagueRef.current = s;
     if (!store) return;
@@ -193,8 +228,9 @@ export function App() {
       toast(`Couldn't save: ${e instanceof Error ? e.message : e}`);
     }
     schedulePush(s);
+    scheduleBackup(s, games);
     setSummaries(await store.list());
-  }, [store, toast, schedulePush]);
+  }, [store, toast, schedulePush, scheduleBackup]);
 
   // An online league that is open follows the server: someone else's move or a new day shows up here.
   useEffect(() => {

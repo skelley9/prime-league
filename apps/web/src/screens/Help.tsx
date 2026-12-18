@@ -22,7 +22,8 @@ const STEPS: { h: string; p: string }[] = [
 ];
 
 const FAQ: { q: string; a: string; tags?: string }[] = [
-  { q: "Is it free? Do I need an account?", a: "Free, no ads. You only need an account to play online with friends. Everything else works without one, and your leagues are saved on your device after every move." },
+  { q: "Is it free? Do I need an account?", a: "Free, no ads. Without an account your leagues are saved in this browser after every move, and clearing your history or site data deletes them. With an account (an email and a password) every league is also backed up to it a few seconds after each change and comes back when you sign in, on any device." },
+  { q: "I cleared my history and my leagues are gone. Can I get them back?", a: "If you were signed in while you played, yes: sign in again and they come back to My leagues on their own. Leagues played while signed out are backed up the next time you sign in on that browser, so sign in before you clear anything. A save code (My leagues, More, Save code) is a backup you keep yourself." },
   { q: "How do I invite friends?", a: "Open your league and tap Invite friends at the top. The first time, make an account and put the league online. Then share the link or the code. Friends tap the link, make an account, and pick a club. You stay the commissioner." },
   { q: "How do I make an account?", a: "Tap Sign in (top right), pick Create an account, and type a manager name, your email and a password. That's it: there's no email to confirm. Sign in with the same email and password on any phone or computer." },
   { q: "Who plays the games in an online league?", a: "The commissioner (whoever made the league) starts the season and can play days by hand. On a league calendar, game days play at their set times whenever anyone in the league has it open, and every device plays them exactly the same way. Everyone sees results the moment they happen. Each manager runs their own club: roster, lineups, rest and bullpen." },
@@ -43,7 +44,7 @@ const FAQ: { q: string; a: string; tags?: string }[] = [
   { q: "Is there a best strategy?", a: "We test that it isn't. 19 CPU styles (power, speed, pitching, defense, platoons and more) play many seeded seasons, and we tune until no style runs away with it. Parks, eras and your manager settings all shift what works." },
   { q: "Does fielding matter?", a: "Yes. Every card has fielding grades by position from real data. A great shortstop turns more balls in play into outs; a slugger at short gives them back. Glove value is in each card's price." },
   { q: "Can I play on my phone?", a: "Yes, it's built phone first. On iPhone or Android, use Share, then Add to Home Screen, and it opens like an app." },
-  { q: "How do I move a league to another device?", a: "Online leagues follow your account: sign in on the other device. Any league also has a save code (My leagues, More, Save code) you can paste on another device." },
+  { q: "How do I move a league to another device?", a: "Sign in on the other device: every league in your account, online or solo, comes to My leagues. Any league also has a save code (My leagues, More, Save code) you can paste on another device." },
   { q: "Where does the data come from?", a: "The Lahman Baseball Database (with Negro Leagues statistics from Seamheads), Retrosheet and the Chadwick Register; ballpark towns and weather from the U.S. Census and NOAA. No logos, no photos, no real franchise names for your clubs." },
   { q: "I found a bug. What now?", a: "Open an issue on the project's GitHub page with what you tapped and what you saw. A save code helps a lot." },
 ];

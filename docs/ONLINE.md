@@ -62,6 +62,24 @@ person.
   50,000 monthly active users. A free project pauses after a week with no
   visits; open the Supabase dashboard to wake it.
 
+## Your leagues are backed up to your account (D-140)
+
+Without an account, leagues live in the browser (IndexedDB) and clearing
+history or site data deletes them. Signed in, every league is also kept in the
+account:
+
+- A solo (offline) league is a private row in `leagues` with id `bk:<league id>`,
+  owned by you and readable only by you (row-level security; you are its only
+  member). Its code is 32 lowercase characters, which no invite lookup can
+  match. Its box scores go to `boxes` under the same id.
+- Each change is sent a few seconds later. Every app start and every sign-in
+  syncs: what this device lacks (or has older) comes down, what is newer here
+  goes up. Online leagues you belong to come back to My leagues the same way.
+- Putting a league online moves its box scores to the online row and removes
+  the backup. Deleting a league removes its backup.
+
+Hosting has nothing to do with it: GitHub Pages only serves the game's files.
+
 ## How online leagues work
 
 - **Accounts:** email and password (Supabase Auth). Your manager name lives

@@ -7,7 +7,9 @@ import { useEffect, useState } from "react";
 import { useGame } from "../App.js";
 import { loadProfile, saveProfile as saveLocalProfile } from "../game/profile.js";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
-import { fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publishLeague, pushLeague, saveProfile, signIn, signOut, type Peek } from "../online/cloud.js";
+import { fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publishLeague, pushLeague, putBoxes, saveProfile, signIn, signOut, type Peek } from "../online/cloud.js";
+import { dropBackup, isBackup } from "../online/backup.js";
+import { compactBox } from "../game/boxes.js";
 import { claimClub, openClubs } from "../online/merge.js";
 import { ClubSeats, markInvited } from "../ui/ClubSeats.js";
 import { Seg, Sheet } from "../ui/kit.js";
@@ -35,7 +37,7 @@ export function Join() {
   const [mine, setMine] = useState<{ id: string; name: string; updated: string }[] | null>(null);
 
   useEffect(() => { if (g.online && clean(code).length === 6 && !peek) void look(code); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (g.account) myLeagues(g.account).then(setMine).catch(() => setMine([])); }, [g.account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (g.account) myLeagues(g.account).then((m) => setMine(m.filter((l) => !isBackup(l.id)))).catch(() => setMine([])); }, [g.account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function look(c: string) {
     setErr(null); setPeek(null); setPick(null);
@@ -231,7 +233,13 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
         {err && <div className="note err" role="alert">{err}</div>}
         <div className="row"><button className="btn go big" disabled={busy} onClick={async () => {
           setBusy(true); setErr(null);
-          try { const next = await publishLeague(s, g.account!); await g.commit(next); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
+          try {
+            const next = await publishLeague(s, g.account!);
+            await g.commit(next);
+            // The online copy is the account's copy from now on: its box scores go with it, and the private backup goes (D-140).
+            const games = [...(await g.store.games(`${s.id}:r:`)), ...(await g.store.games(`${s.id}:p:`))];
+            void putBoxes(next.online!.id, games.map((x) => ({ key: x.key, box: compactBox(x) }))).then(() => dropBackup(s.id)).catch(() => {});
+          } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
           setBusy(false);
         }}>{busy ? "Putting it online…" : "Put this league online"}</button></div>
       </div>

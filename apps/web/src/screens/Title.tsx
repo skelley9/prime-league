@@ -155,7 +155,7 @@ export function Title() {
           <div className="title-auth-head">
             <span className="px">Player 1, sign in</span>
             <h2>Your account is your club's home</h2>
-            <p>Free. Play leagues with friends, keep your leagues on every phone and computer, and join with a code. No email to confirm.</p>
+            <p>Free. Every league you make is backed up to your account, so clearing your history never loses one. Play with friends, pick up on any phone or computer, join with a code. No email to confirm.</p>
           </div>
           <SignIn />
           <button type="button" className="linkish" onClick={() => { setLater(true); try { sessionStorage.setItem("pl-auth-later", "1"); } catch { /* ignore */ } }}>Not now: play solo on this device</button>
