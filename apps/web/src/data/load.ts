@@ -3,6 +3,8 @@
  * received of each file. Big files are gzipped on disk and unpacked here, so
  * any static host serves them small.
  */
+import type { AttrScale } from "@prime/draft";
+import { setAttrScale } from "../game/attrs.js";
 import { TeamIndex, type SpreadTable, type TeamSeason } from "@prime/draft";
 import type { RealPark } from "@prime/parks";
 import { decodePool, type PackedPool, type WebCard } from "./compact.js";
@@ -12,7 +14,7 @@ export interface Env {
   gidpPerPA: number | null; startOuts: number; reliefOutsPerApp: number; bfPerOut: number; rPerG: number; dh: boolean;
 }
 
-export interface Meta { dataset: string; cards: number; peak: number; people: number; teams: number; parks: number; environments: number[] }
+export interface Meta { dataset: string; cards: number; peak: number; people: number; teams: number; parks: number; environments: number[]; attrs?: AttrScale }
 
 export interface GameData {
   meta: Meta;
@@ -89,6 +91,7 @@ let cache: Promise<GameData> | null = null;
 export function loadGame(progress?: Progress): Promise<GameData> {
   cache ??= (async () => {
     const meta = await json<Meta>("meta.json");
+    setAttrScale(meta.attrs);
     // The season pool is most of the download; report its bytes (about 6 MB compressed).
     const SEASON_BYTES = SEASON_RAW;
     const [packed, lines, teams, envs, parks, spread] = await Promise.all([

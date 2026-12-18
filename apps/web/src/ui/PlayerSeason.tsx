@@ -6,9 +6,12 @@ import { useEffect, useMemo, useState } from "react";
 import { isPitcher, type Card } from "@prime/draft";
 import { injuryWords } from "@prime/season";
 import { useGame } from "../App.js";
-import { compactBox, gameLog, type BatLog, type PitLog } from "../game/boxes.js";
+import { gameLog, type BatLog, type PitLog } from "../game/boxes.js";
 import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
-import { loadBoxes, type CompactBox } from "../online/cloud.js";
+import type { CompactBox } from "../online/cloud.js";
+import { allBoxes } from "../online/backup.js";
+import { KeepButton } from "./KeepButton.js";
+import { playerSeason } from "../game/room.js";
 import { Hand, Seg } from "./kit.js";
 import { PlayerCard } from "./PlayerCard.js";
 import { SplitsTable } from "./Splits.js";
@@ -27,17 +30,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const local = [...(await g.store.games(`${save.id}:r:`)), ...(await g.store.games(`${save.id}:p:`))].map((x) => ({ key: x.key, box: compactBox(x) }));
-      const played = (st?.games.length ?? 0) + (save.post?.state.games.length ?? 0);
-      let all = local;
-      // Days another member played live on the server (online leagues).
-      if (save.online && g.account && local.length < played) {
-        try {
-          const remote = await loadBoxes(save.online.id, `${save.id}:`);
-          const have = new Set(local.map((x) => x.key));
-          all = [...local, ...remote.filter((x) => !have.has(x.key))];
-        } catch { /* offline: show what this device has */ }
-      }
+      const all = await allBoxes(g.store, save, g.account);
       if (alive) setBoxes(all);
     })();
     return () => { alive = false; };
@@ -67,6 +60,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
         })()
       ) : (
         <>
+          {club?.human && (b?.PA || p?.outs) ? <div className="row" style={{ justifyContent: "flex-end" }}><KeepButton key={who} make={() => playerSeason(save, pool, who)} /></div> : null}
           <div className="board seasonline">
             {pitcher || (p && !b?.PA) ? (
               p ? <Line items={[["G", p.G], ["GS", p.GS], ["W-L", `${p.W}-${p.L}`], ["SV", p.SV], ["IP", fmtIp(p.outs)], ["ERA", p.outs ? era(p).toFixed(2) : "–"], ["WHIP", p.outs ? whip(p).toFixed(2) : "–"], ["K", p.SO], ["BB", p.BB], ["HR", p.HR], ...wpaItem(st?.splits?.[who]?.pit)]} /> : <span>No games yet.</span>

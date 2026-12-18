@@ -110,6 +110,7 @@ export function Title() {
     ...(lastSummary ? [{ label: "Continue", sub: `${lastSummary.name}${lastSummary.next ? ` · ${lastSummary.next}` : lastSummary.day ? ` · day ${lastSummary.day}` : ""}`, act: () => g.open(lastSummary.id) }] : []),
     { label: "New league", sub: "Standard or any preset", act: () => g.go("new") },
     { label: g.summaries.length ? `My leagues (${g.summaries.length})` : "My leagues", sub: g.summaries.length ? "find, open, rename, copy" : "or bring one in with a save code", act: () => g.go("saves") },
+    { label: "Trophy room", sub: "your titles, awards and kept seasons", act: () => g.go("room") },
     { label: "Park builder", act: () => g.go("parks") },
     { label: "Player cards", sub: "117,786 seasons", act: () => g.go("cards") },
     { label: "Join a league", sub: g.online ? "got a code from a friend?" : "play with friends", act: () => g.go("join") },
@@ -155,7 +156,7 @@ export function Title() {
           <div className="title-auth-head">
             <span className="px">Player 1, sign in</span>
             <h2>Your account is your club's home</h2>
-            <p>Free. Play leagues with friends, keep your leagues on every phone and computer, and join with a code. No email to confirm.</p>
+            <p>Free. Every league you make is backed up to your account, so clearing your history never loses one. Play with friends, pick up on any phone or computer, join with a code. No email to confirm.</p>
           </div>
           <SignIn />
           <button type="button" className="linkish" onClick={() => { setLater(true); try { sessionStorage.setItem("pl-auth-later", "1"); } catch { /* ignore */ } }}>Not now: play solo on this device</button>

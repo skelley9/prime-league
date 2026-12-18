@@ -10,7 +10,7 @@ import { analyze, playerWar, races, silverSluggers, batLine, type Analytics, typ
 import { money, Seg, Sheet } from "../ui/kit.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayerSeason } from "../ui/PlayerSeason.js";
-import { StatTable, type StatCol } from "../ui/StatTable.js";
+import { StatTable, type Baseline, type StatCol } from "../ui/StatTable.js";
 import { RecordBook } from "../ui/RecordBook.js";
 import { seasonRecord } from "../game/history.js";
 import { managerRace } from "../game/stats.js";
@@ -54,6 +54,24 @@ export function Leaders() {
     return <>{c?.name ?? id} <span className="muted" style={{ fontWeight: 400 }}>'{String(c?.year ?? "").slice(2)} {cl?.abbr}</span></>;
   };
   const open = (c?: Card) => c && setCard(c);
+  const lgOps = a.lg.obp + a.lg.slg;
+  const qb = a.bat.filter((r) => r.t.PA >= a.lg.qPa), qp = a.pit.filter((r) => r.t.outs >= a.lg.qOuts);
+  const sumB = (f: (b: BatRow["t"]) => number) => a.bat.reduce((t, b) => t + f(b.t), 0);
+  const sumP = (f: (p: PitRow["t"]) => number) => a.pit.reduce((t, p) => t + f(p.t), 0);
+  const pa = Math.max(1, sumB((t) => t.PA)), bf = Math.max(1, sumP((t) => t.BF)), outs = Math.max(1, sumP((t) => t.outs));
+  const batBase = baseline(BAT_COLS, qb, {
+    avg: a.lg.avg, obp: a.lg.obp, slg: a.lg.slg, ops: lgOps, iso: a.lg.slg - a.lg.avg, woba: a.lg.obp, wrc: 100, opsp: 100, bat: 0, bsr: 0, fld: 0,
+    k: sumB((t) => t.SO) / pa, bbp: sumB((t) => t.BB) / pa, babip: sumB((t) => t.H - t.HR) / Math.max(1, sumB((t) => t.AB - t.SO - t.HR + t.SF)), wpa: 0, re24: 0, real: 100,
+  }, `Rates are this league's own (${st.games.length} games); counts are the median qualified hitter (${Math.round(a.lg.qPa)}+ PA).`, ["pos", "posr"]);
+  const pitBase = baseline(PIT_COLS, qp, {
+    era: a.lg.era, whip: (3 * sumP((t) => t.H + t.BB)) / outs, k9: (27 * sumP((t) => t.SO)) / outs, bb9: (27 * sumP((t) => t.BB)) / outs, hr9: (27 * sumP((t) => t.HR)) / outs,
+    kp: sumP((t) => t.SO) / bf, bbp: sumP((t) => t.BB) / bf, fip: a.lg.era, erap: 100, fipm: 100, wpa: 0, re24: 0, li: 1, real: 100,
+  }, `Rates are this league's own; counts are the median qualified pitcher (${Math.round(a.lg.qOuts / 3)}+ IP).`, ["role"]);
+  const tn = Math.max(1, a.teams.length), tsum = (f: (t: TeamRow) => number) => a.teams.reduce((x, t) => x + f(t), 0) / tn;
+  const teamBase = baseline(TEAM_COLS, a.teams, {
+    w: tsum((t) => t.w), l: tsum((t) => t.l), pct: 0.5, rs: tsum((t) => t.rs), ra: tsum((t) => t.ra), diff: 0, luck: 0, rpg: tsum((t) => t.rpg), rapg: tsum((t) => t.rapg),
+    avg: a.lg.avg, obp: a.lg.obp, slg: a.lg.slg, era: a.lg.era, pf: 100, fld: 0,
+  }, "The average club in this league.", ["gb", "pyth", "home", "l10"]);
   const inClub = <T extends { club: string }>(rows: T[]) => (club === "all" ? rows : rows.filter((r) => r.club === club));
 
   return (
@@ -64,7 +82,7 @@ export function Leaders() {
       </div>
       <p className="help">{st.games.length.toLocaleString("en-US")} games · league {r3(a.lg.avg)}/{r3(a.lg.obp)}/{r3(a.lg.slg)}, {f2(a.lg.era)} ERA, {f2((a.lg.runs / Math.max(1, st.games.length)) / 2)} runs per team game · {f1(a.lg.rpw)} runs per win. All analytics are measured against this league and its parks; see <i>How the numbers work</i> below.</p>
       <div className="viewtabs" role="tablist" aria-label="Stats" style={{ marginTop: 8 }}>
-        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["splits", "Splits"], ["teams", "Clubs"], ["awards", "Award races"], ["book", "Record book"]] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
+        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["splits", "Splits"], ["teams", "Team stats"], ["awards", "Award races"], ["book", "Record book"]] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {(tab === "bat" || tab === "pit" || tab === "splits") && (
         <div className="row" style={{ margin: "10px 0" }}>
@@ -78,11 +96,11 @@ export function Leaders() {
       )}
       {tab === "leaders" && <LeaderBoards a={a} who={who} human={human} onOpen={open} />}
       {tab === "bat" && (
-        <StatTable<BatRow> rows={inClub(a.bat).filter((r) => !qual || r.t.PA >= a.lg.qPa)} cols={BAT_COLS} name={(r) => who(r.id, r.card)} rowKey={(r) => r.id}
+        <StatTable<BatRow> baseline={batBase} rows={inClub(a.bat).filter((r) => !qual || r.t.PA >= a.lg.qPa)} cols={BAT_COLS} name={(r) => who(r.id, r.card)} rowKey={(r) => r.id}
           rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "war", dir: "desc" }} onRow={(r) => r.card && setSeason({ card: r.card, who: r.id })} caption="Batting" />
       )}
       {tab === "pit" && (
-        <StatTable<PitRow> rows={inClub(a.pit).filter((r) => !qual || r.t.outs >= a.lg.qOuts)} cols={PIT_COLS} name={(r) => who(r.id, r.card)} rowKey={(r) => r.id}
+        <StatTable<PitRow> baseline={pitBase} rows={inClub(a.pit).filter((r) => !qual || r.t.outs >= a.lg.qOuts)} cols={PIT_COLS} name={(r) => who(r.id, r.card)} rowKey={(r) => r.id}
           rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "war", dir: "desc" }} onRow={(r) => r.card && setSeason({ card: r.card, who: r.id })} caption="Pitching" />
       )}
       {tab === "splits" && (st.splits ? (() => {
@@ -99,7 +117,7 @@ export function Leaders() {
         );
       })() : <p className="muted">Splits are kept from the next game played.</p>)}
       {tab === "teams" && (
-        <StatTable<TeamRow> rows={a.teams} cols={TEAM_COLS} name={(r) => clubName(r.club)?.name ?? r.club} rowKey={(r) => r.club}
+        <StatTable<TeamRow> baseline={teamBase} nameLabel="Club" rows={a.teams} cols={TEAM_COLS} name={(r) => clubName(r.club)?.name ?? r.club} rowKey={(r) => r.club}
           rowClass={(r) => (human.has(r.club) ? "me" : "")} initial={{ key: "pct", dir: "desc" }} caption="Clubs" />
       )}
       {tab === "awards" && <Races a={a} who={who} onOpen={open} done={save.phase !== "season"} />}
@@ -168,19 +186,20 @@ const BAT_COLS: StatCol<BatRow>[] = [
   { key: "sf", label: "SF", get: (r) => r.t.SF },
   { key: "sh", label: "SH", get: (r) => r.t.SH },
   { key: "gidp", label: "GDP", get: (r) => r.t.GIDP, low: true },
-  { key: "avg", label: "AVG", get: (r) => r.avg, fmt: r3 },
-  { key: "obp", label: "OBP", get: (r) => r.obp, fmt: r3 },
-  { key: "slg", label: "SLG", get: (r) => r.slg, fmt: r3 },
-  { key: "ops", label: "OPS", get: (r) => r.ops, fmt: r3 },
-  { key: "iso", label: "ISO", get: (r) => r.iso, fmt: r3 },
-  { key: "babip", label: "BABIP", get: (r) => r.babip, fmt: r3 },
-  { key: "k", label: "K%", get: (r) => r.kPct, fmt: pct, low: true },
-  { key: "bbp", label: "BB%", get: (r) => r.bbPct, fmt: pct },
-  { key: "woba", label: "wOBA", title: "Weighted on-base average, scaled to the league's OBP", get: (r) => r.woba, fmt: r3 },
-  { key: "wrc", label: "wRC+", title: "Runs created per PA against the league, park-adjusted; 100 is average", get: (r) => r.wrcPlus, heat: plusHeat },
-  { key: "opsp", label: "OPS+", title: "OPS against the league, park-adjusted; 100 is average", get: (r) => r.opsPlus, heat: plusHeat },
+  { key: "avg", label: "AVG", get: (r) => r.avg, fmt: r3, rate: true },
+  { key: "obp", label: "OBP", get: (r) => r.obp, fmt: r3, rate: true },
+  { key: "slg", label: "SLG", get: (r) => r.slg, fmt: r3, rate: true },
+  { key: "ops", label: "OPS", get: (r) => r.ops, fmt: r3, rate: true },
+  { key: "iso", label: "ISO", get: (r) => r.iso, fmt: r3, rate: true },
+  { key: "babip", label: "BABIP", get: (r) => r.babip, fmt: r3, rate: true },
+  { key: "k", label: "K%", get: (r) => r.kPct, fmt: pct, low: true, rate: true },
+  { key: "bbp", label: "BB%", get: (r) => r.bbPct, fmt: pct, rate: true },
+  { key: "woba", label: "wOBA", title: "Weighted on-base average, scaled to the league's OBP", get: (r) => r.woba, fmt: r3, rate: true },
+  { key: "wrc", label: "wRC+", title: "Runs created per PA against the league, park-adjusted; 100 is average", get: (r) => r.wrcPlus, heat: plusHeat, rate: true },
+  { key: "opsp", label: "OPS+", title: "OPS against the league, park-adjusted; 100 is average", get: (r) => r.opsPlus, heat: plusHeat, rate: true },
   { key: "bat", label: "Bat", title: "Batting runs above average, park-adjusted", get: (r) => r.bat, fmt: sgn },
   { key: "bsr", label: "BsR", title: "Stolen-base runs above average", get: (r) => r.bsr, fmt: sgn },
+  { key: "fld", label: "Fld", title: "Fielding runs: what his glove saved at his position (from his Defense grade, as the sim plays it), against an average fielder", get: (r) => r.fld, fmt: sgn },
   { key: "posr", label: "Pos", title: "Positional adjustment in runs", get: (r) => r.posAdj, fmt: sgn },
   { key: "war", label: "WAR", title: "Wins above replacement", get: (r) => r.war, fmt: f1 },
   { key: "wpa", label: "WPA", title: "Win probability added: the wins his plate appearances swung, from the inning, outs, bases and score", get: (r) => r.wpa, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}` },
@@ -192,7 +211,7 @@ const PIT_COLS: StatCol<PitRow>[] = [
   { key: "role", label: "Role", get: (r) => r.role, left: true },
   { key: "w", label: "W", get: (r) => r.t.W },
   { key: "l", label: "L", get: (r) => r.t.L, low: true },
-  { key: "era", label: "ERA", get: (r) => r.era, fmt: f2, low: true },
+  { key: "era", label: "ERA", get: (r) => r.era, fmt: f2, low: true, rate: true },
   { key: "g", label: "G", get: (r) => r.t.G },
   { key: "gs", label: "GS", get: (r) => r.t.GS },
   { key: "sv", label: "SV", get: (r) => r.t.SV },
@@ -205,17 +224,17 @@ const PIT_COLS: StatCol<PitRow>[] = [
   { key: "so", label: "SO", get: (r) => r.t.SO },
   { key: "hbp", label: "HBP", get: (r) => r.t.HBP, low: true },
   { key: "bf", label: "BF", get: (r) => r.t.BF },
-  { key: "whip", label: "WHIP", get: (r) => r.whip, fmt: f2, low: true },
-  { key: "k9", label: "K/9", get: (r) => r.k9, fmt: f1 },
-  { key: "bb9", label: "BB/9", get: (r) => r.bb9, fmt: f1, low: true },
-  { key: "hr9", label: "HR/9", get: (r) => r.hr9, fmt: f2, low: true },
-  { key: "kp", label: "K%", get: (r) => r.kPct, fmt: pct },
-  { key: "bbp", label: "BB%", get: (r) => r.bbPct, fmt: pct, low: true },
-  { key: "babip", label: "BABIP", get: (r) => r.babip, fmt: r3, low: true },
-  { key: "lob", label: "LOB%", title: "Share of runners left on base", get: (r) => r.lob, fmt: pct },
-  { key: "fip", label: "FIP", title: "Fielding-independent pitching on the league's ERA scale", get: (r) => r.fip, fmt: f2, low: true },
-  { key: "erap", label: "ERA+", title: "ERA against the league, park-adjusted; higher is better", get: (r) => r.eraPlus, heat: plusHeat },
-  { key: "fipm", label: "FIP-", title: "FIP against the league, park-adjusted; lower is better", get: (r) => r.fipMinus, low: true, heat: minusHeat },
+  { key: "whip", label: "WHIP", get: (r) => r.whip, fmt: f2, low: true, rate: true },
+  { key: "k9", label: "K/9", get: (r) => r.k9, fmt: f1, rate: true },
+  { key: "bb9", label: "BB/9", get: (r) => r.bb9, fmt: f1, low: true, rate: true },
+  { key: "hr9", label: "HR/9", get: (r) => r.hr9, fmt: f2, low: true, rate: true },
+  { key: "kp", label: "K%", get: (r) => r.kPct, fmt: pct, rate: true },
+  { key: "bbp", label: "BB%", get: (r) => r.bbPct, fmt: pct, low: true, rate: true },
+  { key: "babip", label: "BABIP", get: (r) => r.babip, fmt: r3, low: true, rate: true },
+  { key: "lob", label: "LOB%", title: "Share of runners left on base", get: (r) => r.lob, fmt: pct, rate: true },
+  { key: "fip", label: "FIP", title: "Fielding-independent pitching on the league's ERA scale", get: (r) => r.fip, fmt: f2, low: true, rate: true },
+  { key: "erap", label: "ERA+", title: "ERA against the league, park-adjusted; higher is better", get: (r) => r.eraPlus, heat: plusHeat, rate: true },
+  { key: "fipm", label: "FIP-", title: "FIP against the league, park-adjusted; lower is better", get: (r) => r.fipMinus, low: true, heat: minusHeat, rate: true },
   { key: "war", label: "WAR", title: "FIP-based wins above replacement", get: (r) => r.war, fmt: f1 },
   { key: "ra9w", label: "RA9-W", title: "Wins above replacement from runs actually allowed", get: (r) => r.ra9War, fmt: f1 },
   { key: "wpa", label: "WPA", title: "Win probability added: the wins the batters he faced swung, from the inning, outs, bases and score", get: (r) => r.wpa, fmt: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}` },
@@ -227,7 +246,7 @@ const PIT_COLS: StatCol<PitRow>[] = [
 const TEAM_COLS: StatCol<TeamRow>[] = [
   { key: "w", label: "W", get: (r) => r.w },
   { key: "l", label: "L", get: (r) => r.l, low: true },
-  { key: "pct", label: "Pct", get: (r) => r.pct, fmt: r3 },
+  { key: "pct", label: "Pct", get: (r) => r.pct, fmt: r3, rate: true },
   { key: "gb", label: "GB", get: (r) => r.gb, fmt: (v) => (v ? v.toFixed(1) : "-"), low: true },
   { key: "rs", label: "RS", get: (r) => r.rs },
   { key: "ra", label: "RA", get: (r) => r.ra, low: true },
@@ -236,19 +255,20 @@ const TEAM_COLS: StatCol<TeamRow>[] = [
   { key: "luck", label: "Luck", title: "Wins above the run-differential prediction", get: (r) => r.w - r.pythW, fmt: sgn },
   { key: "home", label: "Home", get: (r) => r.homeW, fmt: (v, r) => `${v}-${r.homeL}` },
   { key: "l10", label: "L10", get: (r) => r.last.filter((x) => x === "W").length, fmt: (v, r) => `${v}-${r.last.length - v}` },
-  { key: "rpg", label: "R/G", get: (r) => r.rpg, fmt: f2 },
-  { key: "avg", label: "AVG", get: (r) => r.avg, fmt: r3 },
-  { key: "obp", label: "OBP", get: (r) => r.obp, fmt: r3 },
-  { key: "slg", label: "SLG", get: (r) => r.slg, fmt: r3 },
+  { key: "rpg", label: "R/G", get: (r) => r.rpg, fmt: f2, rate: true },
+  { key: "avg", label: "AVG", get: (r) => r.avg, fmt: r3, rate: true },
+  { key: "obp", label: "OBP", get: (r) => r.obp, fmt: r3, rate: true },
+  { key: "slg", label: "SLG", get: (r) => r.slg, fmt: r3, rate: true },
   { key: "hr", label: "HR", get: (r) => r.hr },
   { key: "sb", label: "SB", get: (r) => r.sb },
-  { key: "rapg", label: "RA/G", get: (r) => r.rapg, fmt: f2, low: true },
-  { key: "era", label: "ERA", get: (r) => r.era, fmt: f2, low: true },
-  { key: "fip", label: "FIP", get: (r) => r.fip, fmt: f2, low: true },
-  { key: "whip", label: "WHIP", get: (r) => r.whip, fmt: f2, low: true },
-  { key: "k9", label: "K/9", get: (r) => r.k9, fmt: f1 },
-  { key: "bb9", label: "BB/9", get: (r) => r.bb9, fmt: f1, low: true },
+  { key: "rapg", label: "RA/G", get: (r) => r.rapg, fmt: f2, low: true, rate: true },
+  { key: "era", label: "ERA", get: (r) => r.era, fmt: f2, low: true, rate: true },
+  { key: "fip", label: "FIP", get: (r) => r.fip, fmt: f2, low: true, rate: true },
+  { key: "whip", label: "WHIP", get: (r) => r.whip, fmt: f2, low: true, rate: true },
+  { key: "k9", label: "K/9", get: (r) => r.k9, fmt: f1, rate: true },
+  { key: "bb9", label: "BB/9", get: (r) => r.bb9, fmt: f1, low: true, rate: true },
   { key: "pf", label: "Park", title: "Park run factor this season (100 = neutral)", get: (r) => r.pf * 100 },
+  { key: "fld", label: "Fld runs", get: (r) => r.fld, fmt: sgn },
   { key: "bwar", label: "Bat WAR", get: (r) => r.batWar, fmt: f1 },
   { key: "pwar", label: "Pit WAR", get: (r) => r.pitWar, fmt: f1 },
   { key: "war", label: "WAR", get: (r) => r.war, fmt: f1 },
@@ -257,6 +277,23 @@ const TEAM_COLS: StatCol<TeamRow>[] = [
 ];
 
 type Who = (id: string, c?: Card) => React.ReactNode;
+
+const median = (v: number[]) => { const x = v.filter(Number.isFinite).sort((a, b) => a - b); return x.length ? (x.length % 2 ? x[(x.length - 1) / 2]! : (x[x.length / 2 - 1]! + x[x.length / 2]!) / 2) : undefined; };
+/**
+ * The League average row (D-145): rates are the league's own (and 100 for the
+ * plus stats); counting columns are the median qualified player, so a row
+ * reads against a typical regular.
+ */
+function baseline<T>(cols: StatCol<T>[], typical: T[], league: Record<string, number | undefined>, note: string, skip: string[] = []): Baseline {
+  const m = new Map<string, number | undefined>();
+  for (const c of cols) {
+    if (skip.includes(c.key)) continue;
+    if (c.key in league) { m.set(c.key, league[c.key]); continue; }
+    const v = typical.map((r) => c.get(r)).filter((x): x is number => typeof x === "number");
+    if (v.length) m.set(c.key, median(v));
+  }
+  return { label: "League average", get: (k) => m.get(k), note };
+}
 
 function LeaderBoards({ a, who, human, onOpen }: { a: Analytics; who: Who; human: Set<string>; onOpen: (c?: Card) => void }) {
   const qb = a.bat.filter((r) => r.t.PA >= a.lg.qPa), qp = a.pit.filter((r) => r.t.outs >= a.lg.qOuts);
@@ -344,7 +381,10 @@ function Races({ a, who, onOpen, done }: { a: Analytics; who: Who; onOpen: (c?: 
               {r.rows.map((x, i) => (
                 <li key={x.id} onClick={() => onOpen(card(x.id))}>
                   <span className="rk">{i + 1}</span>
-                  <span><b>{who(x.id, card(x.id))}</b><br /><span className="muted small">{x.line}</span></span>
+                  <span><b>{who(x.id, card(x.id))}</b><br /><span className="muted small">{x.line}</span>
+                    {x.team && <><br /><span className="small race-team">{x.team}</span></>}
+                    {x.parts && <span className="race-parts">{x.parts.map((p, k) => <span key={p.label} className={k && p.value < 0 ? "neg" : ""}>{k ? (p.value >= 0 ? "+" : "−") : ""}{Math.abs(p.value).toFixed(1)} {p.label}</span>)}</span>}
+                  </span>
                   <span className="sc">{x.scoreLabel}</span>
                 </li>
               ))}

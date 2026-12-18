@@ -144,6 +144,7 @@ export function setSlot(save: LeagueSave, idx: number, slot: string, cardId: str
   const clubs = [...save.clubs];
   const c = { ...clubs[idx]!, slots: { ...clubs[idx]!.slots } };
   if (cardId) c.slots[slot] = cardId; else delete c.slots[slot];
+  delete c.ready;
   clubs[idx] = c;
   return touch({ ...save, clubs });
 }
@@ -162,6 +163,8 @@ export function swapSlots(save: LeagueSave, idx: number, a: string, b: string): 
 export function updateClub(save: LeagueSave, idx: number, patch: Partial<ClubSave>): LeagueSave {
   const clubs = [...save.clubs];
   clubs[idx] = { ...clubs[idx]!, ...patch };
+  // A new roster reopens the club's draft (D-148): "done" means done with this roster.
+  if (patch.slots && !("ready" in patch)) delete clubs[idx]!.ready;
   return touch({ ...save, clubs });
 }
 

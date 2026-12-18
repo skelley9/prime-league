@@ -5,6 +5,7 @@
 import { useMemo } from "react";
 import type { SeasonState } from "@prime/season";
 import { clubGates, fervor, lastSeasonPct, marketDraw, marketWord, seasonGate } from "../game/gate.js";
+import { personaFervor, personaOf } from "../game/identity.js";
 import type { ClubSave, LeagueSave } from "../game/model.js";
 import { placeLabel } from "../game/place.js";
 
@@ -16,7 +17,8 @@ export function Gate({ save, st, club, rec }: { save: LeagueSave; st?: SeasonSta
   const recs = useMemo(() => new Map(st ? st.standings.map((s) => [s.club, { w: s.w, l: s.l }]) : []), [st]);
   const row = useMemo(() => clubGates(save, gates, last, recs).find((r) => r.club === club.id), [save, gates, last, recs, club.id]);
   const mine = gates.filter((g) => g.home === club.id);
-  const fv = fervor(rec?.w ?? 0, rec?.l ?? 0, last[club.id]);
+  const fv = personaFervor(club.identity?.persona, fervor(rec?.w ?? 0, rec?.l ?? 0, last[club.id]));
+  const persona = personaOf(club.identity?.persona);
   const pop = club.home?.pop;
   const W = 360, H = 70;
   const seats = row?.seats ?? 0;
@@ -28,6 +30,7 @@ export function Gate({ save, st, club, rec }: { save: LeagueSave; st?: SeasonSta
         <div><dt>Market</dt><dd>{club.home ? `${marketWord(pop)}` : "No town"}</dd></div>
         {club.home && <div><dt>Town</dt><dd>{pop ? `${n0(pop)} people` : placeLabel(club.home)}</dd></div>}
         <div><dt>Fan fervor</dt><dd>{fv}</dd></div>
+        {persona && <div><dt>Fan base</dt><dd>{persona.crowd}</dd></div>}
         <div><dt>Seats</dt><dd>{n0(seats || 0)}</dd></div>
         {row && row.games > 0 && <>
           <div><dt>Per game</dt><dd>{n0(row.avg)}</dd></div>
@@ -50,7 +53,7 @@ export function Gate({ save, st, club, rec }: { save: LeagueSave; st?: SeasonSta
         </figure>
       )}
       <p className="help">
-        For fun: crowds never change a game. They come from the town's size ({club.home ? `about ${n0(marketDraw(pop))} a game before anything else` : "pick a home town to set it"}), fan fervor (50 is a .500 club; winning this season and last raises it), the day of the week, the month, the visitors and a September race, up to the park's seats{club.park.kind === "custom" ? " (set them in the park builder)" : club.park.kind === "real" ? " (a real park gets a typical size for its era)" : ""}.
+        For fun: crowds never change a game. They come from the town's size ({club.home ? `about ${n0(marketDraw(pop))} a game before anything else` : "pick a home town to set it"}), fan fervor (50 is a .500 club; winning this season and last raises it; the club's persona sets how loyal the crowd stays when it loses), the day of the week, the month, the visitors and a September race, up to the park's seats{club.park.kind === "custom" ? " (set them in the park builder)" : club.park.kind === "real" ? " (a real park gets a typical size for its era)" : ""}.
       </p>
     </section>
   );

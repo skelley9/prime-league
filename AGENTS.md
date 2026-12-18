@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-139 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-150 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -86,7 +86,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
 ## Where things stand
 
 - **Data.** 117,786 playable player-seasons; dataset
-  `pl1-lahman2025-6503d5771e3b-5c35e2b7`. Park factors cover 3,181
+  `pl1-lahman2025-6503d5771e3b-f3b96363`. Park factors cover 3,181
   major-league and 990 Negro Leagues park-seasons; 75% of Negro Leagues
   plate appearances use a real or borrowed park (D-093). Fielding grades by
   position (D-090) are on the cards; the engine doesn't use them yet.
@@ -120,7 +120,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   toggle; a league calendar (scheduled N game days a day, or manual day /
   week / month / rest); our own WAR, wRC+, OPS+, FIP, ERA+ from the league's
   box scores, with award races. Open items: league scoring runs about 5.8
-  R/G; club WAR vs wins r = 0.70-0.77 until the sim plays defense.
+  R/G; club WAR vs wins r = 0.745 with fielding runs in WAR (D-142).
 - **Many leagues and many seasons (D-101).** The My leagues hub (cards
   with record, phase and next action; search, sort, rename, "new league like
   this one", save codes), a local manager profile with a career, "Start
@@ -157,6 +157,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   table of every factor. CPU clubs never share a player. Missing caught stealing is
   estimated and shown with "~" (D-124, D-126: Negro Leagues batter strikeouts were filled-in zeros and are now imputed from the pitchers). Settings say what they do in games; sign-in
   leads the title screen; the invite sheet shows every club's seat.
+- **Club studio (D-149, D-150).** One flow apart from the draft: town (real or built, with climate, scene, nickname), name and story with a persona (media and fans only), logo and a drawn uniform, the ballpark (wall shapes curve / straight / step; the park's surroundings follow the town), and a club card.
 - **Not built yet:** a true server job for scheduled sims (nothing plays while
   nobody has the league open; D-118 says what it needs), giving a club back
   to the CPU on screen, AAA, dynasty keepers. Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).

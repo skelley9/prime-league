@@ -124,7 +124,7 @@ export function LiveField(p: {
   spec: ParkSpec; night: boolean; play?: PbpEvent; playKey: string; bases: number; duration: number;
   hand?: (id: string) => string | undefined; field: string; bat: string; still?: boolean;
 }) {
-  const F = useMemo(() => (d: number) => Math.max(60, Math.min(fenceAt(p.spec.fence, d), 1200)), [p.spec]);
+  const F = useMemo(() => (d: number) => Math.max(60, Math.min(fenceAt(p.spec.fence, d, p.spec.shape), 1200)), [p.spec]);
   // Zoom to the field and the first rows of seats: the action is the point here.
   const { svg, vb } = useMemo(() => {
     const full = fieldSvg(p.spec, { width: 900, labels: false, time: p.night ? "night" : "day" });

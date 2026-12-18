@@ -8,6 +8,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildAttrScale } from "@prime/draft";
 import { buildDir, loadSpread } from "@prime/draft/node";
 import { loadParkCatalog } from "@prime/parks/node";
 import { encodePool, type PackedPool, type WebCard } from "../src/data/compact.js";
@@ -69,7 +70,7 @@ if (!spread) throw new Error("talent_spread.csv missing from the build");
 const r4 = (xs?: number[]) => xs?.map((x) => Math.round(x * 1e4) / 1e4);
 const shrink = (g: Record<string, { bat?: number[]; pit?: number[] }>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { bat: r4(v.bat), pit: r4(v.pit) }]));
 write("spread.json", { ref: { bat: r4(spread.ref.bat), pit: r4(spread.ref.pit) }, groups: shrink(spread.groups), decades: shrink(spread.decades) });
-write("meta.json", { dataset, cards: season.length, peak: prime.length, people: personRows.length, teams: teams.length, parks: catalog.length, environments: Object.keys(packs).map(Number) });
+write("meta.json", { dataset, cards: season.length, peak: prime.length, people: personRows.length, teams: teams.length, parks: catalog.length, environments: Object.keys(packs).map(Number), attrs: buildAttrScale(season) });
 
 // U.S. places with elevation and game-time weather (D-099), loaded only when
 // someone opens the town picker. One tab-separated line per place inside JSON:

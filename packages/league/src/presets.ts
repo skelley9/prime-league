@@ -16,6 +16,8 @@ export interface Preset {
   /** Rough time to a finished season at its default pace. */
   length: string;
   over: DeepPartial<LeagueSettings>;
+  /** Not the main game yet (D-148): offered, marked Beta, and greyed in the wizard. Standard is the focus. */
+  beta?: boolean;
 }
 
 export const PRESETS: Preset[] = [
@@ -29,6 +31,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "peak",
+    beta: true,
     name: "Peak League",
     tagline: "Every player once, at his best season.",
     pitch: "Each career becomes one card: the player's peak season, and each player goes to one club only. 11,261 careers of 100+ games, a snake draft with no clock (you're told when it's your turn), 26-man rosters and a six-club playoff.",
@@ -42,6 +45,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "quick",
+    beta: true,
     name: "Quick Play",
     tagline: "Draft tonight, champion in two weeks.",
     pitch: "Eight clubs, a 40-game season at four sim days a day, a short playoff. Build your club tonight: the open draft locks after 24 hours.",
@@ -56,6 +60,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "dynasty",
+    beta: true,
     name: "Dynasty",
     tagline: "A league that lasts for years.",
     pitch: "Keep five players each spring; draft the rest again in a snake in reverse order of the standings, each player to one club. Kept players age into their next real season and kept salaries rise 10%. A soft cap: go over to keep a core together and pay luxury tax out of next year's budget, or bank half your unspent room; a player cut in season leaves the rest of his salary on the books. Awards, records and a Hall of Fame build a real history.",
@@ -70,6 +75,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "deadball",
+    beta: true,
     name: "Dead Ball Era",
     tagline: "1901-1919. Bunts, steals and Walter Johnson.",
     pitch: "Only seasons from 1901 to 1919, played in 1908's environment with no DH. Speed and contact rule; a 10-homer season leads the league.",
@@ -82,6 +88,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "golden",
+    beta: true,
     name: "Golden Age",
     tagline: "1920-1960, integrated: the Negro Leagues meet the majors.",
     pitch: "Ruth and Gibson, Paige and Grove, Williams and Charleston. Seasons from 1920 to 1960, the Negro Leagues included, in 1930's high-scoring world.",
@@ -93,6 +100,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "hardcore",
+    beta: true,
     name: "Hall of Fame Difficulty",
     tagline: "Tight cap, real wear and tear, smart rivals.",
     pitch: "A $160M cap, injuries and fatigue on, playing-time capped at each card's real season (so the real-volume minimums rise to 5,600 PA and 1,350 innings), and Hall of Fame CPU clubs filling every empty seat.",
@@ -108,6 +116,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "series",
+    beta: true,
     name: "Seven-Game Series",
     tagline: "You against a friend. Best of seven, tonight.",
     pitch: "Two clubs, no regular season: each side builds a club under the cap from any real season, then a best-of-seven with home field going 2-3-2. Invite a friend, or play the CPU. The cap and roster rules are the Standard league's, and nobody tires out in seven games.",
@@ -122,6 +131,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "solo",
+    beta: true,
     name: "Solo Season",
     tagline: "You against 11 CPU clubs. No waiting on anyone.",
     pitch: "Build your club at your own pace while the CPU clubs draft in an instant, then sim a day, a week or the whole season whenever you press play.",

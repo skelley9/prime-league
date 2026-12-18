@@ -11,6 +11,7 @@ import { loadPlaces, nearestPlace, searchPlaces, STATE_NAMES, toPlace, type Plac
 import type { Place } from "../game/model.js";
 import { weatherLine } from "../game/place.js";
 import { Seg, Sheet, Slider } from "./kit.js";
+import { CLIMATES, SCENES, sceneOf, TRADES } from "../game/identity.js";
 import { UsMap } from "./UsMap.js";
 
 type Tab = "real" | "own";
@@ -19,10 +20,10 @@ type Tab = "real" | "own";
 const popOf = (v: number) => { const x = 500 * Math.pow(18000, v / 100); const m = Math.pow(10, Math.floor(Math.log10(x)) - 1); return Math.round(x / m) * m; };
 const popStep = (pop: number) => Math.round((100 * Math.log10(Math.max(500, pop) / 500)) / Math.log10(18000));
 
-export function PlacePicker({ value, title = "Pick a home town", onPick, onClose }: { value?: Place; title?: string; onPick: (p: Place) => void; onClose: () => void }) {
+export function PlacePicker({ value, title = "Pick a home town", onPick, onClose, start }: { value?: Place; title?: string; onPick: (p: Place) => void; onClose: () => void; start?: Tab }) {
   const [places, setPlaces] = useState<Places | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(value?.kind === "custom" ? "own" : "real");
+  const [tab, setTab] = useState<Tab>(start ?? (value?.kind === "custom" ? "own" : "real"));
   const [q, setQ] = useState(value?.kind === "town" ? `${value.name}${value.state ? `, ${value.state}` : ""}` : "");
   const [chosen, setChosen] = useState<RealPlace | null>(null);
   const [own, setOwn] = useState<Place>(() => value?.kind === "custom" ? value : { kind: "custom", name: "", lat: 39.5, lon: -98.35, elev: 1500, temp: 72, humidity: 55, windMph: 2, windFrom: 225 });
@@ -128,6 +129,19 @@ export function PlacePicker({ value, title = "Pick a home town", onPick, onClose
               <div className="row">
                 <div style={{ flex: "2 1 180px" }}><label className="label" htmlFor="pl-n">Place name</label><input id="pl-n" type="text" value={own.name} maxLength={40} placeholder="Gopher Prairie" onChange={(e) => set({ name: e.target.value })} /></div>
                 <div style={{ flex: "1 1 90px" }}><label className="label" htmlFor="pl-s">State or region</label><input id="pl-s" type="text" value={own.state ?? ""} maxLength={24} placeholder="Optional" onChange={(e) => set({ state: e.target.value || undefined })} /></div>
+              </div>
+              <div>
+                <span className="label">Climate</span>
+                <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+                  {CLIMATES.map((c) => <button key={c.id} className="chip" onClick={() => set({ ...c.set, ...(c.scene ? { scene: c.scene } : {}) })}>{c.label}</button>)}
+                </div>
+                <p className="help" style={{ margin: "4px 0 0" }}>One tap sets elevation, heat, humidity and wind; fine-tune them below.</p>
+              </div>
+              <div><span className="label">What it looks like</span><Seg label="What it looks like" value={own.scene ?? sceneOf(own)} onChange={(v) => set({ scene: v })} options={SCENES.map((x) => ({ value: x.id, label: x.label }))} /><p className="help" style={{ margin: "4px 0 0" }}>{SCENES.find((x) => x.id === (own.scene ?? sceneOf(own)))!.blurb} It draws the streets around a park you build here.</p></div>
+              <div className="row">
+                <div style={{ flex: "2 1 180px" }}><label className="label" htmlFor="pl-k">Town nickname</label><input id="pl-k" type="text" value={own.nick ?? ""} maxLength={32} placeholder="The Rail City" onChange={(e) => set({ nick: e.target.value || undefined })} /></div>
+                <div style={{ flex: "1 1 120px" }}><label className="label" htmlFor="pl-t">Known for</label><select id="pl-t" value={own.trade ?? ""} onChange={(e) => set({ trade: e.target.value || undefined })}><option value="">Nothing in particular</option>{TRADES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+                <div style={{ flex: "0 1 100px" }}><label className="label" htmlFor="pl-f">Founded</label><input id="pl-f" type="number" inputMode="numeric" min={1600} max={2100} value={own.founded ?? ""} placeholder="1868" onChange={(e) => { const v = Number(e.target.value); set({ founded: e.target.value && v >= 1 && v <= 2100 ? Math.round(v) : undefined }); }} /></div>
               </div>
               <Slider label="Elevation" unit="ft" value={own.elev} min={-300} max={11000} step={10} onChange={(v) => set({ elev: v })} help="Sea level to the Rockies' highest towns. Thin air carries fly balls." />
               <Slider label="Game-time temperature" unit="°F" value={own.temp} min={30} max={115} step={1} onChange={(v) => set({ temp: v })} />

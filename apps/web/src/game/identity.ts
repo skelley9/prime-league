@@ -1,0 +1,221 @@
+/**
+ * Club identity (D-150): who a club is, apart from who plays for it. A persona
+ * (lovable losers, cursed blue bloods, a dynasty...), a nickname, a motto and
+ * a uniform. None of it touches a game, a price or the cap. The persona sets
+ * how the papers and the fans talk about a club, and how loyal the crowd is
+ * when it loses (the gate, D-131, is color too). Everything here is
+ * deterministic from the save, so every member of an online league reads the
+ * same headline.
+ */
+import { Rng } from "@prime/engine";
+import { PENNANTS, type ClubSave, type Persona, type Place, type Scene, type Uniform } from "./model.js";
+
+export interface PersonaDef {
+  id: Persona;
+  label: string;
+  /** One line for the picker. */
+  blurb: string;
+  /** Fans: a shift in fervor (points on 0-100) and how hard the record swings them (1 = normal). */
+  base: number;
+  swing: number;
+  /** What the fans say about it, in a word. */
+  crowd: string;
+}
+
+export const PERSONAS: PersonaDef[] = [
+  { id: "upstart", label: "Upstarts", blurb: "New in town and hungry. Nobody expects a thing, and the town will fall hard for a winner.", base: -6, swing: 1.3, crowd: "Curious, and waiting to be won over" },
+  { id: "lovable", label: "Lovable losers", blurb: "Decades of heartbreak and a park everyone loves. The bleachers fill win or lose.", base: 10, swing: 0.55, crowd: "Loyal to a fault" },
+  { id: "cursed", label: "Cursed blue bloods", blurb: "Old money, old glory, an old curse. Every October collapse is front-page news.", base: 6, swing: 1.25, crowd: "Proud, superstitious, braced for the worst" },
+  { id: "powerhouse", label: "Powerhouse", blurb: "Big market, big payroll, big expectations. Anything short of a pennant is a failure.", base: 4, swing: 1.35, crowd: "Demanding" },
+  { id: "dynasty", label: "Dynasty", blurb: "Banners in the rafters and rings on the fingers. They expect another.", base: 8, swing: 1.15, crowd: "Spoiled, and they know it" },
+  { id: "bluecollar", label: "Blue-collar grinders", blurb: "Lunch-pail baseball for a working town. Hustle earns more cheers than home runs.", base: 2, swing: 0.8, crowd: "Steady, and fond of a dirty uniform" },
+  { id: "glamour", label: "Glamour club", blurb: "Bright lights, celebrities behind the dugout, a crowd that arrives in the third inning.", base: 3, swing: 1.1, crowd: "Fashionable" },
+  { id: "mavericks", label: "Mavericks", blurb: "Odd uniforms, odd strategies, an owner who does things their own way. Never boring.", base: 0, swing: 1.1, crowd: "In on the joke" },
+];
+export const personaOf = (id: Persona | undefined): PersonaDef | undefined => PERSONAS.find((p) => p.id === id);
+
+/** Fan fervor (0-100, 50 = a .500 club) seen through a persona: loyal crowds hold up, demanding ones swing. */
+export function personaFervor(id: Persona | undefined, fv: number): number {
+  const p = personaOf(id);
+  if (!p) return fv;
+  return Math.max(0, Math.min(100, Math.round(50 + p.base + p.swing * (fv - 50))));
+}
+
+/** Where a club stands, for the press. */
+export interface PressSituation {
+  w: number;
+  l: number;
+  /** Games behind the leader (0 = in first), place in the table, clubs in it. */
+  gb: number;
+  place: number;
+  clubs: number;
+  /** "pre" before the opener, "done" after the last game; champion when it won the title. */
+  phase: "pre" | "season" | "done";
+  champion?: boolean;
+}
+
+type Mood = "pre" | "hot" | "mid" | "cold" | "champ";
+const moodOf = (s: PressSituation): Mood => {
+  if (s.champion) return "champ";
+  if (s.phase === "pre" || s.w + s.l < 6) return "pre";
+  const pct = s.w / (s.w + s.l);
+  if (pct >= 0.56 || (s.place === 1 && s.gb === 0)) return "hot";
+  if (pct < 0.45) return "cold";
+  return "mid";
+};
+
+// {C} club name, {N} nickname, {T} town, {R} record.
+const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
+  none: {
+    pre: ["{C} open camp with questions and a new roster", "Fresh paint, fresh faces: {C} ready for the opener"],
+    hot: ["{C} keep rolling at {R}", "Nobody can cool off {C}"],
+    mid: ["{C} hover around .500 at {R}", "Up and down, {C} still in it"],
+    cold: ["{C} sink to {R}", "Long faces in the {C} clubhouse"],
+    champ: ["{C} are champions"],
+  },
+  upstart: {
+    pre: ["Who are {C}? The town is about to find out", "Expansion-grade expectations for {C}"],
+    hot: ["{R} and nobody saw it coming: {N} are for real", "Upstart {C} crash the party"],
+    mid: ["{C} learning on the job at {R}", "Growing pains, flashes of more for {C}"],
+    cold: ["Rookie mistakes pile up for {C}", "{C} take their lumps at {R}"],
+    champ: ["From nowhere to the top: {C} win it all"],
+  },
+  lovable: {
+    pre: ["Hope springs eternal again for {C}", "This is the year, {T} says. Again."],
+    hot: ["Pinch yourself, {T}: {C} are {R}", "The {N} are winning and the whole town is nervous"],
+    mid: ["{C} at {R}, and the bleachers are full anyway", "Same old {N}, same old full house"],
+    cold: ["{C} lose again; the bleachers sing anyway", "{R}, and {T} wouldn't trade them"],
+    champ: ["At long last: {C} are champions, and {T} weeps"],
+  },
+  cursed: {
+    pre: ["Is this the year the curse lifts for {C}?", "{C} report to camp, and so does the curse"],
+    hot: ["{C} at {R}; {T} refuses to say it out loud", "Don't jinx it: {C} in command"],
+    mid: ["{C} stuck at {R}; the old-timers saw it coming", "Signs and omens: a muddled start for {C}"],
+    cold: ["The curse strikes again: {C} fall to {R}", "Here we go again, {T}"],
+    champ: ["CURSE BROKEN: {C} win it all"],
+  },
+  powerhouse: {
+    pre: ["Pennant or bust for the {N}", "The payroll is set; now {C} have to win"],
+    hot: ["{C} flex at {R}, as advertised", "The machine rolls: {C} in front"],
+    mid: ["{R} isn't good enough, says {T}", "Talk radio wants answers from {C}"],
+    cold: ["Heads will roll: {C} at {R}", "The most expensive mess in baseball: {C}"],
+    champ: ["Mission accomplished: {C} win the title they bought"],
+  },
+  dynasty: {
+    pre: ["{C} chase another banner", "The champs are back: same {C}, same goal"],
+    hot: ["Here we go again: {C} at {R}", "Dynasty rolls on: {C} in charge"],
+    mid: ["Is the dynasty showing its age? {C} at {R}", "{C} not quite themselves at {R}"],
+    cold: ["The end of an era? {C} sink to {R}", "Dynasty in danger: {C} at {R}"],
+    champ: ["Another ring: the {N} dynasty adds a banner"],
+  },
+  bluecollar: {
+    pre: ["{C} punch the clock on a new season", "No stars, no excuses: {C} ready to grind"],
+    hot: ["Hustle pays: {C} grind out a {R} start", "Dirty uniforms, clean record for {C}"],
+    mid: ["{C} scrapping along at {R}", "Nothing pretty about it: {C} hanging in"],
+    cold: ["{C} keep working at {R}", "A long shift for {C}"],
+    champ: ["The working town's team: {C} are champions"],
+  },
+  glamour: {
+    pre: ["Lights, camera: {C} unveil their new stars", "{T}'s hottest ticket is back"],
+    hot: ["{C} are the show in town at {R}", "Red carpet, {R}: {C} are box office"],
+    mid: ["The stars are out but {C} sit at {R}", "Big names, middling {R} for {C}"],
+    cold: ["Empty seats behind the dugout: {C} at {R}", "The glitter fades for {C}"],
+    champ: ["Hollywood ending: {C} win it all"],
+  },
+  mavericks: {
+    pre: ["Nobody knows what {C} will try this year", "Expect the unexpected from {C}"],
+    hot: ["Crazy like a fox: {C} at {R}", "The {N} way is working"],
+    mid: ["{C} at {R}, and never dull", "Wild nights and a {R} record for {C}"],
+    cold: ["The experiment sputters: {C} at {R}", "Too clever by half? {C} at {R}"],
+    champ: ["They did it their way: {C} are champions"],
+  },
+};
+
+const FANS: Record<Mood, string> = {
+  pre: "Season tickets are moving.",
+  hot: "Standing room only.",
+  mid: "The die-hards are here.",
+  cold: "Plenty of good seats left.",
+  champ: "The whole town is in the streets.",
+};
+
+/** A headline for a club, chosen deterministically for the day. */
+export function headline(club: ClubSave, s: PressSituation, seed: string): { head: string; fans: string; mood: Mood } {
+  const mood = moodOf(s);
+  const lines = LINES[club.identity?.persona ?? "none"][mood];
+  const pick = lines[Math.floor(new Rng(`press|${club.id}|${seed}|${mood}`).next() * lines.length)]!;
+  const nick = club.identity?.nickname?.trim() || club.name.split(/\s+/).slice(-1)[0]!;
+  const town = club.home?.name ?? club.name.split(/\s+/)[0]!;
+  const head = pick.replace(/\{C\}/g, club.name).replace(/\{N\}/g, nick).replace(/\{T\}/g, town).replace(/\{R\}/g, `${s.w}-${s.l}`);
+  const p = personaOf(club.identity?.persona);
+  return { head, fans: p ? `${p.crowd}. ${FANS[mood]}` : FANS[mood], mood };
+}
+
+// --- uniforms ----------------------------------------------------------------
+
+export const HEX = /^#[0-9a-f]{6}$/i;
+const okHex = (c: string | undefined, d: string) => (c && HEX.test(c) ? c : d);
+
+/** A club's uniform, or one made from its pennant colors. */
+export function uniformOf(club: Pick<ClubSave, "color" | "logo" | "identity">): Uniform {
+  const u = club.identity?.uniform;
+  const [bg, fg] = PENNANTS[club.color % PENNANTS.length]!;
+  const main = club.logo?.bg ?? bg;
+  const second = club.logo?.fg ?? fg;
+  const d: Uniform = { home: "#F3EEE2", road: "#A9A9A2", trim: second === "#F3EEE2" ? "#1B1D1A" : second, letters: main, cap: main, brim: main, pattern: "piping", font: "script", word: "name", sleeves: "short", socks: "stirrups" };
+  if (!u) return d;
+  return {
+    ...d, ...u,
+    home: okHex(u.home, d.home), road: okHex(u.road, d.road), trim: okHex(u.trim, d.trim), letters: okHex(u.letters, d.letters), cap: okHex(u.cap, d.cap), brim: okHex(u.brim, d.brim),
+  };
+}
+
+/** Uniform kits: a look in one tap, in the club's own colors. */
+export const KITS: { id: string; label: string; make: (main: string, second: string) => Partial<Uniform> }[] = [
+  { id: "classic", label: "Classic home whites", make: (m, s) => ({ home: "#F3EEE2", road: "#A9A9A2", letters: m, trim: s, cap: m, brim: m, pattern: "piping", font: "script", sleeves: "short", socks: "stirrups" }) },
+  { id: "pins", label: "Pinstripes", make: (m) => ({ home: "#F3EEE2", road: "#8E9196", letters: m, trim: m, cap: m, brim: m, pattern: "pinstripes", font: "block", sleeves: "short", socks: "high" }) },
+  { id: "flannel", label: "1910s flannel", make: (m) => ({ home: "#E6DCC3", road: "#7B746A", letters: m, trim: m, cap: "#E6DCC3", brim: m, pattern: "plain", font: "block", word: "abbr", sleeves: "long", socks: "stirrups" }) },
+  { id: "seventies", label: "'70s pullover", make: (m, s) => ({ home: m, road: s, letters: "#F3EEE2", trim: "#F2B53A", cap: m, brim: "#F2B53A", pattern: "chest", font: "arched", sleeves: "striped", socks: "high" }) },
+  { id: "vest", label: "Vest and undershirt", make: (m, s) => ({ home: "#F3EEE2", road: "#A9A9A2", letters: m, trim: s, cap: s, brim: m, pattern: "vest", font: "block", sleeves: "short", socks: "stirrups" }) },
+  { id: "sash", label: "Sash", make: (m, s) => ({ home: "#F3EEE2", road: "#6B6F73", letters: m, trim: s, cap: m, brim: s, pattern: "sash", font: "block", sleeves: "short", socks: "stirrups" }) },
+  { id: "arcade", label: "Arcade", make: (m, s) => ({ home: "#1B1D1A", road: m, letters: "#F2B53A", trim: s, cap: "#1B1D1A", brim: "#F2B53A", pattern: "yoke", font: "pixel", sleeves: "short", socks: "low" }) },
+];
+
+/** Colors offered in the uniform maker: the paper palette plus deeper team colors. */
+export const UNI_COLORS = ["#F3EEE2", "#E6DCC3", "#A9A9A2", "#6B6F73", "#1B1D1A", "#B3362B", "#8A3B2A", "#C8692F", "#F2B53A", "#2F6B3A", "#2A7A7A", "#1F4E8C", "#4F8FBF", "#5B3F7F", "#7A1F3D", "#0F2A4A"];
+
+// --- towns -------------------------------------------------------------------
+
+export const SCENES: { id: Scene; label: string; blurb: string }[] = [
+  { id: "town", label: "Main Street", blurb: "Houses, shops and shade trees around the park." },
+  { id: "downtown", label: "Downtown", blurb: "Office towers and rooftops crowd the outfield." },
+  { id: "waterfront", label: "Waterfront", blurb: "A river, a bay or a lake just past the fence." },
+  { id: "farm", label: "Farm country", blurb: "Fields and grain elevators to the horizon." },
+  { id: "desert", label: "Desert", blurb: "Sand, scrub and a hard sun." },
+  { id: "woods", label: "North woods", blurb: "Pines on every side." },
+  { id: "mountains", label: "Mountains", blurb: "Ridges past the bleachers." },
+];
+
+/** A town's scene: its own, or a guess from its size and elevation. */
+export function sceneOf(p: Place | undefined): Scene {
+  if (!p) return "town";
+  if (p.scene) return p.scene;
+  if (p.elev >= 4500) return "mountains";
+  if ((p.pop ?? 0) >= 700_000) return "downtown";
+  if (p.temp >= 86 && p.humidity <= 35) return "desert";
+  return "town";
+}
+
+/** Climates for a made-up town: one tap sets elevation, heat, humidity and wind. */
+export const CLIMATES: { id: string; label: string; set: Pick<Place, "elev" | "temp" | "humidity" | "windMph">; scene?: Scene }[] = [
+  { id: "temperate", label: "Temperate", set: { elev: 600, temp: 74, humidity: 60, windMph: 2 } },
+  { id: "humid", label: "Gulf heat", set: { elev: 40, temp: 87, humidity: 74, windMph: 3 } },
+  { id: "desert", label: "Desert", set: { elev: 1200, temp: 95, humidity: 20, windMph: 3 }, scene: "desert" },
+  { id: "mountain", label: "Mountain air", set: { elev: 5600, temp: 74, humidity: 35, windMph: 3 }, scene: "mountains" },
+  { id: "coast", label: "Foggy coast", set: { elev: 30, temp: 60, humidity: 78, windMph: 9 }, scene: "waterfront" },
+  { id: "lake", label: "Lake breeze", set: { elev: 600, temp: 70, humidity: 65, windMph: 8 }, scene: "waterfront" },
+  { id: "prairie", label: "Prairie wind", set: { elev: 1300, temp: 78, humidity: 55, windMph: 11 }, scene: "farm" },
+  { id: "north", label: "North woods", set: { elev: 1100, temp: 64, humidity: 68, windMph: 4 }, scene: "woods" },
+];
+
+export const TRADES = ["Railroads", "Steel", "Shipping", "Farming", "Oil", "Mining", "Lumber", "Autos", "Textiles", "Fishing", "Film", "Tech", "Tourism", "Universities", "Government", "Brewing", "Ranching", "Aerospace"];

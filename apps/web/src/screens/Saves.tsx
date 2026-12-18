@@ -11,6 +11,7 @@ import { ago, loadProfile, saveProfile, setTemplate, type Profile } from "../gam
 import { exportCode, importCode, persistent, type LeagueSummary } from "../game/store.js";
 import { Confirm, Seg, Sheet } from "../ui/kit.js";
 import { AccountBox } from "./Join.js";
+import { dropBackup, forgetOnline } from "../online/backup.js";
 
 const PHASE: Record<string, string> = { build: "Building", season: "In season", post: "Playoffs", done: "Final" };
 const ORD = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
@@ -87,7 +88,12 @@ export function Saves() {
       </div>
       {!persistent && <div className="note warn">This browser isn't keeping saves (private browsing?). Leagues last until you close the tab; copy a save code to keep one.</div>}
       <ManagerCard />
-      {g.online && !g.account && <div style={{ marginTop: 12 }}><AccountBox /></div>}
+      {g.online && (g.account
+        ? <div className="note ok" style={{ marginTop: 12 }}><b>Backed up.</b> Every league here is saved to your account a few seconds after each change, and comes back on any device, or after you clear this browser's history, when you sign in.</div>
+        : <>
+            <div className="note warn" style={{ marginTop: 12 }}><b>These leagues live only in this browser.</b> Clearing your history or site data deletes them. Sign in (free: an email and a password) and every league is backed up to your account and comes back on any device.</div>
+            <div style={{ marginTop: 12 }}><AccountBox /></div>
+          </>)}
 
       {g.summaries.length > 0 && (
         <div className="row hubtools">
@@ -170,7 +176,7 @@ export function Saves() {
           </form>
         </Sheet>
       )}
-      {del && <Confirm title={`Delete ${del.name}?`} body="The league, its seasons, its record book and its box scores are gone for good. Copy its save code first if you might want it." yes="Delete" danger onYes={async () => { await g.store.remove(del.id); if (g.league?.id === del.id) g.close(); await g.refresh(); setDel(null); }} onNo={() => setDel(null)} />}
+      {del && <Confirm title={`Delete ${del.name}?`} body={g.account ? "The league, its seasons, its record book and its box scores leave this device and your account's backup for good. An online league stays on the server for its other members. Copy its save code first if you might want it." : "The league, its seasons, its record book and its box scores are gone for good. Copy its save code first if you might want it."} yes="Delete" danger onYes={async () => { const sv = await g.store.load(del.id); await g.store.remove(del.id); if (sv?.online) forgetOnline(sv.id); else if (g.account) void dropBackup(del.id).catch(() => {}); if (g.league?.id === del.id) g.close(); await g.refresh(); setDel(null); }} onNo={() => setDel(null)} />}
       {code && (
         <Sheet title={`Save code: ${code.name}`} onClose={() => setCode(null)}>
           <p className="help">This code is the whole league. Paste it into My leagues, Bring a league in, on any device to carry on there.</p>

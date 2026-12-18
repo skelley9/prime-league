@@ -9,10 +9,14 @@
  * - Park factors come from each club's home and road games this season,
  *   regressed toward neutral, and are applied as half home, half road.
  * - WAR follows the FanGraphs framework: 1,000 WAR per 2,430 games, 57% to
- *   hitters; pitcher WAR is FIP-based with a dynamic runs-per-win. The sim has
- *   no fielding yet, so hitters get the positional adjustment only.
+ *   hitters; pitcher WAR is FIP-based with a dynamic runs-per-win.
+ * - Fielding (D-142): the engine plays each fielder's Defense grade as runs
+ *   saved on balls in play (defRuns, per 150 games), so a hitter's fielding
+ *   runs are those runs for the games he started there, centered so the league
+ *   sums to zero, like batting runs.
  */
-import type { Card, Pool } from "@prime/draft";
+import { defRuns, type Card, type Pool, type Pos } from "@prime/draft";
+import { seeds } from "./league.js";
 import { cardIdOf, table, type BatTotals, type PitTotals, type SeasonState } from "@prime/season";
 import type { LeagueSave } from "./model.js";
 
@@ -46,6 +50,8 @@ export interface BatRow {
   avg: number; obp: number; slg: number; ops: number; iso: number; babip: number; kPct: number; bbPct: number;
   woba: number; wrcPlus: number; opsPlus: number;
   bat: number; bsr: number; posAdj: number; repl: number; war: number;
+  /** Fielding runs at his position, against the league (D-142). */
+  fld: number;
   /** His real season's OPS+, for "playing above his card". */
   realOpsPlus?: number;
   /** Win probability added and runs added from the base-out state (D-135), when the season kept them. */
@@ -72,9 +78,21 @@ export interface TeamRow {
   avg: number; obp: number; slg: number; hr: number; sb: number; rpg: number;
   era: number; fip: number; whip: number; k9: number; bb9: number; rapg: number;
   pf: number; batWar: number; pitWar: number; war: number; payroll: number;
+  /** Runs the club's fielders saved against an average defense (D-142). */
+  fld: number;
 }
 
-export interface Analytics { lg: LeagueCtx; bat: BatRow[]; pit: PitRow[]; teams: TeamRow[] }
+/** Where each club stands, for award voting (D-142). */
+export interface RaceCtx {
+  /** Clubs in a playoff spot today (or that made the playoffs). */
+  playoff: Set<string>;
+  /** The club with the best record. */
+  best?: string;
+  /** Share of the regular season played, 0 to 1: team context counts for more as the season goes. */
+  progress: number;
+}
+
+export interface Analytics { lg: LeagueCtx; bat: BatRow[]; pit: PitRow[]; teams: TeamRow[]; race: RaceCtx }
 
 const clubOf = (id: string) => id.slice(id.indexOf("@") + 1);
 const singles = (b: BatTotals) => b.H - b["2B"] - b["3B"] - b.HR;
@@ -139,6 +157,7 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
   const card = (id: string) => pool.byId.get(cardIdOf(id));
   const half = (club: string) => (1 + (lg.pf.get(club) ?? 1)) / 2;
 
+  const fieldGames = new Map<string, number>();
   const bat: BatRow[] = Object.entries(st.bat).filter(([, t]) => t.PA > 0).map(([id, t]) => {
     const c = card(id), club = clubOf(id);
     const pf = half(club);
@@ -150,6 +169,10 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
     const batR = runsAbs - lg.runsPerPa * t.PA - (pf - 1) * lg.runsPerPa * t.PA;
     const bsr = SB_RUNS * t.SB + CS_RUNS * t.CS - lg.sbPerPa * t.PA;
     const posAdj = pitcherCard ? 0 : (POS_ADJ[pos] ?? 0) * (t.G / 162);
+    // Games in the field: starts, plus a little for coming off the bench.
+    const fieldG = t.GS + 0.3 * Math.max(0, t.G - t.GS);
+    if (fieldG > 0) fieldGames.set(id, fieldG);
+    const fldRaw = pitcherCard || !c || pos === "DH" || pos === "P" ? 0 : (defRuns(c, pos as Pos) ?? -10) * (fieldG / 150);
     const repl = pitcherCard ? 0 : lg.replPerPa * t.PA;
     const woba = div(wobaNum(t), wobaDen(t)) * lg.wobaScale;
     return {
@@ -158,12 +181,19 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       babip: div(t.H - t.HR, t.AB - t.SO - t.HR + t.SF), kPct: div(t.SO, t.PA), bbPct: div(t.BB, t.PA),
       woba, wrcPlus: lg.runsPerPa ? 100 * (div(batR, t.PA) + lg.runsPerPa) / lg.runsPerPa : 100,
       opsPlus: lg.obp && lg.slg ? (100 * (o / lg.obp + s / lg.slg - 1)) / pf : 100,
-      bat: batR, bsr, posAdj, repl, war: (batR + bsr + posAdj + repl) / lg.rpw,
+      bat: batR, bsr, posAdj, repl, fld: fldRaw, war: 0,
       realOpsPlus: c?.line?.opsPlus,
       wpa: st.splits?.[id]?.bat?.wpa,
       re24: st.splits?.[id]?.bat?.re24,
     };
   });
+
+  // Fielding runs against the league: the league's fielders as a whole are average.
+  const fielders = bat.filter((b) => b.fld !== 0);
+  const fG = fielders.reduce((t, b) => t + (fieldGames.get(b.id) ?? 0), 0);
+  const fR = fielders.reduce((t, b) => t + b.fld, 0);
+  for (const b of fielders) b.fld -= fG ? (fR / fG) * (fieldGames.get(b.id) ?? 0) : 0;
+  for (const b of bat) b.war = (b.bat + b.bsr + b.fld + b.posAdj + b.repl) / lg.rpw;
 
   const pit: PitRow[] = Object.entries(st.pit).filter(([, t]) => t.outs > 0 || t.BF > 0).map(([id, t]) => {
     const c = card(id), club = clubOf(id);
@@ -210,7 +240,7 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
       slg: div(s(B, (x) => x.t.H + x.t["2B"] + 2 * x.t["3B"] + 3 * x.t.HR), ab), hr: s(B, (x) => x.t.HR), sb: s(B, (x) => x.t.SB), rpg: div(r.rs, g),
       era: div(27 * s(P, (x) => x.t.ER), outs), fip: outs ? s(P, (x) => fipNum(x.t)) / (outs / 3) + lg.fipC : 0,
       whip: div(3 * s(P, (x) => x.t.H + x.t.BB), outs), k9: div(27 * s(P, (x) => x.t.SO), outs), bb9: div(27 * s(P, (x) => x.t.BB), outs), rapg: div(r.ra, g),
-      pf: lg.pf.get(r.club) ?? 1, batWar, pitWar, war: batWar + pitWar, payroll: payroll(r.club),
+      pf: lg.pf.get(r.club) ?? 1, batWar, pitWar, war: batWar + pitWar, payroll: payroll(r.club), fld: s(B, (x) => x.fld),
     };
   });
   // Leverage: each pitcher's swing per batter faced (with splits kept), against the league's.
@@ -218,7 +248,13 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
   let sw = 0, bf = 0;
   for (const r of pit) if (r.li !== undefined) { sw += r.li; bf += kept(r.id); }
   for (const r of pit) if (r.li !== undefined) { const k = kept(r.id); r.li = k && sw ? (r.li / k) / (sw / bf) : undefined; }
-  return { lg, bat, pit, teams };
+  // Award context: who is in a playoff spot (the league's own seeding rules), who has the best record.
+  let playoff = new Set<string>();
+  try { if (save.season === st && save.settings.season.games > 0) playoff = new Set(seeds(save).slice(0, save.settings.playoffs.teams).map((i) => save.clubs[i]!.id)); } catch { /* no seeding yet */ }
+  if (save.post) playoff = new Set(save.post.seeds.map((i) => save.clubs[i]!.id));
+  const best = [...teams].sort((x, y) => y.pct - x.pct)[0]?.club;
+  const progress = Math.min(1, lg.teamGames / Math.max(1, save.settings.season.games || lg.teamGames));
+  return { lg, bat, pit, teams, race: { playoff, best, progress } };
 }
 
 /** Everything a player did: hitting and pitching WAR together (two-way cards count both). */
@@ -236,7 +272,39 @@ export function playerWar(a: Analytics): Map<string, { war: number; bat?: BatRow
 /** Cy Young voters weigh runs allowed as well as the peripherals: half FIP WAR, half RA9 WAR. */
 export const cyScore = (p: PitRow) => (p.war + p.ra9War) / 2;
 
-export interface Race { title: string; blurb: string; rows: { id: string; club: string; score: number; scoreLabel: string; line: string }[] }
+export interface RaceRow {
+  id: string; club: string; score: number; scoreLabel: string; line: string;
+  /** How the score is built, for the race card: "7.2 WAR", "+1.0 team", ... (D-142). */
+  parts?: { label: string; value: number }[];
+  /** The club's record and standing, for context. */
+  team?: string;
+}
+export interface Race { title: string; blurb: string; rows: RaceRow[] }
+
+/**
+ * The MVP vote (D-142), the way real voters weigh it: value first (WAR), then
+ * what it meant to a winner. A player first in WAR on a bad club should lose
+ * to one close behind who carried his club to the pennant.
+ * - Value: WAR, hitting and pitching together.
+ * - Everyday-player lean: voters give pitchers the Cy Young and rarely the
+ *   MVP, so 15% of pitching WAR comes off.
+ * - Team: (winning pct - .500) x 12 wins, from -1.5 (a .375 club) to +2.0 (.667 and up).
+ * - Pennant race: +1.0 in a playoff spot (or a playoff club), +0.5 more for the best record.
+ * - Big moments: a sixth of his win probability added, when the season kept it
+ *   (most of it is already in WAR; this is the clutch on top).
+ * Team and pennant count in proportion to how much of the season is played,
+ * so in April the race is mostly WAR.
+ */
+export function mvpParts(a: Analytics, id: string, war: number, wpa: number | undefined, pitWar = 0): { label: string; value: number }[] {
+  const club = id.slice(id.indexOf("@") + 1);
+  const t = a.teams.find((x) => x.club === club);
+  const k = a.race.progress;
+  const team = t ? Math.max(-1.5, Math.min(2, (t.pct - 0.5) * 12)) * k : 0;
+  const race = (a.race.playoff.has(club) ? 1 : 0) + (a.race.best === club ? 0.5 : 0);
+  const parts = [{ label: "WAR", value: war }, { label: "pitcher lean", value: -0.15 * Math.max(0, pitWar) }, { label: "team", value: team }, { label: "pennant race", value: race * k }];
+  if (wpa !== undefined) parts.push({ label: "big moments", value: wpa / 6 });
+  return parts.filter((p, i) => i === 0 || Math.abs(p.value) >= 0.05);
+}
 
 const r3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
 const ipf = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
@@ -251,11 +319,23 @@ export function races(a: Analytics, n = 5): Race[] {
   const clubOfId = (id: string) => id.slice(id.indexOf("@") + 1);
   const winPct = new Map(a.teams.map((t) => [t.club, t.pct]));
   const out: Race[] = [];
-  // MVP: WAR, with a nudge (a tenth of a win per 100 points of winning percentage) the way voters lean to contenders.
-  const mvp = all.map((x) => ({ ...x, score: x.war + ((winPct.get(clubOfId(x.id)) ?? 0.5) - 0.5) })).sort((p, q) => q.score - p.score).slice(0, n);
-  out.push({ title: "Most Valuable Player", blurb: "Wins above replacement from our own sim stats, nudged toward contenders the way voters lean.", rows: mvp.map((x) => ({ id: x.id, club: clubOfId(x.id), score: x.war, scoreLabel: fmtW(x.war), line: line(x) })) });
-  const cy = a.pit.filter((p) => p.t.outs >= a.lg.qOuts * 0.5 || p.role === "RP").sort((p, q) => cyScore(q) - cyScore(p)).slice(0, n);
-  out.push({ title: "Cy Young", blurb: "Half FIP-based WAR, half runs-allowed WAR.", rows: cy.map((p) => ({ id: p.id, club: p.club, score: cyScore(p), scoreLabel: fmtW(cyScore(p)), line: pitLine(p) })) });
+  const teamLine = (club: string) => {
+    const t = a.teams.find((x) => x.club === club);
+    if (!t) return undefined;
+    const tag = a.race.best === club ? "best record" : a.race.playoff.has(club) ? "playoff spot" : t.pct < 0.45 ? "out of it" : "in the hunt";
+    return `${t.w}-${t.l}, ${tag}`;
+  };
+  // MVP (D-142): WAR plus what it meant to a winner (mvpParts).
+  const mvp = all.map((x) => {
+    const wpa = x.bat?.wpa !== undefined || x.pit?.wpa !== undefined ? (x.bat?.wpa ?? 0) + (x.pit?.wpa ?? 0) : undefined;
+    const parts = mvpParts(a, x.id, x.war, wpa, x.pit?.war ?? 0);
+    return { ...x, parts, score: parts.reduce((t, p) => t + p.value, 0) };
+  }).sort((p, q) => q.score - p.score).slice(0, n);
+  out.push({ title: "Most Valuable Player", blurb: "Value first (WAR), then what it meant to a winner: the club's record, a playoff spot or the best record, and big moments (win probability added). In April it is mostly WAR; by September a great season on a contender beats a slightly better one on a loser.", rows: mvp.map((x) => ({ id: x.id, club: clubOfId(x.id), score: x.score, scoreLabel: `${x.score.toFixed(1)} pts`, line: line(x), parts: x.parts, team: teamLine(clubOfId(x.id)) })) });
+  // Cy Young voters look at the pitcher more than the club: a playoff spot is worth a quarter of a win.
+  const cyPts = (p: PitRow) => cyScore(p) + (a.race.playoff.has(p.club) ? 0.25 * a.race.progress : 0);
+  const cy = a.pit.filter((p) => p.t.outs >= a.lg.qOuts * 0.5 || p.role === "RP").sort((p, q) => cyPts(q) - cyPts(p)).slice(0, n);
+  out.push({ title: "Cy Young", blurb: "Half FIP-based WAR, half runs-allowed WAR, and a quarter win for pitching in a pennant race.", rows: cy.map((p) => ({ id: p.id, club: p.club, score: cyPts(p), scoreLabel: fmtW(cyScore(p)), line: pitLine(p), team: teamLine(p.club) })) });
   const pen = a.pit.filter((p) => p.role === "RP" && p.t.G >= 5).sort((p, q) => cyScore(q) + q.t.SV * 0.03 - (cyScore(p) + p.t.SV * 0.03)).slice(0, n);
   out.push({ title: "Reliever of the Year", blurb: "Best relief WAR, with a little credit for saves.", rows: pen.map((p) => ({ id: p.id, club: p.club, score: cyScore(p), scoreLabel: fmtW(cyScore(p)), line: pitLine(p) })) });
   const rookies = all.filter((x) => { const c = (x.bat ?? x.pit)?.card; return !!c?.bio?.debut && c.bio.debut === c.year; }).sort((p, q) => q.war - p.war).slice(0, n);

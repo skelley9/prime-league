@@ -25,19 +25,23 @@ import { NewLeague } from "./screens/NewLeague.js";
 import { Saves } from "./screens/Saves.js";
 import { Draft } from "./screens/Draft.js";
 import { Season } from "./screens/Season.js";
+import { Scores } from "./screens/Scores.js";
 import { Club } from "./screens/Club.js";
+import { Studio } from "./screens/Studio.js";
 import { Leaders } from "./screens/Leaders.js";
 import { Cards } from "./screens/Cards.js";
 import { Parks } from "./screens/Parks.js";
 import { About } from "./screens/Info.js";
 import { Live } from "./screens/Live.js";
 import { Manager } from "./screens/Manager.js";
+import { backupBoxes, backupLeague, pushRoom, syncAccount, syncRoom } from "./online/backup.js";
+import { Room } from "./screens/Room.js";
 
 export const APP_NAME = "Pennant Chase";
 
-export type View = "title" | "new" | "saves" | "draft" | "season" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat";
-const VIEWS: View[] = ["join", "help", "title", "new", "saves", "draft", "season", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat"];
-const LEAGUE_VIEWS = new Set<View>(["draft", "season", "club", "manager", "leaders", "live", "moves", "chat"]);
+export type View = "title" | "new" | "saves" | "room" | "draft" | "season" | "scores" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat" | "studio";
+const VIEWS: View[] = ["join", "help", "title", "new", "saves", "room", "draft", "season", "scores", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat", "studio"];
+const LEAGUE_VIEWS = new Set<View>(["draft", "season", "scores", "club", "manager", "leaders", "live", "moves", "chat", "studio"]);
 
 export interface Game {
   store: SaveStore;
@@ -97,6 +101,8 @@ export function App() {
   const leagueRef = useRef<LeagueSave | null>(null);
   leagueRef.current = league;
   const pushTimer = useRef<number | null>(null);
+  const backupTimer = useRef<number | null>(null);
+  const backupBox = useRef<{ id: string; rows: { key: string; box: ReturnType<typeof compactBox> }[] }[]>([]);
   useEffect(() => {
     let off = () => {};
     watchAccount((a) => {
@@ -110,6 +116,25 @@ export function App() {
   }, []);
 
   useEffect(() => { makeStore().then(async (s) => { setStore(s); setSummaries(await s.list()); }); }, []);
+
+  // Account backup (D-140): signed in, every league on this device goes to the
+  // account and every league in the account comes back to this device.
+  useEffect(() => {
+    if (!store || !account) return;
+    let alive = true;
+    syncAccount(store, account).then(async (r) => {
+      if (!alive) return;
+      setSummaries(await store.list());
+      if (r.restored) toast(`Brought back ${r.restored} league${r.restored === 1 ? "" : "s"} from your account.`);
+      else if (r.sent) toast(`Backed up ${r.sent} league${r.sent === 1 ? "" : "s"} to your account.`);
+    }).catch(() => { /* offline: the next sign-in or change tries again */ });
+    void syncRoom(account).catch(() => {});
+    // The trophy room follows the account too (D-144): a moment after each change.
+    let t = 0;
+    const onRoom = () => { window.clearTimeout(t); t = window.setTimeout(() => { if (accountRef.current) void pushRoom(accountRef.current).catch(() => {}); }, 1500); };
+    window.addEventListener("pl-room", onRoom);
+    return () => { alive = false; window.removeEventListener("pl-room", onRoom); window.clearTimeout(t); };
+  }, [store, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = () => setView(readHash());
     window.addEventListener("hashchange", on);
@@ -177,7 +202,25 @@ export function App() {
     }, 1200);
   }, [store, toast]);
 
-  const commit = useCallback(async (s: LeagueSave, games?: StoredGame[]) => {
+  /** Back up an offline league to the account, a few seconds after the last change (D-140). */
+  const scheduleBackup = useCallback((s: LeagueSave, games?: StoredGame[]) => {
+    if (s.online || !accountRef.current) return;
+    if (games?.length) backupBox.current.push({ id: s.id, rows: games.map((x) => ({ key: x.key, box: compactBox(x) })) });
+    if (backupTimer.current) window.clearTimeout(backupTimer.current);
+    backupTimer.current = window.setTimeout(async () => {
+      const me = accountRef.current, cur = leagueRef.current;
+      if (!me || !cur || cur.online) return;
+      try {
+        await backupLeague(cur, me);
+        const queued = backupBox.current;
+        backupBox.current = [];
+        for (const q of queued) if (q.id === cur.id) await backupBoxes(q.id, q.rows);
+      } catch { /* the next change or sign-in tries again */ }
+    }, 2500);
+  }, []);
+
+  const commit = useCallback(async (s0: LeagueSave, games?: StoredGame[]) => {
+    const s = { ...s0, updated: Date.now() };
     setLeague(s);
     leagueRef.current = s;
     if (!store) return;
@@ -193,8 +236,9 @@ export function App() {
       toast(`Couldn't save: ${e instanceof Error ? e.message : e}`);
     }
     schedulePush(s);
+    scheduleBackup(s, games);
     setSummaries(await store.list());
-  }, [store, toast, schedulePush]);
+  }, [store, toast, schedulePush, scheduleBackup]);
 
   // An online league that is open follows the server: someone else's move or a new day shows up here.
   useEffect(() => {
@@ -288,9 +332,12 @@ export function App() {
       {view === "title" && <Title />}
       {view === "new" && <NewLeague />}
       {view === "saves" && <Saves />}
+      {view === "room" && <Room />}
       {view === "draft" && <Draft />}
       {view === "season" && <Season />}
+      {view === "scores" && <Scores />}
       {view === "club" && <Club />}
+      {view === "studio" && <Studio />}
       {view === "manager" && <Manager />}
       {view === "leaders" && <Leaders />}
       {view === "live" && <Live />}
@@ -319,15 +366,19 @@ function TopBar() {
   const g = useGame();
   const l = g.league;
   const [invite, setInvite] = useState(false);
+  // The draft room's "Invite friends" step opens the same sheet (D-148).
+  useEffect(() => { const open = () => setInvite(true); window.addEventListener("pl-invite", open); return () => window.removeEventListener("pl-invite", open); }, []);
   const tabs: [View, string][] = l
     ? [
-        ["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"], ["club", "My club"], ["manager", "Manager"],
+        ["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"],
+        ...(l.phase !== "build" ? [["scores", "Scores"] as [View, string]] : []),
+        ["club", "My club"], ...(l.phase === "build" ? [["studio", "Club studio"] as [View, string]] : []), ["manager", "Manager"],
         ...(l.phase !== "build" && (l.settings.moves.trades || l.settings.moves.freeAgency || l.settings.rules.injuries) ? [["moves", "Moves"] as [View, string]] : []),
         ["leaders", "Stats"],
         ...(l.settings.social.chat ? [["chat", "Chat"] as [View, string]] : []),
         ["parks", "Parks"], ["saves", "My leagues"],
       ]
-    : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
+    : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["room", "Trophy room"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
   return (
     <header className="top">
       <div className="wrap">

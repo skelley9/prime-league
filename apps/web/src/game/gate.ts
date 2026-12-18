@@ -12,6 +12,7 @@
 import { Rng } from "@prime/engine";
 import type { GameSummary } from "@prime/season";
 import type { ClubSave, LeagueSave, ParkChoice } from "./model.js";
+import { personaFervor } from "./identity.js";
 
 /** Seats in a park. A built park says; a real one gets its era's typical size (no openly licensed capacity list exists). */
 export function seatsOf(park: ParkChoice): number {
@@ -58,7 +59,7 @@ export function seasonGate(save: LeagueSave, games: GameSummary[], opts: { post?
     let att: number;
     if (opts.post) att = seats * (0.97 + 0.03 * rng.next());
     else {
-      const fv = fervor(hr.w, hr.l, opts.lastPct?.[g.home]);
+      const fv = personaFervor(h?.identity?.persona, fervor(hr.w, hr.l, opts.lastPct?.[g.home]));
       let d = marketDraw(h?.home?.pop) * (0.55 + 0.009 * fv);
       const weekday = g.day % 7; // day 0 is opening day, a Thursday
       if (g.day === 0 || (hr.w + hr.l === 0)) d *= 1.6; // opening day at home
@@ -99,7 +100,7 @@ export function clubGates(save: LeagueSave, gates: GameGate[], lastPct?: Record<
     return {
       club: c.id, games: mine.length, total, avg: mine.length ? total / mine.length : 0, seats,
       fill: mine.length ? total / (mine.length * seats) : 0, sellouts: mine.filter((x) => x.sellout).length,
-      best: Math.max(0, ...mine.map((x) => x.att)), rank: 0, fervor: fervor(r?.w ?? 0, r?.l ?? 0, lastPct?.[c.id]),
+      best: Math.max(0, ...mine.map((x) => x.att)), rank: 0, fervor: personaFervor(c.identity?.persona, fervor(r?.w ?? 0, r?.l ?? 0, lastPct?.[c.id])),
     };
   });
   [...rows].sort((a, b) => b.avg - a.avg).forEach((r, i) => { r.rank = i + 1; });

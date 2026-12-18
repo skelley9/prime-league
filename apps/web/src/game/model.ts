@@ -44,6 +44,45 @@ export interface Place {
   pop?: number;
   /** A made-up place saved in the person's town library (D-131). */
   id?: string;
+  /** What the town looks like around its park (D-150): it sets the neighborhood in the park drawing. Unset: from its size and elevation. */
+  scene?: Scene;
+  /** The town's nickname ("The Rail City"), what it's known for, and the year it was founded. Color only. */
+  nick?: string;
+  trade?: string;
+  founded?: number;
+}
+
+/** Around the park (D-150). */
+export type Scene = "town" | "downtown" | "waterfront" | "farm" | "desert" | "woods" | "mountains";
+
+/** How a club is talked about (D-150): media and fan color, and a little fan loyalty at the gate. Never touches a game. */
+export type Persona = "upstart" | "lovable" | "cursed" | "powerhouse" | "dynasty" | "bluecollar" | "glamour" | "mavericks";
+
+/** A club's uniform (D-150): drawn in the studio, on cards and in the live game. Colors are hex. */
+export interface Uniform {
+  /** Home jersey, road jersey, the trim (piping, letters' outline), the letters, the cap and its brim. */
+  home: string;
+  road: string;
+  trim: string;
+  letters: string;
+  cap: string;
+  brim: string;
+  pattern: "plain" | "pinstripes" | "piping" | "sash" | "vest" | "yoke" | "chest";
+  font: "script" | "block" | "arched" | "pixel";
+  /** What the chest says at home; the road jersey says the town when there is one. */
+  word: "name" | "abbr" | "town";
+  sleeves: "short" | "long" | "striped";
+  socks: "stirrups" | "high" | "low";
+}
+
+export interface ClubIdentity {
+  persona?: Persona;
+  /** Year the club says it was founded (flavor). */
+  founded?: number;
+  /** What the papers call them ("the Bums"). */
+  nickname?: string;
+  motto?: string;
+  uniform?: Uniform;
 }
 
 /** A park in the person's own library: kept across leagues, usable by any club they run. */
@@ -84,6 +123,8 @@ export interface ClubSave {
   logo?: ClubLogo;
   /** Pennant color index (PENNANTS). */
   color: number;
+  /** Persona, nickname, motto and uniform (D-150). Media and fans only. */
+  identity?: ClubIdentity;
   park: ParkChoice;
   /** The club's home town (real or made up). */
   home?: Place;
@@ -100,6 +141,8 @@ export interface ClubSave {
    * Anything unset is the manager's call (recommended).
    */
   plan?: ManagerPlan & { roles?: Record<string, BullpenRole> };
+  /** Its manager says the roster is done (D-148). Any roster change clears it. */
+  ready?: boolean;
   /** Online (D-106): the account that runs this club. */
   uid?: string;
   /** Cash sent or received in trades this season ($M): added to payroll against the cap (D-114). */

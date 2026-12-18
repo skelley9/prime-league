@@ -192,11 +192,71 @@ def fielding_lines(fld: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame([{"playerID": k[0], "yearID": k[1], "fld_lines": v} for k, v in rows.items()])
 
 
-def season_summary(d: pd.DataFrame, apps: pd.DataFrame, fld: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Per player-season: total fielding runs, grades at each position (outfield split by games in LF/CF/RF),
-    and, given the raw Fielding table, the real fielding lines."""
-    tot = d.groupby(["playerID", "yearID"])["def_runs"].sum().rename("fld_runs").reset_index()
+def _peer_scale(vals: pd.Series, dec: pd.Series, qual: pd.Series, d0: int) -> tuple[float, float] | None:
+    """Mean and spread of qualified peers within a decade either side of d0, widened until there are 60 (D-137)."""
+    for w in (10, 20, 30, 200):
+        ref = vals[qual & ((dec - d0).abs() <= w)]
+        if len(ref) >= 60:
+            break
+    if len(ref) <= 30:
+        return None
+    sd = float(ref.std())
+    return (float(ref.mean()), sd) if sd > 1e-9 else None
+
+
+def outfield_spots(d: pd.DataFrame, apps: pd.DataFrame) -> dict:
+    """Outfield grades by spot (D-146). Lahman pools LF, CF and RF into one OF line, so the pooled
+    grade compares a left fielder with center fielders, and the best gloves are sent to center:
+    an average regular center fielder graded about 60 and an average left fielder about 45. Each
+    spot is now graded against the regulars who played mostly there: the same pooled runs, less the
+    typical runs of that spot's regulars, on that spot's own spread. An average center fielder is
+    50 in center, and a center fielder playing a corner grades well above 50 there, as he should.
+    Seasons with no LF/CF/RF split (the earliest) use the pooled grade. Returns
+    {(playerID, yearID): {spot: [defense, range, hands, arm]}}."""
+    of = d[d["POS"].eq("OF")].copy()
+    if of.empty:
+        return {}
     a = apps.groupby(["playerID", "yearID"])[["G_lf", "G_cf", "G_rf"]].sum()
+    of = of.join(a, on=["playerID", "yearID"])
+    g = of[["G_lf", "G_cf", "G_rf"]].fillna(0)
+    known = g.sum(axis=1) > 0
+    of["prim"] = np.where(known, np.array(["LF", "CF", "RF"])[np.argmax(g.to_numpy(), axis=1)], "")
+    # A regular at a spot: qualified in the outfield and at least 60% of his outfield games there.
+    share = g.max(axis=1) / g.sum(axis=1).clip(lower=1)
+    of["reg"] = (of["outs"] >= QUALIFY_OUTS) & known & (share >= 0.6)
+    dec = (of["yearID"] // 10) * 10
+    comps = [("def_r150", 0), ("range_r", 1), ("arm_r", 3)]
+    out: dict = {}
+    scale: dict = {}
+    for spot in ("LF", "CF", "RF"):
+        regs = of["reg"] & of["prim"].eq(spot)
+        for col, _ in comps:
+            for d0 in sorted(dec.unique()):
+                scale[(spot, col, d0)] = _peer_scale(of[col], dec, regs, d0)
+    for r in of.itertuples():
+        spots = [s for s, c in (("LF", r.G_lf), ("CF", r.G_cf), ("RF", r.G_rf)) if c == c and c > 0]
+        if not spots:
+            continue
+        d0 = (r.yearID // 10) * 10
+        base = [r.rt_defense, r.rt_range, r.rt_hands, r.rt_arm]
+        base = [None if pd.isna(v) else int(v) for v in base]
+        grades = {}
+        for s in spots:
+            vals = list(base)
+            for col, i in comps:
+                sc = scale.get((s, col, d0))
+                if sc is not None:
+                    vals[i] = int(round(min(80, max(20, 50 + 10 * (getattr(r, col) - sc[0]) / sc[1]))))
+            grades[s] = vals
+        out[(r.playerID, int(r.yearID))] = grades
+    return out
+
+
+def season_summary(d: pd.DataFrame, apps: pd.DataFrame, fld: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Per player-season: total fielding runs, grades at each position (each outfield spot on its
+    own scale, D-146), and, given the raw Fielding table, the real fielding lines."""
+    tot = d.groupby(["playerID", "yearID"])["def_runs"].sum().rename("fld_runs").reset_index()
+    spots = outfield_spots(d, apps)
     rows = []
     for (pid, yr), g in d.groupby(["playerID", "yearID"]):
         grades = {}
@@ -204,10 +264,12 @@ def season_summary(d: pd.DataFrame, apps: pd.DataFrame, fld: pd.DataFrame | None
             vals = [r.rt_defense, r.rt_range, r.rt_hands, r.rt_arm]
             vals = [None if pd.isna(v) else int(v) for v in vals]
             if r.POS == "OF":
-                ofg = a.loc[(pid, yr)] if (pid, yr) in a.index else None
-                spots = [p for p, c in (("LF", "G_lf"), ("CF", "G_cf"), ("RF", "G_rf")) if ofg is not None and ofg[c] > 0] or ["LF", "CF", "RF"]
-                for p in spots:
-                    grades[p] = vals
+                by = spots.get((pid, int(yr)))
+                if by:
+                    grades.update(by)
+                else:
+                    for p in ("LF", "CF", "RF"):
+                        grades[p] = vals
             else:
                 grades[r.POS] = vals
         rows.append({"playerID": pid, "yearID": yr, "def_grades": grades})

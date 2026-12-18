@@ -236,7 +236,13 @@ def pitcher_ratings(c: pd.DataFrame) -> pd.DataFrame:
 
 
 def overall_rating(war162: pd.Series, prime: pd.Series) -> pd.Series:
-    """Overall on the 20-80 scale: 50 = a 2-WAR/162 regular; 80 = the top 0.1% of
-    Prime cards (about two dozen all-time seasons); linear in WAR between."""
-    top = float(war162[prime].quantile(0.999))
-    return (50 + 30 * (war162 - 2) / (top - 2)).clip(20, 80).round().astype("Int64")
+    """Overall on the 20-80 scale the way scouts read it (D-147): 5 points a win.
+    40 = a bench player (0 WAR per 162), 45 = a platoon or utility man (1),
+    50 = an average regular (2), 55 = above average (3), 60 = an all-star (4),
+    70 = an MVP candidate (6); above 6 wins it climbs half as fast, so 80 is
+    a 10-win season. (The old scale was linear to the top 0.1% of cards, 3
+    points a win, which crowded nearly every regular into 44-64.) `prime` is
+    kept for the call signature."""
+    w = war162.astype(float)
+    g = np.where(w <= 6, 50 + 5 * (w - 2), 70 + 2.5 * (w - 6))
+    return pd.Series(g, index=war162.index).clip(20, 80).round().astype("Int64")

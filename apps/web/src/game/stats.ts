@@ -4,7 +4,7 @@
  * live in analytics.ts.
  */
 import type { Pool } from "@prime/draft";
-import { analyze, batLine, races, silverSluggers } from "./analytics.js";
+import { analyze, batLine, pitLine, playerWar, races, silverSluggers } from "./analytics.js";
 import { cardIdOf, table, type BatTotals, type PitTotals } from "@prime/season";
 import type { LeagueSave } from "./model.js";
 
@@ -19,6 +19,14 @@ export const k9 = (p: PitTotals) => (p.outs ? (27 * p.SO) / p.outs : 0);
 export const fmtIp = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
 export const rate3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
 
+/** "87-75, playoff spot" as words: "on an 87-75 club in a playoff spot". */
+export function clubWords(team: string): string {
+  const [rec, tag] = team.split(", ");
+  const an = /^(8|11|18)/.test(rec ?? "") ? "an" : "a";
+  const where = tag === "best record" ? "with the best record" : tag === "playoff spot" ? "in a playoff spot" : tag === "out of it" ? "out of the race" : "in the hunt";
+  return `on ${an} ${rec} club ${where}`;
+}
+
 export interface Award { title: string; who: string; club: string; line: string; why: string }
 
 /** Awards at the end of the regular season, from our own analytics (D-100). */
@@ -32,7 +40,9 @@ export function awards(save: LeagueSave, pool: Pool): Award[] {
   for (const r of races(a, 2)) {
     const [w, second] = r.rows;
     if (!w) continue;
-    out.push({ title: r.title, who: name(w.id), club: club(w.club).name, line: w.line, why: `${w.scoreLabel}${second ? `, ahead of ${name(second.id)} of the ${club(second.club).name} (${second.scoreLabel})` : ""}.` });
+    // With team context (D-142), say what decided it: "7.1 WAR for a 96-66 club with the best record".
+    const said = (x: typeof w) => x.parts ? `${x.parts[0]!.value.toFixed(1)} WAR${x.team ? ` ${clubWords(x.team)}` : ""}` : x.scoreLabel;
+    out.push({ title: r.title, who: name(w.id), club: club(w.club).name, line: w.line, why: `${said(w)}${second ? `, ahead of ${name(second.id)} of the ${club(second.club).name} (${said(second)})` : ""}.` });
   }
   // The Triple Crown: first in average (qualified), homers and RBI.
   const q = a.bat.filter((b) => b.t.PA >= a.lg.qPa);
@@ -108,4 +118,25 @@ export function managerRace(save: LeagueSave, pool: Pool): ManagerRow[] {
     return { club: r.club, name: c.name, manager: c.manager, w: r.w, l: r.l, proj, pyth: py, oneRun: o, last, score, why };
   });
   return rows.sort((a, b) => b.score - a.score);
+}
+
+/**
+ * The playoffs' MVP (D-143): the champion's most valuable player in the
+ * postseason, by WAR plus a third of win probability added (October is all
+ * big moments).
+ */
+export function playoffMvp(save: LeagueSave, pool: Pool): { id: string; who: string; line: string } | null {
+  const post = save.post;
+  if (!post || post.champion === undefined || !post.state.games.length) return null;
+  const champ = save.clubs[post.champion]!.id;
+  try {
+    const a = analyze(save, post.state, pool);
+    const best = [...playerWar(a)].filter(([id]) => id.endsWith(`@${champ}`))
+      .map(([id, x]) => ({ id, x, score: x.war + ((x.bat?.wpa ?? 0) + (x.pit?.wpa ?? 0)) / 3 }))
+      .sort((p, q) => q.score - p.score)[0];
+    if (!best) return null;
+    const c = pool.byId.get(cardIdOf(best.id));
+    const line = best.x.pit && (!best.x.bat || best.x.pit.war > best.x.bat.war) ? pitLine(best.x.pit) : best.x.bat ? batLine(best.x.bat) : "";
+    return { id: best.id, who: c ? `${c.name} '${String(c.year).slice(2)}` : best.id, line };
+  } catch { return null; }
 }

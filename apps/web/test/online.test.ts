@@ -74,3 +74,17 @@ describe("online leagues (D-106)", () => {
     for (let i = 0; i < 500; i++) expect(inviteCode(rand)).toMatch(/^[A-HJKMNP-Z2-9]{6}$/);
   });
 });
+
+describe("done drafting (D-148)", () => {
+  it("a friend's 'done' travels to my copy, and a roster change reopens the draft", async () => {
+    const { setSlot, updateClub } = await import("../src/game/league.js");
+    const base = league();
+    const bo = { ...base, clubs: base.clubs.map((c) => (c.id === "c1" ? { ...c, ready: true } : c)), updated: 2 };
+    expect(mergeLeague(base, bo, "ann").clubs[1]!.ready).toBe(true);
+    const done = updateClub(base, 0, { ready: true });
+    expect(done.clubs[0]!.ready).toBe(true);
+    expect(setSlot(done, 0, "C", "x").clubs[0]!.ready).toBeUndefined();
+    expect(updateClub(done, 0, { slots: { C: "y" } }).clubs[0]!.ready).toBeUndefined();
+    expect(updateClub(done, 0, { name: "New name" }).clubs[0]!.ready).toBe(true);
+  });
+});

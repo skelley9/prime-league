@@ -62,7 +62,7 @@ pnpm balance:styles                                        # one club per style,
 
 ## Where things stand
 
-**Dataset** (`pl1-lahman2025-6503d5771e3b-5c35e2b7`): every one of the 117,786 playable
+**Dataset** (`pl1-lahman2025-6503d5771e3b-f3b96363`): every one of the 117,786 playable
 person-seasons from 1871 to 2025 (National Association and Negro Leagues
 included) is carded, for 23,882 people; 396 league-season contexts, 3,181
 major-league and 990 Negro Leagues park-season factor sets (every park that
@@ -101,6 +101,11 @@ corners, batter's eye) and get the factors the engine plays, explained in
 plain English and held inside what real parks have produced. It names the
 real park-seasons yours plays most like. Eleven original archetypes, from the
 Bandbox to the Cathedral. See [docs/PARK_BUILDER.md](docs/PARK_BUILDER.md).
+
+**Club studio** (D-150): one flow apart from the draft. Pick a real U.S. town
+or build one, name the club and give it a story and a persona (media and fans
+only), design the logo and a drawn uniform, then pick or build the ballpark
+(wall shapes, and surroundings that follow the town).
 
 **Balance harness v1** (`pnpm balance:styles`): 19 auto-filled clubs, one per
 style, play a round robin under one cap. Over 82,080 games it showed the

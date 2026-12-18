@@ -9,7 +9,7 @@ import { runs } from "../online/merge.js";
 
 export type SeatKind = "you" | "friend" | "device" | "open" | "cpu";
 
-export interface Seat { idx: number; name: string; manager: string; kind: SeatKind; picked: number; total: number; stage: "empty" | "drafting" | "set" }
+export interface Seat { idx: number; name: string; manager: string; kind: SeatKind; picked: number; total: number; stage: "empty" | "drafting" | "set" | "done" }
 
 const invitedKey = (id: string) => `pl-invited:${id}`;
 /** Remember that this league's invite went out (shared or copied) on this device. */
@@ -21,7 +21,7 @@ export function seats(s: LeagueSave, uid: string | null | undefined): Seat[] {
     const total = slotsFor(s.settings, c).length;
     const picked = Math.min(total, Object.keys(c.slots).length);
     const kind: SeatKind = runs(s, c, uid) ? "you" : c.uid ? "friend" : c.human ? "device" : s.online && s.phase === "build" ? "open" : "cpu";
-    return { idx, name: c.name, manager: c.manager, kind, picked, total, stage: picked === 0 ? "empty" : picked >= total ? "set" : "drafting" };
+    return { idx, name: c.name, manager: c.manager, kind, picked, total, stage: picked === 0 ? "empty" : picked >= total ? (c.ready || !c.human ? "done" : "set") : "drafting" };
   });
 }
 
@@ -32,7 +32,7 @@ export function ClubSeats({ save, uid, compact }: { save: LeagueSave; uid: strin
   const people = list.filter((x) => x.kind === "you" || x.kind === "friend" || x.kind === "device").length;
   const open = list.filter((x) => x.kind === "open").length;
   const out = invited(save.id);
-  const stageText = (x: Seat) => (x.kind === "open" ? (out ? "Invite out" : "Waiting for a friend") : x.stage === "set" ? "Roster set" : x.stage === "drafting" ? "Drafting" : "Not started");
+  const stageText = (x: Seat) => (x.kind === "open" ? (out ? "Invite out" : "Waiting for a friend") : x.stage === "done" ? (x.kind === "cpu" ? "Roster set" : "Done drafting") : x.stage === "set" ? "Roster full" : x.stage === "drafting" ? "Drafting" : "Not started");
   return (
     <div className="seats">
       <p className="help" style={{ margin: "0 0 8px" }}>

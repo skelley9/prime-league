@@ -6,7 +6,8 @@
 import { NEUTRAL, type ParkSpec } from "@prime/parks";
 import { placeLabel } from "../data/places.js";
 import { uid } from "./league.js";
-import type { MyPark, Place } from "./model.js";
+import type { MyPark, ParkChoice, Place } from "./model.js";
+import { sceneOf } from "./identity.js";
 
 /** Most big-league parks face home plate toward east-northeast. */
 export const DEFAULT_ORIENT = 60;
@@ -75,7 +76,18 @@ export function weatherLine(p: Place): string {
 export function parkForPlace(place: Place, name?: string, orient = DEFAULT_ORIENT): MyPark {
   const n = name ?? `${place.name.replace(/^ZIP /, "")} Field`.slice(0, 40);
   const now = Date.now();
-  return { id: uid(), name: n, place, orient, spec: applyPlace({ ...structuredClone(NEUTRAL), name: n }, place, orient), created: now, updated: now };
+  return { id: uid(), name: n, place, orient, spec: applyPlace({ ...structuredClone(NEUTRAL), name: n, look: { setting: sceneOf(place) } }, place, orient), created: now, updated: now };
 }
 
 export { placeLabel };
+
+/**
+ * A club moving to a new town (D-128): a built park goes with it into the new
+ * town's air, and a park still named for the old town takes the new one's name.
+ */
+export function moveTown(home: Place | undefined, park: ParkChoice, to: Place): ParkChoice {
+  if (park.kind !== "custom") return park;
+  const auto = home && park.name === parkForPlace(home).name;
+  const name = auto ? parkForPlace(to).name : park.name;
+  return { ...park, name, spec: { ...siteIn(park.spec, to), name } };
+}

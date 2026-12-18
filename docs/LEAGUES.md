@@ -59,7 +59,11 @@ days per real day, and the cap. Everything else is below them.
   (Scout's grades: plus 20-80 grades and overall), `full` (Front office: plus
   the sim's own numbers, projected wins, wins per $1M and the "·lg" lines
   translated into this league). Prices are always shown, because the cap
-  needs them, and always come from the sim.
+  needs them, and always come from the sim. Fielding grades show at every
+  rung (D-146): a glove report on draft day is basic scouting.
+- **0-100 ratings** (`draft.ratings`, D-147, off by default). Video-game
+  ratings for every skill, percentiles against regulars in history
+  (docs/RATINGS.md). Display only; the sim plays the same rates either way.
 
 ## Season pace (D-100)
 
