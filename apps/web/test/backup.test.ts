@@ -9,7 +9,7 @@ const mem = new Map<string, string>();
 
 // A tiny stand-in for the league server: the `leagues` and `boxes` tables, queried the way backup.ts queries them.
 type Row = Record<string, unknown>;
-const tables: Record<string, Row[]> = { leagues: [], boxes: [] };
+const tables: { leagues: Row[]; boxes: Row[]; [k: string]: Row[] } = { leagues: [], boxes: [] };
 function query(table: string) {
   let rows = () => tables[table]!;
   const filters: ((r: Row) => boolean)[] = [];
