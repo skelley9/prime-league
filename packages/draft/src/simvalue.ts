@@ -70,6 +70,8 @@ export interface SimValueOptions {
   usage?: UsageRules;
   /** Wins lost per full season of a job a card can't play (default SHORTFALL). */
   shortfall?: { bat: number; starter: number; reliever: number };
+  /** Multiplier on a reliever's runs against average (default RELIEF_LEVERAGE, D-159). */
+  reliefLeverage?: number;
 }
 
 /** The environment hitters are priced in. */
@@ -216,7 +218,10 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
     const bf = outs / Math.max(p[0]! + p[7]!, 0.4);
     // Replacement: a .380 team's staff for starters, .470 for relievers (as in the value metric).
     const repl = (starter ? 0.277 : 0.062) * rpg * 0.92 * (outs / 27);
-    out.pit = (perBF * bf + repl) / rpw;
+    // Relievers (D-159): the daily manager gives the better arms more outs and the
+    // late, close innings, so a reliever's runs against average are worth more
+    // wins than the same runs spread over a starter's innings.
+    out.pit = (perBF * bf * (starter ? 1 : opts.reliefLeverage ?? RELIEF_LEVERAGE) + repl) / rpw;
   }
   const isPitcher = c.pos === "P";
   // A hitter's few innings count toward his value as they always have; only a
@@ -251,6 +256,15 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
   }
   return out;
 }
+
+/**
+ * A reliever's runs against average, in wins, are worth this many times a
+ * starter's (D-159, `packages/season/bench/price-audit.ts`): in the season sim
+ * the best third of relievers pitch about 1.65 times the 140 outs priced, at
+ * leverage 1.2, and at 1.0 relievers bought 1.74 wins of WPA per priced win
+ * against 0.69 for starters (0.93 at 2.0).
+ */
+export const RELIEF_LEVERAGE = 2;
 
 /**
  * Wins a club loses over a full season of a job its card can't play (D-094):

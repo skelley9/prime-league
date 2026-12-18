@@ -155,3 +155,18 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   .531 out); new price 18 of 19, spread .057 (Power Bats .530, just over the line;
   Speed Kills .486 to .492). Next: the engine's run value of a pitcher's walk
   and strikeout, then reliever leverage.
+- **Price audit, D-159 (`packages/season/bench/price-audit.ts --seeds 12`).**
+  Each drafted card's WPA in calibrated seasons against his priced wins, by
+  roster part. Relievers bought 1.80 wins per priced win (starters 0.69,
+  bats 0.62): the best third pitch about 239 outs at leverage 1.21. Sim value
+  now multiplies a reliever's runs against average by 2.0 (`RELIEF_LEVERAGE`).
+  Same seeds: reliever slope 0.93, Pen 93.2 to 82.1 wins, style RMS 5.5 to
+  4.5. Now: Gas 88.7, Stars 87.5, Ace 84.8, Pen 82.1, Control 81.7, OBP 80.9,
+  Power 80.5, Contact 80.3, Depth 79.7, Balanced 79.4, Speed 74.0, Lefty 72.4.
+  Style tournament: 17 of 19 in band at 1.0 and at 2.0 (spread .057 and .069,
+  set by Power Bats moving .525 to .544 between runs; Lockdown Bullpen .506
+  to .481, since single games have no daily manager). Open: high-strikeout
+  starters beat their price by about 0.4 wins, low-strikeout ones fall 0.3
+  short; not the calibration, team defense, lineup-based pricing or the
+  strikeout's run value (all measured, D-159). Next: the manager's hooks and
+  fatigue for strikeout pitchers; Lefty and Speed trail.

@@ -36,7 +36,7 @@ const depthPool = depth > 0 ? loaded.pool.subset((c) => (c.careerG162 ?? 0) >= d
 const styles = only ? STYLES.filter((s) => only.split(",").includes(s.id)) : STYLES;
 // --env-teams: hitters are priced in the lineup this many clubs draft (D-088); 0 = linear weights, as in D-085.
 const envTeams = Number(arg("env-teams", String(styles.length)));
-const pool = price === "sim" ? new Pool(repriceForSim(depthPool.cards, ctx, { runsPerGame: lgCtx.rPerG, curve, teams: envTeams }), loaded.teams) : depthPool;
+const pool = price === "sim" ? new Pool(repriceForSim(depthPool.cards, ctx, { runsPerGame: lgCtx.rPerG, curve, teams: envTeams, ...(argv.includes("--relief-leverage") ? { reliefLeverage: Number(arg("relief-leverage", "2")) } : {}) }), loaded.teams) : depthPool;
 
 const POS_CODE: Record<string, number> = { C: 2, "1B": 3, "2B": 4, "3B": 5, SS: 6, LF: 7, CF: 8, RF: 9, DH: 10 };
 const ROLE: Record<string, BullpenRole> = { CL: "CL", RP1: "SU", RP2: "SU", RP3: "MR", RP4: "MR", RP5: "MR", RP6: "LR", RP7: "LR" };

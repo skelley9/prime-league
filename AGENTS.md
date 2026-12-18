@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-158 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-159 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -137,9 +137,10 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   sync (`docs/ONLINE.md`, `supabase/schema.sql`); a help hub; park art v3 and
   the live game in the home park; Manager of the Year from beating the
   projection. Deploys to GitHub Pages from `main` (`.github/workflows/pages.yml`).
-  Balance open item: closer leverage is 1.8 in the engine and unpriced
-  (D-108); Stars, Pen and Contact lead the CPU styles by up to 15 wins at 8
-  seeds; priced value doesn't predict club wins (r about -0.1 to -0.2).
+  Balance: relievers are now priced at 2x their runs against average for how
+  the season uses them (D-159, `price-audit.ts`); style RMS 4.5 at 12 seeds,
+  Gas and Stars lead, Lefty and Speed trail; high-strikeout starters still
+  beat their price by about 0.4 wins (open).
 - **League life (D-110 to D-119).** The live Supabase project is configured
   and its public key is in `apps/web/src/online/config.ts` (D-111). Trades
   (CPU and friends, cash, review or vote, deadline), releases, signings and
