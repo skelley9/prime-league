@@ -513,6 +513,7 @@ export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): Park
   const effects: Effect[] = [];
   if (Math.abs(c.altitude) >= 1) effects.push({ label: `Elevation ${Math.round(p.altitude).toLocaleString("en-US")} ft`, detail: `Thinner air: fly balls carry ${ft(c.altitude)}${c.altitude > 3 ? `, breaking balls flatten (strikeouts ${pct(1 - 0.0045 * c.altitude)})` : ""}.` });
   if (Math.abs(c.weather) >= 1) effects.push({ label: p.roof === "dome" ? "Climate control" : `${Math.round(conditions(p).temp)} F, ${Math.round(conditions(p).humidity)}% humidity`, detail: `${c.weather > 0 ? "Warm" : "Heavy"} air: fly balls carry ${ft(c.weather)}.` });
+  if (p.roof === "retractable") { const o = roofOpen(p); effects.push({ label: "Retractable roof", detail: `Open for about ${Math.round(o.share * 100)}% of games (60 to 85 F at game time); closed, it plays at 72 F with still air.` }); }
   if (p.humidor) effects.push({ label: "Humidor", detail: `Balls kept at a steady humidity lose ${ft(c.humidor).replace("-", "")} of carry.` });
   const cw = conditions(p);
   if (cw.wind >= 1) {
