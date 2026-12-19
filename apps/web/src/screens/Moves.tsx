@@ -240,9 +240,9 @@ function Roster({ title, club: c, picked, onPick, onCard }: { title: string; clu
               const hurt = save.season && isInjured(save.season, `${k.id}@${c.id}`, gameDay(save));
               return (
                 <tr key={k.id} className={picked.includes(k.id) ? "me" : ""}>
-                  <td><input type="checkbox" aria-label={`Trade ${k.name}`} checked={picked.includes(k.id)} onChange={() => onPick(k.id)} style={{ width: 22, height: 22 }} /></td>
+                  <td className="tick"><label><input type="checkbox" aria-label={`Trade ${k.name}`} checked={picked.includes(k.id)} onChange={() => onPick(k.id)} /></label></td>
                   <td className="l">{posOf(k)}</td>
-                  <td className="name"><button style={{ all: "unset", cursor: "pointer" }} onClick={() => onCard(k)}><Hand est={k.handEst} bats={k.bats} throws={k.throws} role={posOf(k) === "P" ? "pit" : "bat"} />{short(k)}</button>{hurt ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }}>IL</span> : null}</td>
+                  <td className="name"><button className="rowname" onClick={() => onCard(k)}><Hand est={k.handEst} bats={k.bats} throws={k.throws} role={posOf(k) === "P" ? "pit" : "bat"} />{short(k)}</button>{hurt ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }}>IL</span> : null}</td>
                   <td>{money(k.salary)}</td>
                 </tr>
               );
@@ -337,7 +337,7 @@ function Signings({ save, me, onCard, onDone }: { save: LeagueSave; me: ClubSave
               return (
                 <Fragment key={c.id}>
                   <tr className={choose ? "me" : undefined}>
-                    <td className="name"><button style={{ all: "unset", cursor: "pointer" }} onClick={() => onCard(c)}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={isArm(c) ? "pit" : "bat"} />{short(c)}</button></td>
+                    <td className="name"><button className="rowname" onClick={() => onCard(c)}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={isArm(c) ? "pit" : "bat"} />{short(c)}</button></td>
                     <td>{isArm(c) ? (isStarter(c) ? "SP" : "RP") : c.pos}</td>
                     <td className="l mono small">{realLine(c)}</td>
                     <td>{plus(c) ?? "–"}</td>

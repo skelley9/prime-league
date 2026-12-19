@@ -27,6 +27,9 @@ p{margin:0 0 .6em}
 .small{font-size:14px}
 .wrap{width:100%;max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
 .scroll{overflow-x:auto}
+.scroll[data-more=right]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25))}
+.scroll[data-more=left]{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px);mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px)}
+.scroll[data-more=both]{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px,#000 calc(100% - 28px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px,#000 calc(100% - 28px),rgba(0,0,0,.25))}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .spread{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
 .grid2{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
@@ -57,14 +60,22 @@ p{margin:0 0 .6em}
 .btn.warn{border-color:var(--seam);color:var(--seam)}
 .btn.small{min-height:36px;padding:5px 10px;font-size:14px}
 .btn.icon{width:44px;padding:0}
-.seg{display:inline-flex;flex-wrap:wrap;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shadow);background:var(--paper)}
-.seg button{border:0;border-right:2px solid var(--ink);background:transparent;min-height:40px;padding:6px 12px;font:600 14px var(--read);cursor:pointer}
-.seg button:last-child{border-right:0}
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shadow);background:var(--ink)}
+.seg button{flex:1 0 auto;border:0;background:var(--paper);min-height:44px;padding:6px 12px;font:600 14px var(--read);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--board);color:var(--chalk)}
+/* Phones: a segmented control that wraps keeps whole cells, divided by its ink gaps. */
+@media(max-width:640px){.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5em),1fr));max-width:100%}}
 input:not([type]),input[type=text],input[type=search],input[type=number],input[type=email],input[type=password],input[type=url],input[type=tel],select,textarea{background:var(--input);border:2px solid var(--ink);min-height:44px;padding:8px 10px;font-size:16px;border-radius:0;width:100%}
 input[type=range]{width:100%;accent-color:var(--board);min-height:32px}
 label.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
 label.check input{width:22px;height:22px;accent-color:var(--board)}
+/* A name in a roster table: a plain-looking button that is still a full tap target. */
+button.rowname{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:2px;min-height:32px}
+button.rowname:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+@media(pointer:coarse){button.rowname{min-height:40px}}
+td.tick{padding:0;width:44px}
+td.tick label{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:40px;cursor:pointer}
+td.tick input{width:22px;height:22px;accent-color:var(--board)}
 .chip{font:600 14px var(--read);min-height:36px;padding:4px 10px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .chip:disabled{opacity:.55;cursor:not-allowed}
@@ -94,6 +105,8 @@ table.t td.name{font-family:var(--read);font-weight:600;text-align:left;white-sp
 table.t tbody tr:hover{background:var(--paper2)}
 table.t tr.me{background:color-mix(in srgb,var(--amber) 22%,transparent)}
 table.t th button{all:unset;cursor:pointer}
+/* Touch screens: a sort header or a name in a table is a real tap target (at least 36px tall), without widening the columns. */
+@media(pointer:coarse){table.t th button{display:block;min-height:36px;line-height:36px;padding:0 2px}table.t .linkish,table.t td.name button{min-height:36px}input[type=checkbox],input[type=radio]{width:24px;height:24px}}
 table.t th[aria-sort=descending] button::after{content:" ▾"}
 table.t th[aria-sort=ascending] button::after{content:" ▴"}
 .grade{display:inline-block;min-width:2.1em;text-align:center;font:600 13px var(--mono);color:#1B1D1A;padding:1px 3px;border:1px solid rgba(0,0,0,.25)}
@@ -297,11 +310,14 @@ table.career td,table.career th{padding-left:6px;padding-right:6px}
 .top{position:static}
 .top nav{flex-wrap:nowrap;overflow-x:auto;margin-left:0;width:100%;scrollbar-width:none}
 .top nav button{flex:none}
+.top nav[data-more=right]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+.top nav[data-more=left]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px);mask-image:linear-gradient(90deg,transparent,#000 48px)}
+.top nav[data-more=both]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
 .capbar{top:0;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 8px;gap:2px 6px;box-shadow:0 3px 0 var(--shadow)}
 .capbar .k{font-size:9px;letter-spacing:0}
 .capbar .v{font-size:19px}
 .capbar .s{display:none}
-.capbar .s.keep{display:block;font:19px/1 var(--vt);color:var(--amber)}
+.capbar .s.tally{display:block;font:19px/1 var(--vt);color:var(--amber)}
 .capbar .meter{display:none}
 .vt-table{height:min(64vh,640px)}
 }
