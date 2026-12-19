@@ -25,6 +25,7 @@ leagueFactors(f, { limit: "mild", strength: 1 }); // what the league actually pl
 | Temperature, humidity | 45-100 F, 10-95% | Warm, humid air is thinner: about 2.4 ft of carry per 10 F. |
 | Prevailing wind | 0-20 mph, any direction | About 2 ft per mph along its path. Out to left helps righties; in from center hurts everyone. |
 | Roof | open / retractable / dome | A dome is 72 F with still air; a retractable roof splits the difference. |
+| Grandstand (D-175) | bleachers / one deck / two decks / three decks / enclosed bowl | How much of the wind reaches the field: 115% / 108% / 100% / 90% / 75%. Two decks is the usual park the town's wind is read against. No effect under a dome. |
 | Humidor | on/off | Takes back 1.5 ft plus 20% of any extra carry. |
 | Surface | grass / turf | Turf: singles +2%, doubles +5%, triples +12%. |
 | Infield | slow / normal / fast | Singles -2% / 0 / +2% (grass only). |
@@ -163,6 +164,14 @@ and cap the crowd at each home game; they never change how the park plays.
 Crowds come from the town's population, fan fervor, the calendar and the
 visitors (`apps/web/src/game/gate.ts`) and are shown in box scores and on the
 club page. Made-up towns are saved in a town library on the device.
+
+The grandstand (D-175) is the one part of the seating that plays: tall decks
+and a closed bowl block the prevailing wind, open bleachers let more in
+(table above). With 8 mph blowing out to center the home-run factor (limits
+off) is 1.42 with bleachers only, 1.39 with one deck, 1.36 with two, 1.32 with
+three and 1.26 in an enclosed bowl. The drawing shows each: bleachers all
+around, one deck, two, three with a second facade, or a bowl that carries the
+upper deck around the outfield.
 
 ## The look (D-132)
 

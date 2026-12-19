@@ -59,6 +59,17 @@ export type Roof = "open" | "retractable" | "dome";
 export type Surface = "grass" | "turf";
 export type Infield = "slow" | "normal" | "fast";
 export type Backdrop = "poor" | "average" | "great";
+/** The grandstand (D-175): how many decks, and whether they wrap the outfield. */
+export type Stands = "bleachers" | "single" | "double" | "triple" | "bowl";
+/**
+ * How much of the prevailing wind reaches the field past the stands (D-175).
+ * Two decks down the lines (and unset) is the usual park the town wind is read
+ * against; open bleachers let more in, tall decks and a closed bowl block it.
+ */
+export const STAND_SHIELD: Record<Stands, number> = { bleachers: 1.15, single: 1.08, double: 1, triple: 0.9, bowl: 0.75 };
+export const STANDS_LABEL: Record<Stands, string> = { bleachers: "Bleachers", single: "One deck", double: "Two decks", triple: "Three decks", bowl: "Enclosed bowl" };
+/** The share of the wind the stands let onto the field (a bad value reads as two decks). */
+export const shieldOf = (p: Pick<ParkSpec, "stands">) => STAND_SHIELD[p.stands as Stands] ?? 1;
 
 export interface ParkSpec {
   name: string;
@@ -88,6 +99,8 @@ export interface ParkSpec {
   backdrop: Backdrop;
   /** Seats (D-131). How many fans fit; fills the stands in the drawing and caps the crowd. Never changes how the park plays. */
   seats?: number;
+  /** The grandstand (D-175): decks block the wind (STAND_SHIELD). Unset is two decks. */
+  stands?: Stands;
   /** How it looks (D-132). Paint and finish only, except a center-field hill and bullpens in foul ground, which add odd bounces. */
   look?: ParkLook;
 }
@@ -210,11 +223,12 @@ export function airDensity(altitude: number, temp: number, humidity: number): nu
   return pressure * thermal * vapor;
 }
 
-/** Game conditions after the roof: a dome is 72 F with still air; a retractable roof is half of each. */
+/** Game conditions after the roof and the stands: a dome is 72 F with still air; a retractable roof is half of each; the decks let in their share of the wind (D-175). */
 export function conditions(p: ParkSpec): { temp: number; humidity: number; wind: number; toward: number } {
   if (p.roof === "dome") return { temp: 72, humidity: 50, wind: 0, toward: 0 };
-  if (p.roof === "retractable") return { temp: (p.temp + 72) / 2, humidity: (p.humidity + 50) / 2, wind: p.wind.mph / 2, toward: p.wind.toward };
-  return { temp: p.temp, humidity: p.humidity, wind: p.wind.mph, toward: p.wind.toward };
+  const mph = p.wind.mph * shieldOf(p);
+  if (p.roof === "retractable") return { temp: (p.temp + 72) / 2, humidity: (p.humidity + 50) / 2, wind: mph / 2, toward: p.wind.toward };
+  return { temp: p.temp, humidity: p.humidity, wind: mph, toward: p.wind.toward };
 }
 
 export interface Carry {
@@ -479,7 +493,8 @@ export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): Park
   if (cw.wind >= 1) {
     const best = SECTORS.reduce((a, s) => (c.wind[s] > c.wind[a] ? s : a), "cf" as Sector);
     const worst = SECTORS.reduce((a, s) => (c.wind[s] < c.wind[a] ? s : a), "cf" as Sector);
-    effects.push({ label: `Wind ${Math.round(cw.wind)} mph`, detail: `${c.wind[best] > 1 ? `Carries balls to ${SECTOR_NAME[best]} ${ft(c.wind[best])}` : ""}${c.wind[best] > 1 && c.wind[worst] < -1 ? "; " : ""}${c.wind[worst] < -1 ? `knocks down balls to ${SECTOR_NAME[worst]} ${ft(c.wind[worst])}` : ""}.` });
+    const sh = shieldOf(p);
+    effects.push({ label: `Wind ${Math.round(cw.wind)} mph`, detail: `${sh !== 1 ? `${p.stands === "bowl" ? "The enclosed bowl blocks" : p.stands === "triple" ? "Three decks block" : "Open stands let in"} ${Math.round(Math.abs(sh - 1) * 100)}% ${sh > 1 ? "more" : "of the"} wind. ` : ""}${c.wind[best] > 1 ? `Carries balls to ${SECTOR_NAME[best]} ${ft(c.wind[best])}` : ""}${c.wind[best] > 1 && c.wind[worst] < -1 ? "; " : ""}${c.wind[worst] < -1 ? `knocks down balls to ${SECTOR_NAME[worst]} ${ft(c.wind[worst])}` : ""}.` });
   }
   for (const s of sectors) {
     const wallFt = WALL_FT * (p.wall[s.sector] - BASE_WALL);

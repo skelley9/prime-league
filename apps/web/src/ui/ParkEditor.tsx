@@ -5,7 +5,7 @@
  * The numbers come from the park model (docs/PARK_BUILDER.md).
  */
 import { useMemo, useState, type ReactNode } from "react";
-import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, parkFactors, playsLike, REAL_RANGE, SECTORS, SEGMENTS, type ParkLimit, type Shape, type ParkLook, type ParkSpec, type Sector } from "@prime/parks";
+import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, parkFactors, playsLike, REAL_RANGE, SECTORS, SEGMENTS, STAND_SHIELD, STANDS_LABEL, type ParkLimit, type Stands, type Shape, type ParkLook, type ParkSpec, type Sector } from "@prime/parks";
 import { SCENES } from "../game/identity.js";
 import type { MyPark } from "../game/model.js";
 import { Seg, Slider } from "./kit.js";
@@ -156,6 +156,7 @@ export function ParkEditor({ park, onChange, limit, onLimit, colors, children }:
           <div style={{ marginTop: 10 }}><span className="label">Infield</span><Seg label="Infield" value={spec.infield} onChange={(v) => set({ infield: v })} options={[{ value: "slow", label: "Slow, thick grass" }, { value: "normal", label: "Normal" }, { value: "fast", label: "Fast, hard" }]} /></div>
           <Slider label="Foul territory" value={spec.foul} min={0} max={1} step={0.05} fmt={(v) => (v < 0.35 ? "Little" : v > 0.65 ? "Vast" : "Average")} onChange={(v) => set({ foul: v })} />
           <Slider label="Seats" value={spec.seats ?? 40000} min={3000} max={80000} step={500} fmt={(v) => v.toLocaleString("en-US")} help="How many fans fit. It sizes the stands and caps the crowd; it never changes how the park plays." onChange={(v) => set({ seats: v })} />
+          <div style={{ marginTop: 10 }}><span className="label">Grandstand</span><Seg label="Grandstand" value={spec.stands ?? "double"} onChange={(v) => set({ stands: v })} options={(Object.keys(STAND_SHIELD) as Stands[]).map((k) => ({ value: k, label: STANDS_LABEL[k] }))} /><p className="help">{spec.roof === "dome" ? "Under a dome the decks are only for looks." : `Tall decks block the town's wind; open bleachers let more in. This one lets ${Math.round(STAND_SHIELD[spec.stands ?? "double"] * 100)}% of the wind onto the field (two decks is the usual park, 100%).`}</p></div>
           <Slider label="Odd angles and nooks" value={spec.quirk} min={0} max={1} step={0.05} fmt={(v) => (v < 0.15 ? "Symmetric" : v > 0.6 ? "Carom maze" : "Some")} onChange={(v) => set({ quirk: v })} />
           <div style={{ marginTop: 10 }}><span className="label">Batter's eye</span><Seg label="Batter's eye" value={spec.backdrop} onChange={(v) => set({ backdrop: v })} options={[{ value: "poor", label: "Poor" }, { value: "average", label: "Average" }, { value: "great", label: "Clean" }]} /></div>
         </details>

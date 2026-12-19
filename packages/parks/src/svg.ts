@@ -333,13 +333,26 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   };
   const OF = 45;
   let stands = "";
+  // The grandstand (D-175): bleachers only, one deck, two, three, or a bowl
+  // that carries the upper deck around the outfield.
+  const decks = p.stands ?? "double";
+  const topFrom = (d: number) => upperFrom(d) + (outerAt(d) - upperFrom(d)) * 0.5;
+  const deck3 = shade(S.upper, 0.8), topRow = shade(S.upperRow, 0.85);
   // Box seats (foul territory, both sides and behind the plate).
   for (const [from, to] of [[-180, -OF], [OF, 180]] as const) {
-    stands += `<path d="${band(innerAt, upperFrom, from, to)}" fill="${S.seat}"/>` + rows(innerAt, upperFrom, from, to, S.seatRow)
-      + `<path d="${band(upperFrom, outerAt, from, to)}" fill="${S.upper}"/>` + rows(upperFrom, outerAt, from, to, S.upperRow, 7);
+    if (decks === "bleachers") stands += `<path d="${band(innerAt, outerAt, from, to)}" fill="${S.bleach}"/>` + rows(innerAt, outerAt, from, to, S.bleachRow, 7);
+    else if (decks === "single") stands += `<path d="${band(innerAt, outerAt, from, to)}" fill="${S.seat}"/>` + rows(innerAt, outerAt, from, to, S.seatRow);
+    else {
+      stands += `<path d="${band(innerAt, upperFrom, from, to)}" fill="${S.seat}"/>` + rows(innerAt, upperFrom, from, to, S.seatRow);
+      if (decks === "triple") stands += `<path d="${band(upperFrom, topFrom, from, to)}" fill="${S.upper}"/>` + rows(upperFrom, topFrom, from, to, S.upperRow, 7)
+        + `<path d="${band(topFrom, outerAt, from, to)}" fill="${deck3}"/>` + rows(topFrom, outerAt, from, to, topRow, 7);
+      else stands += `<path d="${band(upperFrom, outerAt, from, to)}" fill="${S.upper}"/>` + rows(upperFrom, outerAt, from, to, S.upperRow, 7);
+    }
   }
-  // Bleachers (fair territory), the batter's eye cut out of them.
-  stands += `<path d="${band(innerAt, outerAt, -OF, OF)}" fill="${S.bleach}"/>` + rows(innerAt, outerAt, -OF, OF, S.bleachRow, 7);
+  // Bleachers (fair territory), the batter's eye cut out of them; a bowl decks them over.
+  if (decks === "bowl") stands += `<path d="${band(innerAt, upperFrom, -OF, OF)}" fill="${S.bleach}"/>` + rows(innerAt, upperFrom, -OF, OF, S.bleachRow, 7)
+    + `<path d="${band(upperFrom, outerAt, -OF, OF)}" fill="${S.upper}"/>` + rows(upperFrom, outerAt, -OF, OF, S.upperRow, 7);
+  else stands += `<path d="${band(innerAt, outerAt, -OF, OF)}" fill="${S.bleach}"/>` + rows(innerAt, outerAt, -OF, OF, S.bleachRow, 7);
   stands += `<path d="${pathOf(ring(outerAt))}Z${pathOf([...inner].reverse())}Z" fill="url(#${id}c)" fill-rule="evenodd" fill-opacity="${S.crowd}"/>`;
   for (let d = -168; d <= 168; d += 14) {
     if (Math.abs(Math.abs(d) - OF) < 4) continue;
@@ -347,7 +360,10 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
     stands += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${S.aisle}" stroke-width="2.2"/>`;
   }
   // The upper deck's facade, and the foul-pole ends of the bleachers.
-  for (const [from, to] of [[-180, -OF + 2], [OF - 2, 180]] as const) stands += `<path d="${pathOf(ring(upperFrom, from, to, 1.5))}" fill="none" stroke="${S.facade}" stroke-width="3"/><path d="${pathOf(ring(upperFrom, from, to, 1.5))}" fill="none" stroke="${PALETTE.ink}" stroke-width="0.8" transform="translate(0 2)"/>`;
+  const facade = (f: (d: number) => number, from: number, to: number) => `<path d="${pathOf(ring(f, from, to, 1.5))}" fill="none" stroke="${S.facade}" stroke-width="3"/><path d="${pathOf(ring(f, from, to, 1.5))}" fill="none" stroke="${PALETTE.ink}" stroke-width="0.8" transform="translate(0 2)"/>`;
+  if (decks === "triple") for (const [from, to] of [[-180, -OF + 2], [OF - 2, 180]] as const) stands += facade(topFrom, from, to);
+  if (decks === "bowl") stands += facade(upperFrom, -OF + 2, -8) + facade(upperFrom, 8, OF - 2);
+  if (decks !== "bleachers" && decks !== "single") for (const [from, to] of [[-180, -OF + 2], [OF - 2, 180]] as const) stands += `<path d="${pathOf(ring(upperFrom, from, to, 1.5))}" fill="none" stroke="${S.facade}" stroke-width="3"/><path d="${pathOf(ring(upperFrom, from, to, 1.5))}" fill="none" stroke="${PALETTE.ink}" stroke-width="0.8" transform="translate(0 2)"/>`;
   for (const sd of [-1, 1]) { const [x1, y1] = at(innerAt(sd * OF), sd * OF), [x2, y2] = at(outerAt(sd * OF), sd * OF); stands += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${PALETTE.ink}" stroke-width="2"/>`; }
   const eye: [number, number][] = [...ring((d) => innerAt(d) - 1, -7, 7, 1), ...ring(outerAt, -7, 7, 1).reverse()];
   stands += `<path d="${pathOf(eye)}Z" fill="${p.backdrop === "poor" ? S.bleach : p.backdrop === "great" ? "#16301f" : "#24392b"}" stroke="${PALETTE.ink}" stroke-width="1.5"/>`;

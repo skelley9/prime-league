@@ -204,3 +204,23 @@ would make us revisit it.
 - **Checked.** Typecheck and tests; a browser pass of a Sim vs CPU league
   (draft slots and club page at 390px and 1280px, no errors).
 
+## D-175: the grandstand blocks the wind (2026-12-19)
+
+- **Why.** AGENTS priority 1 asks for "seating that blocks the wind", and the
+  park builder's seating had no say in how a park plays. Real parks show it:
+  an open park takes the full lake or bay wind, a tall closed bowl calms it.
+- **What.** `ParkSpec.stands`: bleachers, one deck, two decks (unset), three
+  decks or an enclosed bowl. `conditions()` multiplies the wind by
+  `STAND_SHIELD` (1.15, 1.08, 1, 0.9, 0.75) before the roof, so carry, the
+  factors, the "why" text and the wind control all agree. Two decks is 1 so
+  every park built before plays exactly as it did. A dome ignores it; a bad
+  saved value plays as two decks.
+- **Measured.** 8 mph out to center, limits off: HR factor 1.42 / 1.39 / 1.36
+  / 1.32 / 1.26 across the five. Within "held to history" the factors are still
+  clamped to the real range.
+- **Drawn.** The stands show the decks: bleachers all around, one deck, two,
+  three with a second facade, or a bowl that carries the upper deck over the
+  outfield bleachers.
+- **Checked.** Parks tests (the order of effects, unchanged two decks, dome,
+  bad value, every grandstand drawn day and night without NaN); a browser pass
+  at 390 and 1280 px with no errors or sideways scroll.

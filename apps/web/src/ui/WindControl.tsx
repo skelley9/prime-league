@@ -5,7 +5,7 @@
  * its strength is the town's, and the pad turns the park so the town's wind
  * blows where you pick, the way real parks were built with the wind in mind.
  */
-import type { Carry, ParkSpec } from "@prime/parks";
+import { shieldOf, STANDS_LABEL, type Carry, type ParkSpec } from "@prime/parks";
 import { orientFor, windStrength, windWhere } from "../game/place.js";
 import type { Place } from "../game/model.js";
 import { Slider } from "./kit.js";
@@ -36,7 +36,8 @@ export function WindControl(p: {
   const { spec, carry } = p;
   const mph = spec.wind.mph, toward = spec.wind.toward;
   const calm = mph < 0.5;
-  const roofNote = spec.roof === "dome" ? " A dome keeps the wind out entirely." : spec.roof === "retractable" ? " The retractable roof closes in bad weather, so the park feels half of it." : "";
+  const standNote = spec.roof !== "dome" && shieldOf(spec) !== 1 ? ` The ${STANDS_LABEL[spec.stands!].toLowerCase()} let ${Math.round(shieldOf(spec) * 100)}% of it onto the field.` : "";
+  const roofNote = (spec.roof === "dome" ? " A dome keeps the wind out entirely." : spec.roof === "retractable" ? " The retractable roof closes in bad weather, so the park feels half of it." : "") + standNote;
   const entries = Object.entries(carry.wind) as [string, number][];
   const best = entries.reduce((a, b) => (b[1] > a[1] ? b : a));
   const worst = entries.reduce((a, b) => (b[1] < a[1] ? b : a));

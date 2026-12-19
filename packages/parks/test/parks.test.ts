@@ -193,3 +193,24 @@ describe("the look (D-132)", () => {
     expect(fieldSvg({ ...NEUTRAL, look: { wall: "brick", mow: "checker", hill: true, gridiron: true, brand: "<x>" } })).toContain("&lt;X&gt;");
   });
 });
+
+describe("grandstand (D-175)", () => {
+  const hrOf = (o: Partial<ParkSpec>) => parkFactors(P(o), { limit: "off" }).named.HR;
+  const out = { mph: 8, toward: 0 };
+  it("tall decks block the wind; open bleachers let more in; two decks is unchanged", () => {
+    expect(hrOf({ wind: out, stands: "double" })).toBeCloseTo(hrOf({ wind: out }), 12);
+    expect(hrOf({ wind: out, stands: "bowl" })).toBeLessThan(hrOf({ wind: out, stands: "triple" }));
+    expect(hrOf({ wind: out, stands: "triple" })).toBeLessThan(hrOf({ wind: out }));
+    expect(hrOf({ wind: out, stands: "bleachers" })).toBeGreaterThan(hrOf({ wind: out, stands: "single" }));
+    expect(hrOf({ wind: out, stands: "single" })).toBeGreaterThan(hrOf({ wind: out }));
+    // No wind, no difference; under a dome the decks are only for looks.
+    expect(hrOf({ stands: "bowl" })).toBeCloseTo(hrOf({}), 12);
+    expect(hrOf({ roof: "dome", wind: out, stands: "bleachers" })).toBeCloseTo(hrOf({ roof: "dome" }), 12);
+    // A bad saved value plays as two decks.
+    expect(hrOf({ wind: out, stands: "moat" as ParkSpec["stands"] })).toBeCloseTo(hrOf({ wind: out }), 12);
+  });
+  it("every grandstand draws cleanly, day and night", () => {
+    for (const stands of ["bleachers", "single", "double", "triple", "bowl"] as const)
+      for (const time of ["day", "night"] as const) expect(fieldSvg(P({ stands, wind: out, seats: 60000 }), { heat: true, time })).not.toMatch(/NaN|undefined|Infinity/);
+  });
+});
