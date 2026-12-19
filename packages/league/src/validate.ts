@@ -210,7 +210,6 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
   if (s.dynasty.on && s.dynasty.carry === "keepers" && s.dynasty.keepers >= s.roster.active) err("dynasty.keepers", "Keepers must be fewer than the roster.", { label: `Keep ${Math.floor(s.roster.active / 4)}`, set: [["dynasty.keepers", Math.floor(s.roster.active / 4)]] });
   if (s.dynasty.on && s.pool.duplicates !== "perLeague") err("pool.duplicates", "A dynasty follows each player from season to season, so a player can be on only one club.", { label: "One club per player", set: [["pool.duplicates", "perLeague"]] });
   if (s.dynasty.on && s.dynasty.rookieRounds > 0 && s.roster.reserve < 1) err("roster.reserve", "Drafted rookies wait in the reserve: give each club at least one reserve spot.", { label: `${Math.max(3, s.dynasty.rookieRounds * 2)} reserve spots`, set: [["roster.reserve", Math.max(3, s.dynasty.rookieRounds * 2)]] });
-  if (s.dynasty.on && s.real.mode !== "off") err("dynasty.on", "Dynasties in a real league come next: for now a dynasty is a league of your own clubs.", { label: "One season", set: [["dynasty.on", false]] });
   if (s.dynasty.on && s.dynasty.agingCards && s.pool.mode !== "season") info("dynasty.agingCards", "Players develop only in Any-season leagues; Peak cards stay the same.");
   return out;
 }

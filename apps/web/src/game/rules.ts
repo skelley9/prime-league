@@ -195,7 +195,19 @@ export function takenElsewhere(save: LeagueSave, clubIdx: number): Set<string> {
     if (i === clubIdx) return;
     for (const id of [...Object.values(c.slots), ...(c.farm ?? [])]) out.add(personOf(id));
   });
+  // A dynasty's retired players (D-165) are gone for good.
+  for (const p of save.dyn?.gone ?? []) out.add(p);
   return out;
+}
+
+/**
+ * Who a real club may sign (D-161, D-165): its own players that season; in a
+ * dynasty from the second season on, anyone who played in its league that
+ * season, and the league's undrafted prospects.
+ */
+export function realPool(save: Pick<LeagueSave, "settings" | "seasonNo">, real: { year: number; id: string; lg: string }): (c: Card) => boolean {
+  if (save.settings.dynasty?.on && (save.seasonNo ?? 1) > 1) return (c) => !!c.dyn?.gen || (c.year === real.year && c.stints.some(([, lg]) => lg === real.lg));
+  return (c) => c.year === real.year && c.stints.some(([t]) => t === real.id);
 }
 
 /** Everything a legal club needs, each with a pass/fail and a plain fix. */

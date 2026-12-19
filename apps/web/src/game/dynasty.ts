@@ -108,6 +108,7 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
   const raw = (id: string) => rawOf.get(id) ?? kit.byId.get(id);
   const rng = new Rng(`${baseSeed(save)}|offseason|${n}`);
   const retired: string[] = [], letGo: string[] = [], news: string[] = [];
+  const gone = new Set(prev.gone ?? []);
   const out: ClubSave[] = next.clubs.map((club) => {
     let entries = Object.entries(club.slots);
     if (d.carry === "keepers") {
@@ -131,18 +132,21 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
       // books is mostly a trip to the minors, not a retirement: a club keeps him and decides. Reserves stay.
       if (priced && (priced.age ?? 0) >= RETIRE_FROM && !rng.chance(goOnChance(priced, kit.model))) {
         retired.push(`${priced.name} (${club.abbr}, ${(priced.age ?? 0) + 1})`);
+        gone.add(priced.person);
         continue;
       }
       const g = age(id);
       if (g) slots[slot] = g;
     }
     const farm = (club.farm ?? []).map(age).filter((x): x is string => !!x);
-    return { ...club, slots, ...(farm.length ? { farm } : { farm: undefined }), ready: undefined };
+    // A real club's real record (D-165) was one season's: from the second season on there is none to measure against.
+    const real = club.real ? { year: club.real.year, id: club.real.id, lg: club.real.lg } : undefined;
+    return { ...club, slots, ...(farm.length ? { farm } : { farm: undefined }), ...(real ? { real } : {}), ready: undefined };
   });
   if (retired.length) news.push(`RETIRED: ${retired.slice(0, 12).join(", ")}${retired.length > 12 ? ` and ${retired.length - 12} more` : ""}.`);
   if (letGo.length) news.push(`Let go at the keeper deadline: ${letGo.length} players return to the pool.`);
   if (d.agingCards) news.push(`A year older: every player in the league has grown or aged into season ${n}. Salaries are set again for what each player is now.`);
-  let result: LeagueSave = { ...next, clubs: out, dyn: { ...ds, retired } };
+  let result: LeagueSave = { ...next, clubs: out, dyn: { ...ds, retired, gone: [...gone] } };
   // The rookie draft: worst record first, one pick per club a round.
   if (d.rookieRounds > 0) {
     const rec = next.history[next.history.length - 1];
@@ -230,7 +234,7 @@ export function runCpuPicks(save: LeagueSave, pool: Pool, forHumans = false): Le
     const v = draftView(cur);
     if (!v || v.at === null || v.club === null || v.club < 0) break;
     const club = cur.clubs[v.club]!;
-    if (club.human && !club.real && !forHumans) break;
+    if (club.human && !forHumans) break;
     const best = bestAvailable(cur, pool);
     if (best && (club.farm?.length ?? 0) >= reserveSize(cur.settings)) {
       const pot = (id: string) => potentialOf(cur, id) ?? 40;

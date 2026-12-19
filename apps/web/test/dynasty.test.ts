@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TeamIndex } from "@prime/draft";
 import { buildDir, loadSpread } from "@prime/draft/node";
-import { fromPreset, validate, withDefaults } from "@prime/league";
+import { fromPreset, setPath, validate, withDefaults } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
@@ -11,6 +11,7 @@ import { bestAvailable, callUp, cpuOffseason, draftDone, draftView, dynCards, op
 import { canStart, cpuBuild, fillClub, newLeague, simPostAll, simulate, startSeason } from "../src/game/league.js";
 import type { LeagueSave } from "../src/game/model.js";
 import { environment, leaguePool, personOf } from "../src/game/rules.js";
+import { applyReal } from "../src/game/real.js";
 import { migrate } from "../src/game/store.js";
 
 const dir = buildDir();
@@ -121,6 +122,52 @@ describe.skipIf(!dir)("a dynasty league across two seasons (D-163)", () => {
     // Nobody is on two clubs, counting reserves.
     const people = next.clubs.flatMap((c) => [...Object.values(c.slots), ...(c.farm ?? [])].map(personOf));
     expect(new Set(people).size).toBe(people.length);
+    next = startSeason(next, pool, data);
+    next = simulate(next, pool, data, Infinity).save;
+    expect(next.phase === "post" || next.phase === "done").toBe(true);
+  }, 240000);
+
+  it("runs a real club on: the 1927 Yankees a year older, drafting, signing from their league, retirements gone for good (D-165)", () => {
+    const base = setPath(fromPreset("dynasty", "Yankee Years"), "real.mode", "manage");
+    let settings = applyReal({ ...base, real: { ...base.real, mode: "manage", year: 1927, lg: "AL", team: "NYA" } }, data.teams);
+    settings = setPath(settings, "season.games", 24);
+    expect(validate(settings).filter((i) => i.level === "error")).toEqual([]);
+    let save = newLeague({ settings, presetId: "dynasty", people: [{ manager: "Me", club: "unused" }], data, seed: "dyn-real-1" });
+    const me = save.clubs.findIndex((c) => c.human);
+    expect(save.clubs[me]!.name).toBe("New York Yankees");
+    let pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams, data.spread);
+    save = cpuBuild(save, pool, data.teams);
+    expect(canStart(save, pool).ok).toBe(true);
+    save = startSeason(save, pool, data);
+    save = simulate(save, pool, data, Infinity).save;
+    if (save.phase === "post") save = simPostAll(save, pool, data).save;
+    expect(save.phase).toBe("done");
+
+    let next = openDynastySeason(save, pool, data);
+    // The real record was 1927's: season 2 has none to measure against.
+    for (const c of next.clubs) { expect(c.real?.year).toBe(1927); expect(c.real?.w).toBeUndefined(); }
+    const gone = new Set(next.dyn!.gone ?? []);
+    expect(gone.size).toBe((next.dyn!.retired ?? []).length);
+    pool = leaguePool([...data.season, ...dynCards(next)], settings, environment(settings, data.envs), data.teams, data.spread);
+    // The CPU clubs draft until the person's club is on the clock: a real club run by a person waits for its person.
+    next = runCpuPicks(next, pool);
+    const v = draftView(next)!;
+    if (v.at !== null) expect(v.club).toBe(me);
+    next = runCpuPicks(next, pool, true);
+    expect(draftDone(next)).toBe(true);
+    next = cpuOffseason(next, pool, data.teams);
+    next = { ...next, clubs: next.clubs.map((c, i) => (i === me ? fillClub(next, me, pool, data.teams, { seed: "me2" }).club : c)) };
+    expect(canStart(next, pool).problems).toEqual([]);
+    const held = next.clubs.flatMap((c) => [...Object.values(c.slots), ...(c.farm ?? [])]);
+    const people = held.map(personOf);
+    expect(new Set(people).size).toBe(people.length);
+    // Nobody who retired comes back, in any season of his career.
+    for (const p of people) expect(gone.has(p)).toBe(false);
+    // Holes are filled from the 1927 American League (or the league's prospects), never from another era.
+    for (const id of held) {
+      const c = pool.byId.get(id)!;
+      expect(!!c.dyn || (c.year === 1927 && c.stints.some(([, lg]) => lg === "AL")), `${c.name} ${c.year}`).toBe(true);
+    }
     next = startSeason(next, pool, data);
     next = simulate(next, pool, data, Infinity).save;
     expect(next.phase === "post" || next.phase === "done").toBe(true);

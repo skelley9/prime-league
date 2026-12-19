@@ -14,6 +14,14 @@ import { HomeFields } from "../ui/HomeFields.js";
 import type { ParkChoice, Place } from "../game/model.js";
 import { applyReal, realMode } from "../game/real.js";
 import { RealPicker } from "../ui/RealPicker.js";
+import { Seg } from "../ui/kit.js";
+
+/** The kinds of dynasty (D-165): a league of your own clubs, or a real league-season that goes on. */
+const DYNASTY_KINDS = [
+  { value: "off", label: "Custom league", help: "A Sim League that keeps going: your clubs and CPU clubs, drafted from any season." },
+  { value: "manage", label: "Run a real club", help: "Take over a real club in a real league-season, then keep running it, season after season." },
+  { value: "join", label: "Your club, real league", help: "Your drafted club takes a real club's place in a real league-season, and stays for good." },
+] as const;
 
 interface Person { manager: string; club: string; color?: number; home?: Place; park?: ParkChoice; /** The person typed the club name, so picking a town doesn't rename it. */ typed?: boolean }
 
@@ -104,6 +112,13 @@ export function NewLeague() {
               </button>
             ))}
           </div>
+          {mode === "dynasty" && (
+            <div className="card flat stack" style={{ marginTop: 12 }}>
+              <span className="label">Kind of dynasty</span>
+              <Seg label="Kind of dynasty" value={real} onChange={(v) => setS(setPath(fromPreset("dynasty", s.basics.name), "real.mode", v))} options={DYNASTY_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
+              <p className="help" style={{ margin: 0 }}>{DYNASTY_KINDS.find((k) => k.value === real)?.help}{real !== "off" ? " Pick the league-season on the next step." : ""}</p>
+            </div>
+          )}
           {mode === "league" && (
             <details className="explain" open={PRESETS.find((p) => p.id === presetId)?.beta && !PRESETS.find((p) => p.id === presetId)?.mode}>
               <summary>Other Sim League formats (beta)</summary>

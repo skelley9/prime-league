@@ -124,6 +124,8 @@ function newRealLeague(a: NewLeagueArgs): LeagueSave {
 function realFill(save: LeagueSave, idx: number, pool: Pool): { filters: Filters; exclude: Set<string>; wildness: number; styles: StylePick[]; replacement: true } | null {
   const r = save.clubs[idx]?.real;
   if (!r) return null;
+  // A dynasty's real club (D-165) signs from the whole league after the first season: its own players are aging or gone.
+  if (save.settings.dynasty?.on && (save.seasonNo ?? 1) > 1) return { filters: { leagues: [r.lg], yearMin: r.year, yearMax: r.year }, exclude: new Set(), wildness: 0, styles: [{ id: "balanced" }], replacement: true };
   const ids = new Set(save.clubs.map((c) => c.real?.id).filter((x): x is string => !!x));
   const main = mainClubs(pool.cards, r.year, ids);
   const exclude = new Set<string>();
@@ -152,6 +154,8 @@ function realShape(s: LeagueSettings, club: ClubSave, pool: Pool, exclude: Set<s
 function personsElsewhere(save: LeagueSave, idx: number): Set<string> {
   const out = new Set<string>();
   save.clubs.forEach((c, i) => { if (i !== idx) for (const id of [...Object.values(c.slots), ...(c.farm ?? [])]) out.add(personOf(id)); });
+  // A dynasty's retired players (D-165) are gone for good.
+  for (const p of save.dyn?.gone ?? []) out.add(p);
   // A club's own reserves aren't drafted again onto its roster.
   for (const id of save.clubs[idx]?.farm ?? []) out.add(personOf(id));
   return out;

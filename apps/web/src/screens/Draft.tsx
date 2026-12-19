@@ -12,7 +12,7 @@ import { canStart, cpuBuild, fillClub, fillSplit, setSlot, startSeason, updateCl
 import type { ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
-import { clubCards, fits, legality, payroll, personOf, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, yearLong, yearTag } from "../game/rules.js";
+import { clubCards, fits, legality, payroll, personOf, realPool, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, yearLong, yearTag } from "../game/rules.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayingTime } from "../ui/PlayingTime.js";
 import { ClubSeats, seats } from "../ui/ClubSeats.js";
@@ -99,15 +99,15 @@ export function Draft() {
   // Manager mode (D-161): a real club picks only from its own players that season.
   const real = club.real;
   const only = useMemo(() => {
-    const mine = real ? (c: Card) => c.year === real.year && c.stints.some(([t]) => t === real.id) : null;
+    const mine = real ? realPool(save, real) : null;
     if (!selSlot && !mine) return undefined;
     return {
       test: (c: Card) => (!mine || mine(c)) && (!selSlot || fits(c, selSlot)),
       positions: !selSlot || selSlot.pos === "BN" ? undefined : [selSlot.pos],
       role: selSlot?.pos === "BN" ? "hitter" as const : undefined,
-      note: <>{real && <span className="tag">The {real.year} {club.name}'s players</span>}{selSlot && <><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></>}</>,
+      note: <>{real && <span className="tag">{dynasty && (save.seasonNo ?? 1) > 1 ? `The ${real.year} ${real.lg}'s free agents and prospects` : `The ${real.year} ${club.name}'s players`}</span>}{selSlot && <><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></>}</>,
     };
-  }, [selSlot, real?.year, real?.id, club.name]);
+  }, [selSlot, real?.year, real?.id, club.name, dynasty, save.seasonNo, save.settings]);
   const room = real ? Infinity : Math.max(s.economy.minSalary, left + (selSlot && club.slots[selSlot.id] ? pool.byId.get(club.slots[selSlot.id]!)?.salary ?? 0 : 0));
 
 
