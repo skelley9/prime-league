@@ -218,6 +218,29 @@ his card says "season 3, age 30" and shows his grades at every scouting level,
 and a grown real player's stat line is labeled as the real season he grew
 from.
 
+## Real-league dynasties (D-165)
+
+The Dynasty mode asks what kind of dynasty to play:
+
+| Kind | `real.mode` | Season 1 |
+|---|---|---|
+| Custom league | off | A Sim League of your clubs and CPU clubs. |
+| Run a real club | manage | A real league-season; you run one real club with its real roster. |
+| Your club, real league | join | A real league-season; your drafted club takes one club's place. |
+
+From season 2 a real league goes on as its own history:
+
+- A club's real record was that one season's, so it is dropped: there is no
+  "Real" column and no record to beat.
+- A real club signs free agents from its league that season (anyone who
+  played in it and is on no roster) and the league's undrafted prospects,
+  never from another era. A person's created club still drafts from any
+  season, under the cap.
+- A club run by a person waits for its person in the rookie draft.
+
+In every dynasty a retired player is gone for good (`dyn.gone`): no season of
+his can be signed again.
+
 ## Open items
 
 - The hitter spread, above.
@@ -226,6 +249,5 @@ from.
   starter, 70 for a reliever.
 - Prospects have no real stat line, so the app shows their grades at every
   scouting level (D-163).
-- Real-league dynasties, a created club in a real league over many seasons,
-  and a fully generated league.
+- A fully generated league.
 - A news and media feed for the offseason and the season.

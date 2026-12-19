@@ -25,6 +25,8 @@ export interface DynastyState {
   comps?: Record<string, string>;
   /** Who retired this offseason (names), for the news and the record. */
   retired?: string[];
+  /** Every person who has retired in this league (D-165): never signed or drafted again. */
+  gone?: string[];
 }
 
 export const SAVE_VERSION = 6;

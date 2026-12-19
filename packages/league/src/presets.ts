@@ -29,7 +29,7 @@ export const GAME_MODES: { id: GameMode; name: string; tagline: string; pitch: s
   { id: "cpu", name: "Sim vs CPU", tagline: "The same league, every rival a CPU club.", pitch: "Standard rules, no waiting on anyone: the CPU clubs build in seconds, and you sim a day, a week or the whole season whenever you like.", preset: "solo" },
   { id: "real", name: "Real Season", tagline: "Drop your club into a real season.", pitch: "Pick a real league-season, 1927 American League or 1986 National, and your drafted club takes one team's place against the real clubs with their real rosters, in that year's game.", preset: "realseason", badge: "New" },
   { id: "manager", name: "Manager", tagline: "Take over a real team. Beat history.", pitch: "Run a real club from a real season with its real roster: your lineups, your rotation, your bullpen. Finish ahead of its real record?", preset: "manager", badge: "New" },
-  { id: "dynasty", name: "Dynasty", tagline: "A league that lasts for years.", pitch: "Your club, season after season: players grow and age, stars retire, and a rookie draft brings made-up prospects into your reserve. A soft cap and a history that builds. In beta; real-league and fully created dynasties are on the way.", preset: "dynasty", badge: "Beta" },
+  { id: "dynasty", name: "Dynasty", tagline: "A league that lasts for years.", pitch: "Your club, season after season: players grow and age, stars retire, and a rookie draft brings made-up prospects into your reserve. Play a league of your own, take over a real club, or drop your club into a real league-season, and keep going. In beta.", preset: "dynasty", badge: "Beta" },
 ];
 
 export const PRESETS: Preset[] = [
