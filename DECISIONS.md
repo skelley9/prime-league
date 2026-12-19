@@ -182,3 +182,25 @@ would make us revisit it.
   - **A live look** (logo, home, road, alternate) stays in view while colors, logo and uniforms change: a strip under the header on a phone, a panel beside the controls on a wide screen.
   - **The ballpark step holds the park builder itself**: the editor was lifted out of the Parks page into one component both use, so a club's park is built in place, in its town's air; saving the club saves the park to the person's library.
   Nothing here changes a game except the park and its town, as before. Checked: typecheck and tests; a browser pass of every step on a phone and a desktop (no errors, no sideways scroll); the all-modes browser audit (seven game modes created and played 30 days) with no errors.
+
+## D-174: 0-100 ratings in every player list, on by default outside Standard (2026-12-19)
+
+- **Why.** The 0-100 ratings (D-147) lived on the Players page and the card
+  tab; the screens where a person actually manages a club (draft slots, the
+  club page, the Manager's office, trades) showed none, so turning them on
+  barely changed the game. The owner asked for them to be incorporated better.
+- **What.** One chip component, `apps/web/src/ui/Ratings.tsx`: the overall and
+  the key skills (hitters: contact, power, eye, speed, glove; pitchers: stuff,
+  control, home-run avoidance, stamina), colored on the 20-80 grade scale. It
+  shows in the draft room's roster slots, the club page (a Ratings column),
+  the player-season page, and as the overall alone in the Manager's office
+  (lineup, bench, rotation, bullpen) and trade rows. A dynasty player is rated
+  from his card with in-season development applied (D-172), so ratings move
+  during the season.
+- **Defaults.** `draft.ratings` is now on in the Dynasty, Sim vs CPU, Real
+  Season and Manager presets: those modes are about running a club, and
+  made-up dynasty players have no real line to read. Standard stays off
+  (D-100). Display only: the sim plays the same rates either way.
+- **Checked.** Typecheck and tests; a browser pass of a Sim vs CPU league
+  (draft slots and club page at 390px and 1280px, no errors).
+

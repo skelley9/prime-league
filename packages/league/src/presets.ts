@@ -83,6 +83,8 @@ export const PRESETS: Preset[] = [
       economy: { capType: "soft", luxuryTax: 1.5, apron: 0.15, floor: 0.6, deadMoney: "prorated", rollover: 0.5 },
       pool: { duplicates: "perLeague" },
       roster: { reserve: 8 },
+      // Ratings on (D-174): made-up players have no real line to read, and a player growing mid-season shows in his ratings.
+      draft: { ratings: true },
     },
   },
   {
@@ -152,6 +154,7 @@ export const PRESETS: Preset[] = [
       basics: { humanSeats: 1, visibility: "private", cpuDifficulty: "pro" },
       season: { advance: "manual", simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },
       social: { chat: false },
+      draft: { ratings: true },
     },
   },
   {
@@ -168,6 +171,7 @@ export const PRESETS: Preset[] = [
       season: { advance: "manual", simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },
       moves: { trades: false, waivers: false, freeAgency: false },
       social: { chat: false },
+      draft: { ratings: true },
     },
   },
   {
@@ -184,6 +188,7 @@ export const PRESETS: Preset[] = [
       season: { advance: "manual", simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },
       moves: { trades: false, waivers: false, freeAgency: false },
       social: { chat: false },
+      draft: { ratings: true },
     },
   },
 ];

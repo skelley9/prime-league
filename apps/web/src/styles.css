@@ -902,3 +902,10 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .studio-bar .muted { flex: 1 1 auto; text-align: center; }
 @media (max-width: 520px) { .studio-bar .muted { display: none; } .studio-bar .btn { min-height: 44px; padding-inline: 10px; } }
 .clubcard { max-width: 720px; }
+
+/* 0-100 rating chips (D-174) */
+.rates { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
+.rate { display: inline-flex; align-items: baseline; gap: 3px; min-width: 30px; padding: 1px 5px; border: 1.5px solid var(--ink); font: 700 13px/1.25 var(--mono, monospace); color: #1B1D1A; white-space: nowrap; }
+.rate small { font: 400 9px var(--pixel, monospace); text-transform: uppercase; letter-spacing: .02em; }
+.rate.big { font-size: 18px; padding: 2px 8px; }
+.slots .who .rates { display: flex; margin-top: 3px; }
