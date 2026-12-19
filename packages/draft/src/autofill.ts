@@ -113,6 +113,11 @@ export interface AutoFillRequest {
   seed?: string | number;
   /** Restrict candidates (a team-season, an era, a league...). Slots the filter cannot fill go outside it, with a note. */
   filters?: Filters;
+  /**
+   * Cards from outside the filter are replacements: the cheapest available, and
+   * never upgraded (a real club's spots its own players can't fill, D-161).
+   */
+  replacementOutside?: boolean;
 }
 
 export interface Pick {
@@ -519,7 +524,12 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
       const l = listFor(s);
     let got = choose(s, l.inFilter, l.winIn, l.idxIn, primary, lam, maxAfford);
     let outside = false;
-    if (!got && l.all.length) { got = choose(s, l.all, l.winAll, l.idxAll, req.pool.cards, lam, maxAfford); outside = !!got; }
+    if (!got && l.all.length) {
+      let afford = maxAfford;
+      if (req.replacementOutside) { const c = l.all.find((x) => !usedPersons.has(x.person)); afford = Math.min(maxAfford, c ? c.salary : -1); }
+      got = choose(s, l.all, l.winAll, l.idxAll, req.pool.cards, lam, afford);
+      outside = !!got;
+    }
     remaining = remaining.filter((x) => x !== s);
     if (!got) { empty.push(s); notes.push(`No affordable, available player for ${s.label}.`); continue; }
     usedPersons.add(got.card.person);
@@ -540,7 +550,7 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
       let best: { i: number; card: Card; wins: number; score: number; gain: number } | null = null;
       for (let i = 0; i < result.length; i++) {
         const p = result[i]!;
-        if (p.locked || !groups.includes(p.slot.group)) continue;
+        if (p.locked || !groups.includes(p.slot.group) || (req.replacementOutside && p.outsideFilter)) continue;
         const m = imp.get(p.slot.id)!;
         const cur = m * (p.wins + lean(p.card, p.slot.group).wins);
         const was = work(p.card);
@@ -589,7 +599,7 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
     let best: { i: number; card: Card; wins: number; gain: number } | null = null;
     for (let i = 0; i < result.length; i++) {
       const p = result[i]!;
-      if (p.locked) continue;
+      if (p.locked || (req.replacementOutside && p.outsideFilter)) continue;
       const m = imp.get(p.slot.id)!;
       const cur = m * (p.wins + lean(p.card, p.slot.group).wins);
       const l = listFor(p.slot);

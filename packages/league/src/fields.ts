@@ -279,6 +279,18 @@ export const FIELDS: Field[] = [
   { path: "moves.movesPerWeek", label: "Moves per week", help: "Signings and releases per club per sim week. 0 = unlimited.", kind: "int", min: 0, max: 50, more: true },
 
   // Dynasty
+  // A real league (D-161) is picked on its own card in the new-league wizard (year, league, club); no section lists these.
+  {
+    path: "real.mode", label: "Real league", help: "Off: every club is drafted. Join: your drafted club takes one real club's place in a real league-season. Manage: you run one of the real clubs with its real roster.", kind: "choice",
+    choices: [
+      { value: "off", label: "Off", help: "The usual league: every club is drafted." },
+      { value: "join", label: "Join a real season", help: "Real clubs with real rosters; yours is drafted under the cap." },
+      { value: "manage", label: "Manage a real club", help: "You run one real club with the players it really had." },
+    ],
+  },
+  { path: "real.year", label: "Real season", help: "The year of the real league-season the clubs come from.", kind: "int", min: 1871, max: 2025 },
+  { path: "real.lg", label: "Real league", help: "Which league that year, as the record book codes it (AL, NL, NNL...).", kind: "text" },
+  { path: "real.team", label: "Real club", help: "The club you replace or run, by its record-book id; blank picks the last-place club (join) or the champion (manage).", kind: "text" },
   bool("dynasty.on", "Dynasty league", "The league continues: keep some players, draft the rest again."),
   { path: "dynasty.keepers", label: "Keepers", help: "Players each club may keep into next season.", kind: "int", min: 0, max: 40, more: true },
   { path: "dynasty.keeperRaise", label: "Keeper raise", help: "A kept player's salary rises by this share each season.", kind: "share", min: 0, max: 1, step: 0.05, more: true },

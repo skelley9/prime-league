@@ -115,6 +115,32 @@ all-time line (seasons, W-L, titles, best records, playoff trips), the
 league's single-season records (top five in each stat, with the season) and
 club records, and every past season's table, awards and leaders.
 
+## Game modes and real leagues (D-161)
+
+The first wizard screen is a menu of game modes; each one is a preset, so
+every setting stays editable on the review step.
+
+| Mode | Preset | What it is |
+|---|---|---|
+| Sim League | `standard` | The main game: friends (and CPU clubs in empty seats), the cap, any season. Other formats (Peak, Quick Play, Dead Ball, Golden Age, Hall of Fame, Seven-Game Series) sit under it as beta. |
+| Sim vs CPU | `solo` | Standard with every rival a CPU club; manual pace. |
+| Real Season | `realseason` | `real.mode` "join": one real league-season's clubs with their real rosters; your drafted club (under the cap) takes one club's place, by default last place. |
+| Manager | `manager` | `real.mode` "manage": you run one real club with the players it really had (default: the champion), against the others' real rosters; the season page shows your record against the real one. |
+| Dynasty | `dynasty` | Beta; real-league, custom and fully created dynasties are next. |
+
+A real league is sized to the season (`game/real.ts` `applyReal`): its clubs,
+the median club's games (rounded even), that year's environment, the DH as it
+was (AL from 1973, NL from 2022), and a playoff in the era's shape within one
+league (none before 1969: the best record takes the pennant). Every card of
+that league-season is in the pool whatever its sample. A real club fills only
+from its own players that season (a traded player stays with the club he
+played most games for), in a roster split that fits who it carried; spots it
+can't fill go to minimum-salary replacements that are never upgraded
+(`autoFill` `replacementOutside`). A real club has no cap and no playing-time
+minimums. In Manager mode the draft room shows only your club's players.
+Trades, waivers and free agency start off in both modes. The standings show
+each real club's real record and this season's pace against it.
+
 ## Inviting and joining
 
 - **One link and one code** for the whole league, such as `SLIDER-4821`.

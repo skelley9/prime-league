@@ -201,6 +201,20 @@ export interface LeagueSettings {
     /** A person who runs two clubs may trade between them (needs basics.multiClub, D-112). */
     selfTrades: boolean;
   };
+  /**
+   * A real league (D-161): the clubs are one real league-season's teams with
+   * their real rosters. "join": your drafted club takes the place of one of
+   * them; "manage": you run one of them. "off": the usual league of drafted clubs.
+   * Missing in leagues made before it (read it as off).
+   */
+  real: {
+    mode: "off" | "join" | "manage";
+    year: number;
+    /** League code as the record book has it (AL, NL, NNL...). */
+    lg: string;
+    /** Team id: the club you replace (join) or run (manage). "" = the last-place club (join) or the champion (manage). */
+    team: string;
+  };
   /** Seasons after the first. */
   dynasty: {
     on: boolean;
@@ -247,6 +261,7 @@ export const DEFAULTS: LeagueSettings = {
   rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true, calibrate: true },
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
+  real: { mode: "off", year: 1927, lg: "AL", team: "" },
   dynasty: { on: false, keepers: 5, keeperRaise: 0.1, agingCards: false },
   social: { chat: true, newspaper: true, awards: true, hallOfFame: true, publicBoxScores: true },
   activity: { autopilotAfterDays: 3, replaceInactive: true },

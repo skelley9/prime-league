@@ -18,7 +18,19 @@ export interface Preset {
   over: DeepPartial<LeagueSettings>;
   /** Not the main game yet (D-148): offered, marked Beta, and greyed in the wizard. Standard is the focus. */
   beta?: boolean;
+  /** Which game mode's menu card it sits under (D-161). Unset: a Sim League format. */
+  mode?: GameMode;
 }
+
+/** The game modes on the new-league menu (D-161). */
+export type GameMode = "league" | "cpu" | "real" | "manager" | "dynasty";
+export const GAME_MODES: { id: GameMode; name: string; tagline: string; pitch: string; preset: string; badge?: string }[] = [
+  { id: "league", name: "Sim League", tagline: "Draft against friends. The main game.", pitch: "Build a club from any real season since 1871 under a salary cap, invite friends (empty seats go to CPU clubs), and play a full season and a playoff. Every setting is yours to change.", preset: "standard" },
+  { id: "cpu", name: "Sim vs CPU", tagline: "The same league, every rival a CPU club.", pitch: "Standard rules, no waiting on anyone: the CPU clubs build in seconds, and you sim a day, a week or the whole season whenever you like.", preset: "solo" },
+  { id: "real", name: "Real Season", tagline: "Drop your club into a real season.", pitch: "Pick a real league-season, 1927 American League or 1986 National, and your drafted club takes one team's place against the real clubs with their real rosters, in that year's game.", preset: "realseason", badge: "New" },
+  { id: "manager", name: "Manager", tagline: "Take over a real team. Beat history.", pitch: "Run a real club from a real season with its real roster: your lineups, your rotation, your bullpen. Finish ahead of its real record?", preset: "manager", badge: "New" },
+  { id: "dynasty", name: "Dynasty", tagline: "A league that lasts for years.", pitch: "Keepers, a soft cap and a history that builds season after season. Still in beta; real-league and fully created dynasties are on the way.", preset: "dynasty", badge: "Beta" },
+];
 
 export const PRESETS: Preset[] = [
   {
@@ -61,6 +73,7 @@ export const PRESETS: Preset[] = [
   {
     id: "dynasty",
     beta: true,
+    mode: "dynasty",
     name: "Dynasty",
     tagline: "A league that lasts for years.",
     pitch: "Keep five players each spring; draft the rest again in a snake in reverse order of the standings, each player to one club. Kept players age into their next real season and kept salaries rise 10%. A soft cap: go over to keep a core together and pay luxury tax out of next year's budget, or bank half your unspent room; a player cut in season leaves the rest of his salary on the books. Awards, records and a Hall of Fame build a real history.",
@@ -131,14 +144,46 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "solo",
-    beta: true,
-    name: "Solo Season",
+    mode: "cpu",
+    name: "Sim vs CPU",
     tagline: "You against 11 CPU clubs. No waiting on anyone.",
-    pitch: "Build your club at your own pace while the CPU clubs draft in an instant, then sim a day, a week or the whole season whenever you press play.",
+    pitch: "The Standard league with every rival a CPU club: build your club at your own pace while the CPU clubs draft in an instant, then sim a day, a week or the whole season whenever you press play.",
     length: "As fast as you like",
     over: {
       basics: { humanSeats: 1, visibility: "private", cpuDifficulty: "pro" },
       season: { advance: "manual", simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },
+      social: { chat: false },
+    },
+  },
+  {
+    id: "realseason",
+    beta: true,
+    mode: "real",
+    name: "Real Season",
+    tagline: "Your club in a real league-season.",
+    pitch: "The real clubs of one league-season, with their real rosters, in that year's game. Your club, drafted under the cap from any season, takes one of their places. The schedule is that season's length, and the pennant goes the way it did then.",
+    length: "As fast as you like",
+    over: {
+      real: { mode: "join" },
+      basics: { humanSeats: 1, visibility: "private", cpuDifficulty: "pro", divisions: 0 },
+      season: { advance: "manual", simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },
+      moves: { trades: false, waivers: false, freeAgency: false },
+      social: { chat: false },
+    },
+  },
+  {
+    id: "manager",
+    beta: true,
+    mode: "manager",
+    name: "Manager",
+    tagline: "Run a real club. Beat its real record.",
+    pitch: "Take over one real club from one real season, with the players it really had. You choose who makes the 26, the lineups, the rotation and the bullpen; the rest of the league plays its real rosters. At the end, your record against the real one.",
+    length: "As fast as you like",
+    over: {
+      real: { mode: "manage" },
+      basics: { humanSeats: 1, visibility: "private", cpuDifficulty: "pro", divisions: 0 },
+      season: { advance: "manual", simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },
+      moves: { trades: false, waivers: false, freeAgency: false },
       social: { chat: false },
     },
   },
