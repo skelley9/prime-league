@@ -8,7 +8,8 @@
  * same headline.
  */
 import { Rng } from "@prime/engine";
-import { PENNANTS, type ClubSave, type Persona, type Place, type Scene, type Uniform } from "./model.js";
+import { table } from "@prime/season";
+import { PENNANTS, type ClubSave, type LeagueSave, type Persona, type Place, type Scene, type Uniform } from "./model.js";
 
 export interface PersonaDef {
   id: Persona;
@@ -67,10 +68,10 @@ const moodOf = (s: PressSituation): Mood => {
 // {C} club name, {N} nickname, {T} town, {R} record.
 const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   none: {
-    pre: ["{C} open camp with questions and a new roster", "Fresh paint, fresh faces: {C} ready for the opener"],
-    hot: ["{C} keep rolling at {R}", "Nobody can cool off {C}"],
-    mid: ["{C} hover around .500 at {R}", "Up and down, {C} still in it"],
-    cold: ["{C} sink to {R}", "Long faces in the {C} clubhouse"],
+    pre: ["{C} open camp with questions and a new roster", "Fresh paint, fresh faces: {C} ready for the opener", "{T} waits to meet the new {N}", "Spring hope in {T} as {C} report", "Who starts for {C}? Camp will tell"],
+    hot: ["{C} keep rolling at {R}", "Nobody can cool off the {C}", "{T} is buzzing: {C} at {R}", "The {N} make it look easy", "Hot ticket in {T}: {C} win again"],
+    mid: ["{C} in the pack at {R}", "Up and down, {C} still in it", "{C} at {R}: a club still finding itself", "Good week, bad week for the {N}", "{T} waits for the {N} to get going"],
+    cold: ["{C} sink to {R}", "Long faces in the {C} clubhouse", "Rough summer in {T}: {C} at {R}", "The {N} can't buy a win", "Changes coming for {C}?"],
     champ: ["{C} are champions"],
   },
   upstart: {
@@ -139,16 +140,53 @@ const FANS: Record<Mood, string> = {
   champ: "The whole town is in the streets.",
 };
 
-/** A headline for a club, chosen deterministically for the day. */
-export function headline(club: ClubSave, s: PressSituation, seed: string): { head: string; fans: string; mood: Mood } {
+/** A club's town: its home, or its name less the nickname ("Salt Flats" for the Salt Flats Speedsters). */
+export function townOf(club: Pick<ClubSave, "name" | "home">): string {
+  if (club.home?.name) return club.home.name;
+  const words = club.name.trim().split(/\s+/);
+  return words.length > 1 ? words.slice(0, -1).join(" ") : club.name;
+}
+
+/**
+ * A headline for a club, chosen deterministically for the day. Pass `used` to
+ * keep one edition from running the same line for two clubs while others are
+ * left (it records the line picked).
+ */
+export function headline(club: ClubSave, s: PressSituation, seed: string, used?: Set<string>): { head: string; fans: string; mood: Mood } {
   const mood = moodOf(s);
   const lines = LINES[club.identity?.persona ?? "none"][mood];
-  const pick = lines[Math.floor(new Rng(`press|${club.id}|${seed}|${mood}`).next() * lines.length)]!;
+  const at = Math.floor(new Rng(`press|${club.id}|${seed}|${mood}`).next() * lines.length);
+  let pick = lines[at]!;
+  if (used) {
+    pick = lines.map((_, k) => lines[(at + k) % lines.length]!).find((x) => !used.has(x)) ?? pick;
+    used.add(pick);
+  }
   const nick = club.identity?.nickname?.trim() || club.name.split(/\s+/).slice(-1)[0]!;
-  const town = club.home?.name ?? club.name.split(/\s+/)[0]!;
+  const town = townOf(club);
   const head = pick.replace(/\{C\}/g, club.name).replace(/\{N\}/g, nick).replace(/\{T\}/g, town).replace(/\{R\}/g, `${s.w}-${s.l}`);
   const p = personaOf(club.identity?.persona);
   return { head, fans: p ? `${p.crowd}. ${FANS[mood]}` : FANS[mood], mood };
+}
+
+/** Where a club stands today, for its paper. */
+export function situation(save: LeagueSave, club: ClubSave): PressSituation {
+  const reg = save.season;
+  const rows = reg ? table(reg) : [];
+  const i = rows.findIndex((r) => r.club === club.id);
+  const r = rows[i];
+  const champ = save.post?.champion !== undefined && save.clubs[save.post.champion]?.id === club.id;
+  return {
+    w: r?.w ?? 0, l: r?.l ?? 0, gb: r?.gb ?? 0, place: i + 1, clubs: rows.length || save.clubs.length,
+    phase: save.phase === "build" || !reg ? "pre" : save.phase === "done" ? "done" : "season",
+    champion: champ && save.phase === "done",
+  };
+}
+
+/** The club's local paper, named for its town and persona: "The Dayton Herald". */
+export function paperName(club: Pick<ClubSave, "name" | "home" | "identity">): string {
+  const town = townOf(club);
+  const id = club.identity?.persona;
+  return `The ${town} ${id === "glamour" ? "Star" : id === "bluecollar" ? "Ledger" : id === "cursed" ? "Courant" : "Herald"}`;
 }
 
 // --- uniforms ----------------------------------------------------------------

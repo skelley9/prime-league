@@ -315,7 +315,7 @@ export const FIELDS: Field[] = [
 
   // League life
   bool("social.chat", "League chat", "A message board and draft-room chat."),
-  bool("social.newspaper", "The newspaper", "Game stories and weekly columns written from the play-by-play."),
+  bool("social.newspaper", "The newspaper", "A News page: the pennant race, streaks, award races, leaders, trades and signings, the offseason, and every club's local paper, written from this league's games. Off hides it. Never changes a game."),
   bool("social.awards", "Awards", "MVP, Ace of the Year, Gold Gloves, Skipper and Executive of the Year."),
   bool("social.hallOfFame", "Hall of Fame", "Great league careers go in when a season ends: players by WAR and awards with one club, managers by titles.", true),
   bool("social.publicBoxScores", "Public box scores", "Anyone with the link can read box scores and standings.", true),

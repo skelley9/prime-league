@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-163 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-164 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -173,7 +173,11 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   The custom-league flow is built (D-163): rosters carry over (or keepers),
   players grow a year each offseason, veterans retire, a rookie draft of
   generated prospects into an 8-man reserve, call-ups. Real-league and fully
-  created dynasties and a news feed come next.
+  created dynasties come next.
+- **The league paper (D-164).** A News page in every league (`social.newspaper`):
+  an edition rebuilt from the save (the race, streaks, award races, leaders,
+  players beating their card, moves, the dynasty offseason, every club's local
+  paper, the wire), with a "My club" filter (`apps/web/src/game/media.ts`).
 - **Not built yet:** a true server job for scheduled sims (nothing plays while
   nobody has the league open; D-118 says what it needs), giving a club back
   to the CPU on screen, real-league and fully created dynasties. Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).

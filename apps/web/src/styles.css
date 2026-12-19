@@ -843,3 +843,20 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .dyn-grades span{display:grid;justify-items:center;min-width:44px;padding:2px 4px;background:var(--board);color:var(--amber);border:2px solid var(--ink);font:28px/1 var(--vt)}
 .dyn-grades small{font:10px var(--pixel);color:var(--chalk);text-transform:uppercase}
 .dyn-grades .pot{box-shadow:2px 2px 0 var(--shadow)}
+/* The league paper (D-164): newsprint, a serif masthead, hard rules between sections. */
+.paper{max-width:900px;margin:0 auto;border:2px solid var(--ink);background:light-dark(#f7f1e1,#20272a);padding:14px 16px 20px;box-shadow:4px 4px 0 var(--shadow)}
+.paper-head{text-align:center;border-bottom:4px double var(--ink);margin-bottom:10px}
+.paper-head h1{font:700 clamp(28px,7vw,48px)/1 Georgia,"Times New Roman",serif;letter-spacing:.01em;margin:4px 0 8px;text-transform:none}
+.paper-date{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--ink);padding:4px 0;font:600 12px var(--read);text-transform:uppercase;letter-spacing:.06em}
+.paper-front{border-bottom:2px solid var(--ink);padding:10px 0 12px;margin-top:10px}
+.paper-front h2{font:900 clamp(30px,8vw,56px)/.95 var(--display);text-transform:uppercase;margin:0 0 8px}
+.paper-front p{font:400 18px/1.4 Georgia,"Times New Roman",serif;margin:0}
+.paper-sec{border-bottom:1px solid var(--ink);padding:10px 0}
+.paper-sec h3{font:12px var(--pixel);text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px}
+.paper-cols{display:grid;gap:12px}
+@media (min-width:640px){.paper-cols{grid-template-columns:repeat(2,1fr)}.paper-sec.local .paper-cols{grid-template-columns:repeat(3,1fr)}}
+.story h4{display:flex;gap:6px;align-items:flex-start;font:800 20px/1.1 var(--display);text-transform:uppercase;margin:0 0 4px}
+.story p{font:15px/1.4 Georgia,"Times New Roman",serif;margin:0}
+.story .byline{display:block;font:italic 13px Georgia,"Times New Roman",serif;color:var(--ink3)}
+.story.me{border-left:4px solid var(--amber);padding-left:8px}
+.paper-sec.local .story h4{font-size:17px}
