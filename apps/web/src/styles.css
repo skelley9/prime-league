@@ -1011,3 +1011,8 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 @media(max-width:420px){.capbar .s.tally{font-size:16px;white-space:nowrap;overflow:hidden}}
 .pcard dl.pc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:0}
 .pcard dl.pc-meta{display:flex;gap:6px 22px}
+
+/* D-178 leaders tools */
+.lb-tools{gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0}
+.lb-tools .seg{display:inline-flex;grid-template-columns:none}
+.lb-tools .seg button{padding-left:12px;padding-right:12px}

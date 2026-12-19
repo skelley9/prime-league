@@ -33,6 +33,13 @@ column registry in [apps/web/src/game/columns.ts](../apps/web/src/game/columns.t
 - **Every card in one scrolling table.** Only the rows on screen are drawn, so
   the full 117,786-card pool scrolls smoothly on a phone. The name column and
   the header stay put.
+- **Key stats first (D-178).** The browser opens on a short view, Hitting:
+  key stats (year, club, position, price, PA, OPS+, AVG, OBP, SLG, HR, SB, BB,
+  SO, sorted by OPS+) or Pitching: key stats (price, IP, ERA+, ERA, W, L, SV,
+  SO, BB, WHIP, sorted by ERA+), so a phone shows the price and the line that
+  matter without scrolling sideways. Picking Pitchers, a pitching spot or a
+  pitcher's open slot switches to the pitching view. The full lines are one
+  tap away ("Full line").
 - **Column views:** Batting (every counting stat, the slash line, OPS+, TB,
   GDP, HBP, SH, SF, IBB), Batting+ (ISO, BABIP, K%, BB%, HR%, BB/K, AB/HR,
   XBH, SB%, and the card translated into this league's era: OBP, SLG, HR, BB
