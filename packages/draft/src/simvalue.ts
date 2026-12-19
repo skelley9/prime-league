@@ -34,6 +34,13 @@ import type { Card, Pos } from "./types.js";
 
 /** Linear weights, runs relative to an average PA (modern scale), K BB HBP 1B 2B 3B HR OUT. */
 const LW_MODERN = [-0.29, 0.32, 0.35, 0.47, 0.77, 1.04, 1.4, -0.27];
+/**
+ * What a steal attempt is worth in the engine (D-170, engine/bench/steal-value.ts):
+ * runs a stolen base gains and a caught stealing costs, and the attempts the
+ * engine makes per (times on first x sbAtt). Priced at 0.2 / 0.42 before, a
+ * base stealer was paid three times what he earned: the Speed style trailed.
+ */
+const STEAL = { attempts: 0.94, gain: 0.135, cost: 0.43 };
 const POS_RUNS: Record<string, number> = { C: 12.5, SS: 7.5, "2B": 2.5, "3B": 2.5, CF: 2.5, LF: -7.5, RF: -7.5, "1B": -12.5, DH: -17.5 };
 const REG_PA = 650;
 const ROTATION = 5;
@@ -199,7 +206,7 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
       ? lineupRuns(p, paProbabilities(avgBat(ctx), avgPit(ctx), ctx, MODS, cfg), env.lineup, env.k) * env.batScale
       : runsAbove(p, L, scale) * REG_PA;
     const timesOnFirst = REG_PA * (p[1]! + p[2]! + p[3]!);
-    const steals = timesOnFirst * (c.bat.sbAtt ?? 0) * (0.2 * c.bat.sbSucc - 0.42 * (1 - c.bat.sbSucc)) * scale;
+    const steals = timesOnFirst * (c.bat.sbAtt ?? 0) * STEAL.attempts * (STEAL.gain * c.bat.sbSucc - STEAL.cost * (1 - c.bat.sbSucc)) * scale;
     // Measured in the engine (D-101, engine/bench/speed-value.ts): 1.9-2.2 runs per unit of speed per 650 PA.
     const running = 2.0 * (c.bat.speed ?? 0) * scale;
     const pos = Object.entries(positionShare(c)).reduce((s, [k, v]) => s + (POS_RUNS[k] ?? 0) * v, 0) * scale;

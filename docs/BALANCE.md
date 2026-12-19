@@ -191,3 +191,13 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   The same with calibration off (-0.18 / -0.23 / +0.41 by raw K) and with
   defense off. Still open; next candidate is how a contact pitcher's card,
   which carries his real fielders, plays behind a drafted defense.
+- **Steals, priced as the engine pays them (D-170).** `engine/bench/steal-value.ts`
+  fits the engine's run value per steal attempt: +0.135 runs a stolen base,
+  -0.430 a caught stealing (break-even 76%), at 0.94 of the attempts sim value
+  counts. Sim value had 0.2 and 0.42 (break-even 68%) and now uses the
+  engine's numbers. Running (extra bases) already matched: 1.8 to 2.0 runs per
+  unit of speed per 650 PA against 2.0 priced (`speed-value.ts`). At 12 seeds
+  style RMS went 4.5 to 4.2, but Speed did not move (74.0 to 72.8, noise), and
+  at club level a faster lineup still wins fewer games for its money (-4 wins
+  per SD of lineup speed in a regression that holds the lineup's outcomes,
+  glove and priced wins). Still open.
