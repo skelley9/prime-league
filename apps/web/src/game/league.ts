@@ -15,6 +15,8 @@ import { clubCards, defaultShape, environment, legality, personOf, rosterRules, 
 import { books } from "./money.js";
 import type { GameData } from "../data/load.js";
 import { fillOpenSpots, settle } from "./moves.js";
+import { growInSeason } from "./dynasty.js";
+import { formCard } from "./form.js";
 import { applyReal, findLeague, leagueName, mainClubs, realFilter, realMode, realTargets } from "./real.js";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -374,7 +376,8 @@ function depthOf(club: ClubSave, s: LeagueSettings): Partial<DepthChart> {
 /** The clubs as the season package plays them: each club's own copy of its cards, its depth chart, park and tactics. */
 export function seasonClubs(save: LeagueSave, pool: Pool, data: GameData): SeasonClub[] {
   return save.clubs.map((c) => {
-    const cards = Object.values(c.slots).map((id) => pool.byId.get(id)).filter((x): x is Card => !!x);
+    // A dynasty player plays as he is today (D-172): his priced card moved by his development so far this season.
+    const cards = Object.values(c.slots).map((id) => pool.byId.get(id)).filter((x): x is Card => !!x).map((x) => formCard(save, x));
     return {
       id: c.id, name: c.name, roster: scope(c.id, cards), depth: depthOf(c, save.settings), orderStyle: c.orderStyle,
       manager: { ...c.tactics }, plan: scopePlan(c), park: enginePark(c.park, save.settings, data.parks),
@@ -493,7 +496,7 @@ export function simulate(save: LeagueSave, pool: Pool, data: GameData, days: num
   let cur = save;
   // A game day at a time: moves made in the log (trades, signings, waiver claims, D-114) settle before each day's games.
   for (let d = 0; d < days && cur.season && !isComplete(cur.season); d++) {
-    cur = fillOpenSpots(settle(cur, pool), pool, data.teams);
+    cur = growInSeason(fillOpenSpots(settle(cur, pool), pool, data.teams), pool, data);
     const st: SeasonState = structuredClone(cur.season!);
     const clubs = seasonClubs(cur, pool, data);
     const news: NewsItem[] = [];
@@ -515,7 +518,8 @@ export function simulate(save: LeagueSave, pool: Pool, data: GameData, days: num
   }
   let next: LeagueSave = cur;
   const st = cur.season!;
-  if (isComplete(st)) next = startPostseason(next, pool, data);
+  // The last checkpoint of in-season development (D-172) falls on the last day: the playoffs are played as players finished.
+  if (isComplete(st)) next = startPostseason(growInSeason(next, pool, data), pool, data);
   return { save: touch(next), games };
 }
 

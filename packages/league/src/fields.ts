@@ -301,6 +301,7 @@ export const FIELDS: Field[] = [
   },
   { path: "dynasty.keepers", label: "Keepers", help: "With keepers only: how many players each club keeps into next season.", kind: "int", min: 1, max: 40, more: true },
   bool("dynasty.agingCards", "Players develop", "Each offseason every player grows or ages a year: half by his real career's next season (while it lasts), half by history's average at his age, with a little luck. Off: cards stay as they are."),
+  bool("dynasty.inSeason", "Develop during the season", "With players developing: half of each player's year shows during the season, in four steps (about every six weeks), so a rookie can break out by August and a veteran can fade down the stretch; the winter finishes the change. Salaries stay as signed until the offseason. Off: all of it happens in the offseason."),
   { path: "dynasty.rookieRounds", label: "Rookie draft rounds", help: "Each offseason, generated prospects are drafted worst record first, one per club a round, into the reserve. 0 = no rookie draft.", kind: "int", min: 0, max: 10 },
   {
     path: "dynasty.prospects", label: "Prospects", help: "What the made-up rookies are built from.", kind: "choice", more: true,

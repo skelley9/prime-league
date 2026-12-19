@@ -3,6 +3,7 @@
  * between this browser, a copied save code and, later, the league server
  * without change. Cards are stored by id and looked up in the pool.
  */
+import type { FormState } from "./form.js";
 import type { LeagueSettings } from "@prime/league";
 import type { ParkSpec } from "@prime/parks";
 import type { OrderStyle } from "@prime/draft";
@@ -27,6 +28,8 @@ export interface DynastyState {
   retired?: string[];
   /** Every person who has retired in this league (D-165): never signed or drafted again. */
   gone?: string[];
+  /** In-season development (D-172): this season's change for each player, and how much of it shows. */
+  form?: FormState;
 }
 
 export const SAVE_VERSION = 7;

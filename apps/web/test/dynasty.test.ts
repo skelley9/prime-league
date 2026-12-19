@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { TeamIndex } from "@prime/draft";
+import { talentOf, TeamIndex } from "@prime/draft";
 import { buildDir, loadSpread } from "@prime/draft/node";
 import { fromPreset, setPath, validate, withDefaults } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
@@ -14,6 +14,7 @@ import { environment, inRookieDraft, leaguePool, personOf } from "../src/game/ru
 import { isRookie } from "../src/game/analytics.js";
 import { applyReal } from "../src/game/real.js";
 import { migrate } from "../src/game/store.js";
+import { formCard } from "../src/game/form.js";
 
 const dir = buildDir();
 
@@ -72,9 +73,26 @@ describe.skipIf(!dir)("a dynasty league across two seasons (D-163)", () => {
     save = simulate(save, pool, data, Infinity).save;
     save = simPostAll(save, pool, data).save;
     expect(save.phase).toBe("done");
+    // In-season development (D-172): every checkpoint passed, half the year's change showing, and the season played the moved cards.
+    const form = save.dyn!.form!;
+    expect(form).toMatchObject({ season: 1, step: 4, w: 0.5 });
+    const held = save.clubs.flatMap((c) => Object.values(c.slots));
+    expect(held.every((id) => form.by[id])).toBe(true);
+    expect(save.news.some((x) => /development report/.test(x.text))).toBe(true);
+    const mover = held.map((id) => pool.byId.get(id)!).find((c) => c.bat && Math.abs(form.by[c.id]!.war) > 0.2)!;
+    expect(formCard(save, mover).war).toBeCloseTo(mover.war + 0.5 * form.by[mover.id]!.war, 2);
+    expect(formCard(save, mover).salary).toBe(mover.salary);
 
     const before = new Map(save.clubs.map((c) => [c.id, Object.values(c.slots).map((id) => pool.byId.get(id)!)]));
     let next = openDynastySeason(save, pool, data);
+    expect(next.dyn!.form).toBeUndefined();
+    // The winter finishes exactly the change the season started: next season's card is the year's whole delta.
+    const raw = data.season.find((c) => c.id === mover.id)!;
+    const grown = next.dyn!.cards.find((c) => c.person === mover.person);
+    if (grown) {
+      const a = talentOf(raw.bat!), b = talentOf(grown.bat!);
+      b.forEach((x, i) => expect(x - a[i]!).toBeCloseTo(form.by[mover.id]!.bat![i]!, 2));
+    }
     expect(next.seasonNo).toBe(2);
     expect(next.history).toHaveLength(1);
     // Everyone who didn't retire is the same person a year older, with a grown card of his own.

@@ -3,7 +3,8 @@
  * of every game, his injuries, and his real card one tap away.
  */
 import { useEffect, useMemo, useState } from "react";
-import { isPitcher, type Card } from "@prime/draft";
+import { isPitcher, overallOf, type Card } from "@prime/draft";
+import { formCard, formOf } from "../game/form.js";
 import { injuryWords } from "@prime/season";
 import { useGame } from "../App.js";
 import { gameLog, type BatLog, type PitLog } from "../game/boxes.js";
@@ -51,6 +52,9 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
     const rank = <T extends { id: string; war: number }>(rows: T[]) => { const r = [...rows].sort((x, y) => y.war - x.war); const i = r.findIndex((x) => x.id === who); return i < 0 ? null : { row: r[i]!, n: i + 1, of: r.length }; };
     return { bat: rank<BatRow>(a.bat), pit: rank<PitRow>(a.pit) };
   }, [st, save, pool, who]);
+  // In-season development (D-172): how far he has moved since opening day, and where the year is taking him.
+  const form = formOf(save)?.by[card.id];
+  const now = form ? formCard(save, card) : card;
   const missing = log && played > 0 && boxes && boxes.filter((x) => x.key.includes(":r:")).length < played;
 
   return (
@@ -59,7 +63,13 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
         <div className="muted"><Hand est={card.handEst} bats={card.bats} throws={card.throws} role={pitcher ? "pit" : "bat"} both />{club ? `${club.name} · ` : ""}{card.pos} · {card.dyn ? yearLong(card) : `${card.year} ${card.team ?? ""}`}</div>
         <Seg label="View" value={tab} onChange={setTab} options={[{ value: "season", label: "This season" }, { value: "splits", label: "Splits" }, { value: "card", label: "Real card" }]} />
       </div>
-      {tab === "card" ? <PlayerCard card={card} settings={save.settings} teams={g.data!.teams} pool={pool} /> : tab === "splits" ? (
+      {form && (now.war !== card.war || form.war !== 0) && (
+        <p className="note" aria-label="Development this season">
+          <b>Developing.</b> Overall {overallOf(card.war)} on opening day, {overallOf(now.war)} now
+          {" "}({now.war >= card.war ? "+" : ""}{(now.war - card.war).toFixed(1)} WAR of value). He is {form.war > 0.05 ? "growing" : form.war < -0.05 ? "fading" : "holding steady"}: half of a year's change shows by the season's end, the rest over the winter. His salary stays as signed until then.
+        </p>
+      )}
+      {tab === "card" ? <PlayerCard card={now} settings={save.settings} teams={g.data!.teams} pool={pool} /> : tab === "splits" ? (
         (() => {
           const sp = st?.splits?.[who];
           const asPit = !!sp?.pit && (pitcher || !sp.bat?.sp.E);
