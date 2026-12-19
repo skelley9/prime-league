@@ -229,6 +229,8 @@ export interface LeagueSettings {
     keepers: number;
     /** Players grow and age each offseason (D-162): half their real arc, half history. */
     agingCards: boolean;
+    /** Part of a year's development shows during the season (D-172): young players improve by September, old ones tire. Needs agingCards. */
+    inSeason: boolean;
     /** Rounds of the rookie draft each offseason: generated prospects go to the reserve. 0 = none. */
     rookieRounds: number;
     /** Prospects built on real careers, at random, half of each, or a blend of the three kinds. */
@@ -276,7 +278,7 @@ export const DEFAULTS: LeagueSettings = {
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
   real: { mode: "off", year: 1927, lg: "AL", team: "" },
-  dynasty: { on: false, carry: "all", keepers: 5, agingCards: false, rookieRounds: 3, prospects: "blend", devRandom: 1, world: "history" },
+  dynasty: { on: false, carry: "all", keepers: 5, agingCards: false, inSeason: true, rookieRounds: 3, prospects: "blend", devRandom: 1, world: "history" },
   social: { chat: true, newspaper: true, awards: true, hallOfFame: true, publicBoxScores: true },
   activity: { autopilotAfterDays: 3, replaceInactive: true },
 };

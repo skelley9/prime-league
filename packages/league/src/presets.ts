@@ -79,7 +79,7 @@ export const PRESETS: Preset[] = [
     pitch: "Build a club the Standard way, then keep it. When a season ends every club keeps its roster, a year older: young players grow and veterans fade, half by their real careers and half by history, and each is priced again for what he is now. Stars retire. A rookie draft of made-up prospects, worst record first, stocks an eight-man reserve you call up when they're ready. A soft cap: go over to keep a core together and pay luxury tax out of next year's budget. Awards, records and a Hall of Fame build a real history.",
     length: "Seasons of about 8 weeks, forever",
     over: {
-      dynasty: { on: true, carry: "all", keepers: 5, agingCards: true, rookieRounds: 3, prospects: "blend", devRandom: 1, world: "history" },
+      dynasty: { on: true, carry: "all", keepers: 5, agingCards: true, inSeason: true, rookieRounds: 3, prospects: "blend", devRandom: 1, world: "history" },
       economy: { capType: "soft", luxuryTax: 1.5, apron: 0.15, floor: 0.6, deadMoney: "prorated", rollover: 0.5 },
       pool: { duplicates: "perLeague" },
       roster: { reserve: 8 },

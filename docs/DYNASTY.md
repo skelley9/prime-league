@@ -111,6 +111,34 @@ randomness).
 The model is within about 0.1 WAR of history at every age. It runs a little
 steep at 28-30 and a little gentle past 37.
 
+### During the season (D-172)
+
+A year's change doesn't all wait for the winter. With `dynasty.inSeason` on
+(the default whenever players develop), each player's whole change into next
+season is worked out the first time the season passes a checkpoint. It is the
+offseason's own draw, seeded by the player and the season, so the two always
+agree. Then a share of it shows during the season:
+
+- **Checkpoints** fall at a quarter, half, three quarters and the end of the
+  regular season's game days (about every six weeks of a full season).
+- **Half the change** shows by the last day, in even steps (an eighth, a
+  quarter, three eighths, a half). The winter finishes the move to exactly the
+  card he becomes.
+- **What moves:** his batting and pitching rates (the year's log-ratio change
+  per outcome, applied to his priced card), his speed and steal attempts, and
+  his value. Fielding grades move only in the offseason.
+- **What stays:** his card id, his stats so far and his salary. Contracts are
+  set for the season; the offseason prices him again.
+- **The season plays him as he is today** (`form.ts` `formCard`, applied in
+  `seasonClubs`), the playoffs included. A player who joins a club mid-season
+  is picked up at the next checkpoint.
+- **News:** each checkpoint prints a development report (the league's top
+  three risers and faders by overall, and each person's club's biggest
+  movers). The player page says how far he has moved since opening day.
+
+In a 30-game test season, the six biggest movers changed 4 to 7 overall points by
+the season's end: a 24-year-old 40 to 44, a 22-year-old pitcher 40 to 33.
+
 ### Ratings
 
 A grown or generated card is graded like a real one. The ETL grades every

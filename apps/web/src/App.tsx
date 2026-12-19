@@ -375,6 +375,15 @@ function TopBar() {
   // Phones: the menu scrolls sideways. Fade the edge that has more tabs past it,
   // and bring the current tab into view.
   const navRef = useRef<HTMLElement>(null);
+  // The header's height, for things that stick just under it (the club builder's live look, D-173).
+  const headRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const h = headRef.current;
+    if (!h || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--top-h", `${h.offsetHeight}px`));
+    ro.observe(h);
+    return () => ro.disconnect();
+  }, []);
   const [more, setMore] = useState("");
   const measure = useCallback(() => {
     const n = navRef.current;
@@ -396,7 +405,7 @@ function TopBar() {
         ["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"],
         ...(l.phase !== "build" ? [["scores", "Scores"] as [View, string]] : []),
         ...(l.settings.social.newspaper ? [["news", "News"] as [View, string]] : []),
-        ["club", "My club"], ...(l.phase === "build" ? [["studio", "Club studio"] as [View, string]] : []), ["manager", "Manager"],
+        ["club", "My club"], ...(l.clubs.some((c) => c.human && !c.real) ? [["studio", "Club builder"] as [View, string]] : []), ["manager", "Manager"],
         ...(l.phase !== "build" && (l.settings.moves.trades || l.settings.moves.freeAgency || l.settings.rules.injuries) ? [["moves", "Moves"] as [View, string]] : []),
         ["leaders", "Stats"],
         ...(l.settings.social.chat ? [["chat", "Chat"] as [View, string]] : []),
@@ -404,7 +413,7 @@ function TopBar() {
       ]
     : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["room", "Trophy room"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
   return (
-    <header className="top">
+    <header className="top" ref={headRef}>
       <div className="wrap">
         <button className="brand" onClick={() => g.go("title")} aria-label={`${APP_NAME}: main menu`}><i />{APP_NAME}</button>
         {l && <span className="leaguebar">{l.name}</span>}

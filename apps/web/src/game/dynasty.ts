@@ -14,15 +14,16 @@
  */
 import { Rng } from "@prime/engine";
 import {
-  buildAging, develop, draftClass, eligible, fitRatings, goOnChance, isHitter, isPitcher, jitterTraits, makeProspect, paceOuts, pacePa, overallOf, prospectSource, ratesOf, realTraits, runEnv, simValue, translateCards,
+  buildAging, develop, draftClass, eligible, fitRatings, goOnChance, isHitter, isPitcher, jitterTraits, makeProspect, paceOuts, pacePa, overallOf, prospectSource, ratesOf, realTraits, runEnv, simValue, talentOf, translateCards,
   type AgingModel, type Card, type DevTraits, type Frame, type Pool, type Pos, type ProspectKind, type ProspectSource, type RatingFit, type TeamIndex,
 } from "@prime/draft";
 import type { LeagueSettings } from "@prime/league";
 import type { GameData } from "../data/load.js";
 import { nextSeason } from "./history.js";
 import { cpuBuild, touch } from "./league.js";
-import type { ClubSave, DynastyState, LeagueSave } from "./model.js";
+import type { ClubSave, DynastyState, LeagueSave, NewsItem } from "./model.js";
 import { clubCards, environment, personOf, slotsFor } from "./rules.js";
+import { applyForm, type FormEntry, type FormState } from "./form.js";
 export { personOf };
 
 
@@ -93,6 +94,97 @@ function realArc(raw: Card, kit: DynastyKit): { now: Card; next: Card } | undefi
 }
 
 /**
+ * A player one season on (D-162), into season `n`. The draw is seeded by the
+ * player and the season alone, so the change shown during the season (D-172)
+ * and the card he becomes in the offseason are the same.
+ */
+function yearOn(save: LeagueSave, ds: DynastyState, kit: DynastyKit, r: Card, n: number): Card {
+  const d = save.settings.dynasty;
+  return develop(r, traitsOf(r, ds, kit, save), kit.model, kit.fit, new Rng(`${baseSeed(save)}|grow|${n}|${r.id}`), { random: d.devRandom, real: realArc(r, kit) }, n);
+}
+
+// --- In-season development (D-172) -------------------------------------------------
+
+/** Share of a year's change that shows before the season ends; the winter brings the rest. */
+export const IN_SEASON = 0.5;
+/** Checkpoints, as shares of the regular season's game days: about every six weeks of a full season. */
+export const GROW_AT = [0.25, 0.5, 0.75, 1] as const;
+const GROW_WORDS = ["First-quarter", "Midseason", "Third-quarter", "Season's-end"] as const;
+
+export const inSeasonOn = (s: LeagueSettings) => !!s.dynasty?.on && !!s.dynasty.agingCards && s.dynasty.inSeason !== false;
+
+/** How many checkpoints a season has passed, by the last day played. */
+export function growStep(st: { schedule: { day: number }[]; games: { day: number }[] }): number {
+  const first = st.schedule[0]?.day, last = st.schedule.at(-1)?.day, done = st.games.at(-1)?.day;
+  if (first === undefined || last === undefined || done === undefined) return 0;
+  const share = (done - first + 1) / Math.max(1, last - first + 1);
+  return GROW_AT.filter((f) => share >= f - 1e-9).length;
+}
+
+/**
+ * Move every player on a club a step along this year's development when the
+ * season passes a checkpoint (D-172). Each player's whole-year change is the
+ * offseason's own (`yearOn`), worked out the first time he is on a club at a
+ * checkpoint; `IN_SEASON` of it shows by the last day, in even steps. The
+ * season plays the moved cards (`form.ts` `formCard`); ids, salaries and
+ * stats stay as they are. Call before each day's games.
+ */
+export function growInSeason(save: LeagueSave, pool: Pool, data: GameData): LeagueSave {
+  if (!inSeasonOn(save.settings) || save.phase !== "season" || !save.season) return save;
+  const step = growStep(save.season);
+  const n = save.seasonNo ?? 1;
+  const prev = save.dyn?.form?.season === n ? save.dyn.form : undefined;
+  if (step === 0 || (prev && prev.step >= step)) return save;
+  const kit = dynastyKit(data);
+  // Traits are worked out the same way here and in the offseason; this copy keeps the save's own untouched.
+  const ds: DynastyState = { ...(save.dyn ?? { cards: [] }), traits: { ...(save.dyn?.traits ?? {}) } };
+  const rawOf = new Map((save.dyn?.cards ?? []).map((c) => [c.id, c]));
+  const held = [...new Set(save.clubs.flatMap((c) => [...Object.values(c.slots), ...(c.farm ?? [])]))];
+  const env = environment(save.settings, data.envs);
+  const opts = { runsPerGame: env.rPerG, teams: save.settings.basics.teams };
+  const priced = held.map((id) => pool.byId.get(id)).filter((c): c is Card => !!c);
+  const re = runEnv(priced, env.ctx, opts);
+  const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  const by: Record<string, FormEntry> = {};
+  for (const c of priced) {
+    const have = prev?.by[c.id];
+    if (have) { by[c.id] = have; continue; }
+    const raw = rawOf.get(c.id) ?? kit.byId.get(c.id);
+    if (!raw) continue;
+    const t = yearOn(save, ds, kit, raw, n + 1);
+    const e: FormEntry = { war: 0 };
+    if (raw.bat && t.bat) {
+      const a = talentOf(raw.bat), b = talentOf(t.bat);
+      e.bat = b.map((x, i) => r3(x - a[i]!));
+      e.speed = r3(t.bat.speed - raw.bat.speed);
+    }
+    if (raw.pit && t.pit) {
+      const a = talentOf(raw.pit), b = talentOf(t.pit);
+      e.pit = b.map((x, i) => r3(x - a[i]!));
+    }
+    e.war = r3(simValue(applyForm(c, e, 1), env.ctx, opts, re).war - simValue(c, env.ctx, opts, re).war);
+    by[c.id] = e;
+  }
+  const w = IN_SEASON * GROW_AT[step - 1]!;
+  const form: FormState = { season: n, step, w, by };
+  // The report: who has moved most so far, league-wide and on each person's club.
+  const day = save.season.games.at(-1)?.day ?? 0;
+  const club = new Map(save.clubs.flatMap((k) => [...Object.values(k.slots), ...(k.farm ?? [])].map((id) => [id, k] as const)));
+  const moved = priced.filter((c) => by[c.id] && Object.values(save.clubs).some((k) => Object.values(k.slots).includes(c.id)))
+    .map((c) => ({ c, d: w * by[c.id]!.war, from: overallOf(c.war), to: overallOf(c.war + w * by[c.id]!.war) }));
+  const line = (x: (typeof moved)[number]) => `${x.c.name} (${club.get(x.c.id)?.abbr ?? "?"}, ${x.c.age ?? "?"}) ${x.from} to ${x.to}`;
+  const up = [...moved].sort((a, b) => b.d - a.d).filter((x) => x.to > x.from).slice(0, 3);
+  const down = [...moved].sort((a, b) => a.d - b.d).filter((x) => x.to < x.from).slice(0, 3);
+  const news: NewsItem[] = [];
+  if (up.length || down.length) news.push({ day, kind: "league", clubs: [], text: `${GROW_WORDS[step - 1]} development report.${up.length ? ` Rising: ${up.map(line).join("; ")}.` : ""}${down.length ? ` Fading: ${down.map(line).join("; ")}.` : ""}` });
+  for (const k of save.clubs.filter((x) => x.human)) {
+    const mine = moved.filter((x) => club.get(x.c.id)?.id === k.id && x.to !== x.from).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 3);
+    if (mine.length) news.push({ day, kind: "league", clubs: [k.id], text: `${k.name} development (overall now, since opening day): ${mine.map((x) => `${x.c.name} ${x.from} to ${x.to}`).join("; ")}.` });
+  }
+  return { ...save, dyn: { ...(save.dyn ?? { cards: [], traits: {} }), form }, news: [...news, ...save.news].slice(0, 300) };
+}
+
+/**
  * Close the season and open the next one in a dynasty: archive it (as every
  * league does), carry each club's players over a year older, retire some, and
  * set up the rookie draft. Pass the pool the season was played with; price a
@@ -123,7 +215,7 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
       const r = raw(id);
       // A card outside the season data (a Peak card) carries over as it is: it never ages.
       if (!r) return pool.byId.has(id) ? id : null;
-      const grown = d.agingCards ? develop(r, traitsOf(r, ds, kit, save), kit.model, kit.fit, rng.fork(id), { random: d.devRandom, real: realArc(r, kit) }, n) : r;
+      const grown = d.agingCards ? yearOn(save, ds, kit, r, n) : r;
       if (grown.dyn) ds.cards.push(grown);
       if (ds.potential![id] !== undefined && grown.id !== id) { ds.potential![grown.id] = ds.potential![id]!; delete ds.potential![id]; }
       return grown.id;
@@ -156,7 +248,7 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
       .sort((a, b) => (b.priced?.war ?? -9) - (a.priced?.war ?? -9))
       .slice(0, Math.max(1, s.basics.teams) * FREE_AGENTS_PER_CLUB);
     for (const { c } of kept) {
-      const grown = d.agingCards ? develop(c, traitsOf(c, ds, kit, save), kit.model, kit.fit, rng.fork(c.id), { random: d.devRandom }, n) : c;
+      const grown = d.agingCards ? yearOn(save, ds, kit, c, n) : c;
       ds.cards.push(grown);
       if (ds.potential![c.id] !== undefined && grown.id !== c.id) { ds.potential![grown.id] = ds.potential![c.id]!; delete ds.potential![c.id]; }
     }
@@ -210,7 +302,7 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
   if (retired.length) news.push(`RETIRED: ${retired.slice(0, 12).join(", ")}${retired.length > 12 ? ` and ${retired.length - 12} more` : ""}.`);
   if (letGo.length) news.push(`Let go at the keeper deadline: ${letGo.length} players return to the pool.`);
   if (d.agingCards) news.push(`A year older: every player in the league has grown or aged into season ${n}. Salaries are set again for what each player is now.`);
-  let result: LeagueSave = { ...next, clubs: out, dyn: { ...ds, retired, gone: [...gone] } };
+  let result: LeagueSave = { ...next, clubs: out, dyn: { ...ds, retired, gone: [...gone], form: undefined } };
   // The rookie draft: worst record first, one pick per club a round.
   if (d.rookieRounds > 0) {
     const rec = next.history[next.history.length - 1];

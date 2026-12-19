@@ -1,47 +1,52 @@
 /**
- * The club studio (D-150): one place to make a club, apart from picking
- * players. Five steps: the home town (real, or one you build), the name and
- * its story (nickname, founding year, motto, persona), the colors (pennant or
- * logo, and a uniform), the ballpark, and the finished club card. Nothing here
- * changes a game except the park and the air of the town it stands in, which
- * lock at Opening Day; the rest can change any time.
+ * The club builder (D-150, D-173): one place to make a club, apart from
+ * picking players, in the order a club is made. Seven steps: the home town
+ * (real, or one you build), the name and its story, the club colors, the logo,
+ * the uniforms (home, road and an alternate), the ballpark (the full park
+ * builder, in the town's air), and the finished club card. A live look at the
+ * club stays on screen while its colors, logo and uniforms change. Nothing
+ * here changes a game except the park and the air of the town it stands in,
+ * which lock at Opening Day; the rest can change any time.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { nicknameOf, suggestClubNames, validateClubName } from "@prime/league";
-import { fieldSvg } from "@prime/parks";
+import { fieldSvg, NEUTRAL } from "@prime/parks";
 import { useGame } from "../App.js";
 import { runs } from "../online/merge.js";
-import { abbr as makeAbbr, updateClub } from "../game/league.js";
-import { PENNANTS, type ClubIdentity, type ClubSave, type Place, type Uniform } from "../game/model.js";
-import { KITS, PERSONAS, personaOf, SCENES, sceneOf, UNI_COLORS, uniformOf } from "../game/identity.js";
+import { abbr as makeAbbr, uid, updateClub } from "../game/league.js";
+import { PENNANTS, type ClubIdentity, type ClubLogo, type ClubSave, type MyPark, type Place, type Uniform } from "../game/model.js";
+import { KITS, PALETTES, PERSONAS, personaOf, SCENES, sceneOf, UNI_COLORS, uniformOf } from "../game/identity.js";
 import { marketWord } from "../game/gate.js";
-import { moveTown, placeLabel, weatherLine } from "../game/place.js";
+import { DEFAULT_ORIENT, moveTown, parkForPlace, placeLabel, weatherLine } from "../game/place.js";
 import { parkName, parkSpecOf } from "../game/parks.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import { PlacePicker } from "../ui/PlacePicker.js";
-import { defaultLogo, LogoMaker, LogoMark } from "../ui/Logo.js";
+import { ColorPick, defaultLogo, LogoMaker, LogoMark } from "../ui/Logo.js";
 import { UniformArt } from "../ui/Uniform.js";
+import { ParkEditor } from "../ui/ParkEditor.js";
 import { Press } from "../ui/Press.js";
 import { Pennant, Seg } from "../ui/kit.js";
 
 type Edit = Pick<ClubSave, "name" | "abbr" | "color" | "logo" | "home" | "park" | "identity">;
 const pick = (c: ClubSave): Edit => ({ name: c.name, abbr: c.abbr, color: c.color, logo: c.logo, home: c.home, park: c.park, identity: c.identity });
 
-const STEPS = ["Home town", "Name and story", "Colors", "Ballpark", "Club card"] as const;
+const STEPS = ["Home town", "Name and story", "Colors", "Logo", "Uniforms", "Ballpark", "Club card"] as const;
+/** Steps that show the club's look beside the controls. */
+const LOOK_STEPS = new Set([2, 3, 4]);
 
 export function Studio() {
   const g = useGame();
   const save = g.league!;
-  const mine = save.clubs.map((c, i) => ({ c, i })).filter((x) => runs(save, x.c, g.account?.id));
+  const mine = save.clubs.map((c, i) => ({ c, i })).filter((x) => runs(save, x.c, g.account?.id) && !x.c.real);
   const [idx, setIdx] = useState(mine.some((x) => x.i === save.active) ? save.active : mine[0]?.i ?? -1);
   const club = save.clubs[idx];
-  if (!club) return <div className="wrap"><h1 style={{ paddingTop: 16 }}>Club studio</h1><p className="note">You don't run a club in this league.</p></div>;
+  if (!club) return <div className="wrap"><h1 style={{ paddingTop: 16 }}>Club builder</h1><p className="note">You don't run a club of your own in this league{save.clubs.some((c) => c.human && c.real) ? ": a real club keeps its real name, colors and park" : ""}.</p></div>;
   return (
     <div className="wrap">
       <div className="spread" style={{ paddingTop: 16 }}>
         <div>
-          <h1>Club studio</h1>
-          <p className="muted" style={{ margin: 0 }}>Make the club: where it plays, who it is, how it looks, and its park. Players are picked in the draft room.</p>
+          <h1>Club builder</h1>
+          <p className="muted" style={{ margin: 0 }}>Make the club, start to finish: its town, name, colors, logo, uniforms and ballpark. Players are picked in the draft room.</p>
         </div>
         {mine.length > 1 && (
           <select aria-label="Club" value={idx} onChange={(e) => setIdx(Number(e.target.value))} style={{ width: "auto", maxWidth: 260 }}>
@@ -54,6 +59,19 @@ export function Studio() {
   );
 }
 
+/** The club's look: logo and uniforms, as large as the space allows. */
+function ClubLook({ d, uni, homeWord, roadWord, strip }: { d: Edit; uni: Uniform; homeWord: string; roadWord: string; strip?: boolean }) {
+  const s = strip ? 64 : 104;
+  return (
+    <div className={strip ? "look-strip" : "look-full"} aria-label="How the club looks">
+      <figure>{d.logo ? <LogoMark logo={d.logo} size={strip ? 56 : 96} title={`${d.name} logo`} /> : <Pennant color={d.color} abbr={d.abbr} />}{!strip && <figcaption>Logo</figcaption>}</figure>
+      <figure><UniformArt u={uni} word={homeWord} cap={d.abbr} logo={d.logo} size={s} title={`${d.name} home uniform`} /><figcaption>Home</figcaption></figure>
+      <figure><UniformArt u={uni} word={roadWord} cap={d.abbr} logo={d.logo} road size={s} title={`${d.name} road uniform`} /><figcaption>Road</figcaption></figure>
+      {uni.alt && <figure><UniformArt u={uni} word={homeWord} cap={d.abbr} logo={d.logo} alt size={s} title={`${d.name} alternate uniform`} /><figcaption>Alt</figcaption></figure>}
+    </div>
+  );
+}
+
 function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const g = useGame();
   const save = g.league!, data = g.data!;
@@ -62,8 +80,9 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const [d, setD] = useState<Edit>(() => pick(club));
   const [step, setStep] = useState(0);
   const [town, setTown] = useState<null | "real" | "own">(null);
-  const [designing, setDesigning] = useState(false);
   const [more, setMore] = useState(0);
+  const [orient, setOrient] = useState(DEFAULT_ORIENT);
+  const [parkMode, setParkMode] = useState<"own" | "other">(club.park.kind === "custom" ? "own" : "other");
   const others = save.clubs.filter((c) => c.id !== club.id).map((c) => c.name);
   const err = validateClubName(d.name, others);
   const dirty = JSON.stringify(d) !== JSON.stringify(pick(club));
@@ -72,8 +91,8 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const view: ClubSave = { ...club, ...d };
   const uni = uniformOf(view);
   const setUni = (patch: Partial<Uniform>) => setId({ uniform: { ...uni, ...patch } });
-  const [bg, fg] = PENNANTS[d.color % PENNANTS.length]!;
-  const main = d.logo?.bg ?? bg, second = d.logo?.fg ?? fg;
+  const [pbg, pfg] = PENNANTS[d.color % PENNANTS.length]!;
+  const colors: [string, string, string] = id.colors ?? [d.logo?.bg ?? pbg, d.logo?.fg ?? pfg, d.logo?.accent ?? "#F2B53A"];
   const nick = id.nickname?.trim() || nicknameOf(d.name);
   const homeWord = uni.word === "abbr" ? d.abbr : uni.word === "town" && d.home ? d.home.name : nicknameOf(d.name);
   const roadWord = d.home ? d.home.name : nicknameOf(d.name);
@@ -81,29 +100,69 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const parkSvg = useMemo(() => fieldSvg(parkSpec, { width: 560, labels: false, aspect: 0.8 }), [parkSpec]);
   const names = useMemo(() => suggestClubNames(`${club.id}:${more}`, 6, others.concat(d.name), d.home ? { town: d.home.name.replace(/^ZIP /, ""), elev: d.home.elev, temp: d.home.temp, humidity: d.home.humidity, windMph: d.home.windMph } : undefined),
     [club.id, more, others.join("|"), d.name, d.home]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A built park keeps the way it faces in the library; read it once.
+  const libId = d.park.kind === "custom" ? d.park.libId : undefined;
+  useEffect(() => {
+    if (!libId) return;
+    let alive = true;
+    g.store.parks().then((l) => { const p = l.find((x) => x.id === libId); if (alive && p) setOrient(p.orient); });
+    return () => { alive = false; };
+  }, [libId, g.store]);
 
-  function commit(): boolean {
+  /** New club colors flow into the logo and the uniform's color roles; the jersey bases stay. */
+  function paint(c: [string, string, string]) {
+    setD((x) => {
+      const u = uniformOf({ ...x, identity: { ...x.identity, colors: c } });
+      const logo: ClubLogo | undefined = x.logo ? { ...x.logo, bg: c[0], fg: c[1], accent: c[2] } : undefined;
+      return { ...x, logo, identity: { ...x.identity, colors: c, uniform: { ...u, letters: c[0], trim: c[1], cap: c[0], brim: c[0], ...(u.alt ? { alt: c[0] } : {}) } } };
+    });
+  }
+
+  async function commit(): Promise<boolean> {
     if (err) { g.toast(err); setStep(1); return false; }
     const patch: Partial<ClubSave> = { name: d.name.trim(), abbr: d.abbr || makeAbbr(d.name), color: d.color, logo: d.logo, identity: d.identity };
-    if (build) { patch.home = d.home; patch.park = d.park; }
+    if (build) {
+      patch.home = d.home; patch.park = d.park;
+      // A park built here goes into the person's park library too, to use in any league.
+      if (d.park.kind === "custom") {
+        const libPark: MyPark = { id: d.park.libId ?? uid(), name: d.park.name, spec: d.park.spec, place: d.home, orient, created: Date.now(), updated: Date.now() };
+        await g.store.savePark(libPark);
+        patch.park = { ...d.park, libId: libPark.id };
+        setD((x) => ({ ...x, park: patch.park! }));
+      }
+    }
     g.commit(updateClub(save, idx, patch));
     return true;
   }
-  const saveNow = () => { if (commit()) g.toast(`${d.name.trim()} saved.`); };
+  const saveNow = async () => { if (await commit()) g.toast(`${d.name.trim()} saved.`); };
   const moveTo = (h: Place) => setD((x) => ({ ...x, home: h, park: moveTown(x.home, x.park, h) }));
+  // The park being built, as the park editor holds it.
+  const editing: MyPark | null = d.park.kind === "custom" ? { id: d.park.libId ?? "new", name: d.park.name, spec: d.park.spec, place: d.home, orient, created: 0, updated: 0 } : null;
+  function startPark() {
+    const p = d.home ? parkForPlace(d.home) : null;
+    const name = d.home ? p!.name : `${nicknameOf(d.name)} Park`;
+    const spec = p ? p.spec : structuredClone(NEUTRAL);
+    setD((x) => ({ ...x, park: { kind: "custom", name, spec: { ...spec, name } } }));
+    setParkMode("own");
+  }
 
+  const look = LOOK_STEPS.has(step);
   return (
     <>
-      <ol className="studio-steps" aria-label="Club studio steps">
+      <ol className="studio-steps" aria-label="Club builder steps">
         {STEPS.map((s, i) => (
           <li key={s}><button aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}><span className="n">{i + 1}</span>{s}</button></li>
         ))}
       </ol>
 
+      <div className={look ? "builder with-look" : "builder"}>
+        {look && <aside className="builder-look"><ClubLook d={d} uni={uni} homeWord={homeWord} roadWord={roadWord} strip /><ClubLook d={d} uni={uni} homeWord={homeWord} roadWord={roadWord} /></aside>}
+        <div className="builder-main">
+
       {step === 0 && (
         <section className="studio-pane">
           <h2>Where do they play?</h2>
-          <p className="help">Any real U.S. city, town or ZIP code, with its real elevation and ballpark weather, or a town you make up from scratch. The town sets the air in a park you build there (thin mountain air carries fly balls), the size of your crowds, and the names suggested next. A real historic park plays the way it really did, wherever your town is.</p>
+          <p className="help">Any real U.S. city, town or ZIP code, with its real elevation and ballpark weather, or a town you make up from scratch. The town sets the air in the park you build there (thin mountain air carries fly balls), the size of your crowds, the names suggested next, and what you see past the outfield.</p>
           {d.home ? (
             <div className="board towncard">
               <div className="px">{d.home.kind === "custom" ? "Your own town" : "A real town"} · {SCENES.find((x) => x.id === sceneOf(d.home))!.label}</div>
@@ -119,7 +178,7 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
           ) : <p className="note">No town yet. Clubs without one play in neutral air and draw an average crowd.</p>}
           {build ? (
             <div className="row" style={{ marginTop: 10 }}>
-              <button className="btn" onClick={() => setTown("real")}>Find a real town</button>
+              <button className="btn go" onClick={() => setTown("real")}>Find a real town</button>
               <button className="btn" onClick={() => setTown("own")}>{d.home?.kind === "custom" ? "Edit or build a town" : "Build your own town"}</button>
               {d.home && <button className="btn small" onClick={() => setD((x) => ({ ...x, home: undefined }))}>No town</button>}
             </div>
@@ -165,76 +224,131 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
       )}
 
       {step === 2 && (
-        <section className="studio-pane grid2" style={{ alignItems: "start" }}>
-          <div className="stack">
-            <h2>Colors</h2>
-            <div>
-              <span className="label">Pennant</span>
-              <div className="row" style={{ flexWrap: "wrap" }}>{PENNANTS.map((_, i) => <button key={i} className="chip" aria-pressed={!d.logo && d.color === i} aria-label={`Pennant color ${i + 1}`} onClick={() => setD((x) => ({ ...x, color: i, logo: undefined }))}><Pennant color={i} abbr={d.abbr} /></button>)}</div>
-            </div>
-            <div>
-              <span className="label">Logo</span>
-              <div className="row">
-                {d.logo && <LogoMark logo={d.logo} size={44} title="Your logo" />}
-                <button className="btn small" onClick={() => { if (!d.logo) setD((x) => ({ ...x, logo: defaultLogo(x.abbr, x.color) })); setDesigning((v) => !v); }}>{designing ? "Done designing" : d.logo ? "Change the logo" : "Design a logo"}</button>
-                {d.logo && <button className="btn small" onClick={() => { setD((x) => ({ ...x, logo: undefined })); setDesigning(false); }}>Use the pennant</button>}
-              </div>
-              {designing && d.logo && <div className="card flat" style={{ marginTop: 8 }}><LogoMaker value={d.logo} abbr={d.abbr} onChange={(l) => setD((x) => ({ ...x, logo: l }))} /></div>}
-            </div>
-            <div>
-              <span className="label">Uniform: start from a look</span>
-              <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>{KITS.map((k) => <button key={k.id} className="chip" onClick={() => setUni(k.make(main, second))}>{k.label}</button>)}</div>
-              <p className="help" style={{ margin: "4px 0 0" }}>Each look uses your {d.logo ? "logo's" : "pennant's"} colors. Then change anything below.</p>
-            </div>
-            {([["home", "Home jersey"], ["road", "Road jersey"], ["letters", "Letters"], ["trim", "Trim and piping"], ["cap", "Cap"], ["brim", "Brim"]] as const).map(([k, label]) => (
-              <div key={k}>
-                <span className="label" id={`st-${k}`}>{label}</span>
-                <div className="swatches" role="radiogroup" aria-labelledby={`st-${k}`}>
-                  {UNI_COLORS.map((hex) => <button key={hex} role="radio" aria-checked={uni[k] === hex} aria-label={hex} title={hex} className="cswatch sm" style={{ background: hex }} onClick={() => setUni({ [k]: hex })} />)}
-                </div>
-              </div>
-            ))}
-            <div><span className="label">Pattern</span><Seg label="Pattern" value={uni.pattern} onChange={(v) => setUni({ pattern: v })} options={[{ value: "plain", label: "Plain" }, { value: "piping", label: "Piping" }, { value: "pinstripes", label: "Pinstripes" }, { value: "vest", label: "Vest" }, { value: "sash", label: "Sash" }, { value: "yoke", label: "Yoke" }, { value: "chest", label: "Chest stripes" }]} /></div>
-            <div><span className="label">Lettering</span><Seg label="Lettering" value={uni.font} onChange={(v) => setUni({ font: v })} options={[{ value: "script", label: "Script" }, { value: "block", label: "Block" }, { value: "arched", label: "Arched" }, { value: "pixel", label: "Pixel" }]} /></div>
-            <div><span className="label">Across the chest at home</span><Seg label="Across the chest" value={uni.word} onChange={(v) => setUni({ word: v })} options={[{ value: "name", label: nicknameOf(d.name) }, { value: "abbr", label: d.abbr || "Letters" }, ...(d.home ? [{ value: "town" as const, label: d.home.name }] : [])]} /></div>
-            <div><span className="label">Sleeves</span><Seg label="Sleeves" value={uni.sleeves} onChange={(v) => setUni({ sleeves: v })} options={[{ value: "short", label: "Short" }, { value: "striped", label: "Striped" }, { value: "long", label: "Long" }]} /></div>
-            <div><span className="label">Socks</span><Seg label="Socks" value={uni.socks} onChange={(v) => setUni({ socks: v })} options={[{ value: "stirrups", label: "Stirrups" }, { value: "high", label: "High" }, { value: "low", label: "Low" }]} /></div>
+        <section className="studio-pane stack">
+          <h2>Club colors</h2>
+          <p className="help" style={{ margin: 0 }}>Three colors: the main one, a second and an accent. They paint the logo, the uniforms' letters, trim and caps, and are offered for the seats in your park. Pick a set, then change any of the three.</p>
+          <div className="palettes" role="radiogroup" aria-label="Color sets">
+            {PALETTES.map((p) => {
+              const on = p.colors.every((c, i) => c.toLowerCase() === colors[i]!.toLowerCase());
+              return (
+                <button key={p.label} type="button" role="radio" aria-checked={on} className="palette" onClick={() => paint(p.colors)}>
+                  <span className="bars" aria-hidden>{p.colors.map((c) => <i key={c} style={{ background: c }} />)}</span>
+                  <span>{p.label}</span>
+                </button>
+              );
+            })}
           </div>
-          <div className="stack uni-preview">
-            <div className="row" style={{ justifyContent: "center", gap: 18, alignItems: "flex-end" }}>
-              <figure style={{ margin: 0, textAlign: "center" }}><UniformArt u={uni} word={homeWord} cap={d.abbr} size={140} title={`${d.name} home uniform`} /><figcaption className="small muted">Home</figcaption></figure>
-              <figure style={{ margin: 0, textAlign: "center" }}><UniformArt u={uni} word={roadWord} cap={d.abbr} road size={140} title={`${d.name} road uniform`} /><figcaption className="small muted">Road</figcaption></figure>
-            </div>
-            <div className="row" style={{ justifyContent: "center" }}><Pennant color={d.color} abbr={d.abbr} logo={d.logo} /></div>
-            <p className="help" style={{ textAlign: "center" }}>Original designs only: no real team's logos or uniforms.</p>
+          <ColorPick label="Main" value={colors[0]} onChange={(c) => paint([c, colors[1], colors[2]])} />
+          <ColorPick label="Second" value={colors[1]} onChange={(c) => paint([colors[0], c, colors[2]])} />
+          <ColorPick label="Accent" value={colors[2]} onChange={(c) => paint([colors[0], colors[1], c])} />
+          <div>
+            <span className="label">Pennant on the standings (when there's no logo)</span>
+            <div className="row" style={{ flexWrap: "wrap" }}>{PENNANTS.map((_, i) => <button key={i} className="chip" aria-pressed={d.color === i} aria-label={`Pennant color ${i + 1}`} onClick={() => setD((x) => ({ ...x, color: i }))}><Pennant color={i} abbr={d.abbr} /></button>)}</div>
           </div>
         </section>
       )}
 
       {step === 3 && (
-        <section className="studio-pane grid2" style={{ alignItems: "start" }}>
-          <div className="stack">
-            <h2>The ballpark</h2>
-            {build ? (
-              <HomeFields id="st" only="park" home={d.home} park={d.park} onHome={(h) => setD((x) => ({ ...x, home: h }))} onPark={(p) => setD((x) => ({ ...x, park: p }))} customParks={customParks} />
-            ) : <p className="note">{parkName(d.park)} is home for this season. Parks change before the next opener.</p>}
-            {customParks && (
-              <div className="card flat stack">
-                <b>Build it your way</b>
-                <p className="help" style={{ margin: 0 }}>The park builder has every tool: fence distances at five points, wall heights, wall shapes (curved, straight or stepped), roof, turf, foul ground, a hill in center, bullpens in play, seat colors, the wall's finish, the mowing, what surrounds the park, and how it all plays, held to history or not, as your league allows.</p>
-                <button className="btn go" style={{ alignSelf: "flex-start" }} onClick={() => { if (dirty && !commit()) return; if (d.park.kind === "custom" && d.park.libId) sessionStorage.setItem("pl-park", d.park.libId); g.go("parks"); }}>{dirty ? "Save and open the park builder" : "Open the park builder"}</button>
-              </div>
-            )}
-            {!customParks && <p className="help">This league doesn't allow built parks: pick a real one, or neutral.</p>}
-          </div>
-          <div className="stack">
-            <div className="fieldview" dangerouslySetInnerHTML={{ __html: parkSvg }} role="img" aria-label={`Drawing of ${parkName(d.park)} from above`} />
-            <p className="small muted" style={{ textAlign: "center", margin: 0 }}>{parkName(d.park)}{d.home ? ` · ${placeLabel(d.home)}` : ""}</p>
-          </div>
+        <section className="studio-pane stack">
+          <h2>Logo</h2>
+          {d.logo ? (
+            <>
+              <LogoMaker key={JSON.stringify(colors)} value={d.logo} abbr={d.abbr} words={(id.nickname?.trim() || nicknameOf(d.name)).toUpperCase()} year={id.founded} colors={colors} onChange={(l) => setD((x) => ({ ...x, logo: l }))} />
+              <button className="btn small" style={{ alignSelf: "flex-start" }} onClick={() => setD((x) => ({ ...x, logo: undefined }))}>No logo: use the pennant</button>
+            </>
+          ) : (
+            <div className="card flat stack">
+              <p style={{ margin: 0 }}>The club flies its pennant until it has a logo. Design one: a badge, a roundel, a crest, a script wordmark or crossed bats, in the club colors. It goes on the standings, the scoreboard, the caps and the sleeve.</p>
+              <button className="btn go" style={{ alignSelf: "flex-start" }} onClick={() => setD((x) => ({ ...x, logo: defaultLogo(x.abbr, x.color, colors) }))}>Design a logo</button>
+            </div>
+          )}
         </section>
       )}
 
       {step === 4 && (
+        <section className="studio-pane stack">
+          <h2>Uniforms</h2>
+          <div>
+            <span className="label">Start from a look</span>
+            <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>{KITS.map((k) => <button key={k.id} className="chip" onClick={() => setUni(k.make(colors[0], colors[1], colors[2]))}>{k.label}</button>)}</div>
+            <p className="help" style={{ margin: "4px 0 0" }}>Each look uses the club colors. Then change anything below.</p>
+          </div>
+          <details className="card flat uni-sec" open>
+            <summary>Jerseys</summary>
+            <ColorPick small colors={UNI_COLORS} label="Home jersey" value={uni.home} onChange={(c) => setUni({ home: c })} />
+            <ColorPick small colors={UNI_COLORS} label="Road jersey" value={uni.road} onChange={(c) => setUni({ road: c })} />
+            <label className="check"><input type="checkbox" checked={!!uni.alt} onChange={(e) => setUni({ alt: e.target.checked ? colors[0] : undefined })} />An alternate jersey</label>
+            {uni.alt && <ColorPick small colors={UNI_COLORS} label="Alternate jersey" value={uni.alt} onChange={(c) => setUni({ alt: c })} />}
+            <div><span className="label">Pattern</span><Seg label="Pattern" value={uni.pattern} onChange={(v) => setUni({ pattern: v })} options={[{ value: "plain", label: "Plain" }, { value: "piping", label: "Piping" }, { value: "pinstripes", label: "Pinstripes" }, { value: "vest", label: "Vest" }, { value: "sash", label: "Sash" }, { value: "yoke", label: "Yoke" }, { value: "chest", label: "Chest stripes" }]} /></div>
+            <div><span className="label">Sleeves</span><Seg label="Sleeves" value={uni.sleeves} onChange={(v) => setUni({ sleeves: v })} options={[{ value: "short", label: "Short" }, { value: "striped", label: "Striped" }, { value: "long", label: "Long" }]} /></div>
+            <label className="check"><input type="checkbox" checked={!!uni.patch} disabled={!d.logo} onChange={(e) => setUni({ patch: e.target.checked || undefined })} />The logo as a sleeve patch{!d.logo ? " (design a logo first)" : ""}</label>
+          </details>
+          <details className="card flat uni-sec" open>
+            <summary>Lettering</summary>
+            <div><span className="label">Across the chest at home</span><Seg label="Across the chest" value={uni.word} onChange={(v) => setUni({ word: v })} options={[{ value: "name", label: nicknameOf(d.name) }, { value: "abbr", label: d.abbr || "Letters" }, ...(d.home ? [{ value: "town" as const, label: d.home.name }] : [])]} /></div>
+            <div><span className="label">Lettering style</span><Seg label="Lettering" value={uni.font} onChange={(v) => setUni({ font: v })} options={[{ value: "script", label: "Script" }, { value: "block", label: "Block" }, { value: "arched", label: "Arched" }, { value: "pixel", label: "Pixel" }]} /></div>
+            <ColorPick small colors={UNI_COLORS} label="Letters" value={uni.letters} onChange={(c) => setUni({ letters: c })} />
+            <ColorPick small colors={UNI_COLORS} label="Trim, outline and piping" value={uni.trim} onChange={(c) => setUni({ trim: c })} />
+            <div className="row">
+              <label className="check"><input type="checkbox" checked={uni.number !== undefined} onChange={(e) => setUni({ number: e.target.checked ? 23 : undefined })} />A number on the front</label>
+              {uni.number !== undefined && <input aria-label="Number" type="number" inputMode="numeric" min={0} max={99} value={uni.number} onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== "" && v >= 0 && v <= 99) setUni({ number: Math.round(v) }); }} style={{ maxWidth: 90 }} />}
+            </div>
+          </details>
+          <details className="card flat uni-sec" open>
+            <summary>Cap</summary>
+            <ColorPick small colors={UNI_COLORS} label="Cap" value={uni.cap} onChange={(c) => setUni({ cap: c })} />
+            <ColorPick small colors={UNI_COLORS} label="Brim" value={uni.brim} onChange={(c) => setUni({ brim: c })} />
+            <div><span className="label">On the cap</span><Seg label="On the cap" value={uni.capMark === "logo" && d.logo ? "logo" : "letters"} onChange={(v) => setUni({ capMark: v })} options={[{ value: "letters", label: "Letters" }, ...(d.logo ? [{ value: "logo" as const, label: "The logo" }] : [])]} /></div>
+          </details>
+          <details className="card flat uni-sec">
+            <summary>Pants, belt and socks</summary>
+            <label className="check"><input type="checkbox" checked={!!uni.pantStripe} onChange={(e) => setUni({ pantStripe: e.target.checked || undefined })} />A stripe down the pants</label>
+            <ColorPick small colors={UNI_COLORS} label="Belt" value={uni.belt ?? "#1B1D1A"} onChange={(c) => setUni({ belt: c })} />
+            <div><span className="label">Socks</span><Seg label="Socks" value={uni.socks} onChange={(v) => setUni({ socks: v })} options={[{ value: "stirrups", label: "Stirrups" }, { value: "high", label: "High" }, { value: "low", label: "Low" }]} /></div>
+          </details>
+          <p className="help">Original designs only: no real team's logos or uniforms.</p>
+        </section>
+      )}
+
+      {step === 5 && (
+        <section className="studio-pane stack">
+          <h2>The ballpark</h2>
+          {!build ? (
+            <div className="grid2" style={{ alignItems: "start" }}>
+              <p className="note">{parkName(d.park)} is home for this season. Parks change before the next opener.</p>
+              <div className="fieldview" dangerouslySetInnerHTML={{ __html: parkSvg }} role="img" aria-label={`Drawing of ${parkName(d.park)} from above`} />
+            </div>
+          ) : (
+            <>
+              {customParks && <Seg label="Ballpark" value={parkMode} onChange={(v) => { if (v === "own" && d.park.kind !== "custom") startPark(); else setParkMode(v); }} options={[{ value: "own", label: "Build our own park" }, { value: "other", label: "A real park, or neutral" }]} />}
+              {(parkMode === "other" || !customParks) && (
+                <div className="grid2" style={{ alignItems: "start" }}>
+                  <div className="stack">
+                    <HomeFields id="st" only="park" home={d.home} park={d.park} onHome={(h) => setD((x) => ({ ...x, home: h }))} onPark={(p) => setD((x) => ({ ...x, park: p }))} customParks={customParks} />
+                    {!customParks && <p className="help">This league doesn't allow built parks: pick a real one, or neutral.</p>}
+                  </div>
+                  <div className="stack">
+                    <div className="fieldview" dangerouslySetInnerHTML={{ __html: parkSvg }} role="img" aria-label={`Drawing of ${parkName(d.park)} from above`} />
+                    <p className="small muted" style={{ textAlign: "center", margin: 0 }}>{parkName(d.park)}{d.home ? ` · ${placeLabel(d.home)}` : ""}</p>
+                  </div>
+                </div>
+              )}
+              {parkMode === "own" && customParks && editing && (
+                <>
+                  <div className="row">
+                    <div style={{ flex: "1 1 220px" }}><label className="label" htmlFor="st-pk">Park name</label><input id="st-pk" type="text" maxLength={40} value={editing.name} onChange={(e) => { const name = e.target.value; setD((x) => (x.park.kind === "custom" ? { ...x, park: { ...x.park, name, spec: { ...x.park.spec, name } } } : x)); }} /></div>
+                  </div>
+                  <p className="help" style={{ margin: 0 }}>Every tool of the park builder, here: fences and walls, wall shapes, air and weather, wind, the field, and the look. It stands in {d.home ? placeLabel(d.home) : "your town"}{d.home ? "'s air" : ""}; moving it moves the club. Saving the club keeps the park in your park library too.</p>
+                  <ParkEditor park={editing} limit={save.settings.parks.customParkLimit} colors={colors}
+                    onChange={(p) => { setOrient(p.orient); setD((x) => ({ ...x, home: p.place ?? x.home, park: { kind: "custom", name: p.name, spec: p.spec, ...(x.park.kind === "custom" && x.park.libId ? { libId: x.park.libId } : {}) } })); }} />
+                </>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {step === 6 && (
         <section className="studio-pane">
           <div className="clubcard">
             <div className="cc-top">
@@ -245,8 +359,10 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
                 <div className="muted">{d.home ? placeLabel(d.home) : "No home town"}{d.home?.nick ? ` · "${d.home.nick}"` : ""}</div>
               </div>
             </div>
+            <div className="cc-colors" aria-label="Club colors">{colors.map((c) => <i key={c} style={{ background: c }} />)}</div>
+            <ClubLook d={d} uni={uni} homeWord={homeWord} roadWord={roadWord} />
             <div className="cc-body">
-              <UniformArt u={uni} word={homeWord} cap={d.abbr} size={110} />
+              <div className="fieldview cc-park" dangerouslySetInnerHTML={{ __html: parkSvg }} role="img" aria-label={`Drawing of ${parkName(d.park)} from above`} />
               <dl className="lineitems">
                 <div><dt>Known as</dt><dd>the {nick}</dd></div>
                 <div><dt>Scoreboard</dt><dd>{d.abbr}</dd></div>
@@ -260,17 +376,17 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
           </div>
         </section>
       )}
+        </div>
+      </div>
 
       <div className="studio-bar">
         <button className="btn" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>Back</button>
         <span className="muted small">{dirty ? "Unsaved changes" : "All saved"}</span>
-        <div className="row">
-          {dirty && <button className="btn" onClick={() => setD(pick(club))}>Undo</button>}
-          {step < STEPS.length - 1
-            ? <button className="btn go" onClick={() => setStep((s) => s + 1)}>Next: {STEPS[step + 1]}</button>
-            : <button className="btn go" disabled={!dirty || !!err} onClick={saveNow}>Save the club</button>}
-          {step < STEPS.length - 1 && dirty && <button className="btn" disabled={!!err} onClick={saveNow}>Save</button>}
-        </div>
+        {dirty && <button className="btn" onClick={() => setD(pick(club))}>Undo</button>}
+        {step < STEPS.length - 1
+          ? <button className="btn go" onClick={() => setStep((s) => s + 1)}>Next: {STEPS[step + 1]}</button>
+          : <button className="btn go" disabled={!dirty || !!err} onClick={saveNow}>Save the club</button>}
+        {step < STEPS.length - 1 && dirty && <button className="btn" disabled={!!err} onClick={saveNow}>Save</button>}
       </div>
       {step === STEPS.length - 1 && !dirty && build && <p className="help" style={{ textAlign: "center" }}>Done here? <button className="linkish" onClick={() => g.go("draft")}>Go pick your players in the draft room.</button></p>}
     </>

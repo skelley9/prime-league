@@ -197,7 +197,7 @@ export function Draft() {
           <select id="clubpick" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setSel(null); }} style={{ width: "auto", maxWidth: 260 }}>
             {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
           </select>
-          {mine && <button className="btn" onClick={() => g.go("studio")}>Club studio</button>}
+          {mine && !club.real && <button className="btn" onClick={() => g.go("studio")}>Club builder</button>}
         </div>
       </div>
       {!build && <div className="note">The season has started: rosters are locked. Lineup and rotation changes are on My club.</div>}
@@ -207,7 +207,7 @@ export function Draft() {
 
       {build && (
         <ol className="lsteps" aria-label="Getting to Opening Day">
-          <li className="done"><span className="n">1</span><div><b>League created</b><small>{save.clubs.length} clubs · {s.season.games ? `${s.season.games} games` : "series"}. Make your club in the studio: town, name, colors, park.</small>{mine && <button className="btn small" onClick={() => g.go("studio")}>Club studio</button>}</div></li>
+          <li className="done"><span className="n">1</span><div><b>League created</b><small>{save.clubs.length} clubs · {s.season.games ? `${s.season.games} games` : "series"}. Build your club: town, name, colors, logo, uniforms, park.</small>{mine && !club.real && <button className="btn small" onClick={() => g.go("studio")}>Club builder</button>}</div></li>
           <li className={openSeats > 0 ? "now" : "done"}>
             <span className="n">2</span>
             <div>

@@ -69,7 +69,7 @@ export function Club() {
           </div>
         </div>
         {save.phase !== "build" && save.season && club.human && <KeepButton key={club.id} make={() => clubSeason(save, pool, club.id)} />}
-        {runs(save, club, g.account?.id) && <button className="btn small" onClick={() => g.go("studio")}>Club studio</button>}
+        {runs(save, club, g.account?.id) && !club.real && <button className="btn small" onClick={() => g.go("studio")}>Club builder</button>}
         <select aria-label="Club" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setMove(null); }} style={{ width: "auto", maxWidth: 260 }}>
           {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
         </select>
