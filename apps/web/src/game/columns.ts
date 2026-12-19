@@ -265,9 +265,12 @@ export interface View {
 }
 
 export const VIEWS: View[] = [
-  { id: "bat", sort: "opsPlus", label: "Hitting line", short: "Season line", role: "hitter", cols: ["year", "team", "pos", "age", "bats", "salary", "g", "pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "sb", "cs", "bb", "so", "avg", "obp", "slg", "ops", "opsPlus", "tb", "gidp", "hbp", "sh", "sf", "ibb"] },
+  // The first look (D-178): price, playing time and the numbers a GM reads first, narrow enough for a phone.
+  { id: "keyb", sort: "opsPlus", label: "Hitting: key stats", short: "Key stats", role: "hitter", cols: ["year", "team", "pos", "salary", "pa", "opsPlus", "avg", "obp", "slg", "hr", "sb", "bb", "so"] },
+  { id: "keyp", sort: "eraPlus", label: "Pitching: key stats", short: "Key stats", role: "pitcher", cols: ["year", "team", "pos", "salary", "ip", "eraPlus", "era", "w", "l", "sv", "pso", "pbb", "whip"] },
+  { id: "bat", sort: "opsPlus", label: "Hitting line", short: "Full line", role: "hitter", cols: ["year", "team", "pos", "age", "bats", "salary", "g", "pa", "ab", "r", "h", "2b", "3b", "hr", "rbi", "sb", "cs", "bb", "so", "avg", "obp", "slg", "ops", "opsPlus", "tb", "gidp", "hbp", "sh", "sf", "ibb"] },
   { id: "batx", sort: "opsPlus", label: "Hitting rates", short: "Rates & skills", role: "hitter", cols: ["year", "team", "pos", "salary", "pa", "opsPlus", "iso", "babip", "kPct", "bbPct", "hrPct", "bbk", "abHr", "xbh", "sbPct", "hereObp", "hereSlg", "hereHr", "hereBb", "hereK"] },
-  { id: "pit", sort: "eraPlus", label: "Pitching line", short: "Season line", role: "pitcher", cols: ["year", "team", "pos", "age", "throws", "salary", "w", "l", "wpct", "era", "pg", "gs", "cg", "sho", "gf", "sv", "ip", "ph", "pr", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "bf", "phbp", "wp", "bk", "pibb"] },
+  { id: "pit", sort: "eraPlus", label: "Pitching line", short: "Full line", role: "pitcher", cols: ["year", "team", "pos", "age", "throws", "salary", "w", "l", "wpct", "era", "pg", "gs", "cg", "sho", "gf", "sv", "ip", "ph", "pr", "er", "phr", "pbb", "pso", "whip", "eraPlus", "fip", "bf", "phbp", "wp", "bk", "pibb"] },
   { id: "pitx", sort: "eraPlus", label: "Pitching rates", short: "Rates & skills", role: "pitcher", cols: ["year", "team", "pos", "salary", "ip", "eraPlus", "fip", "so9", "bb9", "hr9", "h9", "sobb", "pkPct", "pbbPct", "kbb", "pbabip", "hereK9", "hereBb9", "hereHr9"] },
   { id: "bio", sort: "salary", label: "Bio", cols: ["year", "team", "lg", "pos", "age", "bats", "throws", "salary", "born", "ht", "wt", "debut", "yrsIn", "g162", "fpct", "fe", "frf", "fld", "teams", "positions"] },
   { id: "glove", sort: "gDef", label: "Glove", role: "hitter", cols: ["year", "team", "pos", "age", "salary", "g162", "gDef", "gRange", "gHands", "gArm", "defR", "fld", "fpct", "fe", "frf", "positions"] },

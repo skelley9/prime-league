@@ -297,6 +297,8 @@ function baseline<T>(cols: StatCol<T>[], typical: T[], league: Record<string, nu
 }
 
 function LeaderBoards({ a, who, human, onOpen }: { a: Analytics; who: Who; human: Set<string>; onOpen: (c?: Card) => void }) {
+  const [side, setSide] = useState<"all" | "Hitting" | "Pitching">("all");
+  const [depth, setDepth] = useState<5 | 10>(5);
   const qb = a.bat.filter((r) => r.t.PA >= a.lg.qPa), qp = a.pit.filter((r) => r.t.outs >= a.lg.qOuts);
   const all = [...playerWar(a)].map(([id, x]) => ({ id, club: id.slice(id.indexOf("@") + 1), card: (x.bat ?? x.pit)?.card, v: x.war }));
   type L = { label: string; rows: { id: string; club: string; card?: Card; v: number }[]; fmt: (x: number) => string };
@@ -338,17 +340,21 @@ function LeaderBoards({ a, who, human, onOpen }: { a: Analytics; who: Who; human
   ];
   return (
     <>
-      <p className="help">Rate stats need 3.1 plate appearances or 1 inning per team game.</p>
-      {boards.map(([side, list]) => (
-        <section key={side} style={{ marginTop: 16 }}>
-          <h2 style={{ fontSize: 26 }}>{side}</h2>
+      <div className="row lb-tools">
+        <Seg label="Show" value={side} onChange={setSide} options={[{ value: "all", label: "Everything" }, { value: "Hitting", label: "Hitting" }, { value: "Pitching", label: "Pitching" }]} />
+        <Seg label="Rows" value={depth} onChange={setDepth} options={[{ value: 5, label: "Top 5" }, { value: 10, label: "Top 10" }]} />
+      </div>
+      <p className="help">Rate stats need 3.1 plate appearances or 1 inning per team game. Tap a name for the player's card.</p>
+      {boards.filter(([s]) => side === "all" || s === side || s === "Most valuable").map(([s, list]) => (
+        <section key={s} style={{ marginTop: 16 }}>
+          <h2 style={{ fontSize: 26 }}>{s}</h2>
           <div className="grid2" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,280px),1fr))", gap: 14 }}>
             {list.map((L) => (
               <div key={L.label} className="card flat" style={{ padding: 0 }}>
                 <div className="board" style={{ boxShadow: "none", border: 0, padding: "6px 10px" }}><span className="px">{L.label}</span></div>
                 <table className="t">
                   <tbody>
-                    {L.rows.map((r, i) => (
+                    {L.rows.slice(0, depth).map((r, i) => (
                       <tr key={r.id} className={human.has(r.club) ? "me" : ""} onClick={() => onOpen(r.card)} style={{ cursor: "pointer" }}>
                         <td style={{ width: 24 }}>{i + 1}</td>
                         <td className="name">{who(r.id, r.card)}</td>

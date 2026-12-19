@@ -271,3 +271,19 @@ would make us revisit it.
   filled rosters, the card); the all-modes browser audit (every game mode
   created, drafted and played 30 days) with no errors.
 
+## D-178: key stats first, and a shorter leaders page (2026-12-19)
+
+- **Why.** The owner still found stat organization confusing. The player
+  browser opened on the full batting line (25 columns), so on a phone the
+  price and OPS+ sat off screen to the right. The league's Stats leaders tab
+  printed 25 boards of 10 rows, 10,066 px tall on a phone.
+- **What.**
+  - **Browser:** two new default views, Hitting: key stats and Pitching: key
+    stats (docs/DRAFT.md). The old Batting and Pitching views stay, labeled
+    "Full line".
+  - **Leaders:** a Show control (Everything, Hitting, Pitching) and a Rows
+    control (Top 5, the default, or Top 10). Most valuable always shows. With
+    the defaults the phone page is 6,268 px; Hitting alone is about half that.
+- **Checked.** Typecheck and tests; screenshots of the browser and the leaders
+  page at 390 and 1280 px after a month of a Sim vs CPU season, with no page
+  errors.

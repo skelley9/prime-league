@@ -33,7 +33,7 @@ export interface Query {
   afford: boolean;
 }
 
-export const blankQuery = (): Query => ({ text: "", view: "bat", sort: "opsPlus", dir: "desc", role: "hitter", pos: "any", bats: [], throws: [], family: [], leagues: [], rules: [], afford: false });
+export const blankQuery = (): Query => ({ text: "", view: "keyb", sort: "opsPlus", dir: "desc", role: "hitter", pos: "any", bats: [], throws: [], family: [], leagues: [], rules: [], afford: false });
 
 const POS: (SlotPos | "any")[] = ["any", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "SP", "RP"];
 const LEAGUES = ["AL", "NL", "AA", "NA", "UA", "PL", "FL"];
@@ -152,7 +152,7 @@ export function PlayerBrowser(p: {
   };
   const pickRole = (role: Query["role"]) => {
     const vr = VIEWS.find((x) => x.id === q.view)?.role;
-    set({ role, pos: "any", ...(role !== "any" && vr && vr !== role ? viewPatch(role === "pitcher" ? "pit" : "bat") : {}) });
+    set({ role, pos: "any", ...(role !== "any" && vr && vr !== role ? viewPatch(role === "pitcher" ? "keyp" : "keyb") : {}) });
   };
   const pickPos = (pos: SlotPos | "any") => {
     const pitch = pos === "SP" || pos === "RP";
@@ -160,7 +160,7 @@ export function PlayerBrowser(p: {
     if (pos !== "any") {
       patch.role = pitch ? "pitcher" : "hitter";
       const vr = VIEWS.find((x) => x.id === q.view)?.role;
-      if (vr && vr !== patch.role) patch = { ...patch, ...viewPatch(pitch ? "pit" : "bat") };
+      if (vr && vr !== patch.role) patch = { ...patch, ...viewPatch(pitch ? "keyp" : "keyb") };
     }
     set(patch);
   };
@@ -169,7 +169,7 @@ export function PlayerBrowser(p: {
     if (!p.only) return;
     const pitch = p.only.positions?.some((x) => x === "SP" || x === "RP" || x === "P") ?? false;
     const vr = VIEWS.find((x) => x.id === q.view)?.role;
-    if (vr && (vr === "pitcher") !== pitch) set(viewPatch(pitch ? "pit" : "bat"));
+    if (vr && (vr === "pitcher") !== pitch) set(viewPatch(pitch ? "keyp" : "keyb"));
   }, [p.only]);
   const toggle = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
