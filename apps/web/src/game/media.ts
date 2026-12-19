@@ -56,7 +56,8 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
   const clubs = new Map(save.clubs.map((c) => [c.id, c]));
   const nm = (id: string) => clubs.get(id)?.name ?? "?";
   const player = (id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? cardLabel(c) : "?"; };
-  const day = st?.next ?? 0;
+  // The game day last played, as the Season page counts it (`next` counts games, not days).
+  const day = st?.games.at(-1)?.day ?? 0;
   const n = save.seasonNo ?? 1;
   const rng = new Rng(`${save.seed}|paper|${n}|${day}`);
   const say = (...xs: string[]) => xs[Math.floor(rng.next() * xs.length)]!;

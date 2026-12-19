@@ -7,7 +7,8 @@ import { headline, paperName, situation } from "../game/identity.js";
 
 export function Press({ save, club, preview }: { save: LeagueSave; club: ClubSave; preview?: boolean }) {
   const s = situation(save, club);
-  const day = save.season?.next ?? 0;
+  // The game day last played (`next` counts games, not days).
+  const day = save.season?.games.at(-1)?.day ?? 0;
   const h = headline(club, s, `${save.seasonNo ?? 1}|${Math.floor(day / 7)}`);
   return (
     <figure className="press" aria-label="The local paper">
