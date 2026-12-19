@@ -22,6 +22,7 @@ import { draftView, isCreatedWorld, isDynasty } from "../game/dynasty.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Slider, Stepper, money } from "../ui/kit.js";
 import { SCOUTING } from "@prime/league";
 import { RatingChips } from "../ui/Ratings.js";
+import { Avatar } from "../ui/Avatar.js";
 
 const r3 = (x?: number) => (x === undefined ? "–" : x.toFixed(3).replace(/^0/, ""));
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
@@ -314,7 +315,7 @@ export function Draft() {
                     const c = club.slots[sl.id] ? pool.byId.get(club.slots[sl.id]!) : undefined;
                     return (
                       <div key={sl.id} className={`slot ${c ? "" : "empty"} ${sel === sl.id ? "sel" : ""}`}>
-                        <span className="pos">{sl.label}</span>
+                        <span className="pos">{c && <Avatar card={c} mug size={30} title="" />}{sl.label}</span>
                         <button className="who" onClick={() => (c ? setCard(c) : mine && pickSlot(sel === sl.id ? null : sl.id))} aria-label={c ? `${c.name}, ${sl.label}: open card` : `Open spot ${sl.label}${mine ? ": find a player" : ""}`}>
                           {c ? <><b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>{yearTag(c)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span><RatingChips card={c} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} /></> : <b>{mine ? (sel === sl.id ? "Picking now: choose a player" : "Open · find a player") : "Open"}</b>}
                         </button>

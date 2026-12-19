@@ -72,3 +72,47 @@ All are on Google Fonts under the SIL Open Font License.
   last one on a green board.
 - **Dumbbells for before/after.** Hollow = before, solid = after, colored only
   when outside the target band.
+
+## The little players (D-180)
+
+Every card has a pixel ballplayer, part arcade football, part backyard
+ball: a big head, a small body, a hard ink outline, no anti-aliasing
+([apps/web/src/game/avatar.ts](../apps/web/src/game/avatar.ts) is the look,
+[apps/web/src/game/sprite.ts](../apps/web/src/game/sprite.ts) the painter,
+[apps/web/src/ui/Avatar.tsx](../apps/web/src/ui/Avatar.tsx) the components).
+
+- **The era dresses him.** 1870s-80s: pillbox caps with stripes, bib shirts,
+  knickers, handlebar mustaches. Dead ball: laced collars and short-billed
+  caps. 1920s-40s: wool flannels, long dark undershirt sleeves, slicked hair.
+  1950s: crew cuts, the first batting helmets (from 1956). 1970s: pullovers,
+  two-tone caps, stirrups, big hair, sideburns, a few white shoes. 1980s:
+  mustaches, mullets, eye black, batting gloves, one ear flap. 1990s: baggy
+  pants, goatees. 2000s: arm guards, chinstraps. Today: high socks, arm
+  sleeves, beards, chains.
+- **The bio builds him:** height and weight set a slim, average or stocky
+  frame. Bats or throws left: he's drawn mirrored.
+- **The season marks him:** a pine-tar bat and big forearms for a slugger
+  (30 HR, era-scaled), a dirty jersey for a base stealer (35 SB), a gold-laced
+  glove for a +12-run fielder, a flame on an ace's glove (high K/9 for the era),
+  closer's shades (25 saves), a gold star for a 6-WAR pace, and for a modern
+  star a chain and sometimes gold cleats. The card's "Look" line says which.
+- **One face per person.** Skin, hair and features are dealt from the
+  person's id, so a player looks the same in every season. Nothing about the
+  individual is inferred. The tone palette follows only the documented makeup
+  of the leagues he played in: Negro Leagues players are dealt from the
+  darker half, players whose careers began in the segregated majors (before
+  1947) from the lighter half, everyone else from all six tones. Hair goes
+  gray at 37.
+- **The kit is the club's.** On a league club he wears its uniform (home
+  whites or road grays, cap, brim, trim, letters, pinstripes); otherwise a
+  period kit dealt from his real club's id (no real club colors).
+- **Where they appear:** the player card (a portrait on a backdrop tinted like
+  a card photo of its era: sepia before 1920, hand-tinted to the 1960s, bright
+  after), head-and-shoulders shots in the roster rows, the batter-vs-pitcher
+  panel and every player on the field in the live game: the nine in the field
+  at their positions (the starters from the box score, placed by the depth
+  chart), the catcher in his crouch and mask, the pitcher in his windup, the
+  batter in the box with a helmet from 1956 on, and runners who run the
+  bases on each play ([apps/web/src/game/runners.ts](../apps/web/src/game/runners.ts)
+  rebuilds who is on which base from the play-by-play).
+

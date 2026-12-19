@@ -287,3 +287,55 @@ would make us revisit it.
 - **Checked.** Typecheck and tests; screenshots of the browser and the leaders
   page at 390 and 1280 px after a month of a Sim vs CPU season, with no page
   errors.
+
+## D-179: the playoffs play a game, a round or the rest, and every game can be watched (2026-12-19)
+
+- **Why.** The owner: "playoffs sim features make no sense, why can't I watch
+  playoff games or sim one round at a time?" The season screen offered only
+  "Play a day" and "Play the playoffs"; "Watch my next game" was hidden once
+  the playoffs began, and the bracket was a static list of series scores.
+- **What.** See docs/SEASON.md, "The playoffs".
+  - Controls: Watch the next game, Play a day, Play the round
+    (`simPostRound`), Play the rest.
+  - Bracket: every round from day one, win pips, the series status, every
+    game's score (tap for the box score), and a "Watch game N: X at Y" button
+    on each live series.
+  - Live screen: the round, game number and series count; "Watch the next
+    playoff game" when a game ends (and "Watch the next game" in the season),
+    without going back to the season screen.
+- **Checked.** league.test.ts plays a day (one game per series, each with its
+  play-by-play), then a round (every series in it decided), then the rest.
+  Browser run at 390 and 1280 px: draft, a season, then the playoffs watched
+  game to game and played by the round, with no page errors.
+
+## D-180: the little players (2026-12-19)
+
+- **Why.** The owner's idea: little players on the cards and in the watched
+  game, a cross between Retro Bowl and backyard ball, each era with its own
+  look and stars with signature touches.
+- **What.** See docs/DESIGN.md, "The little players". A look model (era,
+  build, the season's signature) and a pixel painter: a 24 x 32 card portrait
+  and a 12 x 17 field sprite in nine poses, both drawn as SVG runs of one
+  color. Shown on the player card (with a "Look" line), the roster rows, the
+  batter-vs-pitcher panel and the whole live game, where the fielders,
+  batter and runners are the real players and runners run the bases.
+- **Cartoons, not likenesses.** No photos, no real features. Each person's
+  face is dealt from his id and stays the same across seasons. The one
+  demographic input is the documented makeup of the leagues: dealing tones at
+  random put Josh Gibson and Oscar Charleston in light tones, which
+  misrepresents a segregated league, so Negro Leagues players are dealt from
+  the darker half of the palette and players whose careers began in the
+  segregated majors from the lighter half; integrated-era players are dealt
+  from all of it. An editor for a player's look is a natural next step if
+  people want to correct a cartoon.
+- **Runners.** The engine logs the base state as a bitmask and who scored,
+  not who is where. `basesBefore` follows runners by id; where the log can't
+  say who was put out, it takes the trailing runner (the lead runner on a
+  caught stealing). In the test league's playoff games the rebuilt bases
+  match the logged mask on every play, with at most 2% of runners unknown.
+- **Checked.** avatar.test.ts (era dress, signatures, one face per person,
+  the tone rule over 200 players each, every sprite and pose inside its
+  grid); league.test.ts (the runner rebuild against real play-by-play);
+  screenshots of the gallery across 19 seasons from 1875 to 2022, the card,
+  the roster, the matchup and the live field at 390 and 1280 px.
+

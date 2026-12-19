@@ -8,7 +8,8 @@ import { loadParkCatalog } from "@prime/parks/node";
 import { table } from "@prime/season";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
-import { canStart, cpuBuild, fillClub, fillSplit, newLeague, setSlot, simPostAll, simulate, startSeason } from "../src/game/league.js";
+import { canStart, cpuBuild, fillClub, fillSplit, newLeague, nextPostGames, setSlot, simPostAll, simPostDay, simPostRound, simulate, startSeason } from "../src/game/league.js";
+import { basesBefore, movesOn } from "../src/game/runners.js";
 import { analyze, races } from "../src/game/analytics.js";
 import { awards } from "../src/game/stats.js";
 import { nextSeason, recordBook } from "../src/game/history.js";
@@ -151,6 +152,27 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(mvp.score).toBeGreaterThan(3);
     expect(mvp.score).toBeLessThan(16);
     expect(awards(save, pool).map((x) => x.title)).toContain("Most Valuable Player");
+    // The playoffs a game day, a round or the rest at a time (D-179).
+    const first = nextPostGames(save);
+    expect(first.length).toBe(save.post!.series.filter((x) => x.round === 0).length);
+    expect(first.every((x) => x.game === 1 && x.home === x.series.a)).toBe(true);
+    r = simPostDay(save, pool, data);
+    save = r.save;
+    expect(r.games.length).toBe(first.length);
+    // Every playoff game keeps its play-by-play, and the runners rebuilt from it match the logged bases (D-180).
+    for (const gm of r.games) {
+      const pbp = gm.pbp!;
+      const b = basesBefore(pbp);
+      pbp.forEach((e, i) => expect(b[i]!.reduce((m, id, k) => m | (id ? 1 << k : 0), 0)).toBe(e.basesBefore));
+      const unknown = b.flat().filter((x) => x === "?").length, known = b.flat().filter((x) => x && x !== "?").length;
+      expect(unknown).toBeLessThanOrEqual(known * 0.02);
+      for (let i = 0; i < pbp.length; i++) for (const mv of movesOn(pbp, b, i)) { expect(mv.to).toBeGreaterThanOrEqual(0); expect(mv.to).toBeLessThanOrEqual(4); }
+    }
+    const round0 = save.post!.round;
+    r = simPostRound(save, pool, data);
+    save = r.save;
+    expect(save.phase === "done" || save.post!.round === round0 + 1).toBe(true);
+    expect(save.post!.series.filter((x) => x.round === round0).every((x) => x.winner !== undefined)).toBe(true);
     r = simPostAll(save, pool, data);
     save = r.save;
     expect(save.phase).toBe("done");

@@ -73,7 +73,7 @@ export interface Game {
   openCloud: (id: string) => Promise<void>;
 }
 
-const Ctx = createContext<Game | null>(null);
+export const Ctx = createContext<Game | null>(null);
 export const useGame = () => useContext(Ctx)!;
 
 const LAST = "pl-last-league";

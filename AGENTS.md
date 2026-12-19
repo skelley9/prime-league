@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-178 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-180 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -185,6 +185,12 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   an edition rebuilt from the save (the race, streaks, award races, leaders,
   players beating their card, moves, the dynasty offseason, every club's local
   paper, the wire), with a "My club" filter (`apps/web/src/game/media.ts`).
+- **Playoffs and the little players (D-179, D-180).** The playoffs play a
+  game day, a round or the rest; any series' next game can be watched, game
+  after game. Every card has a pixel ballplayer dressed by his era and marked
+  by his season (pine-tar bat, dirty jersey, flame glove, gold star), on the
+  card, the roster rows and the whole live game, where runners run the bases
+  (`apps/web/src/game/avatar.ts`, `sprite.ts`, `runners.ts`).
 - **Not built yet:** a true server job for scheduled sims (nothing plays while
   nobody has the league open; D-118 says what it needs), giving a club back
   to the CPU on screen. Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).

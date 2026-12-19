@@ -175,6 +175,24 @@ Online, any member with a club plays what's due, not only the commissioner
 commissioner's UTC offset when the calendar started, so devices in other
 time zones agree on what's due.
 
+## The playoffs (D-179)
+
+The playoffs play one game day at a time: every live series plays its next
+game, the higher seed hosting games 1-2 and 6-7 of seven (2-2-1 for five,
+1-1-1 for three), and a tie is replayed the next day. The commissioner can:
+
+- **Watch the next game**, theirs if their club is still alive, or any
+  series' next game from its card in the bracket. The live screen shows the
+  round, the game number and the series count, and when it ends offers
+  "Watch the next playoff game" and "Back to the playoffs".
+- **Play a day, the round** (`simPostRound`: every series in the current round
+  decided) **or the rest**.
+
+The bracket shows every round from the first day: rounds still to come are
+empty slots ("Waiting on the semifinal"); each series has win pips, its
+status ("Owls lead 2-1") and every game's score, which opens its box score.
+`nextPostGames(save)` says who is home in each series' next game.
+
 ## Injuries (D-113)
 
 Off by default (`rules.injuries`). Each game rolls injuries from its own
