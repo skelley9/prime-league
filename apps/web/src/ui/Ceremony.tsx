@@ -58,7 +58,7 @@ export function AwardsNight({ save, pool, onClose }: { save: LeagueSave; pool: P
         {others.length > 0 && (
           <div className="cer-ballot">
             <span className="px">Also on the ballot</span>
-            {others.map((o, k) => <div key={k}><Trophy kind={trophyFor(a.title)} size={20} silver /> {o.who} <span className="muted">· {o.score}{o.team ? ` · ${o.team}` : ""}</span></div>)}
+            {others.map((o, k) => <div key={k}><Trophy kind={trophyFor(a.title)} size={20} silver /> <span>{o.who}<br /><span className="muted small">{o.score}{o.team ? ` · ${o.team}` : ""}</span></span></div>)}
           </div>
         )}
       </div>
