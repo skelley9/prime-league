@@ -4,7 +4,8 @@
  * line, like a card-back illustration. Pure SVG, a few bytes in the save.
  */
 import { useId } from "react";
-import type { Uniform } from "../game/model.js";
+import type { ClubLogo, Uniform } from "../game/model.js";
+import { LogoGlyph } from "./Logo.js";
 
 const INK = "#1B1D1A", PAPER = "#F3EEE2";
 
@@ -21,9 +22,9 @@ function lum(hex: string): number {
 }
 const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number]; return (x + 0.05) / (y + 0.05); };
 
-export function UniformArt({ u, word, cap, road = false, size = 120, title }: { u: Uniform; word: string; cap: string; road?: boolean; size?: number; title?: string }) {
+export function UniformArt({ u, word, cap, road = false, alt = false, logo, size = 120, title }: { u: Uniform; word: string; cap: string; road?: boolean; alt?: boolean; logo?: ClubLogo; size?: number; title?: string }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const base = road ? u.road : u.home;
+  const base = alt ? (u.alt ?? u.home) : road ? u.road : u.home;
   // Letters must read on the jersey: on a road gray or a dark home, fall back to the trim or paper.
   const letters = contrast(u.letters, base) >= 2.2 ? u.letters : contrast(u.trim, base) >= 2.2 ? u.trim : contrast(PAPER, base) > contrast(INK, base) ? PAPER : INK;
   const outline = letters === u.trim ? (contrast(u.letters, base) > 1.5 ? u.letters : INK) : u.trim;
@@ -47,7 +48,7 @@ export function UniformArt({ u, word, cap, road = false, size = 120, title }: { 
   if (u.pattern === "pinstripes") for (let x = 8; x < 116; x += 5) pins.push(<line key={x} x1={x} y1={30} x2={x} y2={114} stroke={u.trim} strokeWidth={0.7} strokeOpacity={0.85} />);
 
   return (
-    <svg viewBox="0 0 120 150" width={size} height={size * 1.25} role="img" aria-label={title ?? `${road ? "Road" : "Home"} uniform`} style={{ display: "block" }}>
+    <svg viewBox="0 0 120 150" width={size} height={size * 1.25} role="img" aria-label={title ?? `${alt ? "Alternate" : road ? "Road" : "Home"} uniform`} style={{ display: "block" }}>
       <defs>
         <clipPath id={`${id}j`}><path d={BODY} /><path d={sleeveD} /><path d={mirror(sleeveD)} /></clipPath>
         <path id={`${id}arc`} d="M36 74 Q60 56 84 74" fill="none" />
@@ -56,10 +57,13 @@ export function UniformArt({ u, word, cap, road = false, size = 120, title }: { 
       <path d="M44 24 Q44 6 61 6 Q78 6 78 24 Z" fill={u.cap} stroke={INK} strokeWidth={2} strokeLinejoin="round" />
       <path d="M76 21 L96 23 Q98 26 92 27 L76 26 Z" fill={u.brim} stroke={INK} strokeWidth={2} strokeLinejoin="round" />
       <rect x={59} y={4} width={4} height={3} fill={u.brim} stroke={INK} strokeWidth={1} />
-      <text x={63} y={20} textAnchor="middle" fontSize={capLetter.length > 1 ? 9 : 11} fontWeight={800} fontFamily={family} fill={capText}>{capLetter}</text>
+      {u.capMark === "logo" && logo
+        ? <g transform="translate(54.5 8.5) scale(0.2)"><LogoGlyph logo={logo} /></g>
+        : <text x={63} y={20} textAnchor="middle" fontSize={capLetter.length > 1 ? 9 : 11} fontWeight={800} fontFamily={family} fill={capText}>{capLetter}</text>}
       {/* Pants, belt and socks. */}
       <path d="M34 114 L86 114 L84 136 L64 136 L60 124 L56 136 L36 136 Z" fill={base} stroke={INK} strokeWidth={2} strokeLinejoin="round" />
-      <rect x={34} y={112} width={52} height={4} fill={INK} />
+      {u.pantStripe && <><path d="M35 116 L36.6 135" stroke={u.trim} strokeWidth={2.2} /><path d="M85 116 L83.4 135" stroke={u.trim} strokeWidth={2.2} /></>}
+      <rect x={34} y={112} width={52} height={4} fill={u.belt ?? INK} stroke={INK} strokeWidth={u.belt ? 0.8 : 0} />
       {u.pattern === "pinstripes" && [40, 46, 52, 68, 74, 80].map((x) => <line key={x} x1={x} y1={116} x2={x} y2={135} stroke={u.trim} strokeWidth={0.7} strokeOpacity={0.85} />)}
       {[[36, 56], [64, 84]].map(([a, b]) => (
         <g key={a}>
@@ -91,6 +95,8 @@ export function UniformArt({ u, word, cap, road = false, size = 120, title }: { 
       <path d={sleeveD} fill="none" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
       <path d={mirror(sleeveD)} fill="none" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
       <path d={BODY} fill="none" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
+      {u.patch && logo && <g transform={u.sleeves === "long" ? "translate(97 58) scale(0.17)" : "translate(91 50) scale(0.17)"}><LogoGlyph logo={logo} /></g>}
+      {u.number !== undefined && <text x={45} y={101} textAnchor="middle" fontSize={11} fontWeight={800} fontFamily="'Big Shoulders Display', 'Arial Narrow', sans-serif" fill={letters} stroke={outline} strokeWidth={0.8} paintOrder="stroke">{u.number}</text>}
       {/* Chest lettering. */}
       {u.font === "arched" ? (
         <text fontSize={fs} fontWeight={800} fontFamily={family} fill={letters} stroke={outline} strokeWidth={0.9} paintOrder="stroke" letterSpacing={0.5}>

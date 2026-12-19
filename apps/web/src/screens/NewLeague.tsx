@@ -4,13 +4,12 @@
  * settings mean, with every setting a tap away and problems fixed in one tap.
  */
 import { useEffect, useMemo, useState } from "react";
-import { applyFix, changedFrom, consequences, fromPreset, FIELDS, GAME_MODES, PRESETS, SECTIONS, setPath, suggestClubNames, nicknameOf, validate, validateClubName, type LeagueSettings } from "@prime/league";
+import { applyFix, changedFrom, consequences, fromPreset, FIELDS, GAME_MODES, PRESETS, SECTIONS, setPath, suggestClubNames, validate, validateClubName, type LeagueSettings } from "@prime/league";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, newLeague } from "../game/league.js";
 import { loadProfile, takeTemplate } from "../game/profile.js";
 import { environment } from "../game/rules.js";
 import { FieldControl, NOT_YET } from "../ui/FieldControl.js";
-import { HomeFields } from "../ui/HomeFields.js";
 import type { ParkChoice, Place } from "../game/model.js";
 import { applyReal, findLeague, nextRealClub, realMode, realTargets } from "../game/real.js";
 import { createWorld, isCreatedWorld } from "../game/dynasty.js";
@@ -128,7 +127,11 @@ export function NewLeague() {
       MEMO = null;
       await g.commit(save);
       await g.open(save.id);
-      g.toast(`${save.name} is ready. The CPU clubs have built their rosters; take your time with yours.`);
+      // A club of your own is built first (D-173): town, colors, logo, uniforms, park. Then the draft room.
+      if (save.clubs.some((c) => c.human && !c.real)) {
+        g.go("studio");
+        g.toast(`${save.name} is ready. Build your club first: its town, colors, logo, uniforms and ballpark. Then pick your players.`);
+      } else g.toast(`${save.name} is ready. The CPU clubs have built their rosters; take your time with yours.`);
     } catch (e) {
       g.working(null);
       g.toast(`Couldn't create the league: ${e instanceof Error ? e.message : e}`);
@@ -226,12 +229,8 @@ export function NewLeague() {
                 {real !== "manage" && peopleErr[i] && <div className="note err">{peopleErr[i]}</div>}
                 {real !== "manage" && (
                   <>
-                    <HomeFields id={`h${i}`} home={p.home} park={p.park ?? { kind: "neutral" }} customParks={s.parks.customParks && s.parks.home !== "neutral"}
-                      onHome={(home) => edit(i, { home, club: home && !p.typed ? `${townWord(home)} ${nicknameOf(p.club)}`.slice(0, 32) : p.club })}
-                      onPark={(park) => edit(i, { park })} />
-                    {s.parks.home === "neutral" && p.park && p.park.kind !== "neutral" && <p className="help" style={{ margin: 0 }}>This format plays every game in a neutral park; change Home parks under Parks on the last step to use yours.</p>}
                     <div className="row">
-                      <span className="muted small">Ideas{p.home ? ` for ${townWord(p.home)}` : ""}:</span>
+                      <span className="muted small">Ideas:</span>
                       {suggestClubNames(`${i}:${p.club}`, 3, people.filter((_, j) => j !== i).map((q) => q.club).concat(p.club), p.home ? { town: townWord(p.home), elev: p.home.elev, temp: p.home.temp, humidity: p.home.humidity, windMph: p.home.windMph } : undefined).map((n) => <button key={n} className="chip" onClick={() => edit(i, { club: n, typed: false })}>{n}</button>)}
                     </div>
                   </>
@@ -239,6 +238,7 @@ export function NewLeague() {
                 {people.length > 1 && <div className="row"><button className="btn small warn" onClick={() => removePerson(i)}>Remove {p.manager.trim() || `Manager ${i + 1}`}</button></div>}
               </div>
             ))}
+            {real !== "manage" && <p className="help" style={{ margin: 0 }}>Next, the club builder: each club's town, colors, logo, uniforms and ballpark, made in that order. Players come after, in the draft room.</p>}
             {people.length < maxPeople && <button className="btn" onClick={addPerson}>Add a person</button>}
             {real !== "off" && rl && <p className="help" style={{ margin: 0 }}>{people.length >= rl.teams.length ? "Every club has a person: no CPU clubs." : `${people.length} of ${rl.teams.length} clubs run by people; ${rl.teams.length - people.length} CPU club${rl.teams.length - people.length === 1 ? "" : "s"}.`}</p>}
           </div>

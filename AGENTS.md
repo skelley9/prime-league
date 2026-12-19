@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-172 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-173 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -159,7 +159,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   table of every factor. CPU clubs never share a player. Missing caught stealing is
   estimated and shown with "~" (D-124, D-126: Negro Leagues batter strikeouts were filled-in zeros and are now imputed from the pitchers). Settings say what they do in games; sign-in
   leads the title screen; the invite sheet shows every club's seat.
-- **Club studio (D-149, D-150).** One flow apart from the draft: town (real or built, with climate, scene, nickname), name and story with a persona (media and fans only), logo and a drawn uniform, the ballpark (wall shapes curve / straight / step; the park's surroundings follow the town), and a club card.
+- **Club builder (D-149, D-150, D-173).** One flow apart from the draft, opened right after a league is made: town (real or built), name and story with a persona (media and fans only), three club colors, a logo (badge, roundel, crest, script, crossed bats), home/road/alternate uniforms, the ballpark with the full park editor in place (`ui/ParkEditor.tsx`), and a club card, with a live look on screen.
 - **Game modes (D-161).** The new-league menu: Sim League (Standard), Sim vs
   CPU, Real Season (your drafted club in a real league-season), Manager (run a
   real club with its real roster, measured against its real record), Dynasty

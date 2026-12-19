@@ -102,10 +102,14 @@ plain English and held inside what real parks have produced. It names the
 real park-seasons yours plays most like. Eleven original archetypes, from the
 Bandbox to the Cathedral. See [docs/PARK_BUILDER.md](docs/PARK_BUILDER.md).
 
-**Club studio** (D-150): one flow apart from the draft. Pick a real U.S. town
-or build one, name the club and give it a story and a persona (media and fans
-only), design the logo and a drawn uniform, then pick or build the ballpark
-(wall shapes, and surroundings that follow the town).
+**Club builder** (D-150, D-173): one flow apart from the draft, opened as soon
+as a league is made and always in the menu. Seven steps, in the order a club is
+made: a real U.S. town or one you build; the name, story and persona (media and
+fans only); three club colors; a logo (badge, roundel, crest, script wordmark or
+crossed bats, with pixel icons); home, road and alternate uniforms (cap with
+letters or the logo, sleeve patch, number, pants stripe); the ballpark, with
+every park-builder tool right there; and the club card. A live look at the club
+stays on screen while you work.
 
 **Balance harness v1** (`pnpm balance:styles`): 19 auto-filled clubs, one per
 style, play a round robin under one cap. Over 82,080 games it showed the

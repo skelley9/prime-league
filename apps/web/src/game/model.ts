@@ -95,6 +95,18 @@ export interface Uniform {
   word: "name" | "abbr" | "town";
   sleeves: "short" | "long" | "striped";
   socks: "stirrups" | "high" | "low";
+  /** The alternate jersey's color (D-173); unset: no alternate. */
+  alt?: string;
+  /** What the cap wears: the letters, or the logo. */
+  capMark?: "letters" | "logo";
+  /** A number on the front, under the letters (0-99). */
+  number?: number;
+  /** The logo as a patch on the sleeve. */
+  patch?: boolean;
+  /** A stripe down the pants, in the trim. */
+  pantStripe?: boolean;
+  /** Belt color (unset: ink). */
+  belt?: string;
 }
 
 export interface ClubIdentity {
@@ -105,6 +117,8 @@ export interface ClubIdentity {
   nickname?: string;
   motto?: string;
   uniform?: Uniform;
+  /** The club's colors (D-173): main, second and accent. The logo, uniforms and park paint start from them. */
+  colors?: [string, string, string];
 }
 
 /** A park in the person's own library: kept across leagues, usable by any club they run. */
@@ -128,6 +142,16 @@ export interface ClubLogo {
   text: string;
   font: "block" | "serif" | "pixel";
   icon?: string;
+  /**
+   * How the pieces sit (D-173): a badge (the shape, letters and icon), a
+   * roundel (a ring of words around them), a crest (a shield with a ribbon), a
+   * script wordmark with a tail, or letters over crossed bats. Unset: badge.
+   */
+  layout?: "badge" | "roundel" | "crest" | "script" | "bats";
+  /** The words on a roundel's ring or a crest's ribbon, and a script logo's wordmark. */
+  words?: string;
+  /** A year for the ring or ribbon ("EST. 1921"). */
+  year?: number;
 }
 
 export interface ClubSave {

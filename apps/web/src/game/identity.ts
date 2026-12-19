@@ -198,19 +198,23 @@ const okHex = (c: string | undefined, d: string) => (c && HEX.test(c) ? c : d);
 export function uniformOf(club: Pick<ClubSave, "color" | "logo" | "identity">): Uniform {
   const u = club.identity?.uniform;
   const [bg, fg] = PENNANTS[club.color % PENNANTS.length]!;
-  const main = club.logo?.bg ?? bg;
-  const second = club.logo?.fg ?? fg;
+  const main = club.identity?.colors?.[0] ?? club.logo?.bg ?? bg;
+  const second = club.identity?.colors?.[1] ?? club.logo?.fg ?? fg;
   const d: Uniform = { home: "#F3EEE2", road: "#A9A9A2", trim: second === "#F3EEE2" ? "#1B1D1A" : second, letters: main, cap: main, brim: main, pattern: "piping", font: "script", word: "name", sleeves: "short", socks: "stirrups" };
   if (!u) return d;
   return {
     ...d, ...u,
     home: okHex(u.home, d.home), road: okHex(u.road, d.road), trim: okHex(u.trim, d.trim), letters: okHex(u.letters, d.letters), cap: okHex(u.cap, d.cap), brim: okHex(u.brim, d.brim),
+    alt: u.alt ? okHex(u.alt, main) : undefined, belt: u.belt ? okHex(u.belt, "#1B1D1A") : undefined,
+    number: typeof u.number === "number" && u.number >= 0 && u.number <= 99 ? Math.round(u.number) : undefined,
   };
 }
 
 /** Uniform kits: a look in one tap, in the club's own colors. */
-export const KITS: { id: string; label: string; make: (main: string, second: string) => Partial<Uniform> }[] = [
-  { id: "classic", label: "Classic home whites", make: (m, s) => ({ home: "#F3EEE2", road: "#A9A9A2", letters: m, trim: s, cap: m, brim: m, pattern: "piping", font: "script", sleeves: "short", socks: "stirrups" }) },
+export const KITS: { id: string; label: string; make: (main: string, second: string, accent: string) => Partial<Uniform> }[] = [
+  { id: "classic", label: "Classic home whites", make: (m, s) => ({ home: "#F3EEE2", road: "#A9A9A2", alt: m, letters: m, trim: s, cap: m, brim: m, pattern: "piping", font: "script", sleeves: "short", socks: "stirrups", capMark: "letters", patch: true }) },
+  { id: "powder", label: "Powder-blue road", make: (m, s) => ({ home: "#F3EEE2", road: "#8FB8DE", alt: m, letters: m, trim: s, cap: m, brim: m, pattern: "piping", font: "block", sleeves: "short", socks: "high", pantStripe: true, belt: m }) },
+  { id: "modern", label: "Modern two-tone", make: (m, s, a) => ({ home: "#F3EEE2", road: "#A9A9A2", alt: s, letters: m, trim: a, cap: m, brim: s, pattern: "plain", font: "block", sleeves: "short", socks: "low", capMark: "logo", patch: true, number: 23 }) },
   { id: "pins", label: "Pinstripes", make: (m) => ({ home: "#F3EEE2", road: "#8E9196", letters: m, trim: m, cap: m, brim: m, pattern: "pinstripes", font: "block", sleeves: "short", socks: "high" }) },
   { id: "flannel", label: "1910s flannel", make: (m) => ({ home: "#E6DCC3", road: "#7B746A", letters: m, trim: m, cap: "#E6DCC3", brim: m, pattern: "plain", font: "block", word: "abbr", sleeves: "long", socks: "stirrups" }) },
   { id: "seventies", label: "'70s pullover", make: (m, s) => ({ home: m, road: s, letters: "#F3EEE2", trim: "#F2B53A", cap: m, brim: "#F2B53A", pattern: "chest", font: "arched", sleeves: "striped", socks: "high" }) },
@@ -220,6 +224,26 @@ export const KITS: { id: string; label: string; make: (main: string, second: str
 ];
 
 /** Colors offered in the uniform maker: the paper palette plus deeper team colors. */
+/** Club color sets (D-173): plain color pairings, no franchise's. Main, second, accent. */
+export const PALETTES: { label: string; colors: [string, string, string] }[] = [
+  { label: "Navy and red", colors: ["#0F2A4A", "#B3362B", "#F3EEE2"] },
+  { label: "Kelly and gold", colors: ["#2F6B3A", "#F2B53A", "#F3EEE2"] },
+  { label: "Brick and cream", colors: ["#8A3B2A", "#E6DCC3", "#1B1D1A"] },
+  { label: "Black and orange", colors: ["#1B1D1A", "#C8692F", "#F3EEE2"] },
+  { label: "Royal and white", colors: ["#1F4E8C", "#F3EEE2", "#B3362B"] },
+  { label: "Maroon and gold", colors: ["#7A1F3D", "#F2B53A", "#F3EEE2"] },
+  { label: "Teal and sand", colors: ["#2A7A7A", "#E6DCC3", "#C8692F"] },
+  { label: "Purple and silver", colors: ["#5B3F7F", "#A9A9A2", "#1B1D1A"] },
+  { label: "Powder and navy", colors: ["#4F8FBF", "#0F2A4A", "#F2B53A"] },
+  { label: "Sunset", colors: ["#C8692F", "#8A3B2A", "#F2B53A"] },
+  { label: "Arcade", colors: ["#1B1D1A", "#F2B53A", "#2A7A7A"] },
+  { label: "Ivy wall", colors: ["#2F6B3A", "#8A3B2A", "#E6DCC3"] },
+  { label: "Steel", colors: ["#6B6F73", "#4F8FBF", "#F3EEE2"] },
+  { label: "Cardinal", colors: ["#B3362B", "#F3EEE2", "#0F2A4A"] },
+  { label: "Forest and orange", colors: ["#2F6B3A", "#C8692F", "#F3EEE2"] },
+  { label: "Plum and teal", colors: ["#5B3F7F", "#2A7A7A", "#F2B53A"] },
+];
+
 export const UNI_COLORS = ["#F3EEE2", "#E6DCC3", "#A9A9A2", "#6B6F73", "#1B1D1A", "#B3362B", "#8A3B2A", "#C8692F", "#F2B53A", "#2F6B3A", "#2A7A7A", "#1F4E8C", "#4F8FBF", "#5B3F7F", "#7A1F3D", "#0F2A4A"];
 
 // --- towns -------------------------------------------------------------------

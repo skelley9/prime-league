@@ -182,8 +182,11 @@ contour lines). Looks only. A park built in a town starts with the town's
 scene: its own for a made-up town, otherwise from its size and elevation
 (700,000+ people is downtown, 4,500+ ft is mountains, hot and dry is desert).
 
-The club studio (Club studio tab, or the draft room) brings the town, the
-club's identity and its park into one flow, separate from picking players:
-home town, name and story, colors (logo and uniform), ballpark, club card. The
-park builder opens on the club's own park from there.
+The club builder (D-173; it opens after a league is made, and it's in the menu
+any time) brings the town, the club's identity and its park into one flow,
+separate from picking players: home town, name and story, club colors, logo,
+uniforms, ballpark, club card. Its ballpark step holds the whole park editor
+(`ui/ParkEditor.tsx`, the same one the Parks page uses), in the town's air,
+with the club colors offered for the seats; saving the club keeps the park in
+the person's library too.
 
