@@ -93,6 +93,8 @@ export interface Card {
   fld?: Record<string, (number | null)[]>;
   /** Hands never recorded and estimated from position and era (D-136): "b" bats, "t" throws, "bt" both. */
   handEst?: string;
+  /** A dynasty card (D-162): the player grown or aged to a later league season from the card `from`, or a generated player (`gen`). */
+  dyn?: { from: string; season: number; gen?: boolean };
 }
 
 export interface TeamSeason {
