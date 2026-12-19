@@ -200,12 +200,15 @@ export function Season() {
   const t = table(st);
   const d = save.settings.basics.divisions;
   const idxOf = (id: string) => save.clubs.findIndex((c) => c.id === id);
+  const anyReal = save.clubs.some((c) => c.real);
   const groups = d > 0 ? Array.from({ length: d }, (_, k) => ({ name: `Division ${String.fromCharCode(65 + k)}`, rows: t.filter((r) => idxOf(r.club) % d === k) })) : [{ name: "Standings", rows: t }];
   const human = new Set(save.clubs.filter((c) => c.human).map((c) => c.id));
   // A series league (no regular season, D-112) shows its playoff games here instead.
   const seriesOnly = save.settings.season.games === 0;
   const recent = (seriesOnly ? save.post?.state.games ?? [] : st.games).map((x, i) => ({ x, i })).slice(-24).reverse();
-  const champ = save.post?.champion !== undefined ? save.clubs[save.post.champion] : null;
+  // No playoffs (playoffs.teams 0, as in a real season before 1969): the best record takes the pennant.
+  const pennantOnly = save.phase === "done" && save.settings.playoffs.teams < 2 && save.settings.season.games > 0;
+  const champ = save.post?.champion !== undefined ? save.clubs[save.post.champion] : pennantOnly && t[0] ? save.clubs[idxOf(t[0].club)] ?? null : null;
 
   return (
     <div className="wrap">
@@ -238,7 +241,22 @@ export function Season() {
       </div>
       {busy && <div className="board" role="status" style={{ marginTop: 10 }}><div className="spread"><span className="px">{busy}…</span><button className="btn small" onClick={() => { stop.current = true; }}>Stop</button></div><div className="meter" style={{ marginTop: 8 }}><i style={{ position: "absolute", inset: 0, width: `${(played / Math.max(1, total)) * 100}%`, background: "var(--amber)" }} /></div></div>}
       {boss && (save.phase === "season" || save.phase === "post") && <Calendar save={save} busy={!!busy} lastDay={lastDay} day={day} />}
-      {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><Trophy kind="cup" size={72} /><div className="px">World champions</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div><div className="row" style={{ justifyContent: "center", marginTop: 8 }}><button className="btn small" onClick={() => setShow("title")}>Relive the title</button>{save.settings.season.games > 0 && <button className="btn small" onClick={() => setShow("awards")}>Awards night</button>}</div>{save.phase === "done" && g.pool && <div style={{ marginTop: 10 }}><RecapButton save={save} rec={() => seasonRecord(save, g.pool!)} mine={save.clubs.find((c) => runs(save, c, g.account?.id))?.id} /></div>}</div>}
+      {save.clubs.filter((c) => c.human && c.real?.w !== undefined).map((c) => {
+        const r = t.find((x) => x.club === c.id);
+        if (!r || r.w + r.l === 0) return null;
+        const games = c.real!.w! + c.real!.l!, pace = Math.round((r.w / (r.w + r.l)) * games), d = pace - c.real!.w!;
+        const over = r.w + r.l >= save.settings.season.games;
+        return (
+          <div key={c.id} className="board" style={{ marginTop: 12 }}>
+            <div className="px">You vs history</div>
+            <div style={{ font: "800 24px/1.15 var(--display)", textTransform: "uppercase", marginTop: 6 }}>
+              {c.name}: {r.w}-{r.l}{over ? "" : `, on pace for ${pace} wins`}
+            </div>
+            <div className="muted">The real {c.real!.year} club went {c.real!.w}-{c.real!.l}. {over ? (r.w > c.real!.w! ? `You beat history by ${r.w - c.real!.w!} wins.` : r.w === c.real!.w! ? "You matched history exactly." : `History wins by ${c.real!.w! - r.w}.`) : d > 0 ? `${d} wins better so far.` : d < 0 ? `${-d} wins behind so far.` : "Dead even so far."}</div>
+          </div>
+        );
+      })}
+      {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><Trophy kind="cup" size={72} /><div className="px">{pennantOnly ? "Pennant winners" : "World champions"}</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div><div className="row" style={{ justifyContent: "center", marginTop: 8 }}>{!pennantOnly && <button className="btn small" onClick={() => setShow("title")}>Relive the title</button>}{save.settings.season.games > 0 && <button className="btn small" onClick={() => setShow("awards")}>Awards night</button>}</div>{save.phase === "done" && g.pool && <div style={{ marginTop: 10 }}><RecapButton save={save} rec={() => seasonRecord(save, g.pool!)} mine={save.clubs.find((c) => runs(save, c, g.account?.id))?.id} /></div>}</div>}
       {save.phase === "done" && (boss ? <NextSeason save={save} /> : <p className="muted">The commissioner starts the next season.</p>)}
 
       <div className="hub">
@@ -249,7 +267,7 @@ export function Season() {
               <h2 style={{ fontSize: 24 }}>{gr.name}</h2>
               <div className="scroll">
                 <table className="t">
-                  <thead><tr><th className="l">Club</th><th>W</th><th>L</th><th>Pct</th><th>GB</th><th>RS</th><th>RA</th><th>Diff</th><th>Home</th><th className="l">Last 10</th></tr></thead>
+                  <thead><tr><th className="l">Club</th><th>W</th><th>L</th><th>Pct</th><th>GB</th><th>RS</th><th>RA</th><th>Diff</th><th>Home</th>{anyReal && <th title="The club's real record that season, and where this season's pace puts it against that">Real</th>}<th className="l">Last 10</th></tr></thead>
                   <tbody>
                     {gr.rows.map((r) => {
                       const c = save.clubs[idxOf(r.club)]!;
@@ -261,6 +279,7 @@ export function Season() {
                           <td>{r.w}</td><td>{r.l}</td><td>{r.pct.toFixed(3).replace(/^0/, "")}</td><td>{gb === 0 ? "–" : gb.toFixed(1)}</td>
                           <td>{r.rs}</td><td>{r.ra}</td><td style={{ color: r.rs - r.ra > 0 ? "var(--good)" : r.rs - r.ra < 0 ? "var(--seam)" : undefined }}>{r.rs - r.ra > 0 ? "+" : ""}{r.rs - r.ra}</td>
                           <td>{r.homeW}-{r.homeL}</td>
+                          {anyReal && <td>{c.real?.w !== undefined && c.real.l !== undefined ? <RealPace w={r.w} l={r.l} realW={c.real.w} realL={c.real.l} /> : "–"}</td>}
                           <td className="l" style={{ letterSpacing: 1 }}>{r.last.map((x, i) => <span key={i} style={{ color: x === "W" ? "var(--good)" : x === "L" ? "var(--seam)" : undefined }}>{x}</span>)}</td>
                         </tr>
                       );
@@ -429,5 +448,17 @@ function NextSeason({ save }: { save: LeagueSave }) {
         <button className="btn" onClick={() => g.go("leaders")}>Final stats and awards</button>
       </div>
     </div>
+  );
+}
+
+/** A real club's real record, and this season's pace against it (D-161): "110-44 · -6" is on pace for six fewer wins. */
+function RealPace({ w, l, realW, realL }: { w: number; l: number; realW: number; realL: number }) {
+  const played = w + l;
+  const pace = played ? Math.round((w / played) * (realW + realL)) : null;
+  const d = pace === null ? 0 : pace - realW;
+  return (
+    <span title={pace === null ? `${realW}-${realL} for real` : `${realW}-${realL} for real; on pace for ${pace} wins over ${realW + realL} games`}>
+      {realW}-{realL}{pace !== null && <span className="small" style={{ color: d > 0 ? "var(--good)" : d < 0 ? "var(--seam)" : undefined }}> {d > 0 ? "+" : d < 0 ? "−" : "±"}{Math.abs(d)}</span>}
+    </span>
   );
 }

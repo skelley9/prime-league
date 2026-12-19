@@ -48,8 +48,10 @@ export function inPool(c: Card, s: LeagueSettings): boolean {
   const fam = leagueFamily(c.lg);
   const ok = fam === "negro" ? p.includeNegroLeagues : c.lg === "FL" ? p.includeFederal : NINETEENTH.has(c.lg) ? p.include19th : p.includeMlb;
   if (!ok) return false;
-  if ((c.careerG162 ?? 0) < p.minCareerGames) return false;
-  if (p.mode === "season" && (c.line?.ab ?? 0) < p.minSeasonAb && (c.ip ?? 0) < p.minSeasonIp) return false;
+  // A real league (D-161) keeps everyone who played in it that season, however little, so its clubs are whole.
+  const real = s.real && s.real.mode !== "off" && c.year === s.real.year && c.stints.some(([, lg]) => lg === s.real.lg);
+  if (!real && (c.careerG162 ?? 0) < p.minCareerGames) return false;
+  if (!real && p.mode === "season" && (c.line?.ab ?? 0) < p.minSeasonAb && (c.ip ?? 0) < p.minSeasonIp) return false;
   if (p.excluded.includes(c.person)) return false;
   return true;
 }
@@ -106,16 +108,20 @@ export function rosterShape(s: LeagueSettings, club?: Pick<ClubSave, "shape">): 
   return { bench: Math.max(0, s.roster.active - pitchers - r.lineup), rotation, bullpen: pitchers - rotation };
 }
 
-export function rosterRules(s: LeagueSettings, club?: Pick<ClubSave, "shape" | "capAdj" | "dead" | "capBonus">, opts: { backupC?: boolean } = {}): RosterRules {
+export function rosterRules(s: LeagueSettings, club?: Pick<ClubSave, "shape" | "capAdj" | "dead" | "capBonus" | "real">, opts: { backupC?: boolean } = {}): RosterRules {
   const shape = rosterShape(s, club);
   // What auto-fill may spend on salaries: the club's own cap (carry included) less trade cash and
   // dead money. It never goes over on purpose, soft cap or hard (D-138): the tax is a person's call.
+  // A real club (D-161) has no cap: it plays the roster it had.
   const b = books(s, club ?? {}, []);
   return {
-    dh: s.rules.dh, ...shape, backupC: opts.backupC ?? false, cap: Math.max(0, b.cap - b.cash - b.dead), minSalary: s.economy.minSalary,
-    salaryCurve: curveOf(s), minPa: s.roster.minRealPa, minOuts: s.roster.minRealIp * 3, usage: usageOf(s, club),
+    dh: s.rules.dh, ...shape, backupC: opts.backupC ?? false, cap: club?.real ? REAL_CAP : Math.max(0, b.cap - b.cash - b.dead), minSalary: s.economy.minSalary,
+    salaryCurve: curveOf(s), minPa: club?.real ? 0 : s.roster.minRealPa, minOuts: club?.real ? 0 : s.roster.minRealIp * 3, usage: usageOf(s, club),
   };
 }
+
+/** What a real club may "spend" (D-161): no cap in practice. */
+export const REAL_CAP = 100000;
 
 /** A club's roster spots. Without a club, the league's default split. */
 export const slotsFor = (s: LeagueSettings, club?: Pick<ClubSave, "shape">): Slot[] => rosterSlots(rosterRules(s, club));
@@ -191,22 +197,27 @@ export function legality(save: LeagueSave, clubIdx: number, pool: Pool): Check[]
   out.push({ ok: filled === slots.length, hard: true, label: `Roster ${filled}/${slots.length}`, detail: filled === slots.length ? "Every spot is filled." : `${slots.length - filled} open spot${slots.length - filled === 1 ? "" : "s"}. Fill them yourself or let auto-fill finish the club.` });
   // Cash sent or received in trades and dead money count against the cap (D-114, D-138).
   const b = books(s, club, cards);
+  // A real club (D-161) is the roster it had: no cap, and its shape is history's, so only an open spot stops Opening Day.
+  if (club.real) {
+    out.push({ ok: true, hard: false, label: `Real ${club.real.year} roster`, detail: `The ${club.real.year} club's own players: no cap, and no playing-time minimums.` });
+    if (!club.human) return out;
+  }
   const capOk = b.payroll <= b.ceiling + 1e-9;
   const m = (x: number) => `$${x.toFixed(1)}M`;
   const capDetail = !capOk
     ? (s.economy.capType === "soft" ? `${m(b.payroll - b.ceiling)} past the ${m(b.ceiling)} apron, the most any payroll may be. Swap a star for a bargain.` : `${m(b.payroll - b.cap)} over the cap. Swap a star for a bargain.`)
     : b.room >= 0 ? `${m(b.room)} left.` : `${m(-b.room)} over the cap: ${m(b.tax)} of luxury tax comes off next season's cap, and you can sign only minimum-salary players while over.`;
-  out.push({ ok: capOk, hard: true, label: `Payroll ${m(b.payroll)} of ${m(b.cap)}`, detail: capDetail });
-  if (b.floor > 0) {
+  if (!club.real) out.push({ ok: capOk, hard: true, label: `Payroll ${m(b.payroll)} of ${m(b.cap)}`, detail: capDetail });
+  if (b.floor > 0 && !club.real) {
     const ok = b.payroll >= b.floor - 1e-9;
     // Binding on people's clubs; CPU clubs spend to the cap anyway and never hold up Opening Day.
     out.push({ ok, hard: club.human, label: `Floor ${m(b.floor)}`, detail: ok ? "Spending clears the payroll floor." : `${m(b.floor - b.payroll)} under the payroll floor. Upgrade a spot: a better player costs more.` });
   }
-  if (s.roster.minRealPa > 0) {
+  if (s.roster.minRealPa > 0 && !club.real) {
     const pa = Math.round(cards.filter(isHitter).reduce((t, c) => t + pacePa(c), 0));
     out.push({ ok: pa >= s.roster.minRealPa, hard: true, label: `Real PA ${pa.toLocaleString("en-US")} / ${s.roster.minRealPa.toLocaleString("en-US")}`, detail: pa >= s.roster.minRealPa ? "Enough real playing time to cover the season." : "Add everyday players: the hitters' real seasons don't add up to a full season yet." });
   }
-  if (s.roster.minRealIp > 0) {
+  if (s.roster.minRealIp > 0 && !club.real) {
     const ip = Math.round(cards.filter(isPitcher).reduce((t, c) => t + paceOuts(c), 0) / 3);
     out.push({ ok: ip >= s.roster.minRealIp, hard: true, label: `Real IP ${ip.toLocaleString("en-US")} / ${s.roster.minRealIp.toLocaleString("en-US")}`, detail: ip >= s.roster.minRealIp ? "Enough real innings to cover the season." : "Add workhorses: the staff's real innings don't cover a season yet." });
   }

@@ -4,16 +4,17 @@
  * then the playoffs. Pure functions over a LeagueSave (copy in, copy out), so
  * the same code can later run on the league server.
  */
-import { autoFill, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex } from "@prime/draft";
+import { autoFill, isHitter, isPitcher, leagueFamily, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
 import { Rng, type GameResult } from "@prime/engine";
 import { suggestClubNames, type LeagueSettings } from "@prime/league";
 import type { RealPark } from "@prime/parks";
 import { calibrate, cardIdOf, clubCards as scope, cpuDepth, createSeason, injuryWords, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState } from "@prime/season";
 import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
 import { enginePark } from "./parks.js";
-import { environment, legality, rosterRules, rosterShape, slotsFor, takenElsewhere } from "./rules.js";
+import { defaultShape, environment, legality, rosterRules, rosterShape, shapeRange, slotsFor, takenElsewhere } from "./rules.js";
 import type { GameData } from "../data/load.js";
 import { fillOpenSpots, settle } from "./moves.js";
+import { applyReal, findLeague, leagueName, mainClubs, realFilter, realMode, realTarget } from "./real.js";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -45,6 +46,7 @@ export interface NewLeagueArgs {
 const CPU_STYLES = ["balanced", "stars", "depth", "power", "obp", "speed", "ace", "pen", "contact", "control", "lefty", "gas"];
 
 export function newLeague(a: NewLeagueArgs): LeagueSave {
+  if (realMode(a.settings) !== "off") return newRealLeague(a);
   const seed = a.seed ?? uid();
   const s = a.settings;
   const n = s.basics.teams;
@@ -79,6 +81,73 @@ export function newLeague(a: NewLeagueArgs): LeagueSave {
   };
 }
 
+/**
+ * A real league (D-161): the clubs of one real league-season, in the order
+ * they finished. The person's club takes one club's place (Real Season) or is
+ * that club (Manager). Real club-seasons play in their real parks.
+ */
+function newRealLeague(a: NewLeagueArgs): LeagueSave {
+  const seed = a.seed ?? uid();
+  const s = applyReal(a.settings, a.data.teams);
+  const mode = realMode(s);
+  const l = findLeague(a.data.teams, s.real!.year, s.real!.lg);
+  if (!l) throw new Error(`No playable ${s.real!.year} ${s.real!.lg} in the record book.`);
+  const target = realTarget(l, mode, s.real!.team);
+  const h = a.people[0];
+  const parkOf = (t: TeamSeason): ParkChoice => {
+    if (s.parks.home === "neutral" || !t.park) return { kind: "neutral" };
+    const fam = leagueFamily(t.lg) === "mlb" ? "mlb" : "nel";
+    const p = a.data.parks.find((x) => x.name === t.park && x.from <= t.year && x.to >= t.year && x.league === fam) ?? a.data.parks.find((x) => x.name === t.park && x.from <= t.year && x.to >= t.year);
+    return p ? { kind: "real", key: p.key, name: p.name } : { kind: "neutral" };
+  };
+  const clubs: ClubSave[] = l.teams.map((t, i) => {
+    const mine = t.id === target.id;
+    const real = { year: t.year, id: t.id, lg: t.lg, w: t.w, l: t.l };
+    const base = { id: `c${i}`, color: (h?.color !== undefined && mine) ? h.color : i % PENNANTS.length, slots: {}, orderStyle: "modern" as const, tactics: { hook: 1, steal: 1, bunt: 0.02 } };
+    if (mine && mode === "join") {
+      const name = h?.club || "My Club";
+      return { ...base, name, abbr: abbr(name), human: true, manager: h?.manager ?? "Manager", style: "balanced", park: h?.park ?? { kind: "neutral" }, ...(h?.home ? { home: h.home } : {}) };
+    }
+    return { ...base, name: t.name, abbr: (t.br ?? t.id).slice(0, 4), human: mine, manager: mine ? h?.manager ?? "Manager" : `CPU · the ${t.year} roster`, style: "balanced", park: parkOf(t), real };
+  });
+  const now = Date.now();
+  const what = mode === "join" ? `${clubs.find((c) => c.human)?.name ?? "Your club"} takes the place of the ${target.name} (${target.w ?? "?"}-${target.l ?? "?"} that year)` : `you run the ${target.name}, who went ${target.w ?? "?"}-${target.l ?? "?"}`;
+  return {
+    v: SAVE_VERSION, id: uid(), name: s.basics.name || `${l.year} ${leagueName(l.lg)}`, presetId: a.presetId, settings: s, dataset: a.data.meta.dataset, seed,
+    created: now, updated: now, clubs, phase: "build", seasonNo: 1, history: [], active: Math.max(0, clubs.findIndex((c) => c.human)), news: [
+      { day: 0, kind: "league", clubs: [], text: `The ${l.year} ${leagueName(l.lg)}, replayed: ${l.teams.length} clubs, ${s.season.games} games, and ${what}.` },
+    ],
+  };
+}
+
+/** Auto-fill options for a real club: its own players only, best first, each player on the club he played most for. */
+function realFill(save: LeagueSave, idx: number, pool: Pool): { filters: Filters; exclude: Set<string>; wildness: number; styles: StylePick[]; replacement: true } | null {
+  const r = save.clubs[idx]?.real;
+  if (!r) return null;
+  const ids = new Set(save.clubs.map((c) => c.real?.id).filter((x): x is string => !!x));
+  const main = mainClubs(pool.cards, r.year, ids);
+  const exclude = new Set<string>();
+  for (const [person, team] of main) if (team !== r.id) exclude.add(person);
+  return { filters: realFilter(r.year, r.id), exclude, wildness: 0, styles: [{ id: "balanced" }], replacement: true };
+}
+
+/**
+ * A real club's roster split (D-161): as many pitchers as it really carried,
+ * within the league's limits, so the fewest spots go to replacements.
+ */
+function realShape(s: LeagueSettings, club: ClubSave, pool: Pool, exclude: Set<string>): { pitchers: number; rotation: number } {
+  const r = club.real!;
+  const own = pool.cards.filter((c) => c.year === r.year && c.stints.some(([t]) => t === r.id) && !exclude.has(c.person));
+  const P = own.filter((c) => isPitcher(c) && (c.pos === "P" || c.twoWay)).length, H = own.filter(isHitter).length;
+  const range = shapeRange(s), d = defaultShape(s), total = s.roster.active;
+  let best = d.pitchers, miss = Infinity;
+  for (let p = range.pitchers[0]; p <= range.pitchers[1]; p++) {
+    const m = Math.max(0, p - P) + Math.max(0, total - p - H);
+    if (m < miss || (m === miss && Math.abs(p - d.pitchers) < Math.abs(best - d.pitchers))) { best = p; miss = m; }
+  }
+  return { pitchers: best, rotation: Math.min(d.rotation, best - 1, range.rotation[1]) };
+}
+
 const personOf = (cardId: string) => cardId.slice(0, cardId.lastIndexOf("-"));
 
 /** Every person on another club's roster. */
@@ -89,18 +158,29 @@ function personsElsewhere(save: LeagueSave, idx: number): Set<string> {
 }
 
 /** Fill a club's open slots (all of them, or `fill`) in a style. Returns the new club and auto-fill's notes. */
-export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamIndex, opts: { styles?: StylePick[]; wildness?: number; fill?: string[]; filters?: Filters; seed?: string; holdBack?: number } = {}): { club: ClubSave; notes: string[] } {
-  const club = save.clubs[idx]!;
+export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamIndex, opts: { styles?: StylePick[]; wildness?: number; fill?: string[]; filters?: Filters; seed?: string; holdBack?: number; exclude?: Set<string>; replacement?: boolean } = {}): { club: ClubSave; notes: string[] } {
+  let club = save.clubs[idx]!;
+  // A real club (D-161) only ever fills from its own real roster, in its real shape.
+  const rf = realFill(save, idx, pool);
+  if (rf) {
+    opts = { ...opts, ...rf };
+    if (!club.shape) {
+      club = { ...club, shape: realShape(save.settings, club, pool, rf.exclude) };
+      save = { ...save, clubs: save.clubs.map((c, i) => (i === idx ? club : c)) };
+      opts = { ...opts, fill: undefined }; // the spots asked for were the old shape's
+    }
+  }
   const locked: Record<string, Card> = {};
   for (const [slot, id] of Object.entries(club.slots)) { const c = pool.byId.get(id); if (c) locked[slot] = c; }
   // A CPU club never carries a player another club already has, even where rivals may share
   // (D-122): otherwise every CPU club takes the same best values and the award races are five Pedro '99s.
   const taken = club.human ? takenElsewhere(save, idx) : personsElsewhere(save, idx);
+  for (const p of opts.exclude ?? []) taken.add(p);
   // Auto-fill suggests a backup catcher only when the bench has none (D-104).
   const benchC = Object.entries(club.slots).some(([k, id]) => k.startsWith("BN") && pool.byId.get(id)?.posG.C);
   const r = autoFill({
     pool, teams, rules: held(rosterRules(save.settings, club, { backupC: !benchC }), opts.holdBack ?? 0), locked, fill: opts.fill, taken, styles: opts.styles ?? [{ id: club.style }],
-    wildness: opts.wildness ?? 0.35, seed: opts.seed ?? `${save.seed}:${club.id}:${Object.keys(club.slots).length}`, filters: opts.filters,
+    wildness: opts.wildness ?? 0.35, seed: opts.seed ?? `${save.seed}:${club.id}:${Object.keys(club.slots).length}`, filters: opts.filters, replacementOutside: opts.replacement,
   });
   const slots = { ...club.slots };
   for (const p of r.picks) slots[p.slot.id] = p.card.id;
@@ -149,7 +229,7 @@ export function cpuBuild(save: LeagueSave, pool: Pool, teams: TeamIndex): League
   let out = { ...save, clubs: [...save.clubs] };
   for (let i = 0; i < out.clubs.length; i++) {
     const c = out.clubs[i]!;
-    if (c.human) continue;
+    if (c.human && !c.real) continue;
     const want = slotsFor(out.settings, c).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
     if (!want.length) continue;
     const { club } = fillClub(out, i, pool, teams, { fill: want, wildness: cpuWildness(out) });
@@ -161,7 +241,7 @@ export function cpuBuild(save: LeagueSave, pool: Pool, teams: TeamIndex): League
 /** cpuBuild a club at a time, yielding to the screen between clubs. */
 export async function cpuBuildAsync(save: LeagueSave, pool: Pool, teams: TeamIndex, onClub?: (done: number, total: number) => void): Promise<LeagueSave> {
   let out = { ...save, clubs: [...save.clubs] };
-  const cpu = out.clubs.map((c, i) => ({ c, i })).filter((x) => !x.c.human);
+  const cpu = out.clubs.map((c, i) => ({ c, i })).filter((x) => !x.c.human || (x.c.real && !Object.keys(x.c.slots).length));
   for (const [k, { i }] of cpu.entries()) {
     onClub?.(k, cpu.length);
     await new Promise((r) => setTimeout(r, 0));
@@ -408,8 +488,10 @@ function pairings(alive: { club: number; seed: number }[], byes: number, round: 
 function startPostseason(save: LeagueSave, pool: Pool, data: GameData): LeagueSave {
   const p = save.settings.playoffs;
   const sd = seeds(save);
-  const lead = save.clubs[sd[0]!]!;
   if (p.teams < 2) {
+    // No playoffs: the best record wins (seeds() is empty when no club gets in).
+    const top = table(save.season!)[0]!;
+    const lead = save.clubs.find((c) => c.id === top.club)!;
     return { ...save, phase: "done", news: [{ day: lastDay(save), kind: "league", clubs: [lead.id], text: `The ${lead.name} win the pennant with the best record.` }, ...save.news] };
   }
   const reg = save.season!;

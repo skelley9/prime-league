@@ -1,0 +1,101 @@
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { TeamIndex } from "@prime/draft";
+import { buildDir, loadSpread } from "@prime/draft/node";
+import { fromPreset } from "@prime/league";
+import { loadParkCatalog } from "@prime/parks/node";
+import { table } from "@prime/season";
+import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
+import type { GameData } from "../src/data/load.js";
+import { canStart, cpuBuild, fillClub, newLeague, simulate, startSeason } from "../src/game/league.js";
+import { applyReal, findLeague, realLeagues } from "../src/game/real.js";
+import { environment, leaguePool, slotsFor } from "../src/game/rules.js";
+
+const dir = buildDir();
+
+function gameData(): GameData {
+  const cards = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "season_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "season" }))));
+  const envs: GameData["envs"] = {};
+  for (const f of readdirSync(join(dir!, "packs"))) { const p = JSON.parse(readFileSync(join(dir!, "packs", f), "utf8")); envs[p.year] = p.leagues; }
+  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(JSON.parse(readFileSync(join(dir!, "teams.json"), "utf8")).teams), envs, parks: loadParkCatalog(dir!), persons: [], spread: loadSpread(dir!)! };
+}
+
+describe.skipIf(!dir)("real leagues (D-161)", () => {
+  const data = dir ? gameData() : (null as unknown as GameData);
+
+  it("lists real league-seasons and sizes a league to one", () => {
+    const all = realLeagues(data.teams);
+    expect(all.length).toBeGreaterThan(300);
+    const al27 = findLeague(data.teams, 1927, "AL")!;
+    expect(al27.teams).toHaveLength(8);
+    expect(al27.games).toBe(154);
+    expect(al27.teams[0]!.id).toBe("NYA");
+    const s = applyReal({ ...fromPreset("realseason", "x"), real: { mode: "join", year: 1927, lg: "AL", team: "" } }, data.teams);
+    expect(s.basics.teams).toBe(8);
+    expect(s.season.games).toBe(154);
+    expect(s.rules.dh).toBe(false);
+    expect(s.rules.environmentYear).toBe(1927);
+    expect(s.playoffs.teams).toBe(0);
+    expect(s.real.team).toBe("BOS"); // last place: the club you replace by default
+  });
+
+  it("Manager: run the 1927 Yankees with their real roster against the real league", () => {
+    const settings = applyReal({ ...fromPreset("manager", "Murderers"), real: { mode: "manage", year: 1927, lg: "AL", team: "NYA" } }, data.teams);
+    let save = newLeague({ settings, presetId: "manager", people: [{ manager: "Me", club: "unused" }], data, seed: "real-1" });
+    expect(save.clubs).toHaveLength(8);
+    const me = save.clubs.findIndex((c) => c.human);
+    expect(save.clubs[me]!.name).toBe("New York Yankees");
+    expect(save.clubs.every((c) => c.real)).toBe(true);
+    const pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams, data.spread);
+    save = cpuBuild(save, pool, data.teams);
+    // Every club carries its own players: Ruth and Gehrig are Yankees, nobody plays for two clubs.
+    const names = (i: number) => Object.values(save.clubs[i]!.slots).map((id) => pool.byId.get(id)!);
+    const yanks = names(me);
+    expect(yanks).toHaveLength(slotsFor(settings, save.clubs[me]).length);
+    expect(yanks.some((c) => c.name === "Babe Ruth" && c.year === 1927)).toBe(true);
+    expect(yanks.some((c) => c.name === "Lou Gehrig" && c.year === 1927)).toBe(true);
+    for (let i = 0; i < 8; i++) {
+      const own = names(i).filter((c) => c.year === 1927 && c.stints.some(([t]) => t === save.clubs[i]!.real!.id));
+      expect(own.length / names(i).length, save.clubs[i]!.name).toBeGreaterThan(0.7);
+    }
+    const people = save.clubs.flatMap((_, i) => names(i).map((c) => c.person));
+    expect(new Set(people).size).toBe(people.length);
+    // Refilling a real club only ever draws on its own roster.
+    // The 1927 Yankees carded 25 players: the spot or two they can't fill goes to a minimum-salary replacement, never a star.
+    const empty = { ...save, clubs: save.clubs.map((c, i) => (i === me ? { ...c, slots: {} } : c)) };
+    const refill = fillClub(empty, me, pool, data.teams, { styles: [{ id: "speed" }], wildness: 1 }).club;
+    const outsiders = Object.values(refill.slots).filter((id) => { const c = pool.byId.get(id)!; return !(c.year === 1927 && c.stints.some(([t]) => t === "NYA")); });
+    expect(outsiders.length).toBeLessThanOrEqual(2);
+    for (const id of outsiders) expect(pool.byId.get(id)!.salary).toBeLessThanOrEqual(settings.economy.minSalary + 1e-9);
+    expect(canStart(save, pool).ok).toBe(true);
+    save = startSeason(save, pool, data);
+    save = simulate(save, pool, data, Infinity).save;
+    const t = table(save.season!);
+    expect(t.every((r) => r.w + r.l === 154)).toBe(true);
+    // History mostly holds: the real standings and the replay agree on who is good.
+    const real = save.clubs.map((c) => c.real!.w! / (c.real!.w! + c.real!.l!));
+    const sim = save.clubs.map((c) => { const r = t.find((x) => x.club === c.id)!; return r.w / (r.w + r.l); });
+    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    const ma = mean(real), mb = mean(sim);
+    const r = real.reduce((s, x, i) => s + (x - ma) * (sim[i]! - mb), 0) / Math.sqrt(real.reduce((s, x) => s + (x - ma) ** 2, 0) * sim.reduce((s, y) => s + (y - mb) ** 2, 0));
+    if (process.env.REAL_PROBE) writeFileSync(process.env.REAL_PROBE, save.clubs.map((c, i) => `${c.name} real ${c.real!.w}-${c.real!.l} sim ${Math.round(sim[i]! * 154)}`).join("\n") + `\nr ${r.toFixed(2)}`);
+    expect(r).toBeGreaterThan(0.6);
+  }, 120000);
+
+  it("Real Season: a drafted club takes last place's spot under the cap", () => {
+    const settings = applyReal({ ...fromPreset("realseason", "Drop-in"), real: { mode: "join", year: 1986, lg: "NL", team: "" } }, data.teams);
+    let save = newLeague({ settings, presetId: "realseason", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "real-2" });
+    const me = save.clubs.findIndex((c) => c.human);
+    expect(save.clubs[me]!.real).toBeUndefined();
+    expect(save.clubs[me]!.name).toBe("Harbor City Lamplighters");
+    expect(save.clubs.filter((c) => c.real)).toHaveLength(save.clubs.length - 1);
+    const pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams, data.spread);
+    save = cpuBuild(save, pool, data.teams);
+    expect(Object.keys(save.clubs[me]!.slots)).toHaveLength(0); // yours to build
+    save = { ...save, clubs: save.clubs.map((c, i) => (i === me ? fillClub(save, me, pool, data.teams, { seed: "f" }).club : c)) };
+    const pay = Object.values(save.clubs[me]!.slots).reduce((t, id) => t + pool.byId.get(id)!.salary, 0);
+    expect(pay).toBeLessThanOrEqual(settings.economy.cap + 1e-6);
+    expect(canStart(save, pool).ok).toBe(true);
+  }, 120000);
+});

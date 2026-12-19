@@ -130,6 +130,8 @@ export interface ClubSave {
   home?: Place;
   /** How the club splits its roster (D-104): pitchers carried and starters among them. Unset: the league default. */
   shape?: { pitchers: number; rotation: number };
+  /** A real club-season (D-161): its real roster, no cap, and the record to measure against. */
+  real?: { year: number; id: string; lg: string; w?: number; l?: number };
   /** Roster by slot id (C, 1B ... SP1, CL, RP1, BN1) -> card id. */
   slots: Record<string, string>;
   orderStyle: OrderStyle;

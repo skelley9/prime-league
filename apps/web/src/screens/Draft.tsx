@@ -84,13 +84,19 @@ export function Draft() {
   const taken = useMemo(() => takenElsewhere(save, idx), [save, idx]);
   const ownPeople = new Set(cards.map((c) => c.person));
 
-  const only = useMemo(() => selSlot ? {
-    test: (c: Card) => fits(c, selSlot),
-    positions: selSlot.pos === "BN" ? undefined : [selSlot.pos],
-    role: selSlot.pos === "BN" ? "hitter" as const : undefined,
-    note: <><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></>,
-  } : undefined, [selSlot]);
-  const room = Math.max(s.economy.minSalary, left + (selSlot && club.slots[selSlot.id] ? pool.byId.get(club.slots[selSlot.id]!)?.salary ?? 0 : 0));
+  // Manager mode (D-161): a real club picks only from its own players that season.
+  const real = club.real;
+  const only = useMemo(() => {
+    const mine = real ? (c: Card) => c.year === real.year && c.stints.some(([t]) => t === real.id) : null;
+    if (!selSlot && !mine) return undefined;
+    return {
+      test: (c: Card) => (!mine || mine(c)) && (!selSlot || fits(c, selSlot)),
+      positions: !selSlot || selSlot.pos === "BN" ? undefined : [selSlot.pos],
+      role: selSlot?.pos === "BN" ? "hitter" as const : undefined,
+      note: <>{real && <span className="tag">The {real.year} {club.name}'s players</span>}{selSlot && <><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></>}</>,
+    };
+  }, [selSlot, real?.year, real?.id, club.name]);
+  const room = real ? Infinity : Math.max(s.economy.minSalary, left + (selSlot && club.slots[selSlot.id] ? pool.byId.get(club.slots[selSlot.id]!)?.salary ?? 0 : 0));
 
 
   const commit = (next: typeof save) => g.commit(next);
@@ -224,11 +230,12 @@ export function Draft() {
         </details>
       )}
       <div className="capbar" style={{ marginTop: 12 }} aria-label="Payroll and playing time">
+        {real ? <div><div className="k">Payroll</div><div className="v">{money(pay)}</div><div className="s">A real club: no cap</div></div> : <>
         <div><div className="k">Payroll</div><div className={`v ${pay > bk.cap ? "bad" : ""}`}>{money(pay)}</div><div className="s">of a {money(bk.cap)} {s.economy.capType} cap{bk.bonus ? ` (${bk.bonus > 0 ? "+" : ""}${money(bk.bonus)} from last season)` : ""}</div></div>
-        <div><div className="k">Left</div><div className={`v ${left < 0 ? "bad" : ""}`}>{money(Math.abs(left))}{left < 0 ? " over" : ""}</div><div className="s">{left < 0 && bk.tax > 0 ? `${money(bk.tax)} tax next season` : open.length ? `${money(Math.max(0, left) / open.length)} per open spot` : bk.floor > 0 && pay < bk.floor ? `${money(bk.floor - pay)} under the floor` : "Roster full"}</div></div>
+        <div><div className="k">Left</div><div className={`v ${left < 0 ? "bad" : ""}`}>{money(Math.abs(left))}{left < 0 ? " over" : ""}</div><div className="s">{left < 0 && bk.tax > 0 ? `${money(bk.tax)} tax next season` : open.length ? `${money(Math.max(0, left) / open.length)} per open spot` : bk.floor > 0 && pay < bk.floor ? `${money(bk.floor - pay)} under the floor` : "Roster full"}</div></div></>}
         <div><div className="k">Roster</div><div className="v">{slots.length - open.length}/{slots.length}</div><div className="s">{open.length ? `${open.length} open` : "Every spot filled"}</div></div>
-        {s.roster.minRealPa > 0 && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s tally"><span className="full">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</span><span className={`short ${pa < s.roster.minRealPa ? "bad" : ""}`}>{kfmt(pa)}/{kfmt(s.roster.minRealPa)}</span></div></div>}
-        {s.roster.minRealIp > 0 && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s tally"><span className="full">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</span><span className={`short ${ip < s.roster.minRealIp ? "bad" : ""}`}>{kfmt(ip)}/{kfmt(s.roster.minRealIp)}</span></div></div>}
+        {s.roster.minRealPa > 0 && !real && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s tally"><span className="full">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</span><span className={`short ${pa < s.roster.minRealPa ? "bad" : ""}`}>{kfmt(pa)}/{kfmt(s.roster.minRealPa)}</span></div></div>}
+        {s.roster.minRealIp > 0 && !real && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s tally"><span className="full">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</span><span className={`short ${ip < s.roster.minRealIp ? "bad" : ""}`}>{kfmt(ip)}/{kfmt(s.roster.minRealIp)}</span></div></div>}
       </div>
 
       {build && <PlayingTime settings={s} cards={cards} />}

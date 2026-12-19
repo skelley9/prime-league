@@ -3,8 +3,8 @@
  * and the clubs of the people playing on this device, then review what the
  * settings mean, with every setting a tap away and problems fixed in one tap.
  */
-import { useMemo, useState } from "react";
-import { applyFix, changedFrom, consequences, fromPreset, FIELDS, PRESETS, SECTIONS, setPath, suggestClubNames, nicknameOf, validate, validateClubName, type LeagueSettings } from "@prime/league";
+import { useEffect, useMemo, useState } from "react";
+import { applyFix, changedFrom, consequences, fromPreset, FIELDS, GAME_MODES, PRESETS, SECTIONS, setPath, suggestClubNames, nicknameOf, validate, validateClubName, type LeagueSettings } from "@prime/league";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, newLeague } from "../game/league.js";
 import { loadProfile, takeTemplate } from "../game/profile.js";
@@ -12,6 +12,8 @@ import { environment } from "../game/rules.js";
 import { FieldControl, NOT_YET } from "../ui/FieldControl.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import type { ParkChoice, Place } from "../game/model.js";
+import { applyReal, realMode } from "../game/real.js";
+import { RealPicker } from "../ui/RealPicker.js";
 
 interface Person { manager: string; club: string; color?: number; home?: Place; park?: ParkChoice; /** The person typed the club name, so picking a town doesn't rename it. */ typed?: boolean }
 
@@ -23,16 +25,24 @@ const LEAGUE_NAMES = ["Sunday Sandlot League", "Hot Stove League", "Lamplight Le
 /** The settings most leagues argue about first, up top on the review step (D-100). Everything else is below. */
 const BIG_SWITCHES = ["rules.dh", "draft.scouting", "draft.ratings", "season.games", "season.advance", "season.simsPerDay", "economy.cap"];
 
+/**
+ * The wizard's state outlives the screen: loading the player file swaps in the
+ * loading screen (unmounting this one), and a person who leaves comes back to
+ * where they were. Cleared when a league is created.
+ */
+let MEMO: { step: number; presetId: string; s: LeagueSettings; people: Person[] } | null = null;
+
 export function NewLeague() {
   const g = useGame();
-  const [step, setStep] = useState(0);
-  // "New league like this one" hands its settings over; otherwise Standard. The profile names the first manager.
+  // "New league like this one" hands its settings over; otherwise where you were, or Standard. The profile names the first manager.
   const [tpl] = useState(() => takeTemplate<LeagueSettings>());
-  const [presetId, setPresetId] = useState(tpl?.presetId ?? "standard");
-  const [s, setS] = useState<LeagueSettings>(() => tpl ? { ...tpl.settings, basics: { ...tpl.settings.basics, name: tpl.name.slice(0, 60) } } : fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
+  const [memo] = useState(() => (tpl ? null : MEMO));
+  const [step, setStep] = useState(memo?.step ?? 0);
+  const [presetId, setPresetId] = useState(tpl?.presetId ?? memo?.presetId ?? "standard");
+  const [s, setS] = useState<LeagueSettings>(() => tpl ? { ...tpl.settings, basics: { ...tpl.settings.basics, name: tpl.name.slice(0, 60) } } : memo?.s ?? fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
   const [me] = useState(() => loadProfile());
-  const [people, setPeople] = useState<Person[]>(() => {
-    return [{ manager: me?.name ?? "", color: me?.color, club: suggestClubNames(String(Date.now()), 1)[0]! }]; });
+  const [people, setPeople] = useState<Person[]>(() => memo?.people ?? [{ manager: me?.name ?? "", color: me?.color, club: suggestClubNames(String(Date.now()), 1)[0]! }]);
+  useEffect(() => { MEMO = { step, presetId, s, people }; }, [step, presetId, s, people]);
   const edit = (i: number, patch: Partial<Person>) => setPeople((ps) => ps.map((q, j) => (j === i ? { ...q, ...patch } : q)));
   const [open, setOpen] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -43,6 +53,16 @@ export function NewLeague() {
 
   const pick = (id: string) => { setPresetId(id); setS(fromPreset(id, s.basics.name)); };
   const set = (path: string, v: unknown) => setS((cur) => setPath(cur, path, v));
+  const mode = PRESETS.find((p) => p.id === presetId)?.mode ?? "league";
+  const real = realMode(s);
+  // A real league needs the record book: load it, then size the league to that season (D-161).
+  const [teams, setTeams] = useState(g.data?.teams ?? null);
+  useEffect(() => {
+    if (real === "off") return;
+    let live = true;
+    g.ensureData().then((d) => { if (live) { setTeams(d.teams); setS((cur) => applyReal(cur, d.teams)); } }).catch(() => {});
+    return () => { live = false; };
+  }, [real]);
 
   async function create() {
     setMaking(true);
@@ -53,6 +73,7 @@ export function NewLeague() {
       const pool = await g.preparePool(save, data);
       save = await cpuBuildAsync(save, pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
       g.working(null);
+      MEMO = null;
       await g.commit(save);
       await g.open(save.id);
       g.toast(`${save.name} is ready. The CPU clubs have built their rosters; take your time with yours.`);
@@ -73,30 +94,32 @@ export function NewLeague() {
       {step === 0 && (
         <>
           {tpl ? <div className="note">Settings copied from your other league. Keep them (Next), or pick a format to start over from it.</div> : <p className="muted">Every format is a starting point: change anything on the last step.</p>}
-          <div className="presets">
-            {PRESETS.filter((p) => !p.beta).map((p) => (
-              <button key={p.id} className="preset main" aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>
-                <span className="px">The main game</span>
-                <h3>{p.name}</h3>
-                <span className="tagline">{p.tagline}</span>
-                <span className="muted small">{p.pitch}</span>
+          <div className="presets modes" role="group" aria-label="Game mode">
+            {GAME_MODES.map((m) => (
+              <button key={m.id} className={`preset${m.id === "league" ? " main" : ""}`} aria-pressed={mode === m.id} onClick={() => pick(m.preset)}>
+                <span className="px">{m.id === "league" ? "The main game" : m.badge ?? "Mode"}</span>
+                <h3>{m.name}</h3>
+                <span className="tagline">{m.tagline}</span>
+                <span className="muted small">{m.pitch}</span>
               </button>
             ))}
           </div>
-          <details className="explain" open={PRESETS.find((p) => p.id === presetId)?.beta}>
-            <summary>Other formats (beta)</summary>
-            <p className="help">Standard is the game we're polishing first. These work, but they're still being tuned and may change.</p>
-            <div className="presets">
-              {PRESETS.filter((p) => p.beta).map((p) => (
-                <button key={p.id} className="preset beta" aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>
-                  <span className="px">Beta · {p.length}</span>
-                  <h3>{p.name}</h3>
-                  <span className="tagline">{p.tagline}</span>
-                  <span className="muted small">{p.pitch}</span>
-                </button>
-              ))}
-            </div>
-          </details>
+          {mode === "league" && (
+            <details className="explain" open={PRESETS.find((p) => p.id === presetId)?.beta && !PRESETS.find((p) => p.id === presetId)?.mode}>
+              <summary>Other Sim League formats (beta)</summary>
+              <p className="help">Standard is the game we're polishing first. These work, but they're still being tuned and may change.</p>
+              <div className="presets">
+                {PRESETS.filter((p) => p.beta && !p.mode).map((p) => (
+                  <button key={p.id} className="preset beta" aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>
+                    <span className="px">Beta · {p.length}</span>
+                    <h3>{p.name}</h3>
+                    <span className="tagline">{p.tagline}</span>
+                    <span className="muted small">{p.pitch}</span>
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
           <div className="row" style={{ marginTop: 18 }}><button className="btn go big" onClick={() => setStep(1)}>Next: name it</button></div>
         </>
       )}
@@ -109,12 +132,27 @@ export function NewLeague() {
               <input id="lname" type="text" value={s.basics.name} onChange={(e) => set("basics.name", e.target.value)} maxLength={40} />
               {issues.find((i) => i.path === "basics.name") && <div className="note err">{issues.find((i) => i.path === "basics.name")!.message}</div>}
             </div>
-            <FieldControl f={FIELDS.find((f) => f.path === "basics.teams")!} s={s} onChange={set} />
+            {real === "off" && <FieldControl f={FIELDS.find((f) => f.path === "basics.teams")!} s={s} onChange={set} />}
           </div>
+          {real !== "off" && (
+            <div className="card stack" style={{ gridColumn: "1/-1" }}>
+              {teams ? <RealPicker s={s} teams={teams} onChange={(next) => setS(applyReal(next, teams))} /> : <p className="muted">Opening the record book…</p>}
+            </div>
+          )}
+          {real === "manage" ? (
+            <div className="card stack">
+              <div>
+                <label className="label" htmlFor="m0">Manager</label>
+                {me ? <b>{me.name}</b> : <input id="m0" type="text" value={people[0]?.manager ?? ""} placeholder="Your name" onChange={(e) => edit(0, { manager: e.target.value })} />}
+                <p className="help">You run the club you picked, with its real players. Every other club plays its real roster.</p>
+              </div>
+            </div>
+          ) : (
           <div className="card stack">
             <div>
-              <span className="label">People playing on this device</span>
-              <p className="help" style={{ marginTop: 0 }}>Each person runs a club and takes their turn here (pass the phone). Every other club is a CPU club. Friends on their own phones: create the league, then tap <b>Invite friends</b> in the draft room; each friend takes a CPU club.</p>
+              <span className="label">{real === "join" ? "Your club" : "People playing on this device"}</span>
+              {real === "join" ? <p className="help" style={{ marginTop: 0 }}>You build it in the draft room, under the cap, from any season, then it takes the place of the club you picked above.</p>
+              : <p className="help" style={{ marginTop: 0 }}>Each person runs a club and takes their turn here (pass the phone). Every other club is a CPU club. Friends on their own phones: create the league, then tap <b>Invite friends</b> in the draft room; each friend takes a CPU club.</p>}
             </div>
             {people.map((p, i) => (
               <div key={i} className="stack" style={{ borderTop: i ? "1px dashed var(--rule)" : 0, paddingTop: i ? 10 : 0 }}>
@@ -135,8 +173,9 @@ export function NewLeague() {
                 </div>
               </div>
             ))}
-            {people.length < Math.min(8, s.basics.teams) && <button className="btn" onClick={() => setPeople([...people, { manager: "", club: suggestClubNames(String(Math.random()), 1, people.map((q) => q.club))[0]! }])}>Add a person</button>}
+            {real === "off" && people.length < Math.min(8, s.basics.teams) && <button className="btn" onClick={() => setPeople([...people, { manager: "", club: suggestClubNames(String(Math.random()), 1, people.map((q) => q.club))[0]! }])}>Add a person</button>}
           </div>
+          )}
           <div className="row" style={{ gridColumn: "1/-1" }}>
             <button className="btn" onClick={() => setStep(0)}>Back</button>
             <button className="btn go big" disabled={peopleErr.some(Boolean) || !!issues.find((i) => i.path === "basics.name" && i.level === "error")} onClick={() => setStep(2)}>Next: review</button>
