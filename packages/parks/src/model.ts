@@ -223,11 +223,36 @@ export function airDensity(altitude: number, temp: number, humidity: number): nu
   return pressure * thermal * vapor;
 }
 
-/** Game conditions after the roof and the stands: a dome is 72 F with still air; a retractable roof is half of each; the decks let in their share of the wind (D-175). */
+/** Game-time temperatures spread about the season's average this much, F (one standard deviation). */
+const GAME_TEMP_SD = 9;
+/** A retractable roof stays open between these, F (D-176). */
+export const ROOF_OPEN_F: readonly [number, number] = [60, 85];
+const phi = (z: number) => Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI);
+
+/**
+ * A retractable roof opens by the weather (D-176): it is open for a game whose
+ * temperature falls between 60 and 85 F, with game temperatures spread about
+ * the park's average. Returns the share of games played open and the average
+ * temperature of those games.
+ */
+export function roofOpen(p: Pick<ParkSpec, "roof" | "temp">): { share: number; temp: number } {
+  if (p.roof === "dome") return { share: 0, temp: 72 };
+  if (p.roof !== "retractable") return { share: 1, temp: p.temp };
+  const a = (ROOF_OPEN_F[0] - p.temp) / GAME_TEMP_SD, b = (ROOF_OPEN_F[1] - p.temp) / GAME_TEMP_SD;
+  const share = Math.max(0, tail(a) - tail(b));
+  // The open games' average: a normal cut to the open window.
+  const temp = share > 1e-9 ? p.temp + GAME_TEMP_SD * (phi(a) - phi(b)) / share : 72;
+  return { share, temp };
+}
+
+/** Game conditions after the roof and the stands: a dome is 72 F with still air; a retractable roof mixes open games and closed ones by the weather (D-176); the decks let in their share of the wind (D-175). */
 export function conditions(p: ParkSpec): { temp: number; humidity: number; wind: number; toward: number } {
   if (p.roof === "dome") return { temp: 72, humidity: 50, wind: 0, toward: 0 };
   const mph = p.wind.mph * shieldOf(p);
-  if (p.roof === "retractable") return { temp: (p.temp + 72) / 2, humidity: (p.humidity + 50) / 2, wind: mph / 2, toward: p.wind.toward };
+  if (p.roof === "retractable") {
+    const o = roofOpen(p);
+    return { temp: o.share * o.temp + (1 - o.share) * 72, humidity: o.share * p.humidity + (1 - o.share) * 50, wind: o.share * mph, toward: p.wind.toward };
+  }
   return { temp: p.temp, humidity: p.humidity, wind: mph, toward: p.wind.toward };
 }
 

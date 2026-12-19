@@ -5,7 +5,7 @@
  * The numbers come from the park model (docs/PARK_BUILDER.md).
  */
 import { useMemo, useState, type ReactNode } from "react";
-import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, parkFactors, playsLike, REAL_RANGE, SECTORS, SEGMENTS, STAND_SHIELD, STANDS_LABEL, type ParkLimit, type Stands, type Shape, type ParkLook, type ParkSpec, type Sector } from "@prime/parks";
+import { ARCHETYPES, fieldSvg, LIMITS, LIMITS_OFF, parkFactors, playsLike, REAL_RANGE, roofOpen, SECTORS, SEGMENTS, STAND_SHIELD, STANDS_LABEL, type ParkLimit, type Stands, type Shape, type ParkLook, type ParkSpec, type Sector } from "@prime/parks";
 import { SCENES } from "../game/identity.js";
 import type { MyPark } from "../game/model.js";
 import { Seg, Slider } from "./kit.js";
@@ -143,7 +143,7 @@ export function ParkEditor({ park, onChange, limit, onLimit, colors, children }:
           <Slider label="Elevation" unit="ft" value={spec.altitude} min={within(spec.altitude, L.altitude)[0]} max={within(spec.altitude, L.altitude)[1]} step={50} onChange={(v) => set({ altitude: v })} help="Coors Field is 5,200 ft. Thin air carries fly balls and flattens curveballs." />
           <Slider label="Game-time temperature" unit="F" value={spec.temp} min={Math.min(spec.temp, L.temp[0])} max={Math.max(spec.temp, L.temp[1])} step={1} onChange={(v) => set({ temp: v })} />
           <Slider label="Humidity" unit="%" value={spec.humidity} min={Math.min(spec.humidity, L.humidity[0])} max={Math.max(spec.humidity, L.humidity[1])} step={1} onChange={(v) => set({ humidity: v })} />
-          <div style={{ marginTop: 10 }}><span className="label">Roof</span><Seg label="Roof" value={spec.roof} onChange={(v) => set({ roof: v })} options={[{ value: "open", label: "Open air" }, { value: "retractable", label: "Retractable" }, { value: "dome", label: "Dome" }]} /><p className="help">A dome plays at 72 F with still air; a retractable roof is closed in bad weather, so it splits the difference.</p></div>
+          <div style={{ marginTop: 10 }}><span className="label">Roof</span><Seg label="Roof" value={spec.roof} onChange={(v) => set({ roof: v })} options={[{ value: "open", label: "Open air" }, { value: "retractable", label: "Retractable" }, { value: "dome", label: "Dome" }]} /><p className="help">A dome plays at 72 F with still air. A retractable roof opens when the game-time temperature is 60 to 85 F and closes otherwise{spec.roof === "retractable" ? `: here it is open for about ${Math.round(roofOpen(spec).share * 100)}% of games` : ""}.</p></div>
           <label className="check"><input type="checkbox" checked={spec.humidor} onChange={(e) => set({ humidor: e.target.checked })} />Humidor (balls stored at steady humidity: less carry)</label>
         </details>
         <details className="card flat" open>

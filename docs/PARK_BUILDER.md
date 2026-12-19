@@ -24,7 +24,7 @@ leagueFactors(f, { limit: "mild", strength: 1 }); // what the league actually pl
 | Elevation | 0-7,500 ft | Thinner air: about 27 ft more carry at 5,200 ft. Breaking balls flatten (fewer strikeouts). Outfielders play deep (more bloops fall). |
 | Temperature, humidity | 45-100 F, 10-95% | Warm, humid air is thinner: about 2.4 ft of carry per 10 F. |
 | Prevailing wind | 0-20 mph, any direction | About 2 ft per mph along its path. Out to left helps righties; in from center hurts everyone. |
-| Roof | open / retractable / dome | A dome is 72 F with still air; a retractable roof splits the difference. |
+| Roof | open / retractable / dome | A dome is 72 F with still air. A retractable roof opens by the weather (D-176): open for games at 60-85 F (game temperatures spread 9 F about the average), closed otherwise, so a mild town plays mostly open air and a desert town mostly closed. |
 | Grandstand (D-175) | bleachers / one deck / two decks / three decks / enclosed bowl | How much of the wind reaches the field: 115% / 108% / 100% / 90% / 75%. Two decks is the usual park the town's wind is read against. No effect under a dome. |
 | Humidor | on/off | Takes back 1.5 ft plus 20% of any extra carry. |
 | Surface | grass / turf | Turf: singles +2%, doubles +5%, triples +12%. |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  airDensity, ARCHETYPES, leagueFactors, fairArea, fenceAt, fieldSvg, NEUTRAL, parkFactors, playsLike, quirkOf, REAL_RANGE, runFactor, SECTORS,
+  airDensity, ARCHETYPES, leagueFactors, fairArea, fenceAt, fieldSvg, NEUTRAL, parkFactors, playsLike, quirkOf, REAL_RANGE, roofOpen, runFactor, SECTORS,
   type ParkSpec, type RealPark,
 } from "../src/index.js";
 import { loadParkCatalog, parseCsv } from "../src/node.js";
@@ -212,5 +212,22 @@ describe("grandstand (D-175)", () => {
   it("every grandstand draws cleanly, day and night", () => {
     for (const stands of ["bleachers", "single", "double", "triple", "bowl"] as const)
       for (const time of ["day", "night"] as const) expect(fieldSvg(P({ stands, wind: out, seats: 60000 }), { heat: true, time })).not.toMatch(/NaN|undefined|Infinity/);
+  });
+});
+
+describe("a retractable roof opens by the weather (D-176)", () => {
+  const roofed = (temp: number) => ({ ...NEUTRAL, roof: "retractable" as const, temp, wind: { mph: 8, toward: 0 } });
+  it("mild towns play mostly open, hot and cold towns mostly closed", () => {
+    expect(roofOpen(roofed(72)).share).toBeGreaterThan(0.8);
+    expect(roofOpen(roofed(100)).share).toBeLessThan(0.1);
+    expect(roofOpen(roofed(50)).share).toBeLessThan(0.2);
+    expect(roofOpen({ roof: "open", temp: 100 }).share).toBe(1);
+    expect(roofOpen({ roof: "dome", temp: 72 }).share).toBe(0);
+    // Open games are inside the window; a hot town's roof brings it toward 72 F.
+    const hot = roofOpen(roofed(95));
+    expect(hot.temp).toBeGreaterThan(60); expect(hot.temp).toBeLessThan(85);
+    const hr = (p: ParkSpec) => parkFactors(p, { limit: "off" }).named.HR;
+    expect(hr(roofed(95))).toBeLessThan(hr({ ...roofed(95), roof: "open" }));
+    expect(hr(roofed(95))).toBeGreaterThan(hr({ ...roofed(95), roof: "dome" }) - 1e-9);
   });
 });

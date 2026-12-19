@@ -224,3 +224,23 @@ would make us revisit it.
 - **Checked.** Parks tests (the order of effects, unchanged two decks, dome,
   bad value, every grandstand drawn day and night without NaN); a browser pass
   at 390 and 1280 px with no errors or sideways scroll.
+
+## D-176: a retractable roof opens by the weather (2026-12-19)
+
+- **Why.** AGENTS priority 1 asks for "a roof that opens by weather". A
+  retractable roof played as half open air and half dome everywhere, so a
+  desert park and a mild coastal one got the same roof.
+- **What.** `roofOpen(spec)`: game-time temperatures spread 9 F (one standard
+  deviation) about the park's average; the roof is open for a game at 60 to
+  85 F and closed otherwise. Conditions mix the open games (their own average
+  temperature, the humidity, the wind after the stands) with the closed ones
+  (72 F, 50%, still air). Towns carry no rain normals, so rain does not close
+  it; the temperature window stands in for bad weather.
+- **Measured** (8 mph out to center, limits off, HR factor retractable vs open
+  air): 50 F open 13% of games, 1.04 vs 1.17; 72 F 83%, 1.29 vs 1.36; 90 F
+  29%, 1.11 vs 1.51; 100 F 5%, 1.02 vs 1.61.
+- **Changes saved parks.** A park already built with a retractable roof plays
+  by the new rule from the next game; open-air parks and domes are unchanged,
+  and no real park uses the builder.
+- **Shown.** The roof help and the wind note say how often this park's roof
+  is open.
