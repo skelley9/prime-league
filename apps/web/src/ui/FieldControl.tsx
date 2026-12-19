@@ -16,6 +16,8 @@ export const NOT_YET: Record<string, Record<string, string>> = {
 export const notYet = (path: string, s: LeagueSettings): string | undefined => {
   if (path === "roster.reserve" && !s.dynasty.on) return "The reserve holds rookie draft picks in a dynasty. Turn Dynasty on to use it.";
   if (path.startsWith("dynasty.") && path !== "dynasty.on" && !s.dynasty.on) return "Turn Dynasty on to use this.";
+  // A made-up league (D-166) has no real players: the real pool's settings and the real league do nothing.
+  if (s.dynasty.on && s.dynasty.world === "created" && ((path.startsWith("pool.") && path !== "pool.duplicates" && path !== "pool.mode") || path.startsWith("real."))) return "Every player in this league is made up, so this setting does nothing.";
   return undefined;
 };
 
@@ -72,7 +74,7 @@ export function FieldControl({ f, s, base, onChange }: { f: Field; s: LeagueSett
       {f.kind === "choice" && f.choices?.find((c) => c.value === v) && <div className="help" style={{ marginTop: 0 }}>{f.help}</div>}
       {f.path === "draft.scouting" && <ScoutLadder level={v as Scouting} />}
       {f.plays && <div className="plays"><span className="px">In games</span> {f.plays}</div>}
-      {later && <div className="help"><span className="tag">Dynasty only</span> {later}</div>}
+      {later && <div className="help"><span className="tag">{s.dynasty.on ? "Not used" : "Dynasty only"}</span> {later}</div>}
     </div>
   );
 }

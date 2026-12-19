@@ -42,6 +42,8 @@ export interface ProspectSource {
   bfK: number;
   /** Regulars' positions, by how often. */
   positions: [Pos, number][];
+  /** How regulars at each position hit, against all regulars (talent units): a random catcher's bat is a catcher's (D-166). */
+  posBat: Partial<Record<Pos, number[]>>;
   births: string[];
   bodies: [number, number][];
   /** Every real player's name, lower case: no generated player gets one. */
@@ -101,9 +103,17 @@ export function prospectSource(cards: readonly Card[], spread: SpreadTable): Pro
     const t = translateCards(keep, spread, "ref").sort((a, b) => a.year - b.year);
     (pitcher ? pitchers : hitters).push(t);
   }
+  const bat = gauss(hit.map((c) => talentOf(c.bat!)), hit.map((c) => c.pa ?? 0));
+  const posBat: Partial<Record<Pos, number[]>> = {};
+  for (const p of FIELD_POSITIONS) {
+    const at = hit.filter((c) => c.pos === p);
+    if (at.length < 30) continue;
+    const mu = gauss(at.map((c) => talentOf(c.bat!)), at.map((c) => c.pa ?? 0)).mu;
+    posBat[p] = mu.map((m, i) => m - bat.mu[i]!);
+  }
   return {
     hitters, pitchers,
-    bat: gauss(hit.map((c) => talentOf(c.bat!)), hit.map((c) => c.pa ?? 0)),
+    bat, posBat,
     pit: gauss(pit.map((c) => talentOf(c.pit!)), pit.map((c) => c.ip ?? 0)),
     speed: ms(hit.map((c) => c.bat!.speed)),
     startOuts: ms(starters.map((c) => c.pit!.startOuts!)),
@@ -122,19 +132,22 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 
 /**
  * Quality of a random prospect's ceiling: a shift along the value direction, in
- * standard deviations of the modern regulars' spread. Tuned with the dynasty
- * bench so random classes match real-template classes in peak WAR
- * (docs/DYNASTY.md).
+ * standard deviations of the modern regulars' spread, and how much of that
+ * spread a random ceiling draws (hitters three quarters of it: the full spread
+ * gave random hitters a long top tail, D-166). Tuned with the dynasty bench so
+ * random classes match real-template classes in peak WAR (docs/DYNASTY.md).
  */
-export const RANDOM_TIER = { bat: { mean: -0.6, sd: 0.4 }, pit: { mean: -0.2, sd: 0.75 } };
+/** How far a random bat moves toward what regulars at his position hit (D-166): all the way overshoots first base's tail. */
+const POS_SHIFT = 0.85;
+export const RANDOM_TIER = { bat: { mean: -0.4, sd: 0.4, spread: 0.75 }, pit: { mean: -0.2, sd: 0.75, spread: 1 } };
 
 /** Age a prospect is drafted at: high school, junior college or college. */
 const DRAFT_AGES: [number, number][] = [[18, 20], [19, 8], [20, 10], [21, 37], [22, 25]];
 
-function randomCeiling(g: Gauss, good: number[], rng: Rng, q: { mean: number; sd: number }): number[] {
+function randomCeiling(g: Gauss, good: number[], rng: Rng, q: { mean: number; sd: number; spread: number }, shift?: number[]): number[] {
   const z = g.mu.map(() => normalDraw(rng));
   const tier = q.mean + q.sd * normalDraw(rng);
-  return g.mu.map((m, i) => m + g.L[i]!.reduce((s, l, k) => s + l * z[k]!, 0) + tier * good[i]! * g.sd[i]! * 0.5);
+  return g.mu.map((m, i) => m + POS_SHIFT * (shift?.[i] ?? 0) + q.spread * g.L[i]!.reduce((s, l, k) => s + l * z[k]!, 0) + tier * good[i]! * g.sd[i]! * 0.5);
 }
 
 function randomTraits(m: AgingModel, rng: Rng): DevTraits {
@@ -172,6 +185,8 @@ export interface ProspectOptions {
   taken?: Set<string>;
   /** Age, when not drawn (a made-up league's veterans). */
   age?: number;
+  /** A hitter's position, when not drawn (a made-up league deals its positions so none runs short). */
+  pos?: Pos;
 }
 
 /** One generated player at his draft age (or the age asked), raw, with his traits and ceiling. */
@@ -181,10 +196,14 @@ export function makeProspect(src: ProspectSource, frame: Frame, m: AgingModel, f
   const good = side === "bat" ? BAT_GOOD : PIT_GOOD;
   const pool = side === "bat" ? src.hitters : src.pitchers;
   const useReal = o.kind !== "random" && pool.length > 0;
-  const template = useReal ? pick(rng, pool) : null;
+  // A dealt position (D-166) takes a career played there: a first baseman's bat doesn't become a shortstop.
+  let template = useReal ? pick(rng, pool) : null;
+  for (let k = 0; template && o.pos && best(template).pos !== o.pos && k < 40; k++) template = pick(rng, pool);
   const top = template ? best(template) : null;
   const realCeil = template ? peakTalent(template, side).map((x, i) => x + 0.12 * g.sd[i]! * normalDraw(rng)) : null;
-  const randCeil = o.kind !== "real" ? randomCeiling(g, good, rng, RANDOM_TIER[side]) : null;
+  // A hitter's position comes first: a random bat is drawn around what regulars at his position hit.
+  const pos: Pos | undefined = side === "bat" ? (o.pos ?? (top && FIELD_POSITIONS.includes(top.pos) ? top.pos : pickW(rng, src.positions))) : undefined;
+  const randCeil = o.kind !== "real" ? randomCeiling(g, good, rng, RANDOM_TIER[side], pos ? src.posBat[pos] : undefined) : null;
   // Half of each, keeping the spread: an average of two draws sits closer to the middle by a factor of the square root of 2.
   const ceil = realCeil && randCeil ? realCeil.map((x, i) => g.mu[i]! + Math.SQRT1_2 * (x - g.mu[i]! + randCeil[i]! - g.mu[i]!)) : (realCeil ?? randCeil)!;
   let traits = template ? jitterTraits(realTraits(template, m), rng, 1) : randomTraits(m, rng);
@@ -212,7 +231,7 @@ export function makeProspect(src: ProspectSource, frame: Frame, m: AgingModel, f
   };
   const comp = top ? `${top.name} ${top.year}` : undefined;
   if (side === "bat") {
-    const pos: Pos = top && FIELD_POSITIONS.includes(top.pos) ? top.pos : pickW(rng, src.positions);
+    if (!pos) throw new Error("A hitter needs a position.");
     const bats: Hand = top && top.bats !== "?" ? top.bats : pickW<Hand>(rng, [["R", 58], ["L", 32], ["B", 10]]);
     const throws: Hand = pos === "C" || pos === "2B" || pos === "SS" || pos === "3B" ? "R" : top && top.throws !== "?" ? top.throws : pickW<Hand>(rng, [["R", 75], ["L", 25]]);
     const speedCeil = top?.bat ? top.bat.speed : src.speed[0] + src.speed[1] * normalDraw(rng);

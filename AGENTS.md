@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-165 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-167 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -174,15 +174,19 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   players grow a year each offseason, veterans retire, a rookie draft of
   generated prospects into an 8-man reserve, call-ups. Real-league dynasties
   (D-165): run a real club, or put your club in a real league-season, and keep
-  going; real clubs sign from their own league-season and the prospects, and
-  retired players never come back. A fully generated league comes next.
+  going; real clubs sign from their own league-season and the prospects (and
+  made-up journeymen once it runs short, D-167), and retired players never
+  come back. A made-up league (D-166): every player
+  generated at every age, positions dealt so none runs short, free agents
+  carried a year older and topped up with journeymen, CPU clubs spending
+  their share of a finite pool.
 - **The league paper (D-164).** A News page in every league (`social.newspaper`):
   an edition rebuilt from the save (the race, streaks, award races, leaders,
   players beating their card, moves, the dynasty offseason, every club's local
   paper, the wire), with a "My club" filter (`apps/web/src/game/media.ts`).
 - **Not built yet:** a true server job for scheduled sims (nothing plays while
   nobody has the league open; D-118 says what it needs), giving a club back
-  to the CPU on screen, a fully generated dynasty league. Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
+  to the CPU on screen. Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 
 ## Priorities, in order
 

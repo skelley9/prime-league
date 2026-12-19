@@ -311,6 +311,13 @@ export const FIELDS: Field[] = [
       { value: "mix", label: "Half and half", help: "Each prospect is half a real player's career, half random." },
     ],
   },
+  {
+    path: "dynasty.world", label: "Players", help: "Who plays in the league. Made up: no real players at all. Every player is generated, built on real careers, at random or a mix (as Prospects says), at every age from rookies to veterans, and the rookie draft brings new ones each year.", kind: "choice",
+    choices: [
+      { value: "history", label: "Real players", help: "Real player-seasons, and made-up prospects from the rookie draft." },
+      { value: "created", label: "All made up", help: "A league of generated players only, with their own names, ages and careers." },
+    ],
+  },
   { path: "dynasty.devRandom", label: "Development luck", help: "How far a season can swing a player's growth or decline. 0% is by the book, 100% is history's spread, 200% is wild.", kind: "share", min: 0, max: 2, step: 0.25, more: true },
 
   // League life

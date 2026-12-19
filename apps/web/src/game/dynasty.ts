@@ -14,8 +14,8 @@
  */
 import { Rng } from "@prime/engine";
 import {
-  buildAging, develop, draftClass, eligible, fitRatings, goOnChance, jitterTraits, overallOf, prospectSource, ratesOf, realTraits, runEnv, simValue, translateCards,
-  type AgingModel, type Card, type DevTraits, type Frame, type Pool, type ProspectSource, type RatingFit, type TeamIndex,
+  buildAging, develop, draftClass, eligible, fitRatings, goOnChance, isHitter, isPitcher, jitterTraits, makeProspect, paceOuts, pacePa, overallOf, prospectSource, ratesOf, realTraits, runEnv, simValue, translateCards,
+  type AgingModel, type Card, type DevTraits, type Frame, type Pool, type Pos, type ProspectKind, type ProspectSource, type RatingFit, type TeamIndex,
 } from "@prime/draft";
 import type { LeagueSettings } from "@prime/league";
 import type { GameData } from "../data/load.js";
@@ -23,11 +23,13 @@ import { nextSeason } from "./history.js";
 import { cpuBuild, touch } from "./league.js";
 import type { ClubSave, DynastyState, LeagueSave } from "./model.js";
 import { books } from "./money.js";
-import { clubCards, environment, slotsFor } from "./rules.js";
-export { personOf } from "./rules.js";
+import { clubCards, environment, personOf, slotsFor } from "./rules.js";
+export { personOf };
 
 
 export const isDynasty = (s: LeagueSettings) => !!s.dynasty?.on;
+/** A made-up league (D-166): every player is generated. */
+export const isCreatedWorld = (s: LeagueSettings) => !!s.dynasty?.on && s.dynasty.world === "created";
 
 /** The dynasty's own cards, to add to the data's when the league's pool is priced. */
 export const dynCards = (save: Pick<LeagueSave, "dyn">): Card[] => save.dyn?.cards ?? [];
@@ -109,6 +111,8 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
   const rng = new Rng(`${baseSeed(save)}|offseason|${n}`);
   const retired: string[] = [], letGo: string[] = [], news: string[] = [];
   const gone = new Set(prev.gone ?? []);
+  // Every card a club held, retired or kept: whoever is left over is a free agent.
+  const held = new Set(next.clubs.flatMap((c) => [...Object.values(c.slots), ...(c.farm ?? [])]));
   const out: ClubSave[] = next.clubs.map((club) => {
     let entries = Object.entries(club.slots);
     if (d.carry === "keepers") {
@@ -143,6 +147,58 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
     const real = club.real ? { year: club.real.year, id: club.real.id, lg: club.real.lg } : undefined;
     return { ...club, slots, ...(farm.length ? { farm } : { farm: undefined }), ...(real ? { real } : {}), ready: undefined };
   });
+  // No generated player shares a name with another in the league.
+  const names = new Set(prev.cards.filter((c) => c.dyn?.gen).map((c) => c.name.toLowerCase()));
+  // A made-up league (D-166) has no record book to send its free agents back to: they age with everyone else, and the best stay.
+  if (isCreatedWorld(s)) {
+    const fa = prev.cards.filter((c) => !held.has(c.id) && !gone.has(c.person));
+    const kept = fa.map((c) => ({ c, priced: pool.byId.get(c.id) }))
+      .filter(({ c, priced }) => !(priced && (c.age ?? 0) >= RETIRE_FROM && !rng.chance(goOnChance(priced, kit.model))))
+      .sort((a, b) => (b.priced?.war ?? -9) - (a.priced?.war ?? -9))
+      .slice(0, Math.max(1, s.basics.teams) * FREE_AGENTS_PER_CLUB);
+    for (const { c } of kept) {
+      const grown = d.agingCards ? develop(c, traitsOf(c, ds, kit, save), kit.model, kit.fit, rng.fork(c.id), { random: d.devRandom }, n) : c;
+      ds.cards.push(grown);
+      if (ds.potential![c.id] !== undefined && grown.id !== c.id) { ds.potential![grown.id] = ds.potential![c.id]!; delete ds.potential![c.id]; }
+    }
+    // Baseball never runs out of journeymen: the pool is topped up with made-up veterans, so every club can fill its roster.
+    const want = Math.max(1, s.basics.teams) * FREE_AGENTS_PER_CLUB;
+    const fresh = kept.length < want ? makePlayers(kit, d, new Rng(`${baseSeed(save)}|journeymen|${n}`), { count: want - kept.length, season: n, prefix: `w${n}-`, taken: names, minAge: 23 }) : [];
+    for (const p of fresh) {
+      ds.cards.push(p.card);
+      ds.traits[p.card.person] = p.traits;
+      if (p.comp) ds.comps![p.card.person] = p.comp;
+    }
+    news.push(`FREE AGENTS: ${kept.length} unsigned players are back a year older; ${fa.length - kept.length} left the game.${fresh.length ? ` ${fresh.length} journeymen join the market.` : ""}`);
+  }
+  // A real league-season (D-165) runs short as its players retire: its unsigned players and the
+  // undrafted prospects are all a real club may sign, and once they run dry auto-fill reached into
+  // another era (a 1980 starter in the 1927 American League). Made-up journeymen keep a floor.
+  const rl = !isCreatedWorld(s) && s.real.mode !== "off" ? out.find((c) => c.real)?.real : undefined;
+  if (rl) {
+    const onClubs = new Set(out.flatMap((c) => [...Object.values(c.slots), ...(c.farm ?? [])].map(personOf)));
+    const free = pool.cards.filter((c) => !c.dyn && c.year === rl.year && c.stints.some(([, lg]) => lg === rl.lg) && !onClubs.has(c.person) && !gone.has(c.person));
+    const fp = free.filter((c) => isPitcher(c) && (c.pos === "P" || c.twoWay)).length, fh = free.filter(isHitter).length;
+    const clubs = Math.max(1, out.length);
+    const needP = Math.max(0, clubs * JOURNEY_FLOOR.pit - fp);
+    // And someone free at every position: a club that lost its catcher needs a catcher, not just a bat.
+    const byPos: Pos[] = [];
+    for (const pos of JOURNEY_POS) {
+      const want = pos === "C" ? clubs : Math.ceil(clubs / 2);
+      for (let k = free.filter((c) => isHitter(c) && eligible(c, pos)).length; k < want; k++) byPos.push(pos);
+    }
+    const needH = Math.max(0, clubs * JOURNEY_FLOOR.bat - fh - byPos.length);
+    if (needP + byPos.length + needH > 0) {
+      const deck: (Pos | "P")[] = [...Array<"P">(needP).fill("P"), ...byPos, ...Array.from({ length: needH }, (_, k) => JOURNEY_POS[k % JOURNEY_POS.length]!)];
+      const fresh = makePlayers(kit, d, new Rng(`${baseSeed(save)}|journeymen|${n}`), { count: deck.length, season: n, prefix: `j${n}-`, taken: names, minAge: 23, deck });
+      for (const p of fresh) {
+        ds.cards.push(p.card);
+        ds.traits[p.card.person] = p.traits;
+        if (p.comp) ds.comps![p.card.person] = p.comp;
+      }
+      news.push(`FREE AGENTS: ${fp} pitchers and ${fh} hitters from the ${rl.year} season are still unsigned; ${fresh.length} journeymen join the market.`);
+    }
+  }
   if (retired.length) news.push(`RETIRED: ${retired.slice(0, 12).join(", ")}${retired.length > 12 ? ` and ${retired.length - 12} more` : ""}.`);
   if (letGo.length) news.push(`Let go at the keeper deadline: ${letGo.length} players return to the pool.`);
   if (d.agingCards) news.push(`A year older: every player in the league has grown or aged into season ${n}. Salaries are set again for what each player is now.`);
@@ -151,20 +207,10 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
   if (d.rookieRounds > 0) {
     const rec = next.history[next.history.length - 1];
     const worstFirst = rec ? [...rec.standings].reverse().map((x) => x.club) : next.clubs.map((c) => c.id);
-    const taken = new Set(prev.cards.filter((c) => c.dyn?.gen).map((c) => c.name.toLowerCase()));
     const size = (d.rookieRounds + 1) * next.clubs.length;
-    const cls = draftClass(kit.src, kit.frame, kit.model, kit.fit, baseSeed(save), { size, season: n, mix: MIXES[d.prospects] ?? MIXES.blend, prefix: "gen", taken });
-    const env = environment(s, data.envs);
-    const scoreable = translateCards(pool.cards.filter((c) => c.year >= 2000 && !c.dyn).slice(0, 4000), data.spread, env.target);
-    const re = runEnv(scoreable, env.ctx, { runsPerGame: env.rPerG, teams: s.basics.teams });
-    const scout = new Rng(`${baseSeed(save)}|scouts|${n}`);
+    const cls = draftClass(kit.src, kit.frame, kit.model, kit.fit, baseSeed(save), { size, season: n, mix: MIXES[d.prospects] ?? MIXES.blend, prefix: "gen", taken: names });
+    scoutAll(cls, ds, s, data, new Rng(`${baseSeed(save)}|scouts|${n}`));
     for (const p of cls) {
-      const side = p.card.bat ? "bat" : "pit";
-      const ceil = p.traits.ceiling?.[side];
-      const top: Card = ceil ? { ...p.card, [side]: { ...p.card[side]!, rates: ratesOf(ceil, p.card[side]!.base) } } : p.card;
-      const w = simValue(translateCards([top], data.spread, env.target)[0]!, env.ctx, { runsPerGame: env.rPerG, teams: s.basics.teams }, re).war;
-      // One league scouting report: the truth, a little off (about half a win either way).
-      ds.potential![p.card.id] = overallOf(w + 0.6 * (scout.next() + scout.next() + scout.next() - 1.5) * 2);
       ds.traits[p.card.person] = p.traits;
       if (p.comp) ds.comps![p.card.person] = p.comp;
       ds.cards.push(p.card);
@@ -174,6 +220,113 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
     news.push(`ROOKIE DRAFT: ${cls.length} prospects, ${d.rookieRounds} round${d.rookieRounds === 1 ? "" : "s"}. The ${next.clubs.find((c) => c.id === worstFirst[0])?.name ?? "worst club"} pick first.`);
   }
   return touch({ ...result, news: [...news.map((text) => ({ day: 0, kind: "league" as const, clubs: [], text })), ...result.news].slice(0, 300) });
+}
+
+/**
+ * The league's scouting report on each player's ceiling (D-163): what his
+ * best season would be worth in this league, a little off (about half a win
+ * either way), as a 20-80 potential grade.
+ */
+function scoutAll(players: { card: Card; traits: DevTraits }[], ds: DynastyState, s: LeagueSettings, data: GameData, scout: Rng): void {
+  const env = environment(s, data.envs);
+  // The run environment from real modern seasons: a made-up league has none of its own yet.
+  const scoreable = translateCards((data.season as Card[]).filter((c) => c.year >= 2000).slice(0, 4000), data.spread, env.target);
+  const re = runEnv(scoreable, env.ctx, { runsPerGame: env.rPerG, teams: s.basics.teams });
+  for (const p of players) {
+    const side = p.card.bat ? "bat" : "pit";
+    const ceil = p.traits.ceiling?.[side];
+    const top: Card = ceil ? { ...p.card, [side]: { ...p.card[side]!, rates: ratesOf(ceil, p.card[side]!.base) } } : p.card;
+    const w = simValue(translateCards([top], data.spread, env.target)[0]!, env.ctx, { runsPerGame: env.rPerG, teams: s.basics.teams }, re).war;
+    ds.potential![p.card.id] = overallOf(w + 0.6 * (scout.next() + scout.next() + scout.next() - 1.5) * 2);
+  }
+}
+
+// --- A made-up league (D-166) -------------------------------------------------------
+
+/** Players a made-up league starts with, per club: rosters, room for a reserve, and free agents to choose from. */
+export const WORLD_PER_CLUB = 40;
+/** The free market a real-league dynasty keeps, per club (D-167): below it, made-up journeymen make up the rest. */
+export const JOURNEY_FLOOR = { pit: 3, bat: 2 };
+const JOURNEY_POS: Pos[] = ["C", "SS", "CF", "2B", "3B", "1B", "LF", "RF"];
+/** Free agents a made-up league keeps from one season to the next, per club (the best by value; the rest leave the game). */
+export const FREE_AGENTS_PER_CLUB = 15;
+/**
+ * Each club's share of a new made-up league, dealt rather than drawn (D-166):
+ * half pitchers, and every position two or three deep, so no league starts
+ * without enough shortstops. Adds up to `WORLD_PER_CLUB`.
+ */
+const WORLD_DECK: [Pos | "P", number][] = [["P", 20], ["C", 3], ["1B", 3], ["2B", 2], ["SS", 3], ["3B", 2], ["LF", 2], ["CF", 3], ["RF", 2]];
+/** Players this young or younger get a scouting report on their ceiling. */
+const SCOUT_TO = 25;
+
+function weighted<T>(rng: Rng, items: readonly (readonly [T, number])[]): T {
+  const total = items.reduce((t, [, w]) => t + w, 0);
+  let x = rng.next() * total;
+  for (const [v, w] of items) { x -= w; if (x <= 0) return v; }
+  return items[items.length - 1]![0];
+}
+
+/** How old the players of a real league are: modern regulars' ages, as the record book has them. */
+function ageSpread(kit: DynastyKit): [number, number][] {
+  const n = new Map<number, number>();
+  for (const c of kit.byId.values()) {
+    if (c.year < 1990 || (c.lg !== "AL" && c.lg !== "NL") || c.age === undefined || c.age < 20 || c.age > 40) continue;
+    if ((c.pa ?? 0) < 200 && (c.ip ?? 0) < 40) continue;
+    n.set(c.age, (n.get(c.age) ?? 0) + 1);
+  }
+  return [...n.entries()].sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * Made-up players at the ages of real modern regulars (`minAge` and up), each
+ * made as a rookie is, at his draft age, then grown year by year to the age he
+ * is now by the development model.
+ */
+function makePlayers(kit: DynastyKit, d: LeagueSettings["dynasty"], rng: Rng, o: { count: number; season: number; prefix: string; taken: Set<string>; minAge?: number; deck?: (Pos | "P")[] }): { card: Card; traits: DevTraits; comp?: string }[] {
+  const ages = ageSpread(kit).filter(([a]) => a >= (o.minAge ?? 0));
+  const mix = MIXES[d.prospects] ?? MIXES.blend;
+  const kinds: [ProspectKind, number][] = [["real", mix.real], ["random", mix.random], ["mix", mix.mix]];
+  const out: { card: Card; traits: DevTraits; comp?: string }[] = [];
+  for (let i = 0; i < o.count; i++) {
+    const r = rng.fork(i);
+    const target = weighted(r, ages);
+    const dealt = o.deck?.[i];
+    const role = dealt ? (dealt === "P" ? "pit" : "bat") : r.chance(0.5) ? "pit" : "bat";
+    const p = makeProspect(kit.src, kit.frame, kit.model, kit.fit, r, { kind: weighted(r, kinds), role, person: `${o.prefix}${i + 1}`, season: o.season, taken: o.taken, ...(target <= 22 ? { age: target } : {}), ...(dealt && dealt !== "P" ? { pos: dealt } : {}) });
+    let card = p.card;
+    const years = Math.max(0, target - (card.age ?? target));
+    for (let k = 0; k < years; k++) card = develop(card, p.traits, kit.model, kit.fit, r.fork(`grow${k}`), { random: d.devRandom }, o.season);
+    out.push({ card: { ...card, dyn: { ...card.dyn!, debut: o.season - years } }, traits: p.traits, ...(p.comp ? { comp: p.comp } : {}) });
+  }
+  return out;
+}
+
+/**
+ * A made-up league's players (D-166): `WORLD_PER_CLUB` per club, half
+ * pitchers, at the ages of real modern regulars. Each is made the way a
+ * rookie is (built on a real career, at random or a mix, as the league's
+ * Prospects setting says), at his draft age, then grown year by year by the
+ * development model to the age he is now: a 31-year-old has had his peak.
+ * Everyone starts as a free agent; the clubs draft them as in any league.
+ */
+export function createWorld(save: LeagueSave, data: GameData): LeagueSave {
+  const s = save.settings;
+  const kit = dynastyKit(data);
+  const ds: DynastyState = { cards: [], traits: {}, potential: {}, comps: {} };
+  const n = Math.max(1, s.basics.teams) * WORLD_PER_CLUB;
+  const rng = new Rng(`${baseSeed(save)}|world`);
+  const deck: (Pos | "P")[] = [];
+  for (let k = 0; k < Math.max(1, s.basics.teams); k++) for (const [pos, m] of WORLD_DECK) for (let j = 0; j < m; j++) deck.push(pos);
+  for (let k = deck.length - 1; k > 0; k--) { const j = Math.floor(rng.next() * (k + 1)); [deck[k], deck[j]] = [deck[j]!, deck[k]!]; }
+  const made = makePlayers(kit, s.dynasty, rng.fork("players"), { count: n, season: 1, prefix: "w", taken: new Set(), deck });
+  for (const p of made) {
+    ds.cards.push(p.card);
+    ds.traits[p.card.person] = p.traits;
+    if (p.comp) ds.comps![p.card.person] = p.comp;
+  }
+  scoutAll(made.filter((p) => (p.card.age ?? 99) <= SCOUT_TO), ds, s, data, new Rng(`${baseSeed(save)}|scouts|1`));
+  const news = { day: 0, kind: "league" as const, clubs: [], text: `A NEW LEAGUE: ${n} made-up players, from ${Math.min(...ds.cards.map((c) => c.age ?? 99))}-year-old rookies to ${Math.max(...ds.cards.map((c) => c.age ?? 0))}-year-old veterans, every one with his own career ahead of him. Draft your club.` };
+  return touch({ ...save, dyn: ds, news: [news, ...save.news].slice(0, 300) });
 }
 
 // --- The rookie draft -----------------------------------------------------------
@@ -291,12 +444,21 @@ export function cpuOffseason(save: LeagueSave, pool: Pool, teams: TeamIndex): Le
     if (club.human && !club.real) return;
     let c = cur.clubs[i]!;
     const slots = slotsFor(cur.settings, c);
+    // A call-up keeps the club at the league's real PA and IP minimums: a prospect's flat budget can be far under a real arm's innings.
+    const { minRealPa, minRealIp } = cur.settings.roster;
+    const covers = (club: ClubSave) => {
+      const cards = clubCards(club, pool);
+      const pa = cards.filter(isHitter).reduce((t, x) => t + pacePa(x), 0), ip = cards.filter(isPitcher).reduce((t, x) => t + paceOuts(x), 0) / 3;
+      return (pa >= minRealPa || minRealPa <= 0) && (ip >= minRealIp || minRealIp <= 0);
+    };
     for (const id of [...(c.farm ?? [])]) {
       const p = pool.byId.get(id);
       if (!p) continue;
       const options = slots.filter((sl) => eligible(p, sl.pos)).map((sl) => ({ sl, w: pool.byId.get(c.slots[sl.id] ?? "")?.war ?? -Infinity }));
       const worst = options.sort((a, b) => a.w - b.w)[0];
-      if (worst && p.war > worst.w + 0.5) { cur = callUp(cur, i, id, worst.sl.id); c = cur.clubs[i]!; }
+      if (!worst || p.war <= worst.w + 0.5) continue;
+      const next = callUp(cur, i, id, worst.sl.id);
+      if (covers(next.clubs[i]!)) { cur = next; c = cur.clubs[i]!; }
     }
     // Leave room to fill every open spot at about twice the minimum salary (players are priced again each season, so a club can find itself over).
     const b = () => books(cur.settings, cur.clubs[i]!, clubCards(cur.clubs[i]!, pool));

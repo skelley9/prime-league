@@ -94,7 +94,7 @@ export interface Card {
   /** Hands never recorded and estimated from position and era (D-136): "b" bats, "t" throws, "bt" both. */
   handEst?: string;
   /** A dynasty card (D-162): the player grown or aged to a later league season from the card `from`, or a generated player (`gen`). */
-  dyn?: { from: string; season: number; gen?: boolean };
+  dyn?: { from: string; season: number; gen?: boolean; /** A made-up league's player (D-166): the league season of his first year as a pro (0 or less: before the league began). */ debut?: number };
 }
 
 export interface TeamSeason {

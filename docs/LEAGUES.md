@@ -126,7 +126,7 @@ every setting stays editable on the review step.
 | Sim vs CPU | `solo` | Standard with every rival a CPU club; manual pace. |
 | Real Season | `realseason` | `real.mode` "join": one real league-season's clubs with their real rosters; your drafted club (under the cap) takes one club's place, by default last place. |
 | Manager | `manager` | `real.mode` "manage": you run one real club with the players it really had (default: the champion), against the others' real rosters; the season page shows your record against the real one. |
-| Dynasty | `dynasty` | Beta. A league that goes on year after year (D-163, `docs/DYNASTY.md`): a custom league, a real club you run, or your club in a real league-season (D-165, `real.mode`). A fully generated league is next. |
+| Dynasty | `dynasty` | Beta. A league that goes on year after year (D-163, `docs/DYNASTY.md`): a custom league, a real club you run, your club in a real league-season (D-165, `real.mode`), or a league where every player is made up (D-166, `dynasty.world`). |
 
 A real league is sized to the season (`game/real.ts` `applyReal`): its clubs,
 the median club's games (rounded even), that year's environment, the DH as it

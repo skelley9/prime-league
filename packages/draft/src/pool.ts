@@ -39,6 +39,8 @@ export interface Filters {
   ageMax?: number;
   /** People already on a roster in this league. */
   excludePersons?: Set<string>;
+  /** A dynasty's made-up players pass the year and league filters (D-166): they belong to no real season. */
+  gen?: boolean;
 }
 
 export type SortKey = "war" | "salary" | "value" | "ovr" | "year" | "name";
@@ -128,10 +130,11 @@ export class Pool {
         const n = this.folded.get(c)!;
         if (!nameTokens.every((t) => n.includes(t))) return false;
       }
-      if (f.yearMin !== undefined && c.year < f.yearMin) return false;
-      if (f.yearMax !== undefined && c.year > f.yearMax) return false;
-      if (f.family?.length && !f.family.includes(leagueFamily(c.lg))) return false;
-      if (f.leagues?.length && !c.stints.some(([, lg]) => f.leagues!.includes(lg))) return false;
+      const free = f.gen && !!c.dyn?.gen;
+      if (!free && f.yearMin !== undefined && c.year < f.yearMin) return false;
+      if (!free && f.yearMax !== undefined && c.year > f.yearMax) return false;
+      if (!free && f.family?.length && !f.family.includes(leagueFamily(c.lg))) return false;
+      if (!free && f.leagues?.length && !c.stints.some(([, lg]) => f.leagues!.includes(lg))) return false;
       if (f.role === "hitter" && !isHitter(c)) return false;
       if (f.role === "pitcher" && !isPitcher(c)) return false;
       if (f.positions?.length && !f.positions.some((p) => eligible(c, p))) return false;

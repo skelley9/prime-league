@@ -65,6 +65,8 @@ export function PlayerBrowser(p: {
   /** Payroll room for "Only what I can afford". */
   room?: number;
   heading?: ReactNode;
+  /** A made-up league (D-166): no eras or real leagues to filter by. */
+  madeUp?: boolean;
 }) {
   const [q, setQ] = useState<Query>(() => memory.get(p.id) ?? blankQuery());
   const [panel, setPanel] = useState(false);
@@ -113,7 +115,7 @@ export function PlayerBrowser(p: {
   // the era and leagues the filters pick (all time when none), so each filter
   // reads against something. Rate columns count regulars only (SAMPLE).
   const era = useMemo(() => p.pool.cards.filter((c) => (dq.yearMin === undefined || c.year >= dq.yearMin) && (dq.yearMax === undefined || c.year <= dq.yearMax) && (!dq.family.length || dq.family.includes(leagueFamily(c.lg)))), [p.pool, dq.yearMin, dq.yearMax, dq.family]);
-  const eraLabel = dq.yearMin !== undefined || dq.yearMax !== undefined ? `${dq.yearMin ?? 1871}-${dq.yearMax ?? 2025}` : "All time";
+  const eraLabel = p.madeUp ? "This league" : dq.yearMin !== undefined || dq.yearMax !== undefined ? `${dq.yearMin ?? 1871}-${dq.yearMax ?? 2025}` : "All time";
   const base = useMemo(() => new Map(cols.filter((c) => c.kind !== "text").map((c) => [c.key, baseline(era, c)?.median])), [era, cols]);
 
   // Back to the top when the list changes; measure the window for the virtual rows.
@@ -218,15 +220,19 @@ export function PlayerBrowser(p: {
         </div>
         {panel && (
           <div className="card flat filters">
-            <Group label="Era" help="Which seasons to search. The Typical row at the top of the table follows the era you pick. OPS+ and ERA+ already compare each player with his own league, so 100 is average in every era.">
-              {ERAS.map((e) => <button key={e.label} className="chip" aria-pressed={q.yearMin === e.a && q.yearMax === e.b} onClick={() => set(q.yearMin === e.a && q.yearMax === e.b ? { yearMin: undefined, yearMax: undefined } : { yearMin: e.a, yearMax: e.b })}>{e.label}</button>)}
-              <Range label="Years" min={1871} max={2025} a={q.yearMin} b={q.yearMax} onChange={(a, b) => set({ yearMin: a, yearMax: b })} />
-            </Group>
-            <Group label="Leagues">
-              <button className="chip" aria-pressed={q.family.includes("mlb")} onClick={() => set({ family: toggle(q.family, "mlb") })}>Major leagues</button>
-              <button className="chip" aria-pressed={q.family.includes("negro")} onClick={() => set({ family: toggle(q.family, "negro") })}>Negro Leagues</button>
-              {LEAGUES.map((l) => <button key={l} className="chip" aria-pressed={q.leagues.includes(l)} onClick={() => set({ leagues: toggle(q.leagues, l) })}>{l}</button>)}
-            </Group>
+            {!p.madeUp && (
+              <>
+              <Group label="Era" help="Which seasons to search. The Typical row at the top of the table follows the era you pick. OPS+ and ERA+ already compare each player with his own league, so 100 is average in every era.">
+                {ERAS.map((e) => <button key={e.label} className="chip" aria-pressed={q.yearMin === e.a && q.yearMax === e.b} onClick={() => set(q.yearMin === e.a && q.yearMax === e.b ? { yearMin: undefined, yearMax: undefined } : { yearMin: e.a, yearMax: e.b })}>{e.label}</button>)}
+                <Range label="Years" min={1871} max={2025} a={q.yearMin} b={q.yearMax} onChange={(a, b) => set({ yearMin: a, yearMax: b })} />
+              </Group>
+              <Group label="Leagues">
+                <button className="chip" aria-pressed={q.family.includes("mlb")} onClick={() => set({ family: toggle(q.family, "mlb") })}>Major leagues</button>
+                <button className="chip" aria-pressed={q.family.includes("negro")} onClick={() => set({ family: toggle(q.family, "negro") })}>Negro Leagues</button>
+                {LEAGUES.map((l) => <button key={l} className="chip" aria-pressed={q.leagues.includes(l)} onClick={() => set({ leagues: toggle(q.leagues, l) })}>{l}</button>)}
+              </Group>
+              </>
+            )}
             <Group label="Hands" help="Bats for hitters, throws for pitchers. Picking a throwing hand lists pitchers.">
               <span className="muted small">Bats</span>
               {(["L", "R", "B"] as Hand[]).map((h) => <button key={h} className="chip" aria-pressed={q.bats.includes(h)} onClick={() => set({ bats: toggle(q.bats, h) })}>{h === "B" ? "Switch" : h}</button>)}

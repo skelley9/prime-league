@@ -113,7 +113,8 @@ export const ROLE_TEXT = (c: Card) => (isPitcher(c) && (c.pos === "P" || c.twoWa
 export const COLUMNS: Column[] = [
   // Who
   { key: "name", label: "Player", title: "Name", kind: "text", get: (c) => c.name },
-  { key: "year", label: "Year", title: "Season", kind: "int", get: (c) => c.year },
+  // A made-up player (D-162/D-166) has no real season: his card's year is only the modern frame he is measured in.
+  { key: "year", label: "Year", title: "Season", kind: "int", get: (c) => (c.dyn?.gen ? undefined : c.year) },
   { key: "team", label: "Tm", title: "Club (first of the season)", kind: "text", get: (c) => c.team ?? c.stints[0]?.[0] },
   { key: "lg", label: "Lg", title: "League", kind: "text", get: (c) => c.lg },
   { key: "pos", label: "Pos", title: "Primary position (SP/RP for pitchers)", kind: "text", get: ROLE_TEXT },

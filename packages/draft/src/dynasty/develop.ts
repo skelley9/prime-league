@@ -148,7 +148,7 @@ export function develop(c: Card, t: DevTraits, m: AgingModel, fit: RatingFit, rn
     out.def = def;
   }
   out.id = `${c.person}~${season}`;
-  out.dyn = { from: c.dyn?.from ?? c.id, season, ...(c.dyn?.gen ? { gen: true } : {}) };
+  out.dyn = { ...c.dyn, from: c.dyn?.from ?? c.id, season };
   return out;
 }
 

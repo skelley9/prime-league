@@ -29,7 +29,7 @@ export interface DynastyState {
   gone?: string[];
 }
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export type ParkChoice =
   | { kind: "neutral" }

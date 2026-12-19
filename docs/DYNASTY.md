@@ -148,18 +148,39 @@ in a 2019 AL environment.
 | | p10 | p50 | p90 | 2+ WAR | 4+ WAR |
 |---|---|---|---|---|---|
 | Real careers, hitters | 0.5 | 2.5 | 5.4 | 62% | 24% |
-| Real-template hitters | -1.8 | 1.6 | 6.3 | 45% | 24% |
-| Random hitters | -2.6 | 1.6 | 7.8 | 45% | 30% |
-| Mix hitters | -2.5 | 0.6 | 6.0 | 33% | 18% |
+| Real-template hitters | -1.7 | 1.6 | 6.5 | 44% | 27% |
+| Random hitters | -2.0 | 1.3 | 6.3 | 43% | 25% |
+| Mix hitters | -2.4 | 0.9 | 6.2 | 37% | 21% |
 | Real careers, pitchers | 0.2 | 2.2 | 5.5 | 54% | 25% |
 | Real-template pitchers | -0.5 | 1.8 | 5.0 | 48% | 22% |
 | Random pitchers | -0.8 | 1.6 | 4.8 | 46% | 21% |
 | Mix pitchers | -1.0 | 1.6 | 5.4 | 45% | 24% |
 
-About 60-66% of prospects last three seasons. Pitchers match history within
+About 57-66% of prospects last three seasons. Pitchers match history within
 about 0.5 WAR at every percentile. Hitters match the share of 4+ WAR peaks
-but spread wider at both ends, and mix hitters run about a win low at the
-median.
+but spread wider at both ends, and mix hitters run about half a win low at
+the median.
+
+Random hitters used to draw the full modern spread, and their top tail ran
+long: p90 7.8 and 30% at 4+ WAR (D-162). A made-up league showed it plainly,
+with random hitters at 14 and 17 WAR. They now draw three quarters of the
+spread from a slightly higher tier, and match real-template hitters within
+0.3 WAR at every percentile (D-166). At 4,000 a kind: random p50 1.5 and p90
+6.4 against 1.7 and 6.6.
+
+A random hitter's bat is also centered on what real regulars at his position
+hit (`posBat`, 0.85 of the way: all the way ran first basemen's tail long).
+Before, a random shortstop hit like any regular and a random first baseman
+had to make up a first baseman's positional penalty with an average bat. Mean
+best season (WAR, 300 a position, real template against random):
+
+| | C | SS | 2B | CF | 3B | 1B | LF | RF |
+|---|---|---|---|---|---|---|---|---|
+| Real template | 3.1 | 1.8 | 1.6 | 2.3 | 2.6 | 2.5 | 2.5 | 2.5 |
+| Random, before | 3.2 | 2.5 | 2.1 | 2.2 | 2.3 | 0.9 | 1.5 | 1.0 |
+| Random, now | 2.8 | 1.4 | 1.4 | 1.6 | 2.7 | 2.5 | 2.0 | 1.9 |
+
+Random outfielders still run about half a win below real ones (open item).
 
 Part of the spread is the comparison itself: a real career that lasted three
 seasons was good enough to stick. History's retirement odds, by contrast,
@@ -170,7 +191,8 @@ Two constants are tuned on this bench:
 - `SWING.bat = 0.5`: hitters draw half of history's measured lasting swing.
   True-talent cards share a prior from year to year, which makes the measure
   run high.
-- `RANDOM_TIER`: the quality of random ceilings.
+- `RANDOM_TIER`: the quality of random ceilings (`mean`, `sd`) and, for
+  hitters, how much of the modern spread they draw (`spread` 0.75).
 
 ## The league: a custom dynasty (D-163)
 
@@ -236,18 +258,81 @@ From season 2 a real league goes on as its own history:
   played in it and is on no roster) and the league's undrafted prospects,
   never from another era. A person's created club still drafts from any
   season, under the cap.
+- A league-season runs short as its players retire, of pitchers and catchers
+  first. Each offseason, if fewer than 3 unsigned pitchers and 2 hitters per
+  club are left, or fewer than half a club's worth of free players at any
+  position (a club's worth at catcher), made-up journeymen (23 and older)
+  make up the floor (D-167). The 1927 AL's second season: 6 pitchers and 48
+  hitters still unsigned, 25 journeymen. Before, auto-fill reached into
+  another era when the league ran dry: a 1980 starter, a 1957 catcher.
+- A CPU club calls up a prospect only if the roster still meets the real PA
+  and IP minimums: prospects' flat innings in place of real arms left one
+  full roster 95 innings short, which no fill could fix.
 - A club run by a person waits for its person in the rookie draft.
 
 In every dynasty a retired player is gone for good (`dyn.gone`): no season of
 his can be signed again.
 
+## A made-up league (D-166)
+
+The fourth kind of dynasty, "All made up" (`dynasty.world` "created"): no
+real player at all (`apps/web/src/game/dynasty.ts` `createWorld`).
+
+- **The players.** 40 per club, dealt rather than drawn so no position runs
+  short: per club 20 pitchers, 3 catchers, 3 first basemen, 2 second
+  basemen, 3 shortstops, 2 third basemen, 2 left fielders, 3 center fielders,
+  2 right fielders. A dealt position takes a career played there (a first
+  baseman's bat doesn't become a shortstop). Each is made as a rookie is (built on a real career, at
+  random or a mix, as the Prospects setting says) at his draft age, then grown
+  year by year by the development model to an age drawn from modern regulars'
+  ages (AL/NL since 1990, 200+ PA or 40+ IP). A 31-year-old has had his peak.
+  Players 25 and under get a scouting report on their ceiling.
+- **Rookies.** `dyn.debut` is the league season of a made-up player's first
+  pro year (0 or less: before the league began). Rookie of the Year goes to
+  players in their debut season.
+- **Free agents.** A real league sends its unsigned players back to the
+  record book; a made-up league has none. Unsigned players age with everyone
+  else, history's retirement odds apply, and the best 15 per club (by value)
+  stay; the rest leave the game. Then the market is topped up to 15 per club
+  with made-up journeymen (23 and older), as baseball never runs out of them.
+- **The money.** A history pool's salary is endless; a made-up pool's is not.
+  CPU clubs that spend to the cap took every star and left the last club
+  $20M under the payroll floor. A CPU club in a made-up league spends no more
+  than its share of what the league's best players (one roster per club)
+  cost (`cpuHoldBack`).
+- **Settings.** The real pool's settings (years, leagues, minimums) and the
+  real league say "Not used". Validation asks for Any-season cards and no
+  real league, and warns when development is off.
+
+Measured, three 12-club worlds priced in one pool with the 2019 majors (30
+clubs), so each made-up rank k is compared with real rank 2.5k:
+
+| Rank | 1 | 10 | 50 | 100 | 150 | 300 |
+|---|---|---|---|---|---|---|
+| Made up (WAR, three worlds) | 15.5 / 15.4 / 10.7 | 6.1-6.3 | 3.7-3.8 | 2.3-2.6 | 1.5-1.6 | -0.1 to -0.2 |
+| 2019 majors at 2.5k | 8.3 | 5.2 | 2.9 | 1.6 | 0.8 | -0.7 |
+
+The stars run about a win above the majors' (rank 10: 6.1-6.3 against 5.2),
+and the best 50 players' median age is 28 against 29. From rank 50 down a
+made-up league runs 0.7-0.9 WAR deeper: every made-up player is cut from a
+career that stuck, and there are no fringe players. The league prices its
+players against each other, so the depth makes the bench and the market
+better, not the stars cheaper. The 15.4 is a shortstop built on Honus Wagner
+1908, and his scouting report says so; the 15.5 is a random first baseman,
+a tail draw (he was 10.2 before position-centered bats). Each world has one
+or two such players: the top of a made-up league is wider than the majors'
+(open item).
+
 ## Open items
 
-- The hitter spread, above.
 - The mix kind's median.
 - Prospects' playing-time budgets are flat: 620 PA for a hitter, 190 IP for a
   starter, 70 for a reliever.
 - Prospects have no real stat line, so the app shows their grades at every
   scouting level (D-163).
-- A fully generated league.
+- Made-up hitters play one position each (`posG` of 140 at one spot); real
+  players cover several.
+- The top of a made-up league: its best player is 10.7-15.5 WAR against
+  the majors' 8.3, and rank 10 runs about a win high.
+- Random outfielders run about half a win below real-template ones.
 - A news and media feed for the offseason and the season.

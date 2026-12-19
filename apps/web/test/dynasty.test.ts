@@ -7,10 +7,11 @@ import { fromPreset, setPath, validate, withDefaults } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
-import { bestAvailable, callUp, cpuOffseason, draftDone, draftView, dynCards, openDynastySeason, pickRookie, runCpuPicks } from "../src/game/dynasty.js";
+import { bestAvailable, callUp, cpuOffseason, createWorld, draftDone, draftView, dynCards, FREE_AGENTS_PER_CLUB, openDynastySeason, pickRookie, runCpuPicks, WORLD_PER_CLUB } from "../src/game/dynasty.js";
 import { canStart, cpuBuild, fillClub, newLeague, simPostAll, simulate, startSeason } from "../src/game/league.js";
 import type { LeagueSave } from "../src/game/model.js";
-import { environment, leaguePool, personOf } from "../src/game/rules.js";
+import { environment, inRookieDraft, leaguePool, personOf } from "../src/game/rules.js";
+import { isRookie } from "../src/game/analytics.js";
 import { applyReal } from "../src/game/real.js";
 import { migrate } from "../src/game/store.js";
 
@@ -38,6 +39,20 @@ describe("dynasty settings (D-163)", () => {
     const s = migrate(old).settings as LeagueSave["settings"] & { dynasty: Record<string, unknown> };
     expect(s.dynasty).toMatchObject({ on: true, keepers: 4, agingCards: true, carry: "all", rookieRounds: 3, prospects: "blend", devRandom: 1 });
     expect(s.dynasty.keeperRaise).toBeUndefined();
+  });
+
+  it("brings a version 6 save up to date: its players are real (D-166)", () => {
+    const { world: _w, ...dyn } = fromPreset("dynasty", "x").dynasty;
+    const old = { v: 6, clubs: [], settings: { ...fromPreset("dynasty", "x"), dynasty: dyn } } as unknown as Record<string, unknown>;
+    expect(migrate(old).settings.dynasty.world).toBe("history");
+  });
+
+  it("keeps a made-up league off real clubs and Peak cards (D-166)", () => {
+    const s = setPath(fromPreset("dynasty", "x"), "dynasty.world", "created");
+    expect(validate(s).filter((i) => i.level === "error")).toEqual([]);
+    const errs = validate(setPath(setPath(s, "real.mode", "manage"), "pool.mode", "prime")).filter((i) => i.level === "error").map((i) => i.path);
+    expect(errs).toContain("real.mode");
+    expect(errs).toContain("pool.mode");
   });
 });
 
@@ -148,6 +163,11 @@ describe.skipIf(!dir)("a dynasty league across two seasons (D-163)", () => {
     for (const c of next.clubs) { expect(c.real?.year).toBe(1927); expect(c.real?.w).toBeUndefined(); }
     const gone = new Set(next.dyn!.gone ?? []);
     expect(gone.size).toBe((next.dyn!.retired ?? []).length);
+    // The 1927 AL runs short of pitchers and catchers as its players retire: made-up journeymen keep a floor (D-167).
+    const journeymen = dynCards(next).filter((c) => c.person.startsWith("j2-"));
+    expect(journeymen.length).toBeGreaterThan(0);
+    expect(journeymen.every((c) => (c.age ?? 0) >= 23 && c.dyn?.gen)).toBe(true);
+    expect(next.news.some((x) => x.text.startsWith("FREE AGENTS") && x.text.includes("journeymen"))).toBe(true);
     pool = leaguePool([...data.season, ...dynCards(next)], settings, environment(settings, data.envs), data.teams, data.spread);
     // The CPU clubs draft until the person's club is on the clock: a real club run by a person waits for its person.
     next = runCpuPicks(next, pool);
@@ -168,6 +188,76 @@ describe.skipIf(!dir)("a dynasty league across two seasons (D-163)", () => {
       const c = pool.byId.get(id)!;
       expect(!!c.dyn || (c.year === 1927 && c.stints.some(([, lg]) => lg === "AL")), `${c.name} ${c.year}`).toBe(true);
     }
+    next = startSeason(next, pool, data);
+    next = simulate(next, pool, data, Infinity).save;
+    expect(next.phase === "post" || next.phase === "done").toBe(true);
+  }, 240000);
+
+  it("plays a made-up league: every player generated, at every age, free agents carried a year older (D-166)", () => {
+    const settings = withDefaults({ basics: { teams: 6, humanSeats: 1 }, season: { games: 30 }, playoffs: { teams: 2, rounds: [3], byes: 0 }, dynasty: { world: "created" } }, fromPreset("dynasty", "Nowhere League"));
+    expect(validate(settings).filter((i) => i.level === "error")).toEqual([]);
+    let save = newLeague({ settings, presetId: "dynasty", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "dyn-made-1" });
+    save = createWorld(save, data);
+    const world = dynCards(save);
+    expect(world).toHaveLength(6 * WORLD_PER_CLUB);
+    expect(createWorld(newLeague({ settings, presetId: "dynasty", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "dyn-made-1" }), data).dyn!.cards.map((c) => c.name)).toEqual(world.map((c) => c.name));
+    // Every age a real league has, and names of their own.
+    const ages = world.map((c) => c.age!);
+    expect(Math.min(...ages)).toBeLessThanOrEqual(22);
+    expect(Math.max(...ages)).toBeGreaterThanOrEqual(36);
+    expect(new Set(world.map((c) => c.name)).size).toBe(world.length);
+    expect(world.every((c) => c.dyn?.gen && c.dyn.season === 1 && c.dyn.debut !== undefined && c.dyn.debut <= 1)).toBe(true);
+    const pit = world.filter((c) => c.pit).length;
+    expect(pit / world.length).toBeGreaterThan(0.4);
+    expect(pit / world.length).toBeLessThan(0.6);
+    // Veterans have grown into their careers: the best players are mostly in their mid-twenties to early thirties.
+    let pool = leaguePool([...data.season, ...dynCards(save)], settings, environment(settings, data.envs), data.teams, data.spread);
+    expect(pool.cards).toHaveLength(world.length);
+    const top = [...pool.cards].sort((a, b) => b.war - a.war).slice(0, 40);
+    const mid = top.filter((c) => c.age! >= 24 && c.age! <= 33).length;
+    expect(mid / top.length).toBeGreaterThan(0.6);
+    expect(top[0]!.war).toBeGreaterThan(3);
+    // Only the youngest are rookies.
+    expect(pool.cards.filter(isRookie).every((c) => c.dyn!.debut === 1)).toBe(true);
+
+    save = cpuBuild(save, pool, data.teams);
+    const me = save.clubs.findIndex((c) => c.human);
+    save = { ...save, clubs: save.clubs.map((c, i) => (i === me ? fillClub(save, me, pool, data.teams, { seed: "me" }).club : c)) };
+    expect(canStart(save, pool).problems).toEqual([]);
+    save = startSeason(save, pool, data);
+    save = simulate(save, pool, data, Infinity).save;
+    if (save.phase === "post") save = simPostAll(save, pool, data).save;
+    expect(save.phase).toBe("done");
+
+    const heldBefore = new Set(save.clubs.flatMap((c) => Object.values(c.slots)));
+    const freeBefore = pool.cards.filter((c) => !heldBefore.has(c.id));
+    let next = openDynastySeason(save, pool, data);
+    const cards = dynCards(next);
+    const free = cards.filter((c) => /^w\d+$/.test(c.person) && !next.clubs.some((k) => [...Object.values(k.slots), ...(k.farm ?? [])].includes(c.id)));
+    // The best free agents stay, a year older; the rest leave the game.
+    expect(free.length).toBeGreaterThan(0);
+    expect(free.length).toBeLessThanOrEqual(6 * FREE_AGENTS_PER_CLUB);
+    for (const c of free) {
+      expect(c.dyn!.season).toBe(2);
+      expect(c.age).toBe(freeBefore.find((x) => x.person === c.person)!.age! + 1);
+    }
+    // While the rookie draft is open, nobody signs a prospect off the board.
+    pool = leaguePool([...data.season, ...cards], settings, environment(settings, data.envs), data.teams, data.spread);
+    const board = new Set(inRookieDraft(next));
+    expect(board.size).toBeGreaterThan(0);
+    next = runCpuPicks(next, pool);
+    const open = new Set(inRookieDraft(next));
+    next = cpuOffseason(next, pool, data.teams);
+    for (const c of next.clubs) for (const id of Object.values(c.slots)) expect(open.has(personOf(id))).toBe(false);
+    next = runCpuPicks(next, pool, true);
+    expect(draftDone(next)).toBe(true);
+    next = { ...next, clubs: next.clubs.map((c, i) => (i === me ? fillClub(next, me, pool, data.teams, { seed: "me2" }).club : c)) };
+    // The Start button fills any CPU spot left open while the rookie draft waited on a person (Draft.tsx).
+    next = cpuBuild(next, pool, data.teams);
+    expect(canStart(next, pool).problems).toEqual([]);
+    const held = next.clubs.flatMap((c) => [...Object.values(c.slots), ...(c.farm ?? [])]);
+    expect(held.every((id) => !!pool.byId.get(id)?.dyn?.gen)).toBe(true);
+    expect(new Set(held.map(personOf)).size).toBe(held.length);
     next = startSeason(next, pool, data);
     next = simulate(next, pool, data, Infinity).save;
     expect(next.phase === "post" || next.phase === "done").toBe(true);

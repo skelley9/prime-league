@@ -319,7 +319,7 @@ export const pitLine = (p: PitRow) => `${p.t.W}-${p.t.L}${p.t.SV ? `, ${p.t.SV} 
  */
 export function isRookie(c: Card | undefined): boolean {
   if (!c) return false;
-  if (c.dyn) return !!c.dyn.gen && /^gen(\d+)-/.exec(c.person)?.[1] === String(c.dyn.season);
+  if (c.dyn) return c.dyn.debut !== undefined ? c.dyn.debut === c.dyn.season : !!c.dyn.gen && /^gen(\d+)-/.exec(c.person)?.[1] === String(c.dyn.season);
   return !!c.bio?.debut && c.bio.debut === c.year;
 }
 
