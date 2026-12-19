@@ -312,6 +312,17 @@ export const batLine = (b: BatRow) => `${r3(b.avg)}/${r3(b.obp)}/${r3(b.slg)}, $
 export const pitLine = (p: PitRow) => `${p.t.W}-${p.t.L}${p.t.SV ? `, ${p.t.SV} SV` : ""}, ${p.era.toFixed(2)} ERA, ${p.fip.toFixed(2)} FIP, ${p.t.SO} K in ${ipf(p.t.outs)} IP`;
 
 /** The award races, live during the season and final at its end. */
+/**
+ * A rookie: a card of a player's first real season, or in a dynasty (D-163) a
+ * drafted prospect in the season he was drafted for ("gen3-7~3"). A grown real
+ * player is never a rookie.
+ */
+export function isRookie(c: Card | undefined): boolean {
+  if (!c) return false;
+  if (c.dyn) return !!c.dyn.gen && /^gen(\d+)-/.exec(c.person)?.[1] === String(c.dyn.season);
+  return !!c.bio?.debut && c.bio.debut === c.year;
+}
+
 export function races(a: Analytics, n = 5): Race[] {
   const all = [...playerWar(a)].map(([id, x]) => ({ id, ...x }));
   const fmtW = (w: number) => `${w.toFixed(1)} WAR`;
@@ -338,9 +349,10 @@ export function races(a: Analytics, n = 5): Race[] {
   out.push({ title: "Cy Young", blurb: "Half FIP-based WAR, half runs-allowed WAR, and a quarter win for pitching in a pennant race.", rows: cy.map((p) => ({ id: p.id, club: p.club, score: cyPts(p), scoreLabel: fmtW(cyScore(p)), line: pitLine(p), team: teamLine(p.club) })) });
   const pen = a.pit.filter((p) => p.role === "RP" && p.t.G >= 5).sort((p, q) => cyScore(q) + q.t.SV * 0.03 - (cyScore(p) + p.t.SV * 0.03)).slice(0, n);
   out.push({ title: "Reliever of the Year", blurb: "Best relief WAR, with a little credit for saves.", rows: pen.map((p) => ({ id: p.id, club: p.club, score: cyScore(p), scoreLabel: fmtW(cyScore(p)), line: pitLine(p) })) });
-  const rookies = all.filter((x) => { const c = (x.bat ?? x.pit)?.card; return !!c?.bio?.debut && c.bio.debut === c.year; }).sort((p, q) => q.war - p.war).slice(0, n);
-  if (rookies.length) out.push({ title: "Rookie of the Year", blurb: "Best WAR from a card of a player's first season.", rows: rookies.map((x) => ({ id: x.id, club: clubOfId(x.id), score: x.war, scoreLabel: fmtW(x.war), line: line(x) })) });
-  const old = all.filter((x) => ((x.bat ?? x.pit)?.card?.year ?? 9999) < 1920).sort((p, q) => q.war - p.war).slice(0, n);
+  const rookies = all.filter((x) => isRookie((x.bat ?? x.pit)?.card)).sort((p, q) => q.war - p.war).slice(0, n);
+  if (rookies.length) out.push({ title: "Rookie of the Year", blurb: "Best WAR from a card of a player's first season (in a dynasty, a prospect in the season he was drafted).", rows: rookies.map((x) => ({ id: x.id, club: clubOfId(x.id), score: x.war, scoreLabel: fmtW(x.war), line: line(x) })) });
+  // A dynasty's grown players (D-163) aren't from their card's year any more.
+  const old = all.filter((x) => { const c = (x.bat ?? x.pit)?.card; return !!c && !c.dyn && c.year < 1920; }).sort((p, q) => q.war - p.war).slice(0, n);
   if (old.length) out.push({ title: "Time Traveler Award", blurb: "Best WAR from a card of 1919 or before.", rows: old.map((x) => ({ id: x.id, club: clubOfId(x.id), score: x.war, scoreLabel: fmtW(x.war), line: line(x) })) });
   return out;
 }

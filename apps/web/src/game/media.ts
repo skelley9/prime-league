@@ -1,0 +1,170 @@
+/**
+ * The league paper (D-164): an edition written from where the league stands
+ * today. Every story comes from the league's own results, moves and seasons:
+ * the race, streaks, award races, leaders, players beating their card,
+ * transactions, the dynasty offseason, and each club's local paper. Nothing is
+ * stored; the edition is rebuilt from the save, so it is the same on every
+ * device. Color only: no story changes a game.
+ */
+import type { Pool } from "@prime/draft";
+import { Rng } from "@prime/engine";
+import { cardIdOf, table } from "@prime/season";
+import { analyze, races } from "./analytics.js";
+import { headline, paperName, situation } from "./identity.js";
+import type { LeagueSave, NewsItem } from "./model.js";
+import { cardLabel } from "./rules.js";
+
+export type Section = "front" | "race" | "stars" | "moves" | "offseason" | "local" | "wire";
+export interface Story {
+  id: string;
+  section: Section;
+  head: string;
+  /** A line under the headline. */
+  deck?: string;
+  /** Who wrote it: a club's local paper. */
+  byline?: string;
+  /** Club ids the story is about, for "my club" and the club's colors. */
+  clubs: string[];
+  /** The wire's kind, for its mark. */
+  kind?: NewsItem["kind"];
+  day?: number;
+}
+
+export const SECTION_NAME: Record<Section, string> = {
+  front: "Front page", race: "The race", stars: "Stars", moves: "Transactions",
+  offseason: "Offseason", local: "Around the league", wire: "The wire",
+};
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const games = (n: number) => (n === 0.5 ? "a half game" : Number.isInteger(n) ? plural(n, "game") : `${n.toFixed(1)} games`);
+const r3 = (x: number) => x.toFixed(3).replace(/^0/, "");
+/** "An 83", "A 122": the article as the number is said (eight, eleven, eighteen, eighty-, eight hundred). */
+export const aNum = (n: number) => `${n === 8 || n === 11 || n === 18 || (n >= 80 && n <= 89) || (n >= 800 && n <= 899) ? "An" : "A"} ${n}`;
+
+/** The current streak in a club's last results: ["W", 6] for six straight wins. */
+export function streakOf(last: string[]): [string, number] {
+  const end = last[last.length - 1];
+  if (!end) return ["", 0];
+  let n = 0;
+  for (let i = last.length - 1; i >= 0 && last[i] === end; i--) n++;
+  return [end, n];
+}
+
+/** Today's edition of the league paper. */
+export function edition(save: LeagueSave, pool: Pool): { title: string; dateline: string; stories: Story[] } {
+  const st = save.season;
+  const clubs = new Map(save.clubs.map((c) => [c.id, c]));
+  const nm = (id: string) => clubs.get(id)?.name ?? "?";
+  const player = (id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? cardLabel(c) : "?"; };
+  const day = st?.next ?? 0;
+  const n = save.seasonNo ?? 1;
+  const rng = new Rng(`${save.seed}|paper|${n}|${day}`);
+  const say = (...xs: string[]) => xs[Math.floor(rng.next() * xs.length)]!;
+  const out: Story[] = [];
+  const rows = st ? table(st) : [];
+  const played = rows.length ? rows.reduce((s, r) => s + r.w + r.l + r.t, 0) / rows.length : 0;
+  const total = save.settings.season.games || 7;
+
+  // --- Front page -----------------------------------------------------------
+  const champ = save.post?.champion !== undefined ? save.clubs[save.post.champion] : undefined;
+  if (save.phase === "done" && champ) {
+    const r = rows.find((x) => x.club === champ.id);
+    out.push({ id: "champ", section: "front", clubs: [champ.id], head: `${champ.name.toUpperCase()} WIN IT ALL`, deck: `${r ? `${r.w}-${r.l} in the regular season, ` : ""}champions of season ${n} of ${save.name}.` });
+  } else if (save.phase === "post") {
+    out.push({ id: "post", section: "front", clubs: [], head: say("October is here", "The playoffs are on", "Every game matters now"), deck: rows.length ? `The ${nm(rows[0]!.club)} had the best record, ${rows[0]!.w}-${rows[0]!.l}.` : undefined });
+  } else if (save.phase === "build" || !played) {
+    const pay = save.clubs.map((c) => ({ c, pay: Object.values(c.slots).reduce((s, id) => s + (pool.byId.get(id)?.salary ?? 0), 0), size: Object.keys(c.slots).length }))
+      .filter((x) => x.size > 0).sort((a, b) => b.pay - a.pay);
+    out.push({ id: "spring", section: "front", clubs: [], head: n > 1 ? `Season ${n}: spring training opens` : say("Spring training opens", "Pitchers and catchers report"), deck: pay[0] ? `The ${pay[0].c.name} have spent the most so far, $${pay[0].pay.toFixed(1)}M on ${plural(pay[0].size, "player")}.` : "Every club is still building." });
+  } else if (rows.length > 1) {
+    const [a, b] = [rows[0]!, rows[1]!];
+    const lead = b.gb;
+    const left = Math.max(0, total - played);
+    out.push({
+      id: "lead", section: "front", clubs: [a.club],
+      head: lead === 0 ? `${nm(a.club)} and ${nm(b.club)} tied at the top` : say(`${nm(a.club)} lead by ${games(lead)}`, `${nm(a.club)} on top at ${a.w}-${a.l}`),
+      deck: `${a.w}-${a.l}, ${a.rs - a.ra >= 0 ? "+" : ""}${a.rs - a.ra} run differential.${left ? ` About ${plural(Math.round(left), "game")} to play.` : ""}`,
+    });
+  }
+
+  // --- The race: streaks and the bottom ---------------------------------------
+  if (played >= 5) {
+    const hot = rows.map((r) => ({ r, s: streakOf(r.last) })).filter((x) => x.s[1] >= 5).sort((p, q) => q.s[1] - p.s[1]);
+    for (const { r, s } of hot.slice(0, 3)) {
+      out.push(s[0] === "W"
+        ? { id: `hot-${r.club}`, section: "race", clubs: [r.club], head: say(`${nm(r.club)} have won ${s[1]} straight`, `${nm(r.club)} can't lose: ${s[1]} in a row`), deck: `Now ${r.w}-${r.l}.` }
+        : { id: `cold-${r.club}`, section: "race", clubs: [r.club], head: say(`${nm(r.club)} drop ${s[1]} straight`, `The skid reaches ${s[1]} for the ${nm(r.club)}`), deck: `Now ${r.w}-${r.l}.` });
+    }
+    const last = rows[rows.length - 1]!;
+    if (played >= 20 && last.w + last.l > 0 && last.w / (last.w + last.l) < 0.4) out.push({ id: "cellar", section: "race", clubs: [last.club], head: `Long season for the ${nm(last.club)}`, deck: `${last.w}-${last.l}, ${games(last.gb)} back.` });
+  }
+
+  // --- Stars: award races, leaders, players beating their card ------------------
+  if (st && played >= Math.min(15, total * 0.15) && st.games.length) {
+    const a = analyze(save, st, pool);
+    const rc = races(a, 2);
+    const mvp = rc.find((r) => r.title === "Most Valuable Player")?.rows ?? [];
+    const cy = rc.find((r) => r.title === "Cy Young")?.rows ?? [];
+    const done = save.phase !== "season";
+    if (mvp[0]) out.push({ id: "mvp", section: "stars", clubs: [mvp[0].club], head: done ? `${player(mvp[0].id)} the MVP favorite` : say(`${player(mvp[0].id)} leads the MVP race`, `MVP watch: ${player(mvp[0].id)}`), deck: `${mvp[0].line} for the ${nm(mvp[0].club)}.${mvp[1] ? ` ${player(mvp[1].id)} of the ${nm(mvp[1].club)} is next.` : ""}` });
+    if (cy[0] && cy[0].id === mvp[0]?.id) out[out.length - 1]!.head = `${player(cy[0].id)} leads the MVP and Cy Young races`;
+    else if (cy[0]) out.push({ id: "cy", section: "stars", clubs: [cy[0].club], head: `${player(cy[0].id)} out front for the Cy Young`, deck: `${cy[0].line}.` });
+    const q = a.bat.filter((b) => b.t.PA >= a.lg.qPa);
+    const top = <T,>(xs: T[], f: (x: T) => number) => xs.reduce<T | undefined>((m, x) => (m === undefined || f(x) > f(m) ? x : m), undefined);
+    const hr = top(a.bat, (b) => b.t.HR), ba = top(q, (b) => b.avg);
+    const qp = a.pit.filter((p) => p.t.outs >= a.lg.qOuts);
+    const low = top(qp, (p) => -p.era), k = top(a.pit, (p) => p.t.SO);
+    const leaders = [
+      hr && hr.t.HR > 0 ? `HR: ${player(hr.id)}, ${hr.t.HR}` : "",
+      ba ? `AVG: ${player(ba.id)}, ${r3(ba.avg)}` : "",
+      low ? `ERA: ${player(low.id)}, ${low.era.toFixed(2)}` : "",
+      k && k.t.SO > 0 ? `K: ${player(k.id)}, ${k.t.SO}` : "",
+    ].filter(Boolean);
+    if (leaders.length) out.push({ id: "leaders", section: "stars", clubs: [], head: "League leaders", deck: leaders.join(" · ") });
+    // Playing above (or below) his card: this league's OPS+ against his real season's.
+    const real = a.bat.filter((b) => b.realOpsPlus !== undefined && !b.card?.dyn && b.t.PA >= a.lg.qPa * 0.6);
+    const up = top(real, (b) => b.opsPlus - b.realOpsPlus!), down = top(real, (b) => b.realOpsPlus! - b.opsPlus);
+    if (up && up.opsPlus - up.realOpsPlus! >= 30) out.push({ id: `up-${up.id}`, section: "stars", clubs: [up.club], head: say(`${player(up.id)} is better than his card`, `Breakout: ${player(up.id)}`), deck: `${aNum(Math.round(up.opsPlus))} OPS+ for the ${nm(up.club)}, against ${Math.round(up.realOpsPlus!)} in his real season.` });
+    if (down && down.realOpsPlus! - down.opsPlus >= 35) out.push({ id: `down-${down.id}`, section: "stars", clubs: [down.club], head: `What's wrong with ${player(down.id)}?`, deck: `${aNum(Math.round(down.opsPlus))} OPS+ for the ${nm(down.club)}, against ${Math.round(down.realOpsPlus!)} in his real season.` });
+  }
+
+  // --- Transactions ------------------------------------------------------------
+  // Only moves that happened: accepted trades, and releases, signings and won claims this copy carried out (a note on one is why it didn't).
+  const did = new Set(save.done ?? []);
+  const tx = (save.tx ?? []).filter((t) => t.kind === "trade" ? t.status === "accepted" : did.has(t.id) && !t.note && (t.kind !== "claim" || t.status === "won"));
+  // What one side of a trade gets: its players, and the cash sent its way ($M).
+  const side = (ids: string[], cash: number) => [...ids.map(player), ...(cash > 0 ? [`$${cash}M`] : [])].join(", ") || "nothing";
+  for (const t of tx.slice(-8).reverse()) {
+    if (t.kind === "trade") out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.from, t.to], head: `${nm(t.from)} and ${nm(t.to)} make a deal`, deck: `${nm(t.from)} get ${side(t.get, -t.cash)}; ${nm(t.to)} get ${side(t.give, t.cash)}.` });
+    else if (t.kind === "sign") out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.club], head: `${nm(t.club)} sign ${player(t.card)}` });
+    else if (t.kind === "claim") out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.club], head: `${nm(t.club)} claim ${player(t.card)} off waivers` });
+    else out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.club], head: `${nm(t.club)} release ${player(t.card)}` });
+  }
+
+  // --- A dynasty's offseason (D-163) ------------------------------------------
+  const dr = save.dyn?.draft;
+  if (dr && dr.season === n) {
+    const first = dr.picks.findIndex((x) => !!x);
+    if (first >= 0) {
+      const c = pool.byId.get(dr.picks[first]!);
+      const pot = save.dyn?.potential?.[dr.picks[first]!];
+      if (c) out.push({ id: "pick1", section: "offseason", clubs: [dr.order[first]!], head: `${nm(dr.order[first]!)} take ${c.name} first`, deck: `${c.pit ? (c.pit.startOuts ? "A starter" : "A reliever") : `A ${c.pos}`}, ${c.age}${pot ? `, scouted at a ${pot} ceiling` : ""}. ${plural(dr.picks.filter(Boolean).length, "prospect")} drafted so far.` });
+    } else out.push({ id: "class", section: "offseason", clubs: [dr.order[0]!], head: `Rookie draft: the ${nm(dr.order[0]!)} are on the clock`, deck: `${plural(dr.class.length, "prospect")}, ${plural(Math.round(dr.order.length / Math.max(1, save.clubs.length)), "round")}.` });
+  }
+  const gone = save.dyn?.retired ?? [];
+  if (gone.length && (save.phase === "build" || played < 10)) out.push({ id: "retired", section: "offseason", clubs: [], head: `${plural(gone.length, "player")} retire`, deck: `${gone.slice(0, 6).join("; ")}${gone.length > 6 ? `; and ${gone.length - 6} more` : ""}.` });
+
+  // --- Around the league: every club's local paper ------------------------------
+  const week = Math.floor(day / 7);
+  const used = new Set<string>();
+  for (const c of save.clubs) {
+    const h = headline(c, situation(save, c), `${n}|${week}`, used);
+    out.push({ id: `local-${c.id}`, section: "local", clubs: [c.id], head: h.head, byline: paperName(c) });
+  }
+
+  // --- The wire ----------------------------------------------------------------
+  save.news.slice(0, 30).forEach((x, i) => out.push({ id: `wire-${i}`, section: "wire", clubs: x.clubs, head: x.text, kind: x.kind, day: x.day }));
+
+  const phase = save.phase === "build" ? "Spring" : save.phase === "post" ? "Playoffs" : save.phase === "done" ? "Final" : `Day ${day + 1}`;
+  return { title: `The ${save.name} Daily`, dateline: `Season ${n} · ${phase}`, stories: out };
+}

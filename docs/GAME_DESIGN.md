@@ -121,7 +121,9 @@ Baseball is noisy, and the game should feel that way without feeling unfair.
   - win a title in a park that suppresses home runs with a power-hitting roster.
 - **Season stories**: auto-written recaps built from the play-by-play, such as
   walk-offs, no-hitters, streaks and pennant clinchers, written in a newspaper
-  voice.
+  voice. Built as the News page (D-164, `apps/web/src/game/media.ts`): the
+  front page, the race, the stars, transactions, a dynasty's offseason, every
+  club's local paper, and the wire.
 
 ## Difficulty
 
