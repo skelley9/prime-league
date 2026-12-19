@@ -12,7 +12,7 @@ import { awards, type Award } from "./stats.js";
 import type { ClubLogo, LeagueSave } from "./model.js";
 import { inductions, playerLines, type PlayerSeasonLine } from "./hall.js";
 import { books, nextBonus } from "./money.js";
-import { clubCards } from "./rules.js";
+import { clubCards, cardLabel } from "./rules.js";
 
 const fmtM = (x: number) => `$${x.toFixed(1)}M`;
 
@@ -62,7 +62,7 @@ export const RECORD_STATS: { stat: string; label: string; kind: "bat" | "pit"; l
   { stat: "pWAR", label: "WAR (pitchers)", kind: "pit", fmt: (v) => v.toFixed(1) },
 ];
 
-const name = (pool: Pool, id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? `${c.name} '${String(c.year).slice(2)}` : id; };
+const name = (pool: Pool, id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? `${cardLabel(c)}` : id; };
 
 function leaders(a: Analytics, pool: Pool, top = 5): LeaderList[] {
   return RECORD_STATS.map((s) => {

@@ -15,6 +15,7 @@ import { RecordBook } from "../ui/RecordBook.js";
 import { seasonRecord } from "../game/history.js";
 import { managerRace } from "../game/stats.js";
 import { splitRows, type SplitRow } from "../ui/Splits.js";
+import { yearLong } from "../game/rules.js";
 
 type Tab = "leaders" | "bat" | "pit" | "splits" | "teams" | "awards" | "book";
 const r3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
@@ -135,7 +136,7 @@ export function Leaders() {
         </ul>
       </details>
       {season && <Sheet title={`${season.card.name} · ${season.card.year}`} onClose={() => setSeason(null)}><PlayerSeason card={season.card} who={season.who} /></Sheet>}
-      {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={save.settings} teams={data.teams} pool={pool} onPick={setCard} /></Sheet>}
+      {card && <Sheet title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={save.settings} teams={data.teams} pool={pool} onPick={setCard} /></Sheet>}
     </div>
   );
 }

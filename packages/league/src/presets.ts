@@ -29,7 +29,7 @@ export const GAME_MODES: { id: GameMode; name: string; tagline: string; pitch: s
   { id: "cpu", name: "Sim vs CPU", tagline: "The same league, every rival a CPU club.", pitch: "Standard rules, no waiting on anyone: the CPU clubs build in seconds, and you sim a day, a week or the whole season whenever you like.", preset: "solo" },
   { id: "real", name: "Real Season", tagline: "Drop your club into a real season.", pitch: "Pick a real league-season, 1927 American League or 1986 National, and your drafted club takes one team's place against the real clubs with their real rosters, in that year's game.", preset: "realseason", badge: "New" },
   { id: "manager", name: "Manager", tagline: "Take over a real team. Beat history.", pitch: "Run a real club from a real season with its real roster: your lineups, your rotation, your bullpen. Finish ahead of its real record?", preset: "manager", badge: "New" },
-  { id: "dynasty", name: "Dynasty", tagline: "A league that lasts for years.", pitch: "Keepers, a soft cap and a history that builds season after season. Still in beta; real-league and fully created dynasties are on the way.", preset: "dynasty", badge: "Beta" },
+  { id: "dynasty", name: "Dynasty", tagline: "A league that lasts for years.", pitch: "Your club, season after season: players grow and age, stars retire, and a rookie draft brings made-up prospects into your reserve. A soft cap and a history that builds. In beta; real-league and fully created dynasties are on the way.", preset: "dynasty", badge: "Beta" },
 ];
 
 export const PRESETS: Preset[] = [
@@ -76,14 +76,13 @@ export const PRESETS: Preset[] = [
     mode: "dynasty",
     name: "Dynasty",
     tagline: "A league that lasts for years.",
-    pitch: "Keep five players each spring; draft the rest again in a snake in reverse order of the standings, each player to one club. Kept players age into their next real season and kept salaries rise 10%. A soft cap: go over to keep a core together and pay luxury tax out of next year's budget, or bank half your unspent room; a player cut in season leaves the rest of his salary on the books. Awards, records and a Hall of Fame build a real history.",
+    pitch: "Build a club the Standard way, then keep it. When a season ends every club keeps its roster, a year older: young players grow and veterans fade, half by their real careers and half by history, and each is priced again for what he is now. Stars retire. A rookie draft of made-up prospects, worst record first, stocks an eight-man reserve you call up when they're ready. A soft cap: go over to keep a core together and pay luxury tax out of next year's budget. Awards, records and a Hall of Fame build a real history.",
     length: "Seasons of about 8 weeks, forever",
     over: {
-      dynasty: { on: true, keepers: 5, keeperRaise: 0.1, agingCards: true },
+      dynasty: { on: true, carry: "all", keepers: 5, agingCards: true, rookieRounds: 3, prospects: "blend", devRandom: 1 },
       economy: { capType: "soft", luxuryTax: 1.5, apron: 0.15, floor: 0.6, deadMoney: "prorated", rollover: 0.5 },
       pool: { duplicates: "perLeague" },
-      draft: { type: "snake", pickClock: 0, order: "reverseStandings" },
-      roster: { reserve: 5 },
+      roster: { reserve: 8 },
     },
   },
   {

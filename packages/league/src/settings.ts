@@ -218,11 +218,17 @@ export interface LeagueSettings {
   /** Seasons after the first. */
   dynasty: {
     on: boolean;
+    /** What carries into next season (D-163): every club's whole roster, or only its best `keepers` players. */
+    carry: "all" | "keepers";
     keepers: number;
-    /** Keeper salary raise per season, as a share. */
-    keeperRaise: number;
-    /** A card's age advances: next season it becomes the player's next real season (Peak and Career cards stay the same). */
+    /** Players grow and age each offseason (D-162): half their real arc, half history. */
     agingCards: boolean;
+    /** Rounds of the rookie draft each offseason: generated prospects go to the reserve. 0 = none. */
+    rookieRounds: number;
+    /** Prospects built on real careers, at random, half of each, or a blend of the three kinds. */
+    prospects: "blend" | "real" | "random" | "mix";
+    /** How far development swings: 0 = by the book, 1 = history's spread, 2 = wild. */
+    devRandom: number;
   };
   /** League life. */
   social: {
@@ -262,7 +268,7 @@ export const DEFAULTS: LeagueSettings = {
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
   real: { mode: "off", year: 1927, lg: "AL", team: "" },
-  dynasty: { on: false, keepers: 5, keeperRaise: 0.1, agingCards: false },
+  dynasty: { on: false, carry: "all", keepers: 5, agingCards: false, rookieRounds: 3, prospects: "blend", devRandom: 1 },
   social: { chat: true, newspaper: true, awards: true, hallOfFame: true, publicBoxScores: true },
   activity: { autopilotAfterDays: 3, replaceInactive: true },
 };

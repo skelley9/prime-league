@@ -26,7 +26,7 @@ import { fieldPositions, isHitter, isPitcher, isStarter, type Card, type Pool, t
 import { table } from "@prime/season";
 import type { ClubSave, LeagueSave, Tx } from "./model.js";
 import { applyDepth, fillClub, touch, uid } from "./league.js";
-import { clubCards, fits, legality, slotsFor } from "./rules.js";
+import { clubCards, fits, legality, slotsFor, cardLabel } from "./rules.js";
 import { books, deadFor, signingProblem } from "./money.js";
 import { analyze } from "./analytics.js";
 
@@ -322,7 +322,7 @@ const put = (save: LeagueSave, t: Tx): LeagueSave => {
 };
 
 const nameOfClub = (save: LeagueSave, id: string) => save.clubs.find((c) => c.id === id)?.name ?? id;
-const names = (pool: Pool, ids: string[]) => ids.map((id) => { const c = pool.byId.get(id); return c ? `${c.name} '${String(c.year).slice(2)}` : id; }).join(", ") || "nothing";
+const names = (pool: Pool, ids: string[]) => ids.map((id) => { const c = pool.byId.get(id); return c ? `${cardLabel(c)}` : id; }).join(", ") || "nothing";
 
 /** Carry out an accepted trade (once), or mark it failed with the reason. */
 function execute(save: LeagueSave, pool: Pool, t: Trade): LeagueSave {
@@ -506,7 +506,7 @@ function carryOut(save: LeagueSave, pool: Pool, t: Move): LeagueSave {
   const c = save.clubs[i];
   if (!c) return save;
   const card = pool.byId.get(t.card);
-  const who = card ? `${card.name} '${String(card.year).slice(2)}` : t.card;
+  const who = card ? `${cardLabel(card)}` : t.card;
   if (t.kind === "release") {
     const slots = Object.fromEntries(Object.entries(c.slots).filter(([, v]) => v !== t.card));
     if (Object.keys(slots).length === Object.keys(c.slots).length) return put(save, { ...t, note: "He had already left." });

@@ -8,6 +8,7 @@ import type { Pool } from "@prime/draft";
 import { cardIdOf, table } from "@prime/season";
 import type { LeagueSave } from "./model.js";
 import { awards } from "./stats.js";
+import { cardLabel } from "./rules.js";
 
 export type KeepKind = "title" | "pennant" | "award" | "club" | "player";
 export interface Keepsake {
@@ -63,7 +64,7 @@ export function mergeRoom(remote: Keepsake[]): Keepsake[] {
   return out;
 }
 
-const nameOf = (pool: Pool, id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? `${c.name} '${String(c.year).slice(2)}` : id; };
+const nameOf = (pool: Pool, id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? `${cardLabel(c)}` : id; };
 
 /** A club's season as a keepsake: record, finish, and its best players. */
 export function clubSeason(save: LeagueSave, pool: Pool, clubId: string): Keepsake | null {

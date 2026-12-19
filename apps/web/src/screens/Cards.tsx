@@ -6,6 +6,7 @@ import { useGame } from "../App.js";
 import { Loading, Seg, Sheet } from "../ui/kit.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
+import { yearLong } from "../game/rules.js";
 
 export function Cards() {
   const g = useGame();
@@ -28,7 +29,7 @@ export function Cards() {
         <span className="help" style={{ margin: 0 }}>Video-game ratings for every skill, as percentiles against regulars in history. A league shows them only if its commissioner turns them on.</span>
       </div>
       <PlayerBrowser id="cards" pool={pool} scouting={scouting} ratings={ratings} onOpen={setCard} />
-      {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} teams={g.data?.teams} scouting={scouting} ratings={ratings} pool={pool} onPick={setCard} /></Sheet>}
+      {card && <Sheet title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} teams={g.data?.teams} scouting={scouting} ratings={ratings} pool={pool} onPick={setCard} /></Sheet>}
     </div>
   );
 }

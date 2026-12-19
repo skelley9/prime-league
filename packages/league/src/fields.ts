@@ -291,10 +291,27 @@ export const FIELDS: Field[] = [
   { path: "real.year", label: "Real season", help: "The year of the real league-season the clubs come from.", kind: "int", min: 1871, max: 2025 },
   { path: "real.lg", label: "Real league", help: "Which league that year, as the record book codes it (AL, NL, NNL...).", kind: "text" },
   { path: "real.team", label: "Real club", help: "The club you replace or run, by its record-book id; blank picks the last-place club (join) or the champion (manage).", kind: "text" },
-  bool("dynasty.on", "Dynasty league", "The league continues: keep some players, draft the rest again."),
-  { path: "dynasty.keepers", label: "Keepers", help: "Players each club may keep into next season.", kind: "int", min: 0, max: 40, more: true },
-  { path: "dynasty.keeperRaise", label: "Keeper raise", help: "A kept player's salary rises by this share each season.", kind: "share", min: 0, max: 1, step: 0.05, more: true },
-  bool("dynasty.agingCards", "Players age", "Any-season leagues: a kept card becomes that player's next real season.", true),
+  bool("dynasty.on", "Dynasty league", "The league goes on season after season with the same clubs: rosters carry over, players age, and a rookie draft brings new ones."),
+  {
+    path: "dynasty.carry", label: "What carries over", help: "What each club keeps when a season ends. Anyone not kept goes back to the pool.", kind: "choice",
+    choices: [
+      { value: "all", label: "The whole roster", help: "A franchise: every player and prospect stays, a year older." },
+      { value: "keepers", label: "Keepers only", help: "Each club keeps its best players (by WAR) up to the keeper count; the rest are let go." },
+    ],
+  },
+  { path: "dynasty.keepers", label: "Keepers", help: "With keepers only: how many players each club keeps into next season.", kind: "int", min: 1, max: 40, more: true },
+  bool("dynasty.agingCards", "Players develop", "Each offseason every player grows or ages a year: half by his real career's next season (while it lasts), half by history's average at his age, with a little luck. Off: cards stay as they are."),
+  { path: "dynasty.rookieRounds", label: "Rookie draft rounds", help: "Each offseason, generated prospects are drafted worst record first, one per club a round, into the reserve. 0 = no rookie draft.", kind: "int", min: 0, max: 10 },
+  {
+    path: "dynasty.prospects", label: "Prospects", help: "What the made-up rookies are built from.", kind: "choice", more: true,
+    choices: [
+      { value: "blend", label: "A blend", help: "A third of each kind below." },
+      { value: "real", label: "Built on real players", help: "Each is modeled attribute by attribute on a real player's career (his own name; the scouting report says who)." },
+      { value: "random", label: "Random", help: "Every attribute drawn from the modern game's spread." },
+      { value: "mix", label: "Half and half", help: "Each prospect is half a real player's career, half random." },
+    ],
+  },
+  { path: "dynasty.devRandom", label: "Development luck", help: "How far a season can swing a player's growth or decline. 0% is by the book, 100% is history's spread, 200% is wild.", kind: "share", min: 0, max: 2, step: 0.25, more: true },
 
   // League life
   bool("social.chat", "League chat", "A message board and draft-room chat."),

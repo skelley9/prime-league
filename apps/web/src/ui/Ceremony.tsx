@@ -11,6 +11,7 @@ import { analyze, races } from "../game/analytics.js";
 import { awards, playoffMvp, type Award } from "../game/stats.js";
 import { Pennant } from "./kit.js";
 import { Trophy, trophyFor } from "./Trophy.js";
+import { cardLabel } from "../game/rules.js";
 
 const seenKey = (save: LeagueSave, what: string) => `pl-seen:${save.id}:${save.seasonNo ?? 1}:${what}`;
 export function seen(save: LeagueSave, what: string): boolean {
@@ -35,7 +36,7 @@ export function AwardsNight({ save, pool, onClose }: { save: LeagueSave; pool: P
   const ballots = useMemo(() => {
     if (!save.season?.games.length) return new Map<string, { who: string; score: string; team?: string }[]>();
     const a = analyze(save, save.season, pool);
-    const name = (id: string) => { const c = pool.byId.get(id.slice(0, id.lastIndexOf("@"))); return c ? `${c.name} '${String(c.year).slice(2)}` : id; };
+    const name = (id: string) => { const c = pool.byId.get(id.slice(0, id.lastIndexOf("@"))); return c ? `${cardLabel(c)}` : id; };
     return new Map(races(a, 3).map((r) => [r.title, r.rows.slice(1).map((x) => ({ who: name(x.id), score: x.scoreLabel, team: x.team }))]));
   }, [save, pool]);
   const [i, setI] = useState(0);

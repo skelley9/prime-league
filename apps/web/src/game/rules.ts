@@ -43,6 +43,8 @@ const NINETEENTH = new Set(["NA", "AA", "UA", "PL"]);
 
 /** Does a card belong in this league's pool? */
 export function inPool(c: Card, s: LeagueSettings): boolean {
+  // A dynasty's own players (D-163) are in by being in the save.
+  if (c.dyn) return true;
   const p = s.pool;
   if (c.year < p.yearFrom || c.year > p.yearTo) return false;
   const fam = leagueFamily(c.lg);
@@ -175,13 +177,23 @@ export function clubCards(club: ClubSave, pool: Pool): Card[] {
 
 export const payroll = (cards: Card[]) => Math.round(cards.reduce((t, c) => t + c.salary, 0) * 100) / 100;
 
-/** People on other clubs (for one-club-per-player leagues). */
+/** A card's short year tag: "'27" for a real season; "age 30" for a dynasty's own player (D-163), who has no real year. */
+export const yearTag = (c: Pick<Card, "year" | "age" | "dyn">) => (c.dyn ? `age ${c.age ?? "?"}` : `'${String(c.year).slice(2)}`);
+/** "Babe Ruth '27", or "Babe Ruth (30)" in a dynasty. */
+export const cardLabel = (c: Pick<Card, "name" | "year" | "age" | "dyn">) => (c.dyn ? `${c.name} (${c.age ?? "?"})` : `${c.name} '${String(c.year).slice(2)}`);
+/** "1927", or "season 3, age 30" in a dynasty. */
+export const yearLong = (c: Pick<Card, "year" | "age" | "dyn">) => (c.dyn ? `season ${c.dyn.season}, age ${c.age ?? "?"}` : String(c.year));
+
+/** The person a card id belongs to: "ruthba01-1927", a dynasty's grown "ruthba01~3", a generated "gen3-7~3" (D-163). */
+export const personOf = (cardId: string) => { const t = cardId.indexOf("~"); return t >= 0 ? cardId.slice(0, t) : cardId.slice(0, cardId.lastIndexOf("-")); };
+
+/** People on other clubs, rosters and reserves (for one-club-per-player leagues). */
 export function takenElsewhere(save: LeagueSave, clubIdx: number): Set<string> {
   const out = new Set<string>();
   if (save.settings.pool.duplicates !== "perLeague") return out;
   save.clubs.forEach((c, i) => {
     if (i === clubIdx) return;
-    for (const id of Object.values(c.slots)) out.add(id.slice(0, id.lastIndexOf("-")));
+    for (const id of [...Object.values(c.slots), ...(c.farm ?? [])]) out.add(personOf(id));
   });
   return out;
 }

@@ -15,6 +15,7 @@ import { deadlineDay } from "../game/moves.js";
 import { BoxScore } from "../ui/BoxScore.js";
 import { Pennant, Sheet } from "../ui/kit.js";
 import { nextSeason, seasonRecord } from "../game/history.js";
+import { cpuOffseason, isDynasty, openDynastySeason, runCpuPicks } from "../game/dynasty.js";
 import { RecapButton } from "../ui/Recap.js";
 import { claimClub, commissioner, myClubs, openClubs, runs } from "../online/merge.js";
 import { loadProfile } from "../game/profile.js";
@@ -426,10 +427,25 @@ function NextSeason({ save }: { save: LeagueSave }) {
   const [rebuild, setRebuild] = useState(true);
   const [busy, setBusy] = useState(false);
   const n = (save.seasonNo ?? 1) + 1;
+  const dynasty = isDynasty(save.settings);
   async function go() {
     setBusy(true);
     try {
       const pool = g.pool!, data = g.data!;
+      if (dynasty) {
+        // A dynasty (D-163): everyone ages a year, some retire, the rookie class is scouted, and the CPU clubs draft and fill.
+        g.working(`Season ${n}: everyone grows a year older`);
+        await new Promise((r) => setTimeout(r, 30));
+        let next = openDynastySeason(save, pool, data);
+        g.working(`Season ${n}: pricing the grown and drafted players`);
+        const fresh = await g.preparePool(next, data);
+        next = cpuOffseason(runCpuPicks(next, fresh), fresh, data.teams);
+        g.working(null);
+        await g.commit(next);
+        g.toast(`Season ${n} is open: the rookie draft is in the draft room.`);
+        g.go("draft");
+        return;
+      }
       let next = nextSeason(save, pool, { rebuildCpu: rebuild });
       if (rebuild) next = await cpuBuildAsync(next, pool, data.teams, (k, m) => g.working(`The CPU clubs rebuild for season ${n}: ${k + 1} of ${m}`));
       g.working(null);
@@ -441,8 +457,12 @@ function NextSeason({ save }: { save: LeagueSave }) {
   return (
     <div className="card" style={{ marginTop: 12 }}>
       <h2 style={{ fontSize: 24 }}>Run it back: season {n}</h2>
-      <p className="help">This season goes into the league's record book (champion, standings, awards, leaders). The same clubs, settings and parks start season {n}; your roster stays as it is and you can change all of it in the draft room before Opening Day.</p>
-      <label className="check"><input type="checkbox" checked={rebuild} onChange={(e) => setRebuild(e.target.checked)} />CPU clubs build new rosters (off: they keep this season's)</label>
+      {dynasty ? (
+        <p className="help">This season goes into the record book. Then the offseason: every player is a year older and grows or slips by his own arc, some veterans retire, and a class of made-up rookies is scouted for the rookie draft (worst record picks first). Your roster carries over{save.settings.dynasty.carry === "keepers" ? ` (you keep ${save.settings.dynasty.keepers})` : ""}, and you can fill the holes in the draft room before Opening Day.</p>
+      ) : <>
+        <p className="help">This season goes into the league's record book (champion, standings, awards, leaders). The same clubs, settings and parks start season {n}; your roster stays as it is and you can change all of it in the draft room before Opening Day.</p>
+        <label className="check"><input type="checkbox" checked={rebuild} onChange={(e) => setRebuild(e.target.checked)} />CPU clubs build new rosters (off: they keep this season's)</label>
+      </>}
       <div className="row" style={{ marginTop: 8 }}>
         <button className="btn go" disabled={busy} onClick={go}>{busy ? "Opening season " + n + "…" : `Start season ${n}`}</button>
         <button className="btn" onClick={() => g.go("leaders")}>Final stats and awards</button>
