@@ -13,6 +13,7 @@ import { FieldControl, NOT_YET } from "../ui/FieldControl.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import type { ParkChoice, Place } from "../game/model.js";
 import { applyReal, realMode } from "../game/real.js";
+import { createWorld, isCreatedWorld } from "../game/dynasty.js";
 import { RealPicker } from "../ui/RealPicker.js";
 import { Seg } from "../ui/kit.js";
 
@@ -21,6 +22,7 @@ const DYNASTY_KINDS = [
   { value: "off", label: "Custom league", help: "A Sim League that keeps going: your clubs and CPU clubs, drafted from any season." },
   { value: "manage", label: "Run a real club", help: "Take over a real club in a real league-season, then keep running it, season after season." },
   { value: "join", label: "Your club, real league", help: "Your drafted club takes a real club's place in a real league-season, and stays for good." },
+  { value: "created", label: "All made up", help: "No real players at all: a whole league of generated players at every age, with their own names and careers. Draft your club from them." },
 ] as const;
 
 interface Person { manager: string; club: string; color?: number; home?: Place; park?: ParkChoice; /** The person typed the club name, so picking a town doesn't rename it. */ typed?: boolean }
@@ -63,6 +65,7 @@ export function NewLeague() {
   const set = (path: string, v: unknown) => setS((cur) => setPath(cur, path, v));
   const mode = PRESETS.find((p) => p.id === presetId)?.mode ?? "league";
   const real = realMode(s);
+  const kind = isCreatedWorld(s) ? "created" : real;
   // A real league needs the record book: load it, then size the league to that season (D-161).
   const [teams, setTeams] = useState(g.data?.teams ?? null);
   useEffect(() => {
@@ -78,6 +81,12 @@ export function NewLeague() {
       const data = await g.ensureData();
       const settings = { ...s, basics: { ...s.basics, humanSeats: Math.max(people.length, Math.min(s.basics.humanSeats, s.basics.teams)) } };
       let save = newLeague({ settings, presetId, people: people.map((p, i) => ({ manager: p.manager.trim() || `Manager ${i + 1}`, club: p.club.trim(), home: p.home, park: p.park, color: p.color })), data });
+      // A made-up league (D-166): every player is generated before anyone drafts.
+      if (isCreatedWorld(settings)) {
+        g.working("Making up a league of players: rookies to veterans");
+        await new Promise((r) => setTimeout(r, 30));
+        save = createWorld(save, data);
+      }
       const pool = await g.preparePool(save, data);
       save = await cpuBuildAsync(save, pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
       g.working(null);
@@ -115,8 +124,8 @@ export function NewLeague() {
           {mode === "dynasty" && (
             <div className="card flat stack" style={{ marginTop: 12 }}>
               <span className="label">Kind of dynasty</span>
-              <Seg label="Kind of dynasty" value={real} onChange={(v) => setS(setPath(fromPreset("dynasty", s.basics.name), "real.mode", v))} options={DYNASTY_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
-              <p className="help" style={{ margin: 0 }}>{DYNASTY_KINDS.find((k) => k.value === real)?.help}{real !== "off" ? " Pick the league-season on the next step." : ""}</p>
+              <Seg label="Kind of dynasty" value={kind} onChange={(v) => { const base = fromPreset("dynasty", s.basics.name); setS(v === "created" ? setPath(base, "dynasty.world", "created") : setPath(base, "real.mode", v)); }} options={DYNASTY_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
+              <p className="help" style={{ margin: 0 }}>{DYNASTY_KINDS.find((k) => k.value === kind)?.help}{real !== "off" ? " Pick the league-season on the next step." : ""}</p>
             </div>
           )}
           {mode === "league" && (

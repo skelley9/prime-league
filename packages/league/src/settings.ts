@@ -229,6 +229,8 @@ export interface LeagueSettings {
     prospects: "blend" | "real" | "random" | "mix";
     /** How far development swings: 0 = by the book, 1 = history's spread, 2 = wild. */
     devRandom: number;
+    /** Who plays (D-166): real player-seasons, or a league where every player is made up. */
+    world: "history" | "created";
   };
   /** League life. */
   social: {
@@ -268,7 +270,7 @@ export const DEFAULTS: LeagueSettings = {
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
   real: { mode: "off", year: 1927, lg: "AL", team: "" },
-  dynasty: { on: false, carry: "all", keepers: 5, agingCards: false, rookieRounds: 3, prospects: "blend", devRandom: 1 },
+  dynasty: { on: false, carry: "all", keepers: 5, agingCards: false, rookieRounds: 3, prospects: "blend", devRandom: 1, world: "history" },
   social: { chat: true, newspaper: true, awards: true, hallOfFame: true, publicBoxScores: true },
   activity: { autopilotAfterDays: 3, replaceInactive: true },
 };

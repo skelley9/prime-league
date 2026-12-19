@@ -530,11 +530,18 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
       got = choose(s, l.all, l.winAll, l.idxAll, req.pool.cards, lam, afford);
       outside = !!got;
     }
+    // A backup catcher is a wish, not a rule (D-104): with no catcher to be had, any bench bat will do (D-166).
+    let slot = s;
+    if (!got && s.group === "bench" && s.pos === "C") {
+      slot = { ...s, pos: "BN" };
+      const lb = listFor(slot);
+      got = choose(slot, lb.inFilter, lb.winIn, lb.idxIn, primary, lam, maxAfford);
+    }
     remaining = remaining.filter((x) => x !== s);
     if (!got) { empty.push(s); notes.push(`No affordable, available player for ${s.label}.`); continue; }
     usedPersons.add(got.card.person);
     budget -= got.card.salary;
-    result.push({ slot: s, card: got.card, locked: false, wins: got.wins, why: [], outsideFilter: outside || filterEmpty || undefined });
+    result.push({ slot, card: got.card, locked: false, wins: got.wins, why: [], outsideFilter: outside || filterEmpty || undefined });
   }
 
   // Workload minimums (D-094): swap the cards that add the most real playing

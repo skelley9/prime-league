@@ -85,6 +85,15 @@ function Ratings({ card }: { card: Card }) {
   );
 }
 
+/** A made-up player's career so far (D-166): a rookie, or his nth year as a pro; a rookie-draft pick is a drafted prospect. */
+function proYears(d: NonNullable<Card["dyn"]>): string {
+  if (d.debut === undefined) return "a drafted prospect";
+  const n = d.season - d.debut + 1;
+  if (n <= 1) return "made up, a rookie";
+  const th = n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th";
+  return `made up, his ${n}${th} year as a pro`;
+}
+
 export function PlayerCard({ card, settings, teams, actions, scouting, pool, onPick, ratings }: {
   card: Card; settings?: LeagueSettings; teams?: TeamIndex; actions?: React.ReactNode;
   /** Defaults to the league's; real stats only outside a league. */
@@ -125,7 +134,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         <div>
           <h2 style={{ fontSize: 30 }}>{c.name}</h2>
           <div className="muted">
-            {dyn ? <>Season {dyn.season} · {dyn.gen ? "a drafted prospect" : `grown from his ${c.year} card`}</> : <>{c.year} · {club ? club.name : c.stints.map((s) => s[0]).join("/")} · {LEAGUE_NAME[c.lg] ?? (fam === "negro" ? `Negro Leagues (${c.lg})` : c.lg)}</>}
+            {dyn ? <>Season {dyn.season} · {dyn.gen ? proYears(dyn) : `grown from his ${c.year} card`}</> : <>{c.year} · {club ? club.name : c.stints.map((s) => s[0]).join("/")} · {LEAGUE_NAME[c.lg] ?? (fam === "negro" ? `Negro Leagues (${c.lg})` : c.lg)}</>}
             {c.age !== undefined && <> · age {c.age}</>}
           </div>
           <div className="row small" style={{ marginTop: 4 }}>

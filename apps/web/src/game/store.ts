@@ -148,6 +148,11 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
       },
     };
   },
+  // v6 -> v7 (D-166): a dynasty's players are real player-seasons unless the league says they are all made up.
+  6: (s) => {
+    const st = s.settings as Record<string, Record<string, unknown>>;
+    return { ...s, v: 7, settings: { ...st, dynasty: { world: "history", ...(st.dynasty ?? {}) } } };
+  },
 };
 
 export function migrate(raw: unknown): LeagueSave {

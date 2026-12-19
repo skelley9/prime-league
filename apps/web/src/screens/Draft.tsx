@@ -18,7 +18,7 @@ import { PlayingTime } from "../ui/PlayingTime.js";
 import { ClubSeats, seats } from "../ui/ClubSeats.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { Reserve, RookieDraft } from "../ui/Dynasty.js";
-import { draftView, isDynasty } from "../game/dynasty.js";
+import { draftView, isCreatedWorld, isDynasty } from "../game/dynasty.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Slider, Stepper, money } from "../ui/kit.js";
 import { SCOUTING } from "@prime/league";
 
@@ -271,7 +271,7 @@ export function Draft() {
       </details>
       <div className="room">
         <section aria-label="Player search">
-          <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} ratings={!!s.draft.ratings} onOpen={setCard} exclude={hidden} only={only} room={room}
+          <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} ratings={!!s.draft.ratings} onOpen={setCard} exclude={hidden} only={only} room={room} madeUp={isCreatedWorld(s)}
             rowClass={(c) => (slotFor(c) ? "me" : whyNot(c) ? "off" : "")}
             heading={<div className="tabs" role="tablist"><button role="tab" aria-selected="true">{selSlot ? `Players for ${selSlot.label}` : "All players"}</button></div>} />
         </section>

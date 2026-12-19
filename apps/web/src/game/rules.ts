@@ -45,6 +45,8 @@ const NINETEENTH = new Set(["NA", "AA", "UA", "PL"]);
 export function inPool(c: Card, s: LeagueSettings): boolean {
   // A dynasty's own players (D-163) are in by being in the save.
   if (c.dyn) return true;
+  // A made-up league (D-166) has no real players at all.
+  if (s.dynasty?.on && s.dynasty.world === "created") return false;
   const p = s.pool;
   if (c.year < p.yearFrom || c.year > p.yearTo) return false;
   const fam = leagueFamily(c.lg);
@@ -197,7 +199,16 @@ export function takenElsewhere(save: LeagueSave, clubIdx: number): Set<string> {
   });
   // A dynasty's retired players (D-165) are gone for good.
   for (const p of save.dyn?.gone ?? []) out.add(p);
+  for (const p of inRookieDraft(save)) out.add(p);
   return out;
+}
+
+/** The prospects still to be picked while a rookie draft is open (D-166): nobody signs them before the draft. */
+export function inRookieDraft(save: Pick<LeagueSave, "dyn">): string[] {
+  const dr = save.dyn?.draft;
+  if (!dr || dr.picks.length >= dr.order.length) return [];
+  const picked = new Set(dr.picks.filter((x): x is string => !!x));
+  return dr.class.filter((id) => !picked.has(id)).map(personOf);
 }
 
 /**
