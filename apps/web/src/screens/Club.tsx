@@ -134,7 +134,7 @@ export function Club() {
           <SplitsTable team pitcher={splitSide === "pit"} side={mergeSides(Object.entries(st.splits).filter(([k]) => k.endsWith(`@${club.id}`)).map(([, v]) => v[splitSide]))} />
         </section>
       )}
-      {card && <Sheet title={`${card.card.name} · ${card.card.year}`} onClose={() => setCard(null)}>{save.phase === "build" ? <PlayerCard card={card.card} settings={s} teams={data.teams} pool={pool} /> : <PlayerSeason card={card.card} who={card.who} />}</Sheet>}
+      {card && <Sheet bare={save.phase === "build"} title={`${card.card.name} · ${card.card.year}`} onClose={() => setCard(null)}>{save.phase === "build" ? <PlayerCard card={card.card} settings={s} teams={data.teams} pool={pool} /> : <PlayerSeason card={card.card} who={card.who} />}</Sheet>}
       <div style={{ height: 24 }} />
     </div>
   );

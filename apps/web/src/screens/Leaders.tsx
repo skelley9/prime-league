@@ -136,7 +136,7 @@ export function Leaders() {
         </ul>
       </details>
       {season && <Sheet title={`${season.card.name} · ${season.card.year}`} onClose={() => setSeason(null)}><PlayerSeason card={season.card} who={season.who} /></Sheet>}
-      {card && <Sheet title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={save.settings} teams={data.teams} pool={pool} onPick={setCard} /></Sheet>}
+      {card && <Sheet bare title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={save.settings} teams={data.teams} pool={pool} onPick={setCard} /></Sheet>}
     </div>
   );
 }

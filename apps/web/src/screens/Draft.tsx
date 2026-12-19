@@ -74,6 +74,8 @@ export function Draft() {
   const [maxPrice, setMaxPrice] = useState(0);
   const [ask, setAsk] = useState<null | "clear" | "start">(null);
   const [notes, setNotes] = useState<string[]>([]);
+  // On a phone the room shows one pane at a time (D-177): your roster, or the players for a spot.
+  const [pane, setPane] = useState<"players" | "roster">("roster");
 
   const cards = clubCards(club, pool);
   const bk = books(s, club, cards);
@@ -132,6 +134,7 @@ export function Draft() {
     setCard(null);
     const nextOpen = slots.find((x) => x.id !== slotId && !next.clubs[idx]!.slots[x.id]);
     setSel(nextOpen?.id ?? null);
+    if (!nextOpen) setPane("roster");
   };
   const isBatSlot = (id: string) => { const gr = slots.find((x) => x.id === id)?.group; return gr === "lineup" || gr === "bench"; };
   const openBat = open.filter((x) => isBatSlot(x.id)), openPit = open.filter((x) => !isBatSlot(x.id));
@@ -183,154 +186,141 @@ export function Draft() {
   const slotFor = (c: Card) => Object.entries(club.slots).find(([, id]) => id === c.id)?.[0];
   const fitting = (c: Card) => slots.filter((x) => fits(c, x));
 
+  const failing = checks.filter((x) => !x.ok);
+  const filled = (grp: string) => { const l = slots.filter((x) => x.group === grp); return [l.filter((x) => club.slots[x.id] && pool.byId.has(club.slots[x.id]!)).length, l.length] as const; };
+  const pickSlot = (id: string | null) => {
+    setSel(id);
+    if (!id) return;
+    setPane("players");
+    // On a phone the players pane replaces the roster: bring its top into view.
+    const tabs = document.querySelector<HTMLElement>(".panes");
+    if (tabs && tabs.offsetParent) requestAnimationFrame(() => tabs.scrollIntoView({ block: "start" }));
+  };
+  const step = allDone ? 4 : 3;
+
   return (
-    <div className="wrap">
-      <div className="spread" style={{ paddingTop: 16 }}>
-        <div className="row">
+    <div className="wrap draftroom">
+      <div className="dr-head">
+        <div className="row" style={{ flexWrap: "nowrap", minWidth: 0 }}>
           <Pennant color={club.color} abbr={club.abbr} logo={club.logo} />
-          <div>
-            <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{club.name}</h1>
+          <div style={{ minWidth: 0 }}>
+            <h1 style={{ fontSize: "clamp(26px,5vw,44px)" }}>{club.name}</h1>
             <div className="muted small">{club.manager} · {parkName(club.park)}{club.home ? ` · ${club.home.name}${club.home.state ? `, ${club.home.state}` : ""}` : ""}</div>
           </div>
         </div>
-        <div className="row">
-          <label className="label" htmlFor="clubpick" style={{ margin: 0 }}>Club</label>
-          <select id="clubpick" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setSel(null); }} style={{ width: "auto", maxWidth: 260 }}>
+        <div className="row dr-tools">
+          <select id="clubpick" aria-label="Look at a club" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setSel(null); }}>
             {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
           </select>
-          {mine && !club.real && <button className="btn" onClick={() => g.go("studio")}>Club builder</button>}
+          {mine && !club.real && <button className="btn small" onClick={() => g.go("studio")}>Club builder</button>}
+          {build && <button className="btn small" onClick={() => window.dispatchEvent(new Event("pl-invite"))}>Invite</button>}
         </div>
       </div>
       {!build && <div className="note">The season has started: rosters are locked. Lineup and rotation changes are on My club.</div>}
       {build && club.human && !mine && <div className="note">{club.manager} runs this club. You can look; only they can change it.</div>}
       {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). You're looking; you can't change it.</div>}
-      {mine && <p className="muted" style={{ margin: "6px 0 0" }}>No clock, no deadline. Build at your own pace: sign, drop and swap as often as you like until the season starts. {s.pool.duplicates === "perClub" ? "Rivals can have the same players; you just can't carry one twice." : s.pool.duplicates === "perLeague" ? "Each player can be on one club only." : "Anything goes: even two seasons of one player."}</p>}
 
       {build && (
-        <ol className="lsteps" aria-label="Getting to Opening Day">
-          <li className="done"><span className="n">1</span><div><b>League created</b><small>{save.clubs.length} clubs · {s.season.games ? `${s.season.games} games` : "series"}. Build your club: town, name, colors, logo, uniforms, park.</small>{mine && !club.real && <button className="btn small" onClick={() => g.go("studio")}>Club builder</button>}</div></li>
-          <li className={openSeats > 0 ? "now" : "done"}>
-            <span className="n">2</span>
-            <div>
-              <b>Invite friends</b>
-              <small>{save.online ? (openSeats ? `${people} in · ${openSeats} open seat${openSeats === 1 ? "" : "s"}. Keep drafting while they join.` : `${people} people, every seat taken.`) : "Solo so far: CPU clubs run the rest. Invite any time before Opening Day."}</small>
-              <button className="btn small" onClick={() => window.dispatchEvent(new Event("pl-invite"))}>{save.online ? "Invite" : "Invite friends"}</button>
-            </div>
-          </li>
-          <li className={allDone ? "done" : "now"}>
-            <span className="n">3</span>
-            <div>
-              <b>Draft</b>
-              <small>{waiting.length ? `Still drafting: ${waiting.map((w) => w.name).join(", ")}` : "Every club run by a person is done."}</small>
-              {myClub && !myClub.ready && myLegal && save.online && <button className="btn small go" onClick={() => commit(updateClub(save, myIdx, { ready: true }))}>I'm done drafting</button>}
-              {myClub?.ready && save.online && <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button>}
-            </div>
-          </li>
-          <li className={allDone ? "now" : ""}>
-            <span className="n">4</span>
-            <div>
-              <b>Opening Day</b>
-              <small>{allDone ? (boss ? (openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} become CPU clubs.` : "Everyone's done.") : "Everyone's done: the commissioner starts the season.") : "Unlocks when every club run by a person is done."}</small>
-              {allDone && boss && <button className="btn small go" onClick={() => setAsk("start")}>Start the season</button>}
-            </div>
-          </li>
-        </ol>
-      )}
-      {build && dynasty && save.dyn?.draft && myIdx >= 0 && <RookieDraft save={save} pool={pool} mine={myIdx} />}
-      {build && (
-        <details className="explain" open={!!save.online && !allDone}>
-          <summary>League clubs: {people} run by people, {seats(save, g.account?.id).filter((x) => x.stage === "done").length} done</summary>
+        <details className="road" open={!!save.online && !allDone && openSeats > 0}>
+          <summary>
+            <span className="road-n">Step {step} of 4</span>
+            <span>{allDone ? "Everyone's done: Opening Day is next" : `Draft${waiting.length ? `: waiting on ${waiting.map((w) => w.name).join(", ")}` : ""}`}</span>
+            <span className="road-dots" aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} className={n < step ? "done" : n === step ? "now" : ""} />)}</span>
+          </summary>
+          <ol className="lsteps" aria-label="Getting to Opening Day">
+            <li className="done"><span className="n">1</span><div><b>League created</b><small>{save.clubs.length} clubs · {s.season.games ? `${s.season.games} games` : "series"}. Build your club: town, name, colors, logo, uniforms, park.</small></div></li>
+            <li className={openSeats > 0 ? "now" : "done"}><span className="n">2</span><div><b>Invite friends</b><small>{save.online ? (openSeats ? `${people} in · ${openSeats} open seat${openSeats === 1 ? "" : "s"}. Keep drafting while they join.` : `${people} people, every seat taken.`) : "Solo so far: CPU clubs run the rest. Invite any time before Opening Day."}</small></div></li>
+            <li className={allDone ? "done" : "now"}><span className="n">3</span><div><b>Draft</b><small>{waiting.length ? `Still drafting: ${waiting.map((w) => w.name).join(", ")}` : "Every club run by a person is done."}</small></div></li>
+            <li className={allDone ? "now" : ""}><span className="n">4</span><div><b>Opening Day</b><small>{allDone ? (boss ? (openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} become CPU clubs.` : "Everyone's done.") : "Everyone's done: the commissioner starts the season.") : "Unlocks when every club run by a person is done."}</small></div></li>
+          </ol>
+          <span className="label">League clubs: {people} run by people, {seatList.filter((x) => x.stage === "done").length} done</span>
           <ClubSeats save={save} uid={g.account?.id} />
         </details>
       )}
+      {build && dynasty && save.dyn?.draft && myIdx >= 0 && <RookieDraft save={save} pool={pool} mine={myIdx} />}
       <div className="capbar" style={{ marginTop: 12 }} aria-label="Payroll and playing time">
         {real ? <div><div className="k">Payroll</div><div className="v">{money(pay)}</div><div className="s">A real club: no cap</div></div> : <>
         <div><div className="k">Payroll</div><div className={`v ${pay > bk.cap ? "bad" : ""}`}>{money(pay)}</div><div className="s">of a {money(bk.cap)} {s.economy.capType} cap{bk.bonus ? ` (${bk.bonus > 0 ? "+" : ""}${money(bk.bonus)} from last season)` : ""}</div></div>
         <div><div className="k">Left</div><div className={`v ${left < 0 ? "bad" : ""}`}>{money(Math.abs(left))}{left < 0 ? " over" : ""}</div><div className="s">{left < 0 && bk.tax > 0 ? `${money(bk.tax)} tax next season` : open.length ? `${money(Math.max(0, left) / open.length)} per open spot` : bk.floor > 0 && pay < bk.floor ? `${money(bk.floor - pay)} under the floor` : "Roster full"}</div></div></>}
         <div><div className="k">Roster</div><div className="v">{slots.length - open.length}/{slots.length}</div><div className="s">{open.length ? `${open.length} open` : "Every spot filled"}</div></div>
-        {s.roster.minRealPa > 0 && !real && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s tally"><span className="full">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</span><span className={`short ${pa < s.roster.minRealPa ? "bad" : ""}`}>{kfmt(pa)}/{kfmt(s.roster.minRealPa)}</span></div></div>}
-        {s.roster.minRealIp > 0 && !real && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s tally"><span className="full">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</span><span className={`short ${ip < s.roster.minRealIp ? "bad" : ""}`}>{kfmt(ip)}/{kfmt(s.roster.minRealIp)}</span></div></div>}
+        {s.roster.minRealPa > 0 && !real && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s tally"><span className="full">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</span><span className={`short ${pa < s.roster.minRealPa ? "bad" : ""}`}>{pa < s.roster.minRealPa ? `${kfmt(pa)}/${kfmt(s.roster.minRealPa)}` : `${kfmt(pa)} ✓`}</span></div></div>}
+        {s.roster.minRealIp > 0 && !real && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s tally"><span className="full">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</span><span className={`short ${ip < s.roster.minRealIp ? "bad" : ""}`}>{ip < s.roster.minRealIp ? `${kfmt(ip)}/${kfmt(s.roster.minRealIp)}` : `${kfmt(ip)} ✓`}</span></div></div>}
       </div>
 
-      {build && <PlayingTime settings={s} cards={cards} />}
-      {(s.roster.minRealPa > 0 || s.roster.minRealIp > 0 || s.season.usageCap > 0) && (
-        <details className="explain">
-          <summary>How playing time works: real PA, real IP, the cap and stamina</summary>
-          <ul>
-            <li><b>Real PA and real IP</b> add up the plate appearances and innings your players had in their real seasons. They show your club has enough real playing time to cover a season, so you can't win with nine 40-game hot streaks.</li>
-            {s.roster.minRealPa > 0 && <li>Your club needs at least <b>{s.roster.minRealPa.toLocaleString("en-US")} real PA</b> and <b>{s.roster.minRealIp.toLocaleString("en-US")} real IP</b>. A real team uses about 6,200 PA and 1,450 innings in 162 games; the gap is covered by the playing-time cap below.</li>}
-            {s.season.usageCap > 0 ? <li><b>Playing-time cap {s.season.usageCap.toFixed(2)}x</b>: in the sim a player can take up to {Math.round(s.season.usageCap * 100)}% of his real season{s.season.games !== 162 ? `, scaled to ${s.season.games} games` : ""}. A 600-PA hitter gets about {Math.round(600 * s.season.usageCap * Math.max(s.season.games, 1) / 162)} PA; a 200-inning starter about {Math.round(200 * s.season.usageCap * Math.max(s.season.games, 1) / 162)} innings. Seasons from short schedules (60 or 154 games) are first scaled to a 162-game pace, so nobody loses time for his era. Past his budget he still plays when the manager has nobody else, at a cost.</li> : <li>The playing-time cap is off: any card can play every day.</li>}
-            <li><b>Stamina</b> {s.rules.fatigue ? "is on: hitters wear down without rest days and pitchers need days between outings; tired players hit and pitch a little worse. Your manager rests people by your rest settings." : "is off: nobody tires."} A pitcher's real innings per start set how deep he goes.</li>
-            <li>Stats on the cards are <b>real</b> (what he did). In your league each card is <b>translated</b> to the league's era and park, so a 1908 ERA and a 2000 ERA mean the same thing here.</li>
-          </ul>
-        </details>
-      )}
-      <details className="explain">
-        <summary>Scouting: {SCOUTING.find((x) => x.value === s.draft.scouting)?.label ?? "Stat sheet"}. What you can see</summary>
-        <ScoutLadder level={s.draft.scouting} />
-        <p className="help">The commissioner picks the level in the league settings. It only changes what you see while building; players play exactly the same.</p>
-      </details>
-      <div className="room">
-        <section aria-label="Player search">
+      <div className="panes" role="tablist" aria-label="Draft room">
+        <button role="tab" aria-selected={pane === "players"} onClick={() => setPane("players")}>{selSlot ? `Players for ${selSlot.label}` : "Find players"}</button>
+        <button role="tab" aria-selected={pane === "roster"} onClick={() => setPane("roster")}>My roster <span className="mono">{slots.length - open.length}/{slots.length}</span></button>
+      </div>
+      <div className={`room show-${pane}`}>
+        <section aria-label="Player search" className="room-players">
           <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} ratings={!!s.draft.ratings} onOpen={setCard} exclude={hidden} only={only} room={room} madeUp={isCreatedWorld(s)}
             rowClass={(c) => (slotFor(c) ? "me" : whyNot(c) ? "off" : "")}
-            heading={<div className="tabs" role="tablist"><button role="tab" aria-selected="true">{selSlot ? `Players for ${selSlot.label}` : "All players"}</button></div>} />
+            heading={<div className="dr-sub"><h2>{selSlot ? `Players for ${selSlot.label}` : "Players"}</h2>{selSlot && <button className="btn small" onClick={() => { setSel(null); setPane("roster"); }}>Back to roster</button>}</div>} />
         </section>
 
-        <section aria-label="Your roster">
-          {mine && (
-            <div className="card flat" style={{ marginBottom: 12 }}>
-              <div className="spread"><b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Auto-fill</b><span className="help" style={{ margin: 0 }}>Fills only the open spots. Your picks stay.</span></div>
-              <div className="stack" style={{ gap: 8, marginTop: 8 }}>
-                <Seg label="What to fill" value={what} onChange={setWhat} options={[{ value: "all", label: `Every open spot (${open.length})` }, { value: "bat", label: `Hitters (${openBat.length})` }, { value: "pit", label: `Pitchers (${openPit.length})` }]} />
-                <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />A different style for hitters and pitchers</label>
-                {!split ? (
-                  <>
-                    <select aria-label="Style" value={style} onChange={(e) => setStyle(e.target.value)}>
-                      {STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}
-                    </select>
-                    <p className="help" style={{ margin: 0 }}>{styleById(style).help}</p>
-                  </>
-                ) : (
-                  <>
-                    {what !== "pit" && <div><label className="label" htmlFor="af-bat">Hitting style</label><select id="af-bat" value={batStyle} onChange={(e) => setBatStyle(e.target.value)}>{BAT_STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}</select><p className="help" style={{ margin: "4px 0 0" }}>{styleById(batStyle).help}</p></div>}
-                    {what !== "bat" && <div><label className="label" htmlFor="af-pit">Pitching style</label><select id="af-pit" value={pitStyle} onChange={(e) => setPitStyle(e.target.value)}>{PIT_STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}</select><p className="help" style={{ margin: "4px 0 0" }}>{styleById(pitStyle).help}</p></div>}
-                    {what === "all" && openBat.length > 0 && openPit.length > 0 && <Slider label="Money for hitters" unit="%" value={batShare} min={30} max={80} step={2} onChange={setBatShare} fmt={(v) => `${v}% bats · ${100 - v}% arms`} help={`Of the ${money(Math.max(0, left))} left. The pitchers get the rest, plus anything the hitters leave unspent.`} />}
-                  </>
-                )}
-                <div className="row">
-                  <div style={{ flex: "1 1 150px" }}><label className="label" htmlFor="af-era">Only from</label><select id="af-era" value={eraPick} onChange={(e) => setEraPick(e.target.value)}>{ERAS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></div>
-                  <div style={{ flex: "1 1 120px" }}><label className="label" htmlFor="af-max">Most for one player</label><select id="af-max" value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))}>{[0, 30, 20, 12, 6].map((v) => <option key={v} value={v}>{v ? `$${v}M` : "No limit"}</option>)}</select></div>
-                </div>
-                <div><span className="label">Surprise</span><Seg label="Wildness" value={wild} onChange={setWild} options={WILD} /></div>
-              </div>
-              <div className="row" style={{ marginTop: 8 }}>
+        <section aria-label="Your roster" className="room-roster">
+          {mine && open.length > 0 && (
+            <div className="card flat autofill">
+              <div className="spread"><h2>Auto-fill</h2><span className="help" style={{ margin: 0 }}>Fills only the open spots; your picks stay.</span></div>
+              {!split ? (
+                <div><select aria-label="Style" value={style} onChange={(e) => setStyle(e.target.value)}>{STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}</select><p className="help" style={{ margin: "4px 0 0" }}>{styleById(style).help}</p></div>
+              ) : (
+                <>
+                  {what !== "pit" && <div><label className="label" htmlFor="af-bat">Hitting style</label><select id="af-bat" value={batStyle} onChange={(e) => setBatStyle(e.target.value)}>{BAT_STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}</select></div>}
+                  {what !== "bat" && <div><label className="label" htmlFor="af-pit">Pitching style</label><select id="af-pit" value={pitStyle} onChange={(e) => setPitStyle(e.target.value)}>{PIT_STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.tagline}</option>)}</select></div>}
+                </>
+              )}
+              <div className="row">
                 <button className="btn go" onClick={fill} disabled={!target.length}>Fill {target.length || ""} {what === "bat" ? "hitting " : what === "pit" ? "pitching " : "open "}spot{target.length === 1 ? "" : "s"}</button>
-                <button className="btn warn" onClick={() => setAsk("clear")} disabled={!cards.length}>Clear roster</button>
+                <button className="btn warn small" onClick={() => setAsk("clear")} disabled={!cards.length}>Clear roster</button>
               </div>
-              <p className="help" style={{ margin: "6px 0 0" }}>Fill as often as you like: each fill is a fresh roll among sensible picks. If an era or price limit can't fill a spot, it goes outside it and says so.</p>
-              {notes.length > 0 && <ul className="help" style={{ margin: "8px 0 0", paddingLeft: 18 }}>{notes.slice(0, 4).map((n) => <li key={n}>{n}</li>)}</ul>}
+              <details className="af-more">
+                <summary>More options: which spots, eras, price, surprise</summary>
+                <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+                  <Seg label="What to fill" value={what} onChange={setWhat} options={[{ value: "all", label: `All open (${open.length})` }, { value: "bat", label: `Hitters (${openBat.length})` }, { value: "pit", label: `Pitchers (${openPit.length})` }]} />
+                  <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />A different style for hitters and pitchers</label>
+                  {split && what === "all" && openBat.length > 0 && openPit.length > 0 && <Slider label="Money for hitters" unit="%" value={batShare} min={30} max={80} step={2} onChange={setBatShare} fmt={(v) => `${v}% bats · ${100 - v}% arms`} help={`Of the ${money(Math.max(0, left))} left. The pitchers get the rest, plus anything the hitters leave unspent.`} />}
+                  <div className="row">
+                    <div style={{ flex: "1 1 150px" }}><label className="label" htmlFor="af-era">Only from</label><select id="af-era" value={eraPick} onChange={(e) => setEraPick(e.target.value)}>{ERAS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></div>
+                    <div style={{ flex: "1 1 120px" }}><label className="label" htmlFor="af-max">Most for one player</label><select id="af-max" value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))}>{[0, 30, 20, 12, 6].map((v) => <option key={v} value={v}>{v ? `$${v}M` : "No limit"}</option>)}</select></div>
+                  </div>
+                  <div><span className="label">Surprise</span><Seg label="Wildness" value={wild} onChange={setWild} options={WILD} /></div>
+                  <p className="help" style={{ margin: 0 }}>Fill as often as you like: each fill is a fresh roll among sensible picks. If an era or price limit can't fill a spot, it goes outside it and says so.</p>
+                </div>
+              </details>
+              {notes.length > 0 && <ul className="help" style={{ margin: 0, paddingLeft: 18 }}>{notes.slice(0, 4).map((n) => <li key={n}>{n}</li>)}</ul>}
             </div>
           )}
+          {mine && open.length === 0 && <div className="row" style={{ justifyContent: "space-between" }}><span className="muted small">Every spot is filled. Drop a player to open a spot, or start over.</span><button className="btn warn small" onClick={() => setAsk("clear")}>Clear roster</button></div>}
           {mine && <ShapeCard />}
           {(["lineup", "bench", "rotation", "closer", "bullpen"] as const).map((grp) => {
             const list = slots.filter((x) => x.group === grp);
             if (!list.length) return null;
+            const [got, of] = filled(grp);
             return (
               <div key={grp}>
-                <div className="groupname">{GROUP_NAME[grp]}</div>
+                <div className="groupname"><span>{GROUP_NAME[grp]}</span><span className={got === of ? "full" : ""}>{got}/{of}</span></div>
+                {list.some((sl) => !club.slots[sl.id] || !pool.byId.has(club.slots[sl.id]!)) && (
+                  <div className="opens" role="group" aria-label={`Open ${GROUP_NAME[grp]} spots`}>
+                    {list.filter((sl) => !club.slots[sl.id] || !pool.byId.has(club.slots[sl.id]!)).map((sl) => (
+                      <button key={sl.id} className="open-tile" aria-pressed={sel === sl.id} disabled={!mine} onClick={() => pickSlot(sel === sl.id ? null : sl.id)} aria-label={`Open spot ${sl.label}${mine ? ": find a player" : ""}`} title={mine ? `Find a player for ${sl.label}` : "Open"}>
+                        <span>{sl.label}</span><small>{mine ? (sel === sl.id ? "picking" : "+ find") : "open"}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="slots">
-                  {list.map((sl) => {
+                  {list.filter((sl) => club.slots[sl.id] && pool.byId.has(club.slots[sl.id]!)).map((sl) => {
                     const c = club.slots[sl.id] ? pool.byId.get(club.slots[sl.id]!) : undefined;
                     return (
                       <div key={sl.id} className={`slot ${c ? "" : "empty"} ${sel === sl.id ? "sel" : ""}`}>
                         <span className="pos">{sl.label}</span>
-                        <button className="who" onClick={() => (c ? setCard(c) : mine && setSel(sel === sl.id ? null : sl.id))} aria-label={c ? `${c.name}, ${sl.label}: open card` : `Open spot ${sl.label}${mine ? ": find a player" : ""}`}>
-                          {c ? <><b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>{yearTag(c)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span><RatingChips card={c} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} /></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
+                        <button className="who" onClick={() => (c ? setCard(c) : mine && pickSlot(sel === sl.id ? null : sl.id))} aria-label={c ? `${c.name}, ${sl.label}: open card` : `Open spot ${sl.label}${mine ? ": find a player" : ""}`}>
+                          {c ? <><b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>{yearTag(c)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span><RatingChips card={c} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} /></> : <b>{mine ? (sel === sl.id ? "Picking now: choose a player" : "Open · find a player") : "Open"}</b>}
                         </button>
                         <span className="end">
                           {c && <span className="price">{money(c.salary)}</span>}
-                          {mine && c && <button className="btn small icon" aria-label={`Find a replacement for ${sl.label}`} title="Replace" onClick={() => setSel(sl.id)}>⇄</button>}
+                          {mine && c && <button className="btn small icon" aria-label={`Find a replacement for ${sl.label}`} title="Replace" onClick={() => pickSlot(sl.id)}>⇄</button>}
                           {mine && c && <button className="btn small icon warn" aria-label={`Drop ${c.name}`} title="Drop" onClick={() => commit(setSlot(save, idx, sl.id, null))}>✕</button>}
                         </span>
                       </div>
@@ -341,34 +331,54 @@ export function Draft() {
             );
           })}
           {dynasty && <Reserve save={save} pool={pool} idx={idx} canEdit={mine} />}
-          <div className="card flat" style={{ marginTop: 16 }}>
-            <b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Checklist</b>
-            <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }}>
-              {checks.map((x) => (
-                <li key={x.label} className={`note ${x.ok ? "ok" : x.hard ? "err" : "warn"}`} style={{ margin: "6px 0" }}>
-                  <b>{x.ok ? "✓" : x.hard ? "✗" : "!"} {x.label}</b><br /><span className="small">{x.detail}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          {build && (
-            <div className="board" style={{ marginTop: 16 }}>
-              <div className="px">Opening Day</div>
-              <p style={{ margin: "6px 0 10px" }}>{humanProblems.length ? `${humanProblems.map((p) => p.club).join(" and ")} ${humanProblems.length === 1 ? "isn't" : "aren't"} ready yet. Finish the checklist${humanProblems.length > 1 ? "s" : ""}, or let auto-fill do it.` : allDone ? "Everyone's done. When you start, rosters lock for the season." : "Your club is legal."}</p>
+          <div className="board ready" style={{ marginTop: 16 }}>
+            <div className="spread"><div className="px">Opening Day</div><span className="small">{checks.length - failing.length} of {checks.length} checks pass</span></div>
+            {failing.length > 0 ? (
+              <ul className="ready-list">
+                {failing.map((x) => <li key={x.label} className={x.hard ? "err" : "warn"}><b>{x.hard ? "✗" : "!"} {x.label}</b> <span>{x.detail}</span></li>)}
+              </ul>
+            ) : <p style={{ margin: "6px 0" }}>✓ {club.name} is legal and ready.</p>}
+            {build && <>
+              <p style={{ margin: "6px 0 10px" }}>{humanProblems.length ? `${humanProblems.map((p) => p.club).join(" and ")} ${humanProblems.length === 1 ? "isn't" : "aren't"} ready yet. Fix the ${humanProblems.length > 1 ? "lists" : "list"} above, or let auto-fill do it.` : allDone ? "Everyone's done. When you start, rosters lock for the season." : "Your club is legal."}</p>
               {save.online && mine && myLegal && !club.ready && <p className="small" style={{ margin: "0 0 10px" }}>Happy with it? Tap <b>I'm done drafting</b> so the league knows. You can still change it until Opening Day (that reopens your draft).</p>}
-              {waiting.length > 0 && <p className="small muted" style={{ margin: "0 0 10px" }}>Waiting on: {waiting.map((w) => `${w.name} (${w.picked}/${w.total})`).join(", ")}.</p>}
+              {myClub && !myClub.ready && myLegal && save.online && <button className="btn go" style={{ marginBottom: 10 }} onClick={() => commit(updateClub(save, myIdx, { ready: true }))}>I'm done drafting</button>}
+              {myClub?.ready && save.online && <button className="btn small" style={{ marginBottom: 10 }} onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button>}
+              {waiting.length > 0 && <p className="small" style={{ margin: "0 0 10px", color: "#cfc8b2" }}>Waiting on: {waiting.map((w) => `${w.name} (${w.picked}/${w.total})`).join(", ")}.</p>}
               {boss
                 ? allDone
                   ? <button className="btn big" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season</button>
                   : <details className="explain" style={{ marginTop: 0 }}><summary>Start without waiting</summary><p className="help">The commissioner can start now: auto-fill finishes any open spots on friends' clubs, in their club's style, and open seats become CPU clubs.</p><button className="btn" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season now</button></details>
                 : <p className="small" style={{ margin: 0 }}>The commissioner starts the season once everyone is done. Your club saves as you go.</p>}
-            </div>
-          )}
+            </>}
+          </div>
         </section>
       </div>
 
+      <section className="dr-help" aria-label="How the draft works">
+        <h2>How it works</h2>
+        {mine && <p className="muted" style={{ margin: "0 0 8px" }}>No clock, no deadline. Build at your own pace: sign, drop and swap as often as you like until the season starts. {s.pool.duplicates === "perClub" ? "Rivals can have the same players; you just can't carry one twice." : s.pool.duplicates === "perLeague" ? "Each player can be on one club only." : "Anything goes: even two seasons of one player."}</p>}
+        {(s.roster.minRealPa > 0 || s.roster.minRealIp > 0 || s.season.usageCap > 0) && (
+          <details className="explain">
+            <summary>Playing time: real PA, real IP, the cap and stamina</summary>
+            {build && <PlayingTime settings={s} cards={cards} />}
+            <ul>
+              <li><b>Real PA and real IP</b> add up the plate appearances and innings your players had in their real seasons. They show your club has enough real playing time to cover a season, so you can't win with nine 40-game hot streaks.</li>
+              {s.roster.minRealPa > 0 && <li>Your club needs at least <b>{s.roster.minRealPa.toLocaleString("en-US")} real PA</b> and <b>{s.roster.minRealIp.toLocaleString("en-US")} real IP</b>. A real team uses about 6,200 PA and 1,450 innings in 162 games; the gap is covered by the playing-time cap below.</li>}
+              {s.season.usageCap > 0 ? <li><b>Playing-time cap {s.season.usageCap.toFixed(2)}x</b>: in the sim a player can take up to {Math.round(s.season.usageCap * 100)}% of his real season{s.season.games !== 162 ? `, scaled to ${s.season.games} games` : ""}. A 600-PA hitter gets about {Math.round(600 * s.season.usageCap * Math.max(s.season.games, 1) / 162)} PA; a 200-inning starter about {Math.round(200 * s.season.usageCap * Math.max(s.season.games, 1) / 162)} innings. Seasons from short schedules (60 or 154 games) are first scaled to a 162-game pace, so nobody loses time for his era. Past his budget he still plays when the manager has nobody else, at a cost.</li> : <li>The playing-time cap is off: any card can play every day.</li>}
+              <li><b>Stamina</b> {s.rules.fatigue ? "is on: hitters wear down without rest days and pitchers need days between outings; tired players hit and pitch a little worse. Your manager rests people by your rest settings." : "is off: nobody tires."} A pitcher's real innings per start set how deep he goes.</li>
+              <li>Stats on the cards are <b>real</b> (what he did). In your league each card is <b>translated</b> to the league's era and park, so a 1908 ERA and a 2000 ERA mean the same thing here.</li>
+            </ul>
+          </details>
+        )}
+        <details className="explain">
+          <summary>Scouting: {SCOUTING.find((x) => x.value === s.draft.scouting)?.label ?? "Stat sheet"}. What you can see</summary>
+          <ScoutLadder level={s.draft.scouting} />
+          <p className="help">The commissioner picks the level in the league settings. It only changes what you see while building; players play exactly the same.</p>
+        </details>
+      </section>
+
       {card && (
-        <Sheet title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}>
+        <Sheet bare title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}>
           <PlayerCard card={card} settings={s} teams={data.teams} pool={pool} onPick={setCard} actions={mine ? <CardActions card={card} /> : undefined} />
         </Sheet>
       )}

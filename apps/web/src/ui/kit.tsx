@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PENNANTS, type ClubLogo } from "../game/model.js";
 import { LogoMark } from "./Logo.js";
 
-export function Sheet(p: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+/** A modal sheet. `bare` keeps the title for screen readers only, for content with its own heading (the player card). */
+export function Sheet(p: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; bare?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -13,9 +14,9 @@ export function Sheet(p: { title: string; onClose: () => void; children: ReactNo
   }, []);
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1} ref={ref} style={p.wide ? { width: "min(1000px,100%)" } : undefined}>
+      <div className={`sheet${p.bare ? " bare" : ""}`} role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1} ref={ref} style={p.wide ? { width: "min(1000px,100%)" } : undefined}>
         <button className="btn icon x" onClick={p.onClose} aria-label="Close">✕</button>
-        <h2 style={{ paddingRight: 52, marginBottom: 12 }}>{p.title}</h2>
+        {p.bare ? <h2 className="sr-only">{p.title}</h2> : <h2 style={{ paddingRight: 52, marginBottom: 12 }}>{p.title}</h2>}
         {p.children}
       </div>
     </div>
