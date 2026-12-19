@@ -140,6 +140,15 @@ can't fill go to minimum-salary replacements that are never upgraded
 family of leagues within five years of its season (`replacementFilters`,
 D-168), and only from anywhere if nobody there is left. A real club has no cap and no playing-time
 minimums. In Manager mode the draft room shows only your club's players.
+People, CPU or a mix (D-171): in Real Season, Manager and a real-league
+Dynasty, "Add a person" on the people step gives one more person a club, up
+to every club in the league. In Manager each person runs a real club (the
+next one down the standings by default; "Runs" picks it); in Real Season each
+person's drafted club takes a real club's place (by default the next from the
+bottom; "Takes the place of" picks it). The clubs nobody picks stay CPU clubs
+with their real rosters, so one person plays against history, a few people
+play each other and history, and a full league is all people. The settings
+key is `real.more`, the extra clubs in order; `basics.humanSeats` follows it.
 Trades, waivers and free agency start off in both modes. The standings show
 each real club's real record and this season's pace against it.
 

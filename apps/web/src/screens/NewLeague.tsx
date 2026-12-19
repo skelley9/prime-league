@@ -12,7 +12,7 @@ import { environment } from "../game/rules.js";
 import { FieldControl, NOT_YET } from "../ui/FieldControl.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import type { ParkChoice, Place } from "../game/model.js";
-import { applyReal, realMode } from "../game/real.js";
+import { applyReal, findLeague, nextRealClub, realMode, realTargets } from "../game/real.js";
 import { createWorld, isCreatedWorld } from "../game/dynasty.js";
 import { RealPicker } from "../ui/RealPicker.js";
 import { Seg } from "../ui/kit.js";
@@ -74,6 +74,41 @@ export function NewLeague() {
     g.ensureData().then((d) => { if (live) { setTeams(d.teams); setS((cur) => applyReal(cur, d.teams)); } }).catch(() => {});
     return () => { live = false; };
   }, [real]);
+  // A real league (D-171): one real club per person, the rest CPU clubs, or none.
+  const rl = teams && real !== "off" && s.real ? findLeague(teams, s.real.year, s.real.lg) : undefined;
+  const targets = rl ? realTargets(rl, real, s.real) : [];
+  const maxPeople = rl ? rl.teams.length : Math.min(8, s.basics.teams);
+  const newPerson = (): Person => ({ manager: "", club: suggestClubNames(String(Math.random()), 1, people.map((q) => q.club))[0]! });
+  const addPerson = () => {
+    if (rl && teams) {
+      const next = nextRealClub(rl, real, targets);
+      if (!next) return;
+      setS(applyReal(setPath(s, "real.more", [...targets.slice(1).map((t) => t.id), next.id]), teams));
+    }
+    setPeople([...people, newPerson()]);
+  };
+  const removePerson = (i: number) => {
+    if (rl && teams) {
+      const ids = targets.map((t) => t.id).filter((_, j) => j !== i);
+      setS(applyReal(setPath(setPath(s, "real.team", ids[0] ?? ""), "real.more", ids.slice(1)), teams));
+    }
+    setPeople(people.filter((_, j) => j !== i));
+  };
+  // Every person listed has a real club: switching into a real league with three people seats all three.
+  useEffect(() => {
+    if (!rl || !teams || targets.length === people.length) return;
+    let ids = targets.map((t) => t.id);
+    if (ids.length > people.length) ids = ids.slice(0, Math.max(1, people.length));
+    else for (let k = ids.length; k < Math.min(people.length, rl.teams.length); k++) { const nx = nextRealClub(rl, real, ids.map((id) => rl.teams.find((t) => t.id === id)!)); if (nx) ids.push(nx.id); }
+    if (people.length > rl.teams.length) setPeople((ps) => ps.slice(0, rl.teams.length));
+    setS((cur) => applyReal(setPath(setPath(cur, "real.team", ids[0]!), "real.more", ids.slice(1)), teams));
+  }, [rl, targets.length, people.length]);
+  const pickReal = (i: number, id: string) => {
+    if (!teams) return;
+    const ids = targets.map((t) => t.id);
+    ids[i] = id;
+    setS(applyReal(setPath(setPath(s, "real.team", ids[0]!), "real.more", ids.slice(1)), teams));
+  };
 
   async function create() {
     setMaking(true);
@@ -163,43 +198,50 @@ export function NewLeague() {
               {teams ? <RealPicker s={s} teams={teams} onChange={(next) => setS(applyReal(next, teams))} /> : <p className="muted">Opening the record book…</p>}
             </div>
           )}
-          {real === "manage" ? (
-            <div className="card stack">
-              <div>
-                <label className="label" htmlFor="m0">Manager</label>
-                {me ? <b>{me.name}</b> : <input id="m0" type="text" value={people[0]?.manager ?? ""} placeholder="Your name" onChange={(e) => edit(0, { manager: e.target.value })} />}
-                <p className="help">You run the club you picked, with its real players. Every other club plays its real roster.</p>
-              </div>
-            </div>
-          ) : (
           <div className="card stack">
             <div>
-              <span className="label">{real === "join" ? "Your club" : "People playing on this device"}</span>
-              {real === "join" ? <p className="help" style={{ marginTop: 0 }}>You build it in the draft room, under the cap, from any season, then it takes the place of the club you picked above.</p>
-              : <p className="help" style={{ marginTop: 0 }}>Each person runs a club and takes their turn here (pass the phone). Every other club is a CPU club. Friends on their own phones: create the league, then tap <b>Invite friends</b> in the draft room; each friend takes a CPU club.</p>}
+              <span className="label">{real === "off" ? "People playing on this device" : real === "manage" ? "Who runs which club" : "Drafted clubs"}</span>
+              <p className="help" style={{ marginTop: 0 }}>
+                {real === "manage" ? "Each person runs a real club with its real players. Add a person per club for a league of friends; give every club a person for no CPU at all. The rest play their real rosters."
+                  : real === "join" ? "Each person builds a club in the draft room, under the cap, from any season, and it takes the place of the real club picked for them. Every other club plays its real roster."
+                  : "Each person runs a club and takes their turn here (pass the phone). Every other club is a CPU club."}
+                {" "}Friends on their own phones: create the league, then tap <b>Invite friends</b> in the draft room; each friend takes a CPU club.
+              </p>
             </div>
             {people.map((p, i) => (
               <div key={i} className="stack" style={{ borderTop: i ? "1px dashed var(--rule)" : 0, paddingTop: i ? 10 : 0 }}>
                 <div className="row">
                   {i === 0 && me ? <div style={{ flex: "1 1 140px" }}><span className="label">Manager</span><b>{me.name}</b><div className="help" style={{ marginTop: 0 }}>Your name; change it on My leagues.</div></div>
                     : <div style={{ flex: "1 1 140px" }}><label className="label" htmlFor={`m${i}`}>Manager</label><input id={`m${i}`} type="text" value={p.manager} placeholder={`Manager ${i + 1}`} onChange={(e) => edit(i, { manager: e.target.value })} /></div>}
-                  <div style={{ flex: "2 1 200px" }}><label className="label" htmlFor={`c${i}`}>Club name</label><input id={`c${i}`} type="text" value={p.club} onChange={(e) => edit(i, { club: e.target.value, typed: true })} /></div>
+                  {real !== "manage" && <div style={{ flex: "2 1 200px" }}><label className="label" htmlFor={`c${i}`}>Club name</label><input id={`c${i}`} type="text" value={p.club} onChange={(e) => edit(i, { club: e.target.value, typed: true })} /></div>}
+                  {rl && targets[i] && (
+                    <div style={{ flex: "2 1 200px" }}>
+                      <label className="label" htmlFor={`rt${i}`}>{real === "join" ? "Takes the place of" : "Runs"}</label>
+                      <select id={`rt${i}`} value={targets[i]!.id} onChange={(e) => pickReal(i, e.target.value)}>
+                        {rl.teams.filter((t) => !targets.some((x, j) => j !== i && x.id === t.id)).map((t) => <option key={t.id} value={t.id}>{t.name} · {t.w ?? "?"}-{t.l ?? "?"}</option>)}
+                      </select>
+                    </div>
+                  )}
                 </div>
-                {peopleErr[i] && <div className="note err">{peopleErr[i]}</div>}
-                <HomeFields id={`h${i}`} home={p.home} park={p.park ?? { kind: "neutral" }} customParks={s.parks.customParks && s.parks.home !== "neutral"}
-                  onHome={(home) => edit(i, { home, club: home && !p.typed ? `${townWord(home)} ${nicknameOf(p.club)}`.slice(0, 32) : p.club })}
-                  onPark={(park) => edit(i, { park })} />
-                {s.parks.home === "neutral" && p.park && p.park.kind !== "neutral" && <p className="help" style={{ margin: 0 }}>This format plays every game in a neutral park; change Home parks under Parks on the last step to use yours.</p>}
-                <div className="row">
-                  <span className="muted small">Ideas{p.home ? ` for ${townWord(p.home)}` : ""}:</span>
-                  {suggestClubNames(`${i}:${p.club}`, 3, people.filter((_, j) => j !== i).map((q) => q.club).concat(p.club), p.home ? { town: townWord(p.home), elev: p.home.elev, temp: p.home.temp, humidity: p.home.humidity, windMph: p.home.windMph } : undefined).map((n) => <button key={n} className="chip" onClick={() => edit(i, { club: n, typed: false })}>{n}</button>)}
-                  {people.length > 1 && <button className="btn small warn" onClick={() => setPeople(people.filter((_, j) => j !== i))}>Remove</button>}
-                </div>
+                {real !== "manage" && peopleErr[i] && <div className="note err">{peopleErr[i]}</div>}
+                {real !== "manage" && (
+                  <>
+                    <HomeFields id={`h${i}`} home={p.home} park={p.park ?? { kind: "neutral" }} customParks={s.parks.customParks && s.parks.home !== "neutral"}
+                      onHome={(home) => edit(i, { home, club: home && !p.typed ? `${townWord(home)} ${nicknameOf(p.club)}`.slice(0, 32) : p.club })}
+                      onPark={(park) => edit(i, { park })} />
+                    {s.parks.home === "neutral" && p.park && p.park.kind !== "neutral" && <p className="help" style={{ margin: 0 }}>This format plays every game in a neutral park; change Home parks under Parks on the last step to use yours.</p>}
+                    <div className="row">
+                      <span className="muted small">Ideas{p.home ? ` for ${townWord(p.home)}` : ""}:</span>
+                      {suggestClubNames(`${i}:${p.club}`, 3, people.filter((_, j) => j !== i).map((q) => q.club).concat(p.club), p.home ? { town: townWord(p.home), elev: p.home.elev, temp: p.home.temp, humidity: p.home.humidity, windMph: p.home.windMph } : undefined).map((n) => <button key={n} className="chip" onClick={() => edit(i, { club: n, typed: false })}>{n}</button>)}
+                    </div>
+                  </>
+                )}
+                {people.length > 1 && <div className="row"><button className="btn small warn" onClick={() => removePerson(i)}>Remove {p.manager.trim() || `Manager ${i + 1}`}</button></div>}
               </div>
             ))}
-            {real === "off" && people.length < Math.min(8, s.basics.teams) && <button className="btn" onClick={() => setPeople([...people, { manager: "", club: suggestClubNames(String(Math.random()), 1, people.map((q) => q.club))[0]! }])}>Add a person</button>}
+            {people.length < maxPeople && <button className="btn" onClick={addPerson}>Add a person</button>}
+            {real !== "off" && rl && <p className="help" style={{ margin: 0 }}>{people.length >= rl.teams.length ? "Every club has a person: no CPU clubs." : `${people.length} of ${rl.teams.length} clubs run by people; ${rl.teams.length - people.length} CPU club${rl.teams.length - people.length === 1 ? "" : "s"}.`}</p>}
           </div>
-          )}
           <div className="row" style={{ gridColumn: "1/-1" }}>
             <button className="btn" onClick={() => setStep(0)}>Back</button>
             <button className="btn go big" disabled={peopleErr.some(Boolean) || !!issues.find((i) => i.path === "basics.name" && i.level === "error")} onClick={() => setStep(2)}>Next: review</button>

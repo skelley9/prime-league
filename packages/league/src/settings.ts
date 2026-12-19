@@ -214,6 +214,12 @@ export interface LeagueSettings {
     lg: string;
     /** Team id: the club you replace (join) or run (manage). "" = the last-place club (join) or the champion (manage). */
     team: string;
+    /**
+     * More people (D-171): the clubs the second, third... person replaces or
+     * runs, in order, so a real league can be all people, people and CPU, or one
+     * person. Missing or empty: one person (as before).
+     */
+    more?: string[];
   };
   /** Seasons after the first. */
   dynasty: {

@@ -54,7 +54,10 @@ function settingsFor(mode: Mode, r: Rng): LeagueSettings {
     const l = pick(leagues);
     const real = mode === "manager" ? "manage" : mode === "realseason" ? "join" : pick(["manage", "join"] as const);
     s = setPath(s, "real.mode", real);
-    s = applyReal({ ...s, real: { ...s.real, mode: real, year: l.year, lg: l.lg, team: pick(l.teams).id } }, data.teams);
+    // People, CPU or a mix (D-171): one person, a few, or every club a person.
+    const extra = pick([0, 0, 1, 2, l.teams.length - 1]);
+    const order = [...l.teams].sort(() => r.next() - 0.5).map((t) => t.id);
+    s = applyReal({ ...s, real: { ...s.real, mode: real, year: l.year, lg: l.lg, team: order[0]!, more: order.slice(1, 1 + extra) } }, data.teams);
   } else if (mode !== "series") {
     s = setPath(s, "basics.teams", pick([4, 6, 8, 10, 12, 16]));
   }
@@ -62,7 +65,7 @@ function settingsFor(mode: Mode, r: Rng): LeagueSettings {
   if (s.basics.divisions > 0 && s.basics.teams / s.basics.divisions < 3) s = setPath(s, "basics.divisions", 0);
   if (mode === "dynasty-made") s = setPath(s, "dynasty.world", "created");
   if (mode !== "series") s = setPath(s, "season.games", pick([20, 30, 40]));
-  s = setPath(s, "basics.humanSeats", 1);
+  if (!(mode === "realseason" || mode === "manager" || mode === "dynasty-real")) s = setPath(s, "basics.humanSeats", mode === "solo" ? 1 : Math.min(s.basics.teams, pick([1, 1, 2, 3])));
   s = setPath(s, "rules.injuries", r.chance(0.4));
   if (!(mode === "realseason" || mode === "manager" || mode === "dynasty-real")) s = setPath(s, "rules.dh", r.chance(0.6));
   if (mode === "standard" || mode === "solo") s = setPath(s, "economy.capType", pick(["hard", "soft"]));
@@ -97,6 +100,8 @@ function checkRosters(save: LeagueSave, pool: Pool) {
   }
 }
 
+const TOWNS = ["Harbor City", "Cedar Grove", "Signal Hill", "Copper Falls", "Riverbend", "Thunder Ridge", "Gaslight Hill", "Kettle Hill"];
+const NICKS = ["Lamplighters", "Woodchoppers", "Owls"];
 let movesMade = 0;
 // Players the person traded to a real club: theirs to send from any era, not a fill from the wrong one.
 const tradedIn = new Set<string>();
@@ -170,11 +175,15 @@ function run(mode: Mode, k: number) {
   const errs = validate(settings).filter((i) => i.level === "error");
   check(!errs.length, `invalid settings: ${errs.map((e) => e.path).join(", ")}`);
   if (errs.length) return;
-  let save = newLeague({ settings, presetId: mode, people: [{ manager: "Stress", club: "Harbor City Lamplighters" }], data, seed });
+  const people = Array.from({ length: settings.basics.humanSeats }, (_, i) => ({ manager: `Stress ${i + 1}`, club: `${TOWNS[i % TOWNS.length]} ${NICKS[Math.floor(i / TOWNS.length) % NICKS.length]}` }));
+  let save = newLeague({ settings, presetId: mode, people, data, seed });
   if (mode === "dynasty-made") save = createWorld(save, data);
   let pool = poolFor(save);
-  const me = save.clubs.findIndex((c) => c.human);
-  const fillMe = (sv: LeagueSave, tag: string) => ({ ...sv, clubs: sv.clubs.map((c, i) => (i === me ? fillClub(sv, me, pool, data.teams, { seed: `${seed}:${tag}` }).club : c)) });
+  // Every person's club fills itself, one after another (each fill sees the clubs before it).
+  const fillMe = (sv: LeagueSave, tag: string) => {
+    for (let i = 0; i < sv.clubs.length; i++) if (sv.clubs[i]!.human) { const c = fillClub(sv, i, pool, data.teams, { seed: `${seed}:${tag}:${i}` }).club; sv = { ...sv, clubs: sv.clubs.map((x, j) => (j === i ? c : x)) }; }
+    return sv;
+  };
   save = fillMe(save, "me");
   save = cpuBuild(save, pool, data.teams);
   checkRosters(save, pool);
@@ -194,7 +203,7 @@ function run(mode: Mode, k: number) {
   save = fillMe(save, "me2");
   checkRosters(save, pool);
   save = playSeason(save, pool);
-  console.log(`${where.padEnd(18)} ${settings.basics.teams} clubs ${settings.season.games} games ${settings.real?.mode !== "off" ? `${settings.real.year} ${settings.real.lg} ` : ""}${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${where.padEnd(18)} ${settings.basics.teams} clubs ${settings.basics.humanSeats} people ${settings.season.games} games ${settings.real?.mode !== "off" ? `${settings.real.year} ${settings.real.lg} ` : ""}${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 
 for (const mode of MODES.filter((m) => !ONLY || m === ONLY)) for (let k = FROM; k < FROM + RUNS; k++) {
