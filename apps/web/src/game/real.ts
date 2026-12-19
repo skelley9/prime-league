@@ -57,6 +57,26 @@ export function realTarget(l: RealLeague, mode: RealMode, team: string): TeamSea
   return l.teams.find((t) => t.id === team) ?? (mode === "manage" ? l.teams[0]! : l.teams[l.teams.length - 1]!);
 }
 
+/**
+ * Every person's club (D-171): the first person's, then `more` in order,
+ * keeping only clubs of this league that nobody else took.
+ */
+export function realTargets(l: RealLeague, mode: RealMode, real: { team: string; more?: string[] }): TeamSeason[] {
+  const out = [realTarget(l, mode, real.team)];
+  // A club that isn't in this league (the year changed) or is taken goes to the next free club, so nobody loses their seat.
+  for (const id of real.more ?? []) {
+    const t = l.teams.find((x) => x.id === id && !out.some((o) => o.id === x.id)) ?? nextRealClub(l, mode, out);
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+/** The next club a new person would take: the best (manage) or worst (join) club nobody has yet. */
+export function nextRealClub(l: RealLeague, mode: RealMode, taken: TeamSeason[]): TeamSeason | undefined {
+  const free = l.teams.filter((t) => !taken.some((x) => x.id === t.id));
+  return mode === "manage" ? free[0] : free[free.length - 1];
+}
+
 /** Did that league use the designated hitter? (AL from 1973, NL from 2022.) */
 export const realDh = (year: number, lg: string) => (lg === "AL" && year >= 1973) || (lg === "NL" && year >= 2022);
 
@@ -81,11 +101,12 @@ export function applyReal(s: LeagueSettings, index: TeamIndex): LeagueSettings {
   const l = findLeague(index, s.real.year, s.real.lg) ?? realLeagues(index)[0];
   if (!l) return s;
   const n = l.teams.length;
+  const targets = realTargets(l, mode, s.real);
   const po = realPlayoffs(l.year);
   return {
     ...s,
-    real: { ...s.real, year: l.year, lg: l.lg, team: realTarget(l, mode, s.real.team).id },
-    basics: { ...s.basics, teams: n, humanSeats: 1, divisions: 0 },
+    real: { ...s.real, year: l.year, lg: l.lg, team: targets[0]!.id, more: targets.slice(1).map((t) => t.id) },
+    basics: { ...s.basics, teams: n, humanSeats: targets.length, divisions: 0 },
     season: { ...s.season, games: l.games },
     playoffs: po.teams > n ? { ...po, teams: 0, rounds: [], byes: 0 } : po,
     rules: { ...s.rules, environment: "season", environmentYear: l.year, dh: realDh(l.year, l.lg) },

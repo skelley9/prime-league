@@ -98,4 +98,24 @@ describe.skipIf(!dir)("real leagues (D-161)", () => {
     expect(pay).toBeLessThanOrEqual(settings.economy.cap + 1e-6);
     expect(canStart(save, pool).ok).toBe(true);
   }, 120000);
+  it("people, CPU or a mix (D-171): several people in one real league, or every club a person", () => {
+    // Three managers in the 1927 AL; a duplicate and an unknown club are moved to the next free club.
+    const s = applyReal({ ...fromPreset("manager", "Friends"), real: { mode: "manage", year: 1927, lg: "AL", team: "NYA", more: ["PHA", "NYA", "XXX"] } }, data.teams);
+    expect(s.real.more).toEqual(["PHA", "WS1", "DET"]);
+    expect(s.basics.humanSeats).toBe(4);
+    const people = ["Ann", "Bo", "Cy", "Di"].map((m) => ({ manager: m, club: "unused" }));
+    let save = newLeague({ settings: s, presetId: "manager", people, data, seed: "real-many" });
+    const humans = save.clubs.filter((c) => c.human);
+    expect(humans.map((c) => [c.manager, c.real!.id])).toEqual([["Ann", "NYA"], ["Bo", "PHA"], ["Cy", "WS1"], ["Di", "DET"]].sort((a, b) => save.clubs.findIndex((c) => c.real!.id === a[1]) - save.clubs.findIndex((c) => c.real!.id === b[1])));
+    const pool = leaguePool(data.season, s, environment(s, data.envs), data.teams, data.spread);
+    save = cpuBuild(save, pool, data.teams);
+    for (const c of save.clubs.filter((x) => x.human)) save = { ...save, clubs: save.clubs.map((x) => (x.id === c.id ? fillClub(save, save.clubs.indexOf(c), pool, data.teams).club : x)) };
+    expect(canStart(save, pool).ok).toBe(true);
+    // No CPU at all: a drafted club for every 1927 AL club.
+    const all = findLeague(data.teams, 1927, "AL")!.teams.map((t) => t.id);
+    const j = applyReal({ ...fromPreset("realseason", "All of us"), real: { mode: "join", year: 1927, lg: "AL", team: all[0]!, more: all.slice(1) } }, data.teams);
+    const everyone = newLeague({ settings: j, presetId: "realseason", people: all.map((_, i) => ({ manager: `M${i}`, club: `Club Number ${i + 1}` })), data, seed: "real-all" });
+    expect(everyone.clubs.every((c) => c.human && !c.real)).toBe(true);
+    expect(new Set(everyone.clubs.map((c) => c.name)).size).toBe(8);
+  });
 });

@@ -15,7 +15,7 @@ import { clubCards, defaultShape, environment, legality, personOf, rosterRules, 
 import { books } from "./money.js";
 import type { GameData } from "../data/load.js";
 import { fillOpenSpots, settle } from "./moves.js";
-import { applyReal, findLeague, leagueName, mainClubs, realFilter, realMode, realTarget } from "./real.js";
+import { applyReal, findLeague, leagueName, mainClubs, realFilter, realMode, realTargets } from "./real.js";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -93,8 +93,9 @@ function newRealLeague(a: NewLeagueArgs): LeagueSave {
   const mode = realMode(s);
   const l = findLeague(a.data.teams, s.real!.year, s.real!.lg);
   if (!l) throw new Error(`No playable ${s.real!.year} ${s.real!.lg} in the record book.`);
-  const target = realTarget(l, mode, s.real!.team);
-  const h = a.people[0];
+  // One club per person (D-171): the first person's, then each next person's; the rest are CPU clubs (or none).
+  const targets = realTargets(l, mode, s.real!);
+  const target = targets[0]!;
   const parkOf = (t: TeamSeason): ParkChoice => {
     if (s.parks.home === "neutral" || !t.park) return { kind: "neutral" };
     const fam = leagueFamily(t.lg) === "mlb" ? "mlb" : "nel";
@@ -102,17 +103,22 @@ function newRealLeague(a: NewLeagueArgs): LeagueSave {
     return p ? { kind: "real", key: p.key, name: p.name } : { kind: "neutral" };
   };
   const clubs: ClubSave[] = l.teams.map((t, i) => {
-    const mine = t.id === target.id;
+    const who = targets.findIndex((x) => x.id === t.id);
+    const mine = who >= 0;
+    const h = mine ? a.people[who] : undefined;
     const real = { year: t.year, id: t.id, lg: t.lg, w: t.w, l: t.l };
     const base = { id: `c${i}`, color: (h?.color !== undefined && mine) ? h.color : i % PENNANTS.length, slots: {}, orderStyle: "modern" as const, tactics: { hook: 1, steal: 1, bunt: 0.02 } };
+    const manager = h?.manager || `Manager ${who + 1}`;
     if (mine && mode === "join") {
-      const name = h?.club || "My Club";
-      return { ...base, name, abbr: abbr(name), human: true, manager: h?.manager ?? "Manager", style: "balanced", park: h?.park ?? { kind: "neutral" }, ...(h?.home ? { home: h.home } : {}) };
+      const name = h?.club || (who ? `Club ${who + 1}` : "My Club");
+      return { ...base, name, abbr: abbr(name), human: true, manager, style: "balanced", park: h?.park ?? { kind: "neutral" }, ...(h?.home ? { home: h.home } : {}) };
     }
-    return { ...base, name: t.name, abbr: (t.br ?? t.id).slice(0, 4), human: mine, manager: mine ? h?.manager ?? "Manager" : `CPU · the ${t.year} roster`, style: "balanced", park: parkOf(t), real };
+    return { ...base, name: t.name, abbr: (t.br ?? t.id).slice(0, 4), human: mine, manager: mine ? manager : `CPU · the ${t.year} roster`, style: "balanced", park: parkOf(t), real };
   });
   const now = Date.now();
-  const what = mode === "join" ? `${clubs.find((c) => c.human)?.name ?? "Your club"} takes the place of the ${target.name} (${target.w ?? "?"}-${target.l ?? "?"} that year)` : `you run the ${target.name}, who went ${target.w ?? "?"}-${target.l ?? "?"}`;
+  const what = targets.length > 1
+    ? (mode === "join" ? `${targets.length} drafted clubs take the places of the ${targets.map((t) => t.name).join(", the ")}` : `${targets.length} people run the ${targets.map((t) => t.name).join(", the ")}`)
+    : mode === "join" ? `${clubs.find((c) => c.human)?.name ?? "Your club"} takes the place of the ${target.name} (${target.w ?? "?"}-${target.l ?? "?"} that year)` : `you run the ${target.name}, who went ${target.w ?? "?"}-${target.l ?? "?"}`;
   return {
     v: SAVE_VERSION, id: uid(), name: s.basics.name || `${l.year} ${leagueName(l.lg)}`, presetId: a.presetId, settings: s, dataset: a.data.meta.dataset, seed,
     created: now, updated: now, clubs, phase: "build", seasonNo: 1, history: [], active: Math.max(0, clubs.findIndex((c) => c.human)), news: [
