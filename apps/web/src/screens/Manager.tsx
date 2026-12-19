@@ -13,6 +13,7 @@ import { applyDepth, swapSlots, updateClub } from "../game/league.js";
 import type { ClubSave, LeagueSave } from "../game/model.js";
 import { slotsFor } from "../game/rules.js";
 import { Hand, Pennant, Seg, useSteady } from "../ui/kit.js";
+import { RatingChips } from "../ui/Ratings.js";
 
 type Plan = NonNullable<ClubSave["plan"]>;
 type Tactics = ClubSave["tactics"];
@@ -222,7 +223,7 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
           {order.map((c, i) => (
             <li key={c.id}>
               <span className="n">{i + 1}</span>
-              <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name} <span className="muted">{posOf.get(c.id)}</span></span>
+              <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name} <span className="muted">{posOf.get(c.id)}</span> <RatingChips card={c} role="bat" keys={false} /></span>
               <span className="mono small" title="Real OBP/SLG, then OPS in this league this season"><span className="realpart">{r3(c.line?.obp)}/{r3(c.line?.slg)}{sim(c) ? " · " : ""}</span>{sim(c) ? <><b>{r3(sim(c)!.ops)}</b> <span className="muted">here</span></> : null}</span>
               <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                 <button className="btn small icon" aria-label={`Move ${c.name} up`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
@@ -275,7 +276,7 @@ function Order(p: { label: string; ids: string[]; cards: Map<string, Card>; extr
         return (
           <li key={id}>
             <span className="n">{i + 1}</span>
-            <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name}</span>
+            <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name} <RatingChips card={c} role="bat" keys={false} /></span>
             <span className="mono small">{p.extra?.(c)}</span>
             <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
               <button className="btn small icon" aria-label={`Move ${c.name} up`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
@@ -386,7 +387,7 @@ function Pitching({ rotation, pen, plan, setPlan, swap }: {
           {rotation.map((r, i) => (
             <li key={r.slot}>
               <span className="n">{i + 1}</span>
-              <span className="who">{r.c ? <><Hand est={r.c.handEst} throws={r.c.throws} role="pit" />{r.c.name}</> : <span className="muted">Open</span>}</span>
+              <span className="who">{r.c ? <><Hand est={r.c.handEst} throws={r.c.throws} role="pit" />{r.c.name} <RatingChips card={r.c} role="pit" keys={false} /></> : <span className="muted">Open</span>}</span>
               <span className="mono small">{r.c?.pline ? `${r.c.pline.era?.toFixed(2) ?? "–"} ERA · ${Math.round(r.c.ip ?? 0)} IP` : ""}</span>
               <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                 <button className="btn small icon" aria-label="Move up" onClick={() => swap(r.slot, rotation[i - 1]!.slot)} disabled={i === 0}>↑</button>
@@ -414,7 +415,7 @@ function Pitching({ rotation, pen, plan, setPlan, swap }: {
             <tbody>
               {pen.map((p, i) => (
                 <tr key={p.slot}>
-                  <td className="l txt"><Hand est={p.c.handEst} throws={p.c.throws} role="pit" />{p.c.name}</td>
+                  <td className="l txt"><Hand est={p.c.handEst} throws={p.c.throws} role="pit" />{p.c.name} <RatingChips card={p.c} role="pit" keys={false} /></td>
                   <td>{p.c.pline?.era?.toFixed(2) ?? "–"}</td>
                   <td>{Math.round(p.c.ip ?? 0)}</td>
                   <td className="l">

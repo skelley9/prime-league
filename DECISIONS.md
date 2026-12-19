@@ -182,3 +182,65 @@ would make us revisit it.
   - **A live look** (logo, home, road, alternate) stays in view while colors, logo and uniforms change: a strip under the header on a phone, a panel beside the controls on a wide screen.
   - **The ballpark step holds the park builder itself**: the editor was lifted out of the Parks page into one component both use, so a club's park is built in place, in its town's air; saving the club saves the park to the person's library.
   Nothing here changes a game except the park and its town, as before. Checked: typecheck and tests; a browser pass of every step on a phone and a desktop (no errors, no sideways scroll); the all-modes browser audit (seven game modes created and played 30 days) with no errors.
+
+## D-174: 0-100 ratings in every player list, on by default outside Standard (2026-12-19)
+
+- **Why.** The 0-100 ratings (D-147) lived on the Players page and the card
+  tab; the screens where a person actually manages a club (draft slots, the
+  club page, the Manager's office, trades) showed none, so turning them on
+  barely changed the game. The owner asked for them to be incorporated better.
+- **What.** One chip component, `apps/web/src/ui/Ratings.tsx`: the overall and
+  the key skills (hitters: contact, power, eye, speed, glove; pitchers: stuff,
+  control, home-run avoidance, stamina), colored on the 20-80 grade scale. It
+  shows in the draft room's roster slots, the club page (a Ratings column),
+  the player-season page, and as the overall alone in the Manager's office
+  (lineup, bench, rotation, bullpen) and trade rows. A dynasty player is rated
+  from his card with in-season development applied (D-172), so ratings move
+  during the season.
+- **Defaults.** `draft.ratings` is now on in the Dynasty, Sim vs CPU, Real
+  Season and Manager presets: those modes are about running a club, and
+  made-up dynasty players have no real line to read. Standard stays off
+  (D-100). Display only: the sim plays the same rates either way.
+- **Checked.** Typecheck and tests; a browser pass of a Sim vs CPU league
+  (draft slots and club page at 390px and 1280px, no errors).
+
+## D-175: the grandstand blocks the wind (2026-12-19)
+
+- **Why.** AGENTS priority 1 asks for "seating that blocks the wind", and the
+  park builder's seating had no say in how a park plays. Real parks show it:
+  an open park takes the full lake or bay wind, a tall closed bowl calms it.
+- **What.** `ParkSpec.stands`: bleachers, one deck, two decks (unset), three
+  decks or an enclosed bowl. `conditions()` multiplies the wind by
+  `STAND_SHIELD` (1.15, 1.08, 1, 0.9, 0.75) before the roof, so carry, the
+  factors, the "why" text and the wind control all agree. Two decks is 1 so
+  every park built before plays exactly as it did. A dome ignores it; a bad
+  saved value plays as two decks.
+- **Measured.** 8 mph out to center, limits off: HR factor 1.42 / 1.39 / 1.36
+  / 1.32 / 1.26 across the five. Within "held to history" the factors are still
+  clamped to the real range.
+- **Drawn.** The stands show the decks: bleachers all around, one deck, two,
+  three with a second facade, or a bowl that carries the upper deck over the
+  outfield bleachers.
+- **Checked.** Parks tests (the order of effects, unchanged two decks, dome,
+  bad value, every grandstand drawn day and night without NaN); a browser pass
+  at 390 and 1280 px with no errors or sideways scroll.
+
+## D-176: a retractable roof opens by the weather (2026-12-19)
+
+- **Why.** AGENTS priority 1 asks for "a roof that opens by weather". A
+  retractable roof played as half open air and half dome everywhere, so a
+  desert park and a mild coastal one got the same roof.
+- **What.** `roofOpen(spec)`: game-time temperatures spread 9 F (one standard
+  deviation) about the park's average; the roof is open for a game at 60 to
+  85 F and closed otherwise. Conditions mix the open games (their own average
+  temperature, the humidity, the wind after the stands) with the closed ones
+  (72 F, 50%, still air). Towns carry no rain normals, so rain does not close
+  it; the temperature window stands in for bad weather.
+- **Measured** (8 mph out to center, limits off, HR factor retractable vs open
+  air): 50 F open 13% of games, 1.04 vs 1.17; 72 F 83%, 1.29 vs 1.36; 90 F
+  29%, 1.11 vs 1.51; 100 F 5%, 1.02 vs 1.61.
+- **Changes saved parks.** A park already built with a retractable roof plays
+  by the new rule from the next game; open-air parks and domes are unchanged,
+  and no real park uses the builder.
+- **Shown.** The roof help and the wind note say how often this park's roof
+  is open.

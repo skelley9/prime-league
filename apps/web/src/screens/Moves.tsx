@@ -18,6 +18,7 @@ import { books, deadFor, econ, signingProblem } from "../game/money.js";
 import { Hand, Pennant, Sheet, money } from "../ui/kit.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { analyze, playerWar } from "../game/analytics.js";
+import { RatingChips } from "../ui/Ratings.js";
 
 type Trade = Extract<Tx, { kind: "trade" }>;
 const short = (c: Card) => `${cardLabel(c)}`;
@@ -242,7 +243,7 @@ function Roster({ title, club: c, picked, onPick, onCard }: { title: string; clu
                 <tr key={k.id} className={picked.includes(k.id) ? "me" : ""}>
                   <td className="tick"><label><input type="checkbox" aria-label={`Trade ${k.name}`} checked={picked.includes(k.id)} onChange={() => onPick(k.id)} /></label></td>
                   <td className="l">{posOf(k)}</td>
-                  <td className="name"><button className="rowname" onClick={() => onCard(k)}><Hand est={k.handEst} bats={k.bats} throws={k.throws} role={posOf(k) === "P" ? "pit" : "bat"} />{short(k)}</button>{hurt ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }}>IL</span> : null}</td>
+                  <td className="name"><button className="rowname" onClick={() => onCard(k)}><Hand est={k.handEst} bats={k.bats} throws={k.throws} role={posOf(k) === "P" ? "pit" : "bat"} />{short(k)}</button> <RatingChips card={k} keys={false} />{hurt ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }}>IL</span> : null}</td>
                   <td>{money(k.salary)}</td>
                 </tr>
               );

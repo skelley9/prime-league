@@ -21,12 +21,14 @@ import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayerSeason } from "../ui/PlayerSeason.js";
 import { KeepButton } from "../ui/KeepButton.js";
 import { clubSeason } from "../game/room.js";
+import { RatingChips, useRatings } from "../ui/Ratings.js";
 
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
 
 export function Club() {
   const g = useGame();
   const save = g.league!, pool = g.pool!, data = g.data!;
+  const ratings = useRatings();
   const [idx, setIdx] = useState(save.active);
   const [move, setMove] = useState<string | null>(null);
   const [card, setCard] = useState<{ card: Card; who: string } | null>(null);
@@ -89,7 +91,7 @@ export function Club() {
               <table className="t">
                 <thead>
                   <tr>
-                    <th className="l">Spot</th><th className="l">Player</th><th className="l" style={{ minWidth: 120 }}>Playing time</th>
+                    <th className="l">Spot</th><th className="l">Player</th>{ratings && <th className="l">Ratings</th>}<th className="l" style={{ minWidth: 120 }}>Playing time</th>
                     {pitching ? <><th>G</th><th>GS</th><th>W-L</th><th>SV</th><th>IP</th><th>ERA</th><th>WHIP</th><th>K</th></> : <><th>G</th><th>PA</th><th>AVG</th><th>OBP</th><th>SLG</th><th>HR</th><th>RBI</th><th>SB</th></>}
                     {canMove && <th />}
                   </tr>
@@ -106,6 +108,7 @@ export function Club() {
                       <tr key={sl.id} className={move === sl.id ? "me" : ""}>
                         <td className="l">{sl.label}</td>
                         <td className="name">{c ? <><button className="rowname" onClick={() => setCard({ card: c, who: sid })}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={showPit ? "pit" : "bat"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>{yearTag(c)}</span></button>{reg && (reg.injured?.[sid]?.until ?? -1) > (reg.schedule[reg.next]?.day ?? Infinity) ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }} title={reg.injured![sid]!.what}>IL</span> : null}</> : <span className="muted">Open</span>}</td>
+                        {ratings && <td className="l">{c && <RatingChips card={c} role={showPit ? "pit" : "bat"} />}</td>}
                         <td className="l">{c && budget > 0 ? <><Meter value={used} max={budget} mark={pace * budget} label={`${used} of ${Math.round(budget)} ${showPit ? "outs" : "PA"}`} /><span className="help" style={{ margin: 0 }}>{showPit ? `${fmtIp(used)} of ${fmtIp(Math.round(budget))} IP` : `${used} of ${Math.round(budget)} PA`}</span></> : <span className="muted">{usage ? "–" : "No cap"}</span>}</td>
                         {showPit ? <><td>{p?.G ?? 0}</td><td>{p?.GS ?? 0}</td><td>{p ? `${p.W}-${p.L}` : "0-0"}</td><td>{p?.SV ?? 0}</td><td>{fmtIp(p?.outs ?? 0)}</td><td>{p?.outs ? era(p).toFixed(2) : "–"}</td><td>{p?.outs ? whip(p).toFixed(2) : "–"}</td><td>{p?.SO ?? 0}</td></>
                           : <><td>{b?.G ?? 0}</td><td>{b?.PA ?? 0}</td><td>{b?.AB ? rate3(avg(b)) : "–"}</td><td>{b?.PA ? rate3(obp(b)) : "–"}</td><td>{b?.AB ? rate3(slg(b)) : "–"}</td><td>{b?.HR ?? 0}</td><td>{b?.RBI ?? 0}</td><td>{b?.SB ?? 0}</td></>}

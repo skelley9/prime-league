@@ -64,6 +64,9 @@ days per real day, and the cap. Everything else is below them.
 - **0-100 ratings** (`draft.ratings`, D-147, off by default). Video-game
   ratings for every skill, percentiles against regulars in history
   (docs/RATINGS.md). Display only; the sim plays the same rates either way.
+  On by default in Dynasty, Sim vs CPU, Real Season and Manager (D-174), and
+  shown in every player list then: draft slots, club, Manager's office,
+  trades and the player page.
 
 ## Season pace (D-100)
 

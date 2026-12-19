@@ -59,6 +59,17 @@ export type Roof = "open" | "retractable" | "dome";
 export type Surface = "grass" | "turf";
 export type Infield = "slow" | "normal" | "fast";
 export type Backdrop = "poor" | "average" | "great";
+/** The grandstand (D-175): how many decks, and whether they wrap the outfield. */
+export type Stands = "bleachers" | "single" | "double" | "triple" | "bowl";
+/**
+ * How much of the prevailing wind reaches the field past the stands (D-175).
+ * Two decks down the lines (and unset) is the usual park the town wind is read
+ * against; open bleachers let more in, tall decks and a closed bowl block it.
+ */
+export const STAND_SHIELD: Record<Stands, number> = { bleachers: 1.15, single: 1.08, double: 1, triple: 0.9, bowl: 0.75 };
+export const STANDS_LABEL: Record<Stands, string> = { bleachers: "Bleachers", single: "One deck", double: "Two decks", triple: "Three decks", bowl: "Enclosed bowl" };
+/** The share of the wind the stands let onto the field (a bad value reads as two decks). */
+export const shieldOf = (p: Pick<ParkSpec, "stands">) => STAND_SHIELD[p.stands as Stands] ?? 1;
 
 export interface ParkSpec {
   name: string;
@@ -88,6 +99,8 @@ export interface ParkSpec {
   backdrop: Backdrop;
   /** Seats (D-131). How many fans fit; fills the stands in the drawing and caps the crowd. Never changes how the park plays. */
   seats?: number;
+  /** The grandstand (D-175): decks block the wind (STAND_SHIELD). Unset is two decks. */
+  stands?: Stands;
   /** How it looks (D-132). Paint and finish only, except a center-field hill and bullpens in foul ground, which add odd bounces. */
   look?: ParkLook;
 }
@@ -210,11 +223,37 @@ export function airDensity(altitude: number, temp: number, humidity: number): nu
   return pressure * thermal * vapor;
 }
 
-/** Game conditions after the roof: a dome is 72 F with still air; a retractable roof is half of each. */
+/** Game-time temperatures spread about the season's average this much, F (one standard deviation). */
+const GAME_TEMP_SD = 9;
+/** A retractable roof stays open between these, F (D-176). */
+export const ROOF_OPEN_F: readonly [number, number] = [60, 85];
+const phi = (z: number) => Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI);
+
+/**
+ * A retractable roof opens by the weather (D-176): it is open for a game whose
+ * temperature falls between 60 and 85 F, with game temperatures spread about
+ * the park's average. Returns the share of games played open and the average
+ * temperature of those games.
+ */
+export function roofOpen(p: Pick<ParkSpec, "roof" | "temp">): { share: number; temp: number } {
+  if (p.roof === "dome") return { share: 0, temp: 72 };
+  if (p.roof !== "retractable") return { share: 1, temp: p.temp };
+  const a = (ROOF_OPEN_F[0] - p.temp) / GAME_TEMP_SD, b = (ROOF_OPEN_F[1] - p.temp) / GAME_TEMP_SD;
+  const share = Math.max(0, tail(a) - tail(b));
+  // The open games' average: a normal cut to the open window.
+  const temp = share > 1e-9 ? p.temp + GAME_TEMP_SD * (phi(a) - phi(b)) / share : 72;
+  return { share, temp };
+}
+
+/** Game conditions after the roof and the stands: a dome is 72 F with still air; a retractable roof mixes open games and closed ones by the weather (D-176); the decks let in their share of the wind (D-175). */
 export function conditions(p: ParkSpec): { temp: number; humidity: number; wind: number; toward: number } {
   if (p.roof === "dome") return { temp: 72, humidity: 50, wind: 0, toward: 0 };
-  if (p.roof === "retractable") return { temp: (p.temp + 72) / 2, humidity: (p.humidity + 50) / 2, wind: p.wind.mph / 2, toward: p.wind.toward };
-  return { temp: p.temp, humidity: p.humidity, wind: p.wind.mph, toward: p.wind.toward };
+  const mph = p.wind.mph * shieldOf(p);
+  if (p.roof === "retractable") {
+    const o = roofOpen(p);
+    return { temp: o.share * o.temp + (1 - o.share) * 72, humidity: o.share * p.humidity + (1 - o.share) * 50, wind: o.share * mph, toward: p.wind.toward };
+  }
+  return { temp: p.temp, humidity: p.humidity, wind: mph, toward: p.wind.toward };
 }
 
 export interface Carry {
@@ -474,12 +513,14 @@ export function parkFactors(p: ParkSpec, opts: { limit?: ParkLimit } = {}): Park
   const effects: Effect[] = [];
   if (Math.abs(c.altitude) >= 1) effects.push({ label: `Elevation ${Math.round(p.altitude).toLocaleString("en-US")} ft`, detail: `Thinner air: fly balls carry ${ft(c.altitude)}${c.altitude > 3 ? `, breaking balls flatten (strikeouts ${pct(1 - 0.0045 * c.altitude)})` : ""}.` });
   if (Math.abs(c.weather) >= 1) effects.push({ label: p.roof === "dome" ? "Climate control" : `${Math.round(conditions(p).temp)} F, ${Math.round(conditions(p).humidity)}% humidity`, detail: `${c.weather > 0 ? "Warm" : "Heavy"} air: fly balls carry ${ft(c.weather)}.` });
+  if (p.roof === "retractable") { const o = roofOpen(p); effects.push({ label: "Retractable roof", detail: `Open for about ${Math.round(o.share * 100)}% of games (60 to 85 F at game time); closed, it plays at 72 F with still air.` }); }
   if (p.humidor) effects.push({ label: "Humidor", detail: `Balls kept at a steady humidity lose ${ft(c.humidor).replace("-", "")} of carry.` });
   const cw = conditions(p);
   if (cw.wind >= 1) {
     const best = SECTORS.reduce((a, s) => (c.wind[s] > c.wind[a] ? s : a), "cf" as Sector);
     const worst = SECTORS.reduce((a, s) => (c.wind[s] < c.wind[a] ? s : a), "cf" as Sector);
-    effects.push({ label: `Wind ${Math.round(cw.wind)} mph`, detail: `${c.wind[best] > 1 ? `Carries balls to ${SECTOR_NAME[best]} ${ft(c.wind[best])}` : ""}${c.wind[best] > 1 && c.wind[worst] < -1 ? "; " : ""}${c.wind[worst] < -1 ? `knocks down balls to ${SECTOR_NAME[worst]} ${ft(c.wind[worst])}` : ""}.` });
+    const sh = shieldOf(p);
+    effects.push({ label: `Wind ${Math.round(cw.wind)} mph`, detail: `${sh !== 1 ? `${p.stands === "bowl" ? "The enclosed bowl blocks" : p.stands === "triple" ? "Three decks block" : "Open stands let in"} ${Math.round(Math.abs(sh - 1) * 100)}% ${sh > 1 ? "more" : "of the"} wind. ` : ""}${c.wind[best] > 1 ? `Carries balls to ${SECTOR_NAME[best]} ${ft(c.wind[best])}` : ""}${c.wind[best] > 1 && c.wind[worst] < -1 ? "; " : ""}${c.wind[worst] < -1 ? `knocks down balls to ${SECTOR_NAME[worst]} ${ft(c.wind[worst])}` : ""}.` });
   }
   for (const s of sectors) {
     const wallFt = WALL_FT * (p.wall[s.sector] - BASE_WALL);

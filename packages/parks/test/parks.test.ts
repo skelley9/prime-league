@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  airDensity, ARCHETYPES, leagueFactors, fairArea, fenceAt, fieldSvg, NEUTRAL, parkFactors, playsLike, quirkOf, REAL_RANGE, runFactor, SECTORS,
+  airDensity, ARCHETYPES, leagueFactors, fairArea, fenceAt, fieldSvg, NEUTRAL, parkFactors, playsLike, quirkOf, REAL_RANGE, roofOpen, runFactor, SECTORS,
   type ParkSpec, type RealPark,
 } from "../src/index.js";
 import { loadParkCatalog, parseCsv } from "../src/node.js";
@@ -191,5 +191,43 @@ describe("the look (D-132)", () => {
     expect(hill["3B"]).toBeGreaterThan(plain["3B"]);
     expect(quirkOf({ ...NEUTRAL, quirk: 0.95, look: { hill: true } })).toBe(1);
     expect(fieldSvg({ ...NEUTRAL, look: { wall: "brick", mow: "checker", hill: true, gridiron: true, brand: "<x>" } })).toContain("&lt;X&gt;");
+  });
+});
+
+describe("grandstand (D-175)", () => {
+  const hrOf = (o: Partial<ParkSpec>) => parkFactors(P(o), { limit: "off" }).named.HR;
+  const out = { mph: 8, toward: 0 };
+  it("tall decks block the wind; open bleachers let more in; two decks is unchanged", () => {
+    expect(hrOf({ wind: out, stands: "double" })).toBeCloseTo(hrOf({ wind: out }), 12);
+    expect(hrOf({ wind: out, stands: "bowl" })).toBeLessThan(hrOf({ wind: out, stands: "triple" }));
+    expect(hrOf({ wind: out, stands: "triple" })).toBeLessThan(hrOf({ wind: out }));
+    expect(hrOf({ wind: out, stands: "bleachers" })).toBeGreaterThan(hrOf({ wind: out, stands: "single" }));
+    expect(hrOf({ wind: out, stands: "single" })).toBeGreaterThan(hrOf({ wind: out }));
+    // No wind, no difference; under a dome the decks are only for looks.
+    expect(hrOf({ stands: "bowl" })).toBeCloseTo(hrOf({}), 12);
+    expect(hrOf({ roof: "dome", wind: out, stands: "bleachers" })).toBeCloseTo(hrOf({ roof: "dome" }), 12);
+    // A bad saved value plays as two decks.
+    expect(hrOf({ wind: out, stands: "moat" as ParkSpec["stands"] })).toBeCloseTo(hrOf({ wind: out }), 12);
+  });
+  it("every grandstand draws cleanly, day and night", () => {
+    for (const stands of ["bleachers", "single", "double", "triple", "bowl"] as const)
+      for (const time of ["day", "night"] as const) expect(fieldSvg(P({ stands, wind: out, seats: 60000 }), { heat: true, time })).not.toMatch(/NaN|undefined|Infinity/);
+  });
+});
+
+describe("a retractable roof opens by the weather (D-176)", () => {
+  const roofed = (temp: number) => ({ ...NEUTRAL, roof: "retractable" as const, temp, wind: { mph: 8, toward: 0 } });
+  it("mild towns play mostly open, hot and cold towns mostly closed", () => {
+    expect(roofOpen(roofed(72)).share).toBeGreaterThan(0.8);
+    expect(roofOpen(roofed(100)).share).toBeLessThan(0.1);
+    expect(roofOpen(roofed(50)).share).toBeLessThan(0.2);
+    expect(roofOpen({ roof: "open", temp: 100 }).share).toBe(1);
+    expect(roofOpen({ roof: "dome", temp: 72 }).share).toBe(0);
+    // Open games are inside the window; a hot town's roof brings it toward 72 F.
+    const hot = roofOpen(roofed(95));
+    expect(hot.temp).toBeGreaterThan(60); expect(hot.temp).toBeLessThan(85);
+    const hr = (p: ParkSpec) => parkFactors(p, { limit: "off" }).named.HR;
+    expect(hr(roofed(95))).toBeLessThan(hr({ ...roofed(95), roof: "open" }));
+    expect(hr(roofed(95))).toBeGreaterThan(hr({ ...roofed(95), roof: "dome" }) - 1e-9);
   });
 });

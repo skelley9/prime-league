@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { isPitcher, overallOf, type Card } from "@prime/draft";
 import { formCard, formOf } from "../game/form.js";
+import { RatingChips } from "./Ratings.js";
 import { injuryWords } from "@prime/season";
 import { useGame } from "../App.js";
 import { gameLog, type BatLog, type PitLog } from "../game/boxes.js";
@@ -63,6 +64,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
         <div className="muted"><Hand est={card.handEst} bats={card.bats} throws={card.throws} role={pitcher ? "pit" : "bat"} both />{club ? `${club.name} · ` : ""}{card.pos} · {card.dyn ? yearLong(card) : `${card.year} ${card.team ?? ""}`}</div>
         <Seg label="View" value={tab} onChange={setTab} options={[{ value: "season", label: "This season" }, { value: "splits", label: "Splits" }, { value: "card", label: "Real card" }]} />
       </div>
+      <RatingChips card={card} role={pitcher ? "pit" : "bat"} />
       {form && (now.war !== card.war || form.war !== 0) && (
         <p className="note" aria-label="Development this season">
           <b>Developing.</b> Overall {overallOf(card.war)} on opening day, {overallOf(now.war)} now

@@ -140,3 +140,26 @@ Henderson 1982 Speed 80; Ty Cobb 1911 Contact 80 / Speed 79; Bonds 2001
 Power 80 / Eye 80 / Contact 39 (a .266 BABIP that year); Greg Maddux 1995
 Control 80; Nolan Ryan 1987 Stuff 77 / Control 43; Mariano Rivera 2008
 Stamina 21; Walter Johnson 1913 Stamina 80.
+
+## Where the 0-100 ratings show (D-174)
+
+When a league shows ratings, every list that names a player carries them in
+one chip style (`apps/web/src/ui/Ratings.tsx`), colored on the same scale as
+the 20-80 grades (a 50 rating sits on a 50 grade):
+
+- the draft room's roster slots and the club page: the overall and the key
+  skills (a hitter's contact, power, eye, speed and glove; a pitcher's stuff,
+  control, home-run avoidance and stamina);
+- the Manager's office (lineup and bench orders, rotation, bullpen) and trade
+  rows: the overall alone, to keep tight rows tight;
+- the player-season page: the overall and the key skills above the card.
+
+In a dynasty a player is rated as he plays today: the chips read the card with
+his in-season development (D-172) applied, so a rookie's ratings climb over
+the summer.
+
+Ratings are on by default in Dynasty, Sim vs CPU, Real Season and Manager,
+where the club is the fun and made-up players have no real line to read.
+Standard keeps them off (D-100: the GM game is about real stats); any
+commissioner can switch them either way.
+
