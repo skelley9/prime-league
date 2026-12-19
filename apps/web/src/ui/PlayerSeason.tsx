@@ -16,6 +16,7 @@ import { playerSeason } from "../game/room.js";
 import { Hand, Seg } from "./kit.js";
 import { PlayerCard } from "./PlayerCard.js";
 import { SplitsTable } from "./Splits.js";
+import { yearLong } from "../game/rules.js";
 
 export function PlayerSeason({ card, who }: { card: Card; who: string }) {
   const g = useGame();
@@ -55,7 +56,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <div className="muted"><Hand est={card.handEst} bats={card.bats} throws={card.throws} role={pitcher ? "pit" : "bat"} both />{club ? `${club.name} · ` : ""}{card.pos} · {card.year} {card.team ?? ""}</div>
+        <div className="muted"><Hand est={card.handEst} bats={card.bats} throws={card.throws} role={pitcher ? "pit" : "bat"} both />{club ? `${club.name} · ` : ""}{card.pos} · {card.dyn ? yearLong(card) : `${card.year} ${card.team ?? ""}`}</div>
         <Seg label="View" value={tab} onChange={setTab} options={[{ value: "season", label: "This season" }, { value: "splits", label: "Splits" }, { value: "card", label: "Real card" }]} />
       </div>
       {tab === "card" ? <PlayerCard card={card} settings={save.settings} teams={g.data!.teams} pool={pool} /> : tab === "splits" ? (

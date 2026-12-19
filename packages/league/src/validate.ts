@@ -207,8 +207,11 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
     else if (s.playoffs.teams < s.basics.teams) warn("season.games", `With no regular season, seeds are drawn at random and ${s.basics.teams - s.playoffs.teams} club${s.basics.teams - s.playoffs.teams === 1 ? "" : "s"} never play.`, { label: "Everyone makes the playoffs", set: [["playoffs.teams", s.basics.teams]] });
   }
   if (!s.moves.trades && s.moves.tradeReview !== "none") info("moves.tradeReview", "Trades are off, so trade review does nothing.");
-  if (s.dynasty.on && s.dynasty.keepers >= s.roster.active) err("dynasty.keepers", "Keepers must be fewer than the roster.", { label: `Keep ${Math.floor(s.roster.active / 4)}`, set: [["dynasty.keepers", Math.floor(s.roster.active / 4)]] });
-  if (s.dynasty.agingCards && s.pool.mode !== "season") info("dynasty.agingCards", "Players age only in Any-season leagues; Peak and Career cards stay the same.");
+  if (s.dynasty.on && s.dynasty.carry === "keepers" && s.dynasty.keepers >= s.roster.active) err("dynasty.keepers", "Keepers must be fewer than the roster.", { label: `Keep ${Math.floor(s.roster.active / 4)}`, set: [["dynasty.keepers", Math.floor(s.roster.active / 4)]] });
+  if (s.dynasty.on && s.pool.duplicates !== "perLeague") err("pool.duplicates", "A dynasty follows each player from season to season, so a player can be on only one club.", { label: "One club per player", set: [["pool.duplicates", "perLeague"]] });
+  if (s.dynasty.on && s.dynasty.rookieRounds > 0 && s.roster.reserve < 1) err("roster.reserve", "Drafted rookies wait in the reserve: give each club at least one reserve spot.", { label: `${Math.max(3, s.dynasty.rookieRounds * 2)} reserve spots`, set: [["roster.reserve", Math.max(3, s.dynasty.rookieRounds * 2)]] });
+  if (s.dynasty.on && s.real.mode !== "off") err("dynasty.on", "Dynasties in a real league come next: for now a dynasty is a league of your own clubs.", { label: "One season", set: [["dynasty.on", false]] });
+  if (s.dynasty.on && s.dynasty.agingCards && s.pool.mode !== "season") info("dynasty.agingCards", "Players develop only in Any-season leagues; Peak cards stay the same.");
   return out;
 }
 
@@ -284,6 +287,6 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   if (s.rules.chaos !== 1) out.push(s.rules.chaos < 1 ? "Less luck than real baseball: the better club wins more often." : "More luck than real baseball: upsets come more often.");
   if (s.basics.multiClub) out.push(`One person may run several clubs.${s.moves.trades ? (s.moves.selfTrades ? " They may trade between their own clubs." : " Their clubs can't trade with each other.") : ""}`);
   if (s.season.usageCap > 0 && s.season.games > 0) out.push(`Playing-time cap: a card can play ${Math.round(s.season.usageCap * 100)}% of its real season, scaled to ${s.season.games} games. Past it he plays tired. A 120-inning reliever can't start every fifth day.`);
-  if (s.dynasty.on) out.push(`Dynasty: keep ${s.dynasty.keepers} each spring; kept salaries rise ${Math.round(s.dynasty.keeperRaise * 100)}% a season.`);
+  if (s.dynasty.on) out.push(`Dynasty: ${s.dynasty.carry === "all" ? "every club keeps its whole roster" : `each club keeps its best ${s.dynasty.keepers}`} into next season${s.dynasty.agingCards ? ", every player a year older (growing or fading, priced again for what he is now)" : ""}.${s.dynasty.rookieRounds > 0 ? ` A ${s.dynasty.rookieRounds}-round rookie draft each offseason, worst record first, into a ${s.roster.reserve}-man reserve.` : ""}`);
   return out;
 }

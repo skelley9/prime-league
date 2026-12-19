@@ -126,7 +126,7 @@ every setting stays editable on the review step.
 | Sim vs CPU | `solo` | Standard with every rival a CPU club; manual pace. |
 | Real Season | `realseason` | `real.mode` "join": one real league-season's clubs with their real rosters; your drafted club (under the cap) takes one club's place, by default last place. |
 | Manager | `manager` | `real.mode` "manage": you run one real club with the players it really had (default: the champion), against the others' real rosters; the season page shows your record against the real one. |
-| Dynasty | `dynasty` | Beta; real-league, custom and fully created dynasties are next. |
+| Dynasty | `dynasty` | Beta. A custom league that goes on year after year (D-163, `docs/DYNASTY.md`); real-league and fully created dynasties are next. |
 
 A real league is sized to the season (`game/real.ts` `applyReal`): its clubs,
 the median club's games (rounded even), that year's environment, the DH as it
@@ -166,7 +166,7 @@ each real club's real record and this season's pace against it.
 | **Standard** | Nothing: any season, 12 clubs, 25-man rosters, an untimed open draft that locks at the season start, rivals may share a player, 162 games, 4-club playoff |
 | **Peak League** | One card per career, at its most valuable season; careers of 100+ games (11,261); each player to one club; snake draft with no clock; 26-man rosters; 6-club playoff with 2 byes |
 | **Quick Play** | 8 clubs, 40 games at 4 a day, an open draft that locks after 24 hours, short playoff |
-| **Dynasty** | Keep 5 players each spring; kept players age into their next real season; kept salaries rise 10%; each player to one club; untimed snake draft in reverse order of the standings |
+| **Dynasty** | Rosters carry over (or keep N); every player grows a year older each offseason and is priced again; veterans retire on history's odds; a 3-round rookie draft of generated prospects, worst record first, into an 8-man reserve; each player to one club; soft cap (D-138); the same untimed open draft for the rest (D-163) |
 | **Dead Ball Era** | Seasons 1901-1919, 1908's environment, no DH, $180M cap |
 | **Golden Age** | Seasons 1920-1960 with the Negro Leagues, 1930's environment, no DH |
 | **Hall of Fame Difficulty** | $160M cap, injuries on, playing time capped at each card's real season, Hall of Fame CPU clubs |

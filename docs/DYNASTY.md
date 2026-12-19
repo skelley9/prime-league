@@ -172,11 +172,60 @@ Two constants are tuned on this bench:
   run high.
 - `RANDOM_TIER`: the quality of random ceilings.
 
+## The league: a custom dynasty (D-163)
+
+The Dynasty mode in the new-league menu is a Sim League that goes on year
+after year (`apps/web/src/game/dynasty.ts`, `apps/web/src/ui/Dynasty.tsx`).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `dynasty.carry` | all | Every club keeps its whole roster, or only its best `keepers`. |
+| `dynasty.agingCards` | on | Players develop: a year older every offseason, by the model above. |
+| `dynasty.rookieRounds` | 3 | Rounds of the rookie draft; 0 is none. Needs `roster.reserve` of 1+. |
+| `dynasty.prospects` | blend | Prospects built on real careers, random, a mix of the two, or a blend of all three. |
+| `dynasty.devRandom` | 1 | How far a player's year can stray from his arc; also how far the league jitters each real player's traits. |
+
+Each player is on one club at most (`pool.duplicates` perLeague), since the
+league follows each person.
+
+**The offseason** (`openDynastySeason`), when the commissioner starts the next
+season:
+
+1. The season goes into the record book, as in any league.
+2. Keepers, if the league uses them: the best by sim value.
+3. Retirement: from age 30, history's odds that a player his age and quality
+   comes back. Before 30, not coming back in the record books is mostly a trip
+   to the minors, so the club keeps him.
+4. Every rostered and reserve player becomes a card of his own one year older,
+   `person~season`. A Peak card carries over unchanged.
+5. A rookie class of (rounds + 1) x clubs prospects. Each gets a scouting
+   report of his potential: the sim value of his ceiling in this league's
+   environment, plus noise of about half a win.
+6. The pool is priced again (grown players are worth what they are now), the
+   CPU clubs make their picks, call up reserves who beat their worst eligible
+   starter by half a win, and fill their open spots.
+
+**The rookie draft** is in the draft room: worst record first, one pick a club
+a round, into the drafting club's reserve, outside the cap. A person picks,
+lets the scout pick, or passes; the season can't start until the draft ends.
+Undrafted prospects stay in the pool as free agents.
+
+**The reserve**: call a player up into any slot he can play (the man he
+replaces goes down if there's room, or is let go), or release him.
+
+**On screen**, a dynasty player has no real year: his label is "Name (30)",
+his card says "season 3, age 30" and shows his grades at every scouting level,
+and a grown real player's stat line is labeled as the real season he grew
+from.
+
 ## Open items
 
 - The hitter spread, above.
 - The mix kind's median.
 - Prospects' playing-time budgets are flat: 620 PA for a hitter, 190 IP for a
   starter, 70 for a reliever.
-- Prospects have no real stat line, so the app must show their grades at
-  every scouting level.
+- Prospects have no real stat line, so the app shows their grades at every
+  scouting level (D-163).
+- Real-league dynasties, a created club in a real league over many seasons,
+  and a fully generated league.
+- A news and media feed for the offseason and the season.

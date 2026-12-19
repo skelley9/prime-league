@@ -53,7 +53,7 @@ export function playerLines(a: Analytics, pool: Pool): PlayerSeasonLine[] {
     const line = pitcher
       ? `${x.pit!.t.W}-${x.pit!.t.L}${x.pit!.t.SV ? `, ${x.pit!.t.SV} SV` : ""}, ${x.pit!.era.toFixed(2)} ERA`
       : `${r3(x.bat!.avg)}/${r3(x.bat!.obp)}/${r3(x.bat!.slg)}, ${x.bat!.t.HR} HR`;
-    out.push({ person: card.person, card: card.id, name: card.name, club, war: Math.round(x.war * 10) / 10, ...(award === "mvp" ? { mvp: true } : award === "cy" ? { cy: true } : {}), line: `${card.year} card: ${line}` });
+    out.push({ person: card.person, card: card.id, name: card.name, club, war: Math.round(x.war * 10) / 10, ...(award === "mvp" ? { mvp: true } : award === "cy" ? { cy: true } : {}), line: `${card.dyn ? `Season ${card.dyn.season}` : card.year} card: ${line}` });
   }
   return out.sort((p, q) => q.war - p.war);
 }

@@ -137,7 +137,7 @@ export function wear(streak: number, pos: Pos): number {
 export const toPlayer = (c: Card, startOuts?: number, tired: boolean | number = false): PlayerCard => {
   const k = typeof tired === "number" ? tired : tired ? 1 : 0;
   return {
-    id: c.id, name: `${c.name} ${c.year}`, bats: c.bats, throws: c.throws,
+    id: c.id, name: c.dyn ? c.name : `${c.name} ${c.year}`, bats: c.bats, throws: c.throws,
     bat: c.bat ? { rates: k > 0 ? tire(c.bat.rates, true, k) : c.bat.rates, base: c.bat.base, speed: c.bat.speed, sbAtt: c.bat.sbAtt, sbSucc: c.bat.sbSucc, gidp: null } : null,
     pit: c.pit ? { rates: k > 0 ? tire(c.pit.rates, false, k) : c.pit.rates, base: c.pit.base, startOuts: startOuts ?? c.pit.startOuts ?? null, reliefOuts: c.pit.reliefOuts ?? null, bfPerOut: c.pit.bfPerOut } : null,
   };

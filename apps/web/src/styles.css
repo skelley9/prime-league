@@ -834,3 +834,12 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .vm-bar.out i{background:var(--seam)}
 .vm-bar.in i{background:light-dark(#1E3B2F,#6fae7b)}
 table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
+/* Dynasty (D-163): rookie draft board and reserve rows; now and potential as scoreboard numerals. */
+.dyn-list{list-style:none;padding:0;margin:8px 0 0;border-top:2px solid var(--ink)}
+.dyn-row{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.dyn-row>.row{grid-column:1/-1;justify-content:flex-end;flex-wrap:nowrap}
+@media (min-width:720px){.dyn-row{grid-template-columns:1fr auto auto}.dyn-row>.row{grid-column:auto}}
+.dyn-grades{display:flex;gap:4px}
+.dyn-grades span{display:grid;justify-items:center;min-width:44px;padding:2px 4px;background:var(--board);color:var(--amber);border:2px solid var(--ink);font:28px/1 var(--vt)}
+.dyn-grades small{font:10px var(--pixel);color:var(--chalk);text-transform:uppercase}
+.dyn-grades .pot{box-shadow:2px 2px 0 var(--shadow)}

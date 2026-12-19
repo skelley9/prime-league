@@ -4,7 +4,7 @@
  * Grades and the sim's own value appear only when the league's scouting
  * report allows them (D-100). Every number has a scale beside it (DESIGN.md rule 1).
  */
-import { ATTRS, attrWord, defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
+import { ATTRS, attrWord, defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, overallOf, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
 import { scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
 import type { WebCard } from "../data/compact.js";
 import { COL, fmt, visible } from "../game/columns.js";
@@ -96,7 +96,9 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
 }) {
   const c = card as WebCard;
   const see = scouting ?? settings?.draft.scouting ?? "stats";
-  const adjusted = scoutSees(see, "stats"), grades = scoutSees(see, "grades"), full = scoutSees(see, "full");
+  // A dynasty player (D-163) has no real line for the player he is now: grades at every scouting level.
+  const dyn = c.dyn;
+  const adjusted = scoutSees(see, "stats"), grades = scoutSees(see, "grades") || !!dyn, full = scoutSees(see, "full");
   const hp = hitterProfile(c), pp = pitcherProfile(c);
   const usage = settings ? usageOf(settings) : undefined;
   const club = teams?.teams.find((t) => t.year === c.year && t.id === (c.team ?? c.stints[0]?.[0]));
@@ -115,7 +117,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
     <div className="pcard">
       <div className="head">
         {grades ? (
-          <div className="ovr" title="Overall, 20-80 (50 is an average regular)">{c.ovr ?? "–"}<small>OVR</small></div>
+          <div className="ovr" title="Overall, 20-80 (50 is an average regular)">{c.ovr ?? (dyn ? overallOf(c.war) : "–")}<small>OVR</small></div>
         ) : (
           adjusted ? <div className="ovr" title={pitcher && !c.twoWay ? "ERA+ that season: 100 is league average, higher is better" : "OPS+ that season: 100 is league average"}>{plus ?? "–"}<small>{pitcher && !c.twoWay ? "ERA+" : "OPS+"}</small></div>
           : <div className="ovr" title={pitcher && !c.twoWay ? "Earned run average that season" : "On-base plus slugging that season"}>{pitcher && !c.twoWay ? (c.pline?.era?.toFixed(2) ?? "–") : c.line?.obp !== undefined && c.line?.slg !== undefined ? (c.line.obp + c.line.slg).toFixed(3).replace(/^0/, "") : "–"}<small>{pitcher && !c.twoWay ? "ERA" : "OPS"}</small></div>
@@ -123,7 +125,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         <div>
           <h2 style={{ fontSize: 30 }}>{c.name}</h2>
           <div className="muted">
-            {c.year} · {club ? club.name : c.stints.map((s) => s[0]).join("/")} · {LEAGUE_NAME[c.lg] ?? (fam === "negro" ? `Negro Leagues (${c.lg})` : c.lg)}
+            {dyn ? <>Season {dyn.season} · {dyn.gen ? "a drafted prospect" : `grown from his ${c.year} card`}</> : <>{c.year} · {club ? club.name : c.stints.map((s) => s[0]).join("/")} · {LEAGUE_NAME[c.lg] ?? (fam === "negro" ? `Negro Leagues (${c.lg})` : c.lg)}</>}
             {c.age !== undefined && <> · age {c.age}</>}
           </div>
           <div className="row small" style={{ marginTop: 4 }}>
@@ -138,12 +140,12 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
       <dl>
         <div><dt>Salary</dt><dd>{money(c.salary)}</dd></div>
         {full && <div><dt>Sim value</dt><dd title="Wins above replacement in this league's sim, per its playing-time rules">{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)} W</dd></div>}
-        {c.pa !== undefined && <div><dt>Real PA</dt><dd>{c.pa}</dd></div>}
-        {c.ip !== undefined && <div><dt>Real IP</dt><dd>{c.ip.toFixed(1)}</dd></div>}
+        {c.pa !== undefined && !dyn?.gen && <div><dt>{dyn ? `PA in ${c.year}` : "Real PA"}</dt><dd>{c.pa}</dd></div>}
+        {c.ip !== undefined && !dyn?.gen && <div><dt>{dyn ? `IP in ${c.year}` : "Real IP"}</dt><dd>{c.ip.toFixed(1)}</dd></div>}
         {avail !== null && <div><dt>Can play</dt><dd title="Share of a full job this card's playing-time budget covers">{Math.round(avail * 100)}%</dd></div>}
         {c.bio?.born && <div><dt>Born</dt><dd>{c.bio.born}</dd></div>}
         {(c.bio?.ht || c.bio?.wt) && <div><dt>Size</dt><dd>{ft(c.bio.ht)}{c.bio.ht && c.bio.wt ? ", " : ""}{c.bio.wt ? `${c.bio.wt} lb` : ""}</dd></div>}
-        {c.bio?.debut && <div><dt>Debut</dt><dd>{c.bio.debut}{c.year > c.bio.debut ? ` (year ${c.year - c.bio.debut + 1})` : " (rookie)"}</dd></div>}
+        {c.bio?.debut && !dyn && <div><dt>Debut</dt><dd>{c.bio.debut}{c.year > c.bio.debut ? ` (year ${c.year - c.bio.debut + 1})` : " (rookie)"}</dd></div>}
       </dl>
       {actions && <div className="row">{actions}</div>}
       {(ratings ?? settings?.draft.ratings) && <Ratings card={c} />}
@@ -151,7 +153,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         <section>
           <h3>Hitting</h3>
           {grades && c.bat && <Bars items={HIT} ratings={c.bat.ratings} />}
-          {c.line && c.pa ? <><span className="label" style={{ marginTop: 8 }}>{c.year} season</span><StatRow card={c} keys={BAT_LINE} see={see} /></> : null}
+          {c.line && c.pa ? <><span className="label" style={{ marginTop: 8 }}>{dyn ? `His real ${c.year} season, the card he grew from` : `${c.year} season`}</span><StatRow card={c} keys={BAT_LINE} see={see} /></> : null}
           {full && hp && <p className="small"><span className="label">Plays in a modern league like, per 600 PA</span><span className="mono">{hp.obp.toFixed(3).replace(/^0/, "")} OBP · {hp.slg.toFixed(3).replace(/^0/, "")} SLG · {hp.hr600.toFixed(0)} HR · {hp.bb600.toFixed(0)} BB · {hp.k600.toFixed(0)} K</span></p>}
         </section>
       )}
@@ -159,7 +161,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         <section>
           <h3>Pitching</h3>
           {grades && <Bars items={PIT} ratings={c.pit.ratings} />}
-          {c.pline && c.ip ? <><span className="label" style={{ marginTop: 8 }}>{c.year} season</span><StatRow card={c} keys={PIT_LINE} see={see} /></> : null}
+          {c.pline && c.ip ? <><span className="label" style={{ marginTop: 8 }}>{dyn ? `His real ${c.year} season, the card he grew from` : `${c.year} season`}</span><StatRow card={c} keys={PIT_LINE} see={see} /></> : null}
           {full && pp && <p className="small"><span className="label">Plays in a modern league like, per 9</span><span className="mono">{pp.k9.toFixed(1)} K · {pp.bb9.toFixed(1)} BB · {pp.hr9.toFixed(2)} HR</span></p>}
         </section>
       )}

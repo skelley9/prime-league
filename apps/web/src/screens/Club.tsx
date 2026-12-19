@@ -11,7 +11,7 @@ import { runs } from "../online/merge.js";
 import { applyDepth, swapSlots } from "../game/league.js";
 import { parkName } from "../game/parks.js";
 import { placeLabel } from "../data/places.js";
-import { fits, payroll, clubCards, slotsFor, usageOf } from "../game/rules.js";
+import { fits, payroll, clubCards, slotsFor, usageOf, yearTag } from "../game/rules.js";
 import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
 import { Hand, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
 import { mergeSides, SplitsTable } from "../ui/Splits.js";
@@ -105,7 +105,7 @@ export function Club() {
                     return (
                       <tr key={sl.id} className={move === sl.id ? "me" : ""}>
                         <td className="l">{sl.label}</td>
-                        <td className="name">{c ? <><button className="rowname" onClick={() => setCard({ card: c, who: sid })}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={showPit ? "pit" : "bat"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)}</span></button>{reg && (reg.injured?.[sid]?.until ?? -1) > (reg.schedule[reg.next]?.day ?? Infinity) ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }} title={reg.injured![sid]!.what}>IL</span> : null}</> : <span className="muted">Open</span>}</td>
+                        <td className="name">{c ? <><button className="rowname" onClick={() => setCard({ card: c, who: sid })}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={showPit ? "pit" : "bat"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>{yearTag(c)}</span></button>{reg && (reg.injured?.[sid]?.until ?? -1) > (reg.schedule[reg.next]?.day ?? Infinity) ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }} title={reg.injured![sid]!.what}>IL</span> : null}</> : <span className="muted">Open</span>}</td>
                         <td className="l">{c && budget > 0 ? <><Meter value={used} max={budget} mark={pace * budget} label={`${used} of ${Math.round(budget)} ${showPit ? "outs" : "PA"}`} /><span className="help" style={{ margin: 0 }}>{showPit ? `${fmtIp(used)} of ${fmtIp(Math.round(budget))} IP` : `${used} of ${Math.round(budget)} PA`}</span></> : <span className="muted">{usage ? "–" : "No cap"}</span>}</td>
                         {showPit ? <><td>{p?.G ?? 0}</td><td>{p?.GS ?? 0}</td><td>{p ? `${p.W}-${p.L}` : "0-0"}</td><td>{p?.SV ?? 0}</td><td>{fmtIp(p?.outs ?? 0)}</td><td>{p?.outs ? era(p).toFixed(2) : "–"}</td><td>{p?.outs ? whip(p).toFixed(2) : "–"}</td><td>{p?.SO ?? 0}</td></>
                           : <><td>{b?.G ?? 0}</td><td>{b?.PA ?? 0}</td><td>{b?.AB ? rate3(avg(b)) : "–"}</td><td>{b?.PA ? rate3(obp(b)) : "–"}</td><td>{b?.AB ? rate3(slg(b)) : "–"}</td><td>{b?.HR ?? 0}</td><td>{b?.RBI ?? 0}</td><td>{b?.SB ?? 0}</td></>}

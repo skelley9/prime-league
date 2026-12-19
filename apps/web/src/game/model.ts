@@ -9,8 +9,25 @@ import type { OrderStyle } from "@prime/draft";
 import type { ManagerPlan, SeasonState } from "@prime/season";
 import type { BullpenRole, ManagerSettings } from "@prime/engine";
 import type { SeasonRecord } from "./history.js";
+import type { Card, DevTraits } from "@prime/draft";
 
-export const SAVE_VERSION = 5;
+/** A dynasty's own players (D-163). Cards are full cards (the pool can't make them); real cards stay in the data. */
+export interface DynastyState {
+  /** This season's grown, aged and generated cards: every one on a roster or a reserve, and the rookie class still unsigned. */
+  cards: Card[];
+  /** Development traits by person id. */
+  traits: Record<string, DevTraits>;
+  /** Scouts' potential, 20-80, by card id (prospects): the league's one report, a little off the truth. */
+  potential?: Record<string, number>;
+  /** The rookie draft of this offseason. `order` is club ids, one per pick; `picks` fills as clubs choose (card id, or null for a pass). */
+  draft?: { season: number; class: string[]; order: string[]; picks: (string | null)[] };
+  /** The real player a generated prospect is built on ("Name 1985"), by person id: scouting reports only. */
+  comps?: Record<string, string>;
+  /** Who retired this offseason (names), for the news and the record. */
+  retired?: string[];
+}
+
+export const SAVE_VERSION = 6;
 
 export type ParkChoice =
   | { kind: "neutral" }
@@ -143,6 +160,8 @@ export interface ClubSave {
    * Anything unset is the manager's call (recommended).
    */
   plan?: ManagerPlan & { roles?: Record<string, BullpenRole> };
+  /** Dynasty (D-163): the reserve, card ids of players held outside the active roster and the cap (drafted rookies wait here). */
+  farm?: string[];
   /** Its manager says the roster is done (D-148). Any roster change clears it. */
   ready?: boolean;
   /** Online (D-106): the account that runs this club. */
@@ -257,6 +276,8 @@ export interface LeagueSave {
   /** In-season moves, oldest first, and the ids this copy has carried out (D-114). */
   tx?: Tx[];
   done?: string[];
+  /** Dynasty (D-163): every player who has grown, aged or been made up in this league, his traits, and this offseason's rookie draft. */
+  dyn?: DynastyState;
   /** The Hall of Fame (D-115), in order of induction. */
   hall?: HallMember[];
 }

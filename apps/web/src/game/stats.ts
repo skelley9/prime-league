@@ -7,6 +7,7 @@ import type { Pool } from "@prime/draft";
 import { analyze, batLine, pitLine, playerWar, races, silverSluggers } from "./analytics.js";
 import { cardIdOf, table, type BatTotals, type PitTotals } from "@prime/season";
 import type { LeagueSave } from "./model.js";
+import { cardLabel } from "./rules.js";
 
 export const avg = (b: BatTotals) => (b.AB ? b.H / b.AB : 0);
 export const obp = (b: BatTotals) => { const d = b.AB + b.BB + b.HBP + b.SF; return d ? (b.H + b.BB + b.HBP) / d : 0; };
@@ -35,7 +36,7 @@ export function awards(save: LeagueSave, pool: Pool): Award[] {
   if (!st || !st.games.length) return [];
   const a = analyze(save, st, pool);
   const club = (id: string) => save.clubs.find((c) => c.id === id)!;
-  const name = (id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? `${c.name} '${String(c.year).slice(2)}` : id; };
+  const name = (id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? `${cardLabel(c)}` : id; };
   const out: Award[] = [];
   for (const r of races(a, 2)) {
     const [w, second] = r.rows;
@@ -137,6 +138,6 @@ export function playoffMvp(save: LeagueSave, pool: Pool): { id: string; who: str
     if (!best) return null;
     const c = pool.byId.get(cardIdOf(best.id));
     const line = best.x.pit && (!best.x.bat || best.x.pit.war > best.x.bat.war) ? pitLine(best.x.pit) : best.x.bat ? batLine(best.x.bat) : "";
-    return { id: best.id, who: c ? `${c.name} '${String(c.year).slice(2)}` : best.id, line };
+    return { id: best.id, who: c ? `${cardLabel(c)}` : best.id, line };
   } catch { return null; }
 }

@@ -3,7 +3,7 @@ import type { Card } from "@prime/draft";
 import { consequences, FIELDS, fromPreset, setPath, validate, type LeagueSettings } from "@prime/league";
 import { books, deadFor, econ, nextBonus, signingProblem } from "../src/game/money.js";
 import { migrate } from "../src/game/store.js";
-import type { LeagueSave } from "../src/game/model.js";
+import { SAVE_VERSION, type LeagueSave } from "../src/game/model.js";
 
 const card = (salary: number) => ({ id: `x${salary}`, salary }) as unknown as Card;
 const roster = (...s: number[]) => s.map(card);
@@ -82,7 +82,7 @@ describe("the cap as a game (D-138)", () => {
   it("an old save keeps the money rules it was played under", () => {
     const old = { v: 4, clubs: [], news: [], settings: { ...fromPreset("standard", "Old"), economy: { cap: 200, capType: "soft", luxuryTax: 2, floor: 0, minSalary: 0.5, scale: "sim", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true } } };
     const m = migrate(old);
-    expect(m.v).toBe(5);
+    expect(m.v).toBe(SAVE_VERSION);
     expect(m.settings.economy).toMatchObject({ luxuryTax: 0, apron: 0, deadMoney: "none", rollover: 0 });
     expect(books(m.settings, {}, roster(250)).ceiling).toBe(Infinity);
   });

@@ -9,6 +9,7 @@ import { fromPreset } from "@prime/league";
 import { loadGame, loadPeak, type GameData } from "./data/load.js";
 import type { LeagueSave } from "./game/model.js";
 import { environment, leaguePool } from "./game/rules.js";
+import { dynCards } from "./game/dynasty.js";
 import { makeStore, persistent, type LeagueSummary, type SaveStore } from "./game/store.js";
 import type { StoredGame } from "./game/league.js";
 import { Loading } from "./ui/kit.js";
@@ -164,11 +165,14 @@ export function App() {
 
   /** Price the league's pool (about a second) when the league or its settings change. */
   const preparePool = useCallback(async (s: LeagueSave, d: GameData) => {
-    const key = `${s.id}|${JSON.stringify(s.settings.pool)}|${JSON.stringify(s.settings.economy)}|${s.settings.season.usageCap}|${s.settings.season.games}|${s.settings.rules.environment}|${s.settings.rules.environmentYear}|${s.settings.rules.dh}|${s.settings.basics.teams}`;
+    // A dynasty's own players (D-163) change every offseason: they are part of the key.
+    const dyn = dynCards(s);
+    const key = `${s.id}|${JSON.stringify(s.settings.pool)}|${JSON.stringify(s.settings.economy)}|${s.settings.season.usageCap}|${s.settings.season.games}|${s.settings.rules.environment}|${s.settings.rules.environmentYear}|${s.settings.rules.dh}|${s.settings.basics.teams}|${s.seasonNo}|${dyn.length}|${dyn[0]?.id ?? ""}`;
     if (poolFor.current === key && poolRef.current) { setPool(poolRef.current); return poolRef.current; }
     setBusy("Pricing every card for this league's sim");
     await new Promise((r) => setTimeout(r, 30));
-    const cards = s.settings.pool.mode === "prime" ? await loadPeak(d, (p) => setProgress(p)) : d.season;
+    const base = s.settings.pool.mode === "prime" ? await loadPeak(d, (p) => setProgress(p)) : d.season;
+    const cards = dyn.length ? [...base, ...dyn] : base;
     setProgress(null);
     const p = leaguePool(cards, s.settings, environment(s.settings, d.envs), d.teams, d.spread);
     poolFor.current = key;

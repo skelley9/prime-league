@@ -13,14 +13,14 @@ import {
   addDrop, answer, claim, cpuView, deadlineDay, freeAgents, gameDay, movesThisWeek, object, onWaivers, propose, release, review, sameManager, sign,
   signingWindow, suggestDeal, tradeProblem, tradeWindow, usesWaivers, withdraw, type TradeOffer,
 } from "../game/moves.js";
-import { clubCards, fits, legality, payroll, slotsFor } from "../game/rules.js";
+import { clubCards, fits, legality, payroll, slotsFor, cardLabel, yearLong } from "../game/rules.js";
 import { books, deadFor, econ, signingProblem } from "../game/money.js";
 import { Hand, Pennant, Sheet, money } from "../ui/kit.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { analyze, playerWar } from "../game/analytics.js";
 
 type Trade = Extract<Tx, { kind: "trade" }>;
-const short = (c: Card) => `${c.name} '${String(c.year).slice(2)}`;
+const short = (c: Card) => `${cardLabel(c)}`;
 const posOf = (c: Card) => (isPitcher(c) && c.pos === "P" ? "P" : c.pos);
 
 export function Moves() {
@@ -100,7 +100,7 @@ export function Moves() {
         <div className="groupname">Transactions</div>
         <Log save={save} />
       </section>
-      {card && <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={s} teams={g.data!.teams} pool={pool} /></Sheet>}
+      {card && <Sheet title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={s} teams={g.data!.teams} pool={pool} /></Sheet>}
       <p className="help" style={{ marginTop: 16 }}>Deadline: game day {deadlineDay(save) + 1}. Today is game day {day + 1}. A traded player's playing time and rest go with him; his stats stay with the club he earned them for.</p>
     </div>
   );

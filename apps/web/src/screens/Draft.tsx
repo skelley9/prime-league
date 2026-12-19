@@ -12,11 +12,13 @@ import { canStart, cpuBuild, fillClub, fillSplit, setSlot, startSeason, updateCl
 import type { ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
-import { clubCards, fits, legality, payroll, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere } from "../game/rules.js";
+import { clubCards, fits, legality, payroll, personOf, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, yearLong, yearTag } from "../game/rules.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayingTime } from "../ui/PlayingTime.js";
 import { ClubSeats, seats } from "../ui/ClubSeats.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
+import { Reserve, RookieDraft } from "../ui/Dynasty.js";
+import { draftView, isDynasty } from "../game/dynasty.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Slider, Stepper, money } from "../ui/kit.js";
 import { SCOUTING } from "@prime/league";
 
@@ -82,6 +84,16 @@ export function Draft() {
   const checks = legality(save, idx, pool);
   const selSlot = slots.find((x) => x.id === sel) ?? null;
   const taken = useMemo(() => takenElsewhere(save, idx), [save, idx]);
+  // A dynasty (D-163): prospects still in the rookie draft can't be signed, and a club's own reserves are called up from the reserve.
+  const dynasty = isDynasty(s);
+  const hidden = useMemo(() => {
+    if (!dynasty) return taken;
+    const out = new Set(taken);
+    const v = draftView(save);
+    if (v && v.at !== null) for (const id of v.available) out.add(personOf(id));
+    for (const id of club.farm ?? []) out.add(personOf(id));
+    return out;
+  }, [dynasty, taken, save, club.farm]);
   const ownPeople = new Set(cards.map((c) => c.person));
 
   // Manager mode (D-161): a real club picks only from its own players that season.
@@ -115,7 +127,7 @@ export function Draft() {
     }
     next = setSlot(next, idx, slotId, c.id);
     commit(next);
-    g.toast(`${c.name} '${String(c.year).slice(2)} signed at ${slots.find((x) => x.id === slotId)?.label}.`);
+    g.toast(`${cardLabel(c)} signed at ${slots.find((x) => x.id === slotId)?.label}.`);
     setCard(null);
     const nextOpen = slots.find((x) => x.id !== slotId && !next.clubs[idx]!.slots[x.id]);
     setSel(nextOpen?.id ?? null);
@@ -223,6 +235,7 @@ export function Draft() {
           </li>
         </ol>
       )}
+      {build && dynasty && save.dyn?.draft && myIdx >= 0 && <RookieDraft save={save} pool={pool} mine={myIdx} />}
       {build && (
         <details className="explain" open={!!save.online && !allDone}>
           <summary>League clubs: {people} run by people, {seats(save, g.account?.id).filter((x) => x.stage === "done").length} done</summary>
@@ -258,7 +271,7 @@ export function Draft() {
       </details>
       <div className="room">
         <section aria-label="Player search">
-          <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} ratings={!!s.draft.ratings} onOpen={setCard} exclude={taken} only={only} room={room}
+          <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} ratings={!!s.draft.ratings} onOpen={setCard} exclude={hidden} only={only} room={room}
             rowClass={(c) => (slotFor(c) ? "me" : whyNot(c) ? "off" : "")}
             heading={<div className="tabs" role="tablist"><button role="tab" aria-selected="true">{selSlot ? `Players for ${selSlot.label}` : "All players"}</button></div>} />
         </section>
@@ -312,7 +325,7 @@ export function Draft() {
                       <div key={sl.id} className={`slot ${c ? "" : "empty"} ${sel === sl.id ? "sel" : ""}`}>
                         <span className="pos">{sl.label}</span>
                         <button className="who" onClick={() => (c ? setCard(c) : mine && setSel(sel === sl.id ? null : sl.id))} aria-label={c ? `${c.name}, ${sl.label}: open card` : `Open spot ${sl.label}${mine ? ": find a player" : ""}`}>
-                          {c ? <><b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>'{String(c.year).slice(2)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
+                          {c ? <><b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>{yearTag(c)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span></> : <><b>{mine ? "Open: tap to find a player" : "Open"}</b><span>{mine ? "Shows who can play here" : ""}</span></>}
                         </button>
                         <span className="end">
                           {c && <span className="price">{money(c.salary)}</span>}
@@ -326,6 +339,7 @@ export function Draft() {
               </div>
             );
           })}
+          {dynasty && <Reserve save={save} pool={pool} idx={idx} canEdit={mine} />}
           <div className="card flat" style={{ marginTop: 16 }}>
             <b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Checklist</b>
             <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }}>
@@ -353,7 +367,7 @@ export function Draft() {
       </div>
 
       {card && (
-        <Sheet title={`${card.name} · ${card.year}`} onClose={() => setCard(null)}>
+        <Sheet title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}>
           <PlayerCard card={card} settings={s} teams={data.teams} pool={pool} onPick={setCard} actions={mine ? <CardActions card={card} /> : undefined} />
         </Sheet>
       )}

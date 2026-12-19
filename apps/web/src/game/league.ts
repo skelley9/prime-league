@@ -11,7 +11,7 @@ import type { RealPark } from "@prime/parks";
 import { calibrate, cardIdOf, clubCards as scope, cpuDepth, createSeason, injuryWords, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState } from "@prime/season";
 import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
 import { enginePark } from "./parks.js";
-import { defaultShape, environment, legality, rosterRules, rosterShape, shapeRange, slotsFor, takenElsewhere } from "./rules.js";
+import { defaultShape, environment, legality, personOf, rosterRules, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel } from "./rules.js";
 import type { GameData } from "../data/load.js";
 import { fillOpenSpots, settle } from "./moves.js";
 import { applyReal, findLeague, leagueName, mainClubs, realFilter, realMode, realTarget } from "./real.js";
@@ -148,12 +148,12 @@ function realShape(s: LeagueSettings, club: ClubSave, pool: Pool, exclude: Set<s
   return { pitchers: best, rotation: Math.min(d.rotation, best - 1, range.rotation[1]) };
 }
 
-const personOf = (cardId: string) => cardId.slice(0, cardId.lastIndexOf("-"));
-
-/** Every person on another club's roster. */
+/** Every person on another club's roster or reserve. */
 function personsElsewhere(save: LeagueSave, idx: number): Set<string> {
   const out = new Set<string>();
-  save.clubs.forEach((c, i) => { if (i !== idx) for (const id of Object.values(c.slots)) out.add(personOf(id)); });
+  save.clubs.forEach((c, i) => { if (i !== idx) for (const id of [...Object.values(c.slots), ...(c.farm ?? [])]) out.add(personOf(id)); });
+  // A club's own reserves aren't drafted again onto its roster.
+  for (const id of save.clubs[idx]?.farm ?? []) out.add(personOf(id));
   return out;
 }
 
@@ -352,6 +352,9 @@ export function seasonSettings(s: LeagueSettings) {
 
 export function canStart(save: LeagueSave, pool: Pool): { ok: boolean; problems: { club: string; issues: string[] }[] } {
   const problems = save.clubs.map((c, i) => ({ club: c.name, issues: legality(save, i, pool).filter((x) => !x.ok && x.hard).map((x) => `${x.label}: ${x.detail}`) })).filter((p) => p.issues.length);
+  // A dynasty's rookie draft (D-163) finishes before Opening Day.
+  const dr = save.dyn?.draft;
+  if (dr && dr.picks.length < dr.order.length) problems.unshift({ club: "Rookie draft", issues: [`Pick ${dr.picks.length + 1} of ${dr.order.length} is on the clock: finish the rookie draft first.`] });
   return { ok: !problems.length, problems };
 }
 
@@ -405,7 +408,7 @@ function headlines(g: GameSummary, r: GameResult, save: LeagueSave, cardName: (i
 
 export const nameOf = (pool: Pool) => (id: string) => {
   const c = pool.byId.get(cardIdOf(id));
-  return c ? `${c.name} '${String(c.year).slice(2)}` : id;
+  return c ? `${cardLabel(c)}` : id;
 };
 
 export interface SimResult { save: LeagueSave; games: StoredGame[] }

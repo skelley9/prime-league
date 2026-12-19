@@ -12,11 +12,12 @@ import { getPath, type Field, type LeagueSettings } from "@prime/league";
 export const NOT_YET: Record<string, Record<string, string>> = {
   "pool.mode": { career: "Career-average cards aren't built yet." },
 };
-const NOT_YET_FIELDS: Record<string, string> = {
-  "roster.reserve": "Reserve (AAA) slots aren't built yet.",
-  "dynasty.on": "Dynasty seasons come after the first full season ships.",
+/** Settings that do nothing in this league yet: shown, explained, and locked. */
+export const notYet = (path: string, s: LeagueSettings): string | undefined => {
+  if (path === "roster.reserve" && !s.dynasty.on) return "The reserve holds rookie draft picks in a dynasty. Turn Dynasty on to use it.";
+  if (path.startsWith("dynasty.") && path !== "dynasty.on" && !s.dynasty.on) return "Turn Dynasty on to use this.";
+  return undefined;
 };
-export const notYet = (path: string) => NOT_YET_FIELDS[path];
 
 function NumberInput({ f, value, onChange }: { f: Field; value: number; onChange: (v: number) => void }) {
   const [text, setText] = useState(String(value));
@@ -40,7 +41,7 @@ export function FieldControl({ f, s, base, onChange }: { f: Field; s: LeagueSett
   const v = getPath(s, f.path);
   const changed = base && JSON.stringify(getPath(base, f.path)) !== JSON.stringify(v);
   const id = `f-${f.path.replace(".", "-")}`;
-  const later = notYet(f.path);
+  const later = notYet(f.path, s);
   return (
     <div className={`fieldbox${changed ? " changed" : ""}`}>
       {f.kind !== "bool" && <label className="label" htmlFor={id}>{f.label}</label>}
@@ -71,7 +72,7 @@ export function FieldControl({ f, s, base, onChange }: { f: Field; s: LeagueSett
       {f.kind === "choice" && f.choices?.find((c) => c.value === v) && <div className="help" style={{ marginTop: 0 }}>{f.help}</div>}
       {f.path === "draft.scouting" && <ScoutLadder level={v as Scouting} />}
       {f.plays && <div className="plays"><span className="px">In games</span> {f.plays}</div>}
-      {later && <div className="help"><span className="tag">Not yet</span> {later}</div>}
+      {later && <div className="help"><span className="tag">Dynasty only</span> {later}</div>}
     </div>
   );
 }

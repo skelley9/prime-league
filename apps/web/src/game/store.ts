@@ -134,6 +134,20 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
       settings: { ...st, economy: { ...old, luxuryTax: 0, apron: 0, deadMoney: "none", rollover: 0 } },
     };
   },
+  // v5 -> v6 (D-163): dynasty settings for rosters that carry over, development and the rookie draft; keeper raises are gone (players are priced again each season). The real-league setting (D-161) is filled in as off where missing.
+  5: (s) => {
+    const st = s.settings as Record<string, Record<string, unknown>>;
+    const { keeperRaise: _k, ...old } = (st.dynasty ?? {}) as Record<string, unknown>;
+    const on = old.on === true;
+    return {
+      ...s, v: 6,
+      settings: {
+        ...st,
+        dynasty: { carry: "all", keepers: 5, agingCards: false, prospects: "blend", devRandom: 1, ...old, on, rookieRounds: on ? 3 : 0 },
+        real: st.real ?? { mode: "off", year: 1927, lg: "AL", team: "" },
+      },
+    };
+  },
 };
 
 export function migrate(raw: unknown): LeagueSave {
