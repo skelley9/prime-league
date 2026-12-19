@@ -12,6 +12,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PbpEvent } from "@prime/engine";
 import { fenceAt, fieldSvg, fieldViewBox, type ParkSpec } from "@prime/parks";
+import type { Kit, Look } from "../game/avatar.js";
+import { basePoint, type Move } from "../game/runners.js";
+import type { Pose } from "../game/sprite.js";
+import { FieldSprite } from "./Avatar.js";
+
+/** A little player in the live game (D-180). */
+export interface Member { look: Look; kit: Kit; helmet?: boolean }
+/** Who is on the field for this play: the nine, the batter, the one up next, and every runner's move. */
+export interface Cast { fielders: Partial<Record<string, Member>>; batter?: Member; next?: Member; moves: (Move & { m?: Member })[] }
 
 type P = [number, number];
 interface Plan {
@@ -122,7 +131,7 @@ const BASES: P[] = [[63.6, -63.6], [0, -127.3], [-63.6, -63.6]];
 
 export function LiveField(p: {
   spec: ParkSpec; night: boolean; play?: PbpEvent; playKey: string; bases: number; duration: number;
-  hand?: (id: string) => string | undefined; field: string; bat: string; still?: boolean;
+  hand?: (id: string) => string | undefined; field: string; bat: string; still?: boolean; cast?: Cast;
 }) {
   const F = useMemo(() => (d: number) => Math.max(60, Math.min(fenceAt(p.spec.fence, d, p.spec.shape), 1200)), [p.spec]);
   // Zoom to the field and the first rows of seats: the action is the point here.
@@ -186,13 +195,52 @@ export function LiveField(p: {
     </g>
   );
 
+  // The little players (D-180), drawn back to front.
+  const ease = (x: number) => 1 - (1 - x) * (1 - x);
+  const frame = Math.floor(t * 10) % 2 ? "run1" : "run2";
+  const sprites: { y: number; el: React.ReactNode }[] = [];
+  const cast = p.cast;
+  if (cast) {
+    for (const [k, q] of Object.entries(pos)) {
+      const m = cast.fielders[k];
+      if (!m) { sprites.push({ y: q[1], el: fig(k, q, p.field) }); continue; }
+      let pose: Pose = "stand";
+      if (k === "C") pose = "crouch";
+      else if (k === "P" && plan && t < 0.18 && plan.kind !== "none") pose = "pitch";
+      else if (k === chaser) pose = caughtNow ? "catch" : t < 0.98 ? frame : plan?.out ? "throw" : "stand";
+      sprites.push({ y: q[1], el: <FieldSprite key={k} look={m.look} kit={m.kit} pose={pose} x={q[0]} y={q[1] + 6} scale={2.3} /> });
+    }
+    const moving = !!plan && t < 1;
+    let batterOnPath = false;
+    for (const mv of cast.moves) {
+      if (!mv.m) continue;
+      if (mv.out && !moving) continue;
+      const startAt = mv.batter ? 0.12 : 0.05;
+      const f = !plan ? 1 : Math.max(0, Math.min(1, (t - startAt) / (1 - startAt)));
+      const posn = mv.from + (mv.to - mv.from) * ease(f);
+      if (mv.batter) { if (f <= 0) continue; batterOnPath = true; }
+      const [x, y] = basePoint(posn);
+      const run = moving && mv.to !== mv.from && f > 0 && f < 1;
+      sprites.push({ y, el: <FieldSprite key={`r${mv.id}`} look={mv.m.look} kit={mv.m.kit} helmet={mv.m.helmet} pose={run ? frame : "stand"} x={x + (posn % 4 === 0 ? 0 : posn < 2 ? 7 : -7)} y={y + 9} scale={2.3} /> });
+    }
+    // The batter: in the box until he runs; after the play, the next man up.
+    const atBat = plan && t < 1 ? cast.batter : cast.next;
+    if (atBat && !batterOnPath) {
+      const swung = plan && t < 1 && (plan.kind === "air" || plan.kind === "ground" ? t > 0.04 : plan.out && t > 0.45);
+      sprites.push({ y: 4, el: <FieldSprite key="batter" look={atBat.look} kit={atBat.kit} helmet={atBat.helmet} pose={swung ? "swing" : "bat"} x={atBat.look.lefty ? 21 : -21} y={8} scale={2.3} /> });
+    }
+    sprites.sort((a, b) => a.y - b.y);
+  }
+
   return (
     <div className="livefield">
       <div className="lf-park" style={{ aspectRatio: `${vb[2]} / ${vb[3]}` }} dangerouslySetInnerHTML={{ __html: svg }} />
       <svg className="lf-over" viewBox={vb.join(" ")} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        {Object.entries(pos).map(([k, q]) => fig(k, q, p.field))}
-        {BASES.map((b, i) => (p.bases & (1 << i) ? fig(`run${i}`, [b[0] + (i === 1 ? 0 : i === 0 ? 6 : -6), b[1] + 8], p.bat) : null))}
-        {(!plan || plan.kind === "pitch" || plan.kind === "none" || t < 0.15) && fig("bat", [-9, 3], p.bat)}
+        {cast ? sprites.map((x) => x.el) : <>
+          {Object.entries(pos).map(([k, q]) => fig(k, q, p.field))}
+          {BASES.map((b, i) => (p.bases & (1 << i) ? fig(`run${i}`, [b[0] + (i === 1 ? 0 : i === 0 ? 6 : -6), b[1] + 8], p.bat) : null))}
+          {(!plan || plan.kind === "pitch" || plan.kind === "none" || t < 0.15) && fig("bat", [-9, 3], p.bat)}
+        </>}
         {trail && plan?.kind !== "pitch" && <polyline points={trail} fill="none" stroke="#F2B53A" strokeWidth={2.6} strokeDasharray="5 6" strokeLinecap="round" />}
         {ball && plan?.kind !== "none" && !caughtNow && (
           <>

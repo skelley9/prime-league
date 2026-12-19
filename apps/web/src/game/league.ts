@@ -661,6 +661,29 @@ export function roundLabel(rounds: number, r: number): string {
   return left === 1 ? "Championship Series" : left === 2 ? "Semifinal" : left === 3 ? "Quarterfinal" : `Round ${r + 1}`;
 }
 
+/** Play the current playoff round to its end (every series in it decided). */
+export function simPostRound(save: LeagueSave, pool: Pool, data: GameData): SimResult {
+  let cur = save;
+  const games: StoredGame[] = [];
+  const round = save.post?.round ?? 0;
+  for (let i = 0; i < 20 && cur.phase === "post" && cur.post?.round === round; i++) {
+    const r = simPostDay(cur, pool, data);
+    cur = r.save;
+    games.push(...r.games);
+  }
+  return { save: cur, games };
+}
+
+/** The next game of each live series: who's home and the game number. */
+export function nextPostGames(save: LeagueSave): { series: SeriesState; game: number; away: number; home: number }[] {
+  if (save.phase !== "post" || !save.post) return [];
+  return save.post.series.filter((x) => x.round === save.post!.round && x.winner === undefined).map((x) => {
+    const g = x.winsA + x.winsB;
+    const home = higherHome(x.bestOf, g) ? x.a : x.b;
+    return { series: x, game: x.games.length + 1, home, away: home === x.a ? x.b : x.a };
+  });
+}
+
 /** Sim the whole postseason. */
 export function simPostAll(save: LeagueSave, pool: Pool, data: GameData): SimResult {
   let cur = save;

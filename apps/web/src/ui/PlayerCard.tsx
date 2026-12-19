@@ -10,6 +10,8 @@ import { ATTRS, attrWord, defRuns, fieldPositions, hitterAvailability, hitterPro
 import { scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
 import { useState } from "react";
 import type { WebCard } from "../data/compact.js";
+import { Avatar } from "./Avatar.js";
+import { lookOf } from "../game/avatar.js";
 import { RatingChips } from "./Ratings.js";
 import { COL, fmt, visible } from "../game/columns.js";
 import { usageOf } from "../game/rules.js";
@@ -168,6 +170,8 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
           <span className="pc-pos">{c.pos}{c.twoWay ? " · two-way" : pitcher ? ` · ${isStarter(c) ? "starter" : "reliever"}` : ""}</span>
         </div>
         <div className="pc-id">
+          <div className="pc-photo">
+          <Avatar card={c} size={84} />
           {grades ? (
             <div className="ovr" title="Overall, 20-80 (50 is an average regular)">{c.ovr ?? (dyn ? overallOf(c.war) : "–")}<small>OVR</small></div>
           ) : adjusted ? (
@@ -175,6 +179,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
           ) : (
             <div className="ovr" title={mainPit ? "Earned run average that season" : "On-base plus slugging that season"}>{mainPit ? (c.pline?.era?.toFixed(2) ?? "–") : c.line?.obp !== undefined && c.line?.slg !== undefined ? (c.line.obp + c.line.slg).toFixed(3).replace(/^0/, "") : "–"}<small>{mainPit ? "ERA" : "OPS"}</small></div>
           )}
+          </div>
           <div className="pc-name">
             <h2>{c.name}</h2>
             <div className="pc-sub">{dyn ? (dyn.gen ? proYears(dyn) : `grown from his ${c.year} card`) : club ? club.name : c.stints.map((s) => s[0]).join("/")}{c.age !== undefined && <> · age {c.age}</>}</div>
@@ -204,6 +209,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         </dl>
         {show100 && <RatingChips card={c} role={mainPit ? "pit" : "bat"} force />}
         {bio && <p className="pc-bio">{bio}</p>}
+        <LookLine card={c} career={career} />
       </header>
 
       {tabs.length > 1 && (
@@ -317,4 +323,11 @@ function FieldingLine({ fld }: { fld: Record<string, (number | null)[]> }) {
       </table>
     </div>
   );
+}
+
+/** What his little player wears and why (D-180). */
+function LookLine({ card, career }: { card: Card; career: Card[] }) {
+  const l = lookOf(card, career);
+  const sig = l.notes.slice(1);
+  return <p className="pc-look"><span className="px">Look</span> {l.notes[0]}{sig.length ? <> · <b>{sig.join(" · ")}</b></> : null}</p>;
 }

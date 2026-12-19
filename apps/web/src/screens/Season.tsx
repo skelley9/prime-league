@@ -8,7 +8,8 @@ import { spreadHours } from "@prime/league";
 import { due, finishAt, nextSlot, PACES } from "../game/clock.js";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
-import { cpuBuildAsync, nameOf, roundLabel, simPostAll, simPostDay, simulate, type StoredGame } from "../game/league.js";
+import { cpuBuildAsync, nameOf, nextPostGames, roundLabel, simPostAll, simPostDay, simPostRound, simulate, type StoredGame } from "../game/league.js";
+import { watchClub } from "./Live.js";
 import type { LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
 import { deadlineDay } from "../game/moves.js";
@@ -189,10 +190,10 @@ export function Season() {
     setBusy(null);
     live.current.g.toast(`While you were away, the league played ${n} game day${n === 1 ? "" : "s"}. The wire has the news.`);
   }
-  async function post(all: boolean) {
-    setBusy(all ? "Playing the playoffs" : "Playing today's games");
+  async function post(how: "day" | "round" | "all") {
+    setBusy(how === "all" ? "Playing the playoffs" : how === "round" ? "Playing the round" : "Playing today's games");
     await pause();
-    const r = all ? simPostAll(save, pool, data) : simPostDay(save, pool, data);
+    const r = how === "all" ? simPostAll(save, pool, data) : how === "round" ? simPostRound(save, pool, data) : simPostDay(save, pool, data);
     await g.commit(r.save, r.games);
     setBusy(null);
   }
@@ -235,8 +236,10 @@ export function Season() {
           </>}
           {!boss && save.phase === "season" && [...human].length > 0 && <button className="btn" onClick={() => g.go("live")}>Watch my next game</button>}
           {boss && save.phase === "post" && <>
-            <button className="btn go" disabled={!!busy} onClick={() => post(false)}>Play a day</button>
-            <button className="btn" disabled={!!busy} onClick={() => post(true)}>Play the playoffs</button>
+            <button className="btn go" disabled={!!busy} onClick={() => { const mineNext = nextPostGames(save).find((x) => human.has(save.clubs[x.home]!.id) || human.has(save.clubs[x.away]!.id)); if (mineNext) watchClub(save.clubs[mineNext.home]!.id); g.go("live"); }}>Watch the next game</button>
+            <button className="btn go" disabled={!!busy} onClick={() => post("day")}>Play a day</button>
+            <button className="btn" disabled={!!busy} onClick={() => post("round")}>Play the {roundLabel(save.settings.playoffs.rounds.length, save.post!.round).toLowerCase()}</button>
+            <button className="btn" disabled={!!busy} onClick={() => post("all")}>Play the rest</button>
           </>}
         </div>
       </div>
@@ -262,7 +265,7 @@ export function Season() {
 
       <div className="hub">
         <div className="stack">
-          {save.post && <Bracket save={save} />}
+          {save.post && <Bracket save={save} boss={boss && !busy} onBox={openBox} onWatch={(id) => { watchClub(id); g.go("live"); }} />}
           {!seriesOnly && groups.map((gr) => (
             <section key={gr.name}>
               <h2 style={{ fontSize: 24 }}>{gr.name}</h2>
@@ -367,30 +370,57 @@ function Calendar({ save, busy, lastDay, day }: { save: LeagueSave; busy: boolea
   );
 }
 
-function Bracket({ save }: { save: LeagueSave }) {
+function Bracket({ save, boss, onBox, onWatch }: { save: LeagueSave; boss: boolean; onBox: (key: string) => void; onWatch: (clubId: string) => void }) {
   const post = save.post!;
   const rounds = save.settings.playoffs.rounds.length;
-  const byRound = Array.from({ length: post.round + 1 }, (_, r) => post.series.filter((x) => x.round === r));
+  const games = post.state.games;
+  const next = nextPostGames(save);
+  // Every round, the ones still to come as empty slots, so the road to the title shows from day one.
+  const width = (r: number): number => (r === 0 ? post.series.filter((x) => x.round === 0).length : Math.max(1, Math.ceil((width(r - 1) + (r === 1 ? save.settings.playoffs.byes : 0)) / 2)));
+  const byRound = Array.from({ length: Math.max(rounds, post.round + 1) }, (_, r) => post.series.filter((x) => x.round === r));
   return (
     <section>
       <h2 style={{ fontSize: 24 }}>Playoffs</h2>
-      <div className="row" style={{ alignItems: "stretch" }}>
+      <p className="help">Every series is a best-of. Tap a game for its box score. The commissioner can watch the next game of any series, or play a day, the round or the rest.</p>
+      <div className="bracket">
         {byRound.map((list, r) => (
-          <div key={r} className="stack" style={{ flex: "1 1 200px" }}>
-            <div className="label">{roundLabel(rounds, r)}</div>
+          <div key={r} className="br-round">
+            <div className="label">{roundLabel(rounds, r)}{list[0] ? ` · best of ${list[0].bestOf}` : ` · best of ${save.settings.playoffs.rounds[r] ?? 7}`}</div>
             {list.map((x, i) => {
               const A = save.clubs[x.a]!, B = save.clubs[x.b]!;
-              const won = (k: number) => x.winner === k;
+              const lost = (k: number) => x.winner !== undefined && x.winner !== k;
+              const nx = next.find((n) => n.series === x);
+              const need = Math.ceil(x.bestOf / 2);
+              const status = x.winner !== undefined ? `${save.clubs[x.winner]!.name} win ${Math.max(x.winsA, x.winsB)}-${Math.min(x.winsA, x.winsB)}`
+                : x.winsA === x.winsB ? (x.winsA ? `Tied ${x.winsA}-${x.winsB}` : "Not started") : `${(x.winsA > x.winsB ? A : B).name} lead ${Math.max(x.winsA, x.winsB)}-${Math.min(x.winsA, x.winsB)}`;
               return (
-                <div key={i} className="board" style={{ padding: "8px 10px" }}>
-                  <div className="spread"><span style={{ opacity: x.winner !== undefined && !won(x.a) ? 0.6 : 1 }}>{x.seedA}. {A.name}</span><span className="vt" style={{ fontSize: 26 }}>{x.winsA}</span></div>
-                  <div className="spread"><span style={{ opacity: x.winner !== undefined && !won(x.b) ? 0.6 : 1 }}>{x.seedB}. {B.name}</span><span className="vt" style={{ fontSize: 26 }}>{x.winsB}</span></div>
-                  <small className="px" style={{ color: "#b9b29c" }}>Best of {x.bestOf}</small>
+                <div key={i} className={`board br-series${x.winner !== undefined ? " over" : ""}`}>
+                  {([[x.a, x.seedA, x.winsA], [x.b, x.seedB, x.winsB]] as const).map(([k, seed, w]) => (
+                    <div key={k} className={`br-team${lost(k) ? " out" : ""}${x.winner === k ? " won" : ""}`}>
+                      <span className="br-seed vt">{seed}</span><span className="br-name">{save.clubs[k]!.name}</span>
+                      <span className="br-pips" aria-label={`${w} of ${need} wins`}>{Array.from({ length: need }, (_, q) => <i key={q} className={q < w ? "on" : ""} />)}</span>
+                    </div>
+                  ))}
+                  <div className="br-status px">{status}</div>
+                  {x.games.length > 0 && (
+                    <div className="br-games">
+                      {x.games.map((k, q) => {
+                        const gm = games[k];
+                        if (!gm) return null;
+                        const aw = save.clubs.find((c) => c.id === gm.away)!, hm = save.clubs.find((c) => c.id === gm.home)!;
+                        return <button key={k} className="br-game" onClick={() => onBox(`${save.id}:p:${k}`)} title="Box score" aria-label={`Game ${q + 1}: ${aw.name} ${gm.awayRuns} at ${hm.name} ${gm.homeRuns}. Box score`}><span className="px">G{q + 1}</span> {gm.awayRuns > gm.homeRuns ? <b>{aw.abbr} {gm.awayRuns}</b> : <>{aw.abbr} {gm.awayRuns}</>} @ {gm.homeRuns > gm.awayRuns ? <b>{hm.abbr} {gm.homeRuns}</b> : <>{hm.abbr} {gm.homeRuns}</>}{gm.innings > 9 ? <small> {gm.innings}</small> : null}</button>;
+                      })}
+                    </div>
+                  )}
+                  {nx && boss && <button className="btn small br-watch" onClick={() => onWatch(save.clubs[nx.home]!.id)}>Watch game {nx.game}: {save.clubs[nx.away]!.abbr} at {save.clubs[nx.home]!.abbr}</button>}
+                  {nx && !boss && <div className="small muted">Game {nx.game}: {save.clubs[nx.away]!.abbr} at {save.clubs[nx.home]!.abbr}</div>}
                 </div>
               );
             })}
+            {list.length === 0 && Array.from({ length: width(r) }, (_, q) => <div key={q} className="board br-series tbd"><span className="muted small">Waiting on the {roundLabel(rounds, r - 1).toLowerCase()}</span></div>)}
           </div>
         ))}
+        {post.champion !== undefined && <div className="br-round"><div className="label">Champions</div><div className="board br-champ"><span className="px">Champions</span><b>{save.clubs[post.champion]!.name}</b></div></div>}
       </div>
     </section>
   );
