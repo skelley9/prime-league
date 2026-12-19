@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-161 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-162 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -62,7 +62,7 @@ in every way.
 | `apps/web` | The playable game (D-097): Vite + React static app. New-league wizard, open draft room with the GM player browser, club, season with its calendar, live game, playoffs, stats and award races, park builder and park library, U.S. town picker; saves in IndexedDB. `pnpm --filter @prime/web data` exports the data, then `build` |
 | `design/canvas` | Design prototype boards (title screen, player card, draft board, box score and more) |
 | `design/park-builder` | Interactive park builder page (`npx tsx design/park-builder/build.ts`) |
-| `docs/` | `DESIGN.md` (tokens, type, rules), `SEASON.md`, `PARK_BUILDER.md`, `PARK_FACTORS.md`, `RATINGS.md`, `REGULARIZATION.md`, `VALUE_METRIC.md`, `LEAGUES.md`, `DRAFT.md`, `BALANCE.md`, `VALIDATION.md`, `GAME_DESIGN.md`, `PRODUCT.md`, `PLAN.md` |
+| `docs/` | `DESIGN.md` (tokens, type, rules), `SEASON.md`, `PARK_BUILDER.md`, `PARK_FACTORS.md`, `RATINGS.md`, `REGULARIZATION.md`, `VALUE_METRIC.md`, `LEAGUES.md`, `DRAFT.md`, `BALANCE.md`, `VALIDATION.md`, `GAME_DESIGN.md`, `PRODUCT.md`, `PLAN.md`, `DYNASTY.md` |
 
 **Stack:** pnpm 10 monorepo, TypeScript strict, Vitest, tsx. Packages
 resolve each other's source through the `@prime/source` export condition.
@@ -165,6 +165,13 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   real club with its real roster, measured against its real record), Dynasty
   (beta). A 1927 AL replay matches the real standings at r = 0.98, compressed
   (Yankees 97 wins vs 110). `apps/web/src/game/real.ts`, `docs/LEAGUES.md`.
+- **Dynasty engine (D-162).** Players age half by their real arc and half by
+  history's aging at their age (within 0.1 WAR a year of history at every age),
+  with traits (peak, decline, growth, fade, swing) and league-to-league
+  randomness; generated players built on real careers, at random, or a mix,
+  with their own names (`packages/draft/src/dynasty/`, `docs/DYNASTY.md`).
+  The league flow that uses it (rosters that carry over, a rookie draft,
+  real and created dynasties, news) comes next.
 - **Not built yet:** a true server job for scheduled sims (nothing plays while
   nobody has the league open; D-118 says what it needs), giving a club back
   to the CPU on screen, AAA, dynasty keepers. Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).

@@ -12,3 +12,8 @@ export * from "./simvalue.js";
 export * from "./usage.js";
 export * from "./translate.js";
 export * from "./attributes.js";
+export * from "./dynasty/aging.js";
+export * from "./dynasty/ratings.js";
+export * from "./dynasty/develop.js";
+export * from "./dynasty/prospects.js";
+export * from "./dynasty/names.js";
