@@ -366,6 +366,23 @@ function TopBar() {
   const g = useGame();
   const l = g.league;
   const [invite, setInvite] = useState(false);
+  // Phones: the menu scrolls sideways. Fade the edge that has more tabs past it,
+  // and bring the current tab into view.
+  const navRef = useRef<HTMLElement>(null);
+  const [more, setMore] = useState("");
+  const measure = useCallback(() => {
+    const n = navRef.current;
+    if (!n) return;
+    const left = n.scrollLeft > 4, right = n.scrollLeft + n.clientWidth < n.scrollWidth - 4;
+    setMore(left && right ? "both" : left ? "left" : right ? "right" : "");
+  }, []);
+  useEffect(() => {
+    const n = navRef.current;
+    const cur = n?.querySelector<HTMLElement>("[aria-current=page]");
+    if (n && cur && n.scrollWidth > n.clientWidth) n.scrollTo({ left: Math.max(0, cur.offsetLeft - n.clientWidth / 2 + cur.offsetWidth / 2) });
+    measure();
+  }, [g.view, l?.phase, measure]);
+  useEffect(() => { window.addEventListener("resize", measure); return () => window.removeEventListener("resize", measure); }, [measure]);
   // The draft room's "Invite friends" step opens the same sheet (D-148).
   useEffect(() => { const open = () => setInvite(true); window.addEventListener("pl-invite", open); return () => window.removeEventListener("pl-invite", open); }, []);
   const tabs: [View, string][] = l
@@ -384,7 +401,7 @@ function TopBar() {
       <div className="wrap">
         <button className="brand" onClick={() => g.go("title")} aria-label={`${APP_NAME}: main menu`}><i />{APP_NAME}</button>
         {l && <span className="leaguebar">{l.name}</span>}
-        <nav aria-label="Main">
+        <nav aria-label="Main" ref={navRef} onScroll={measure} data-more={more || undefined}>
           {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v ? "page" : undefined} onClick={() => g.go(v)}>{label}</button>)}
           {l && <button className="invite" onClick={() => setInvite(true)}>{l.online ? "Invite" : "Invite friends"}</button>}
           {!l && g.online && <button className={`invite${g.account ? "" : " cta"}`} onClick={() => g.go("join")}>{g.account ? "Account" : "Sign in"}</button>}

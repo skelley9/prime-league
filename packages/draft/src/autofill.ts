@@ -167,11 +167,12 @@ export function winsAt(c: Card, slot: Slot): { wins: number; note?: string } | n
 
 // --- candidate lists -------------------------------------------------------
 
-const EMPTY_LIST = { cards: [] as Card[], wins: new Float64Array(0), work: new Float64Array(0) };
-const LIST_CACHE = new WeakMap<Card[], Map<string, { cards: Card[]; wins: Float64Array; work: Float64Array }>>();
+type CandList = { cards: Card[]; wins: Float64Array; work: Float64Array; idx: Int32Array };
+const EMPTY_LIST: CandList = { cards: [], wins: new Float64Array(0), work: new Float64Array(0), idx: new Int32Array(0) };
+const LIST_CACHE = new WeakMap<Card[], Map<string, CandList>>();
 
 /** Cards that can fill a slot, cheapest first (ties in pool order), with their wins there. */
-function eligibleList(pool: Card[], s: Slot): { cards: Card[]; wins: Float64Array; work: Float64Array } {
+function eligibleList(pool: Card[], s: Slot): CandList {
   let byKey = LIST_CACHE.get(pool);
   if (!byKey) { byKey = new Map(); LIST_CACHE.set(pool, byKey); }
   const key = `${s.pos}|${s.group}`;
@@ -181,7 +182,7 @@ function eligibleList(pool: Card[], s: Slot): { cards: Card[]; wins: Float64Arra
     pool.forEach((c, i) => { const w = winsAt(c, s); if (w) rows.push({ c, w: w.wins, i }); });
     rows.sort((a, b) => a.c.salary - b.c.salary || a.i - b.i);
     const pitching = s.group === "rotation" || s.group === "closer" || s.group === "bullpen";
-    hit = { cards: rows.map((r) => r.c), wins: Float64Array.from(rows, (r) => r.w), work: Float64Array.from(rows, (r) => (pitching ? paceOuts(r.c) : pacePa(r.c))) };
+    hit = { cards: rows.map((r) => r.c), wins: Float64Array.from(rows, (r) => r.w), work: Float64Array.from(rows, (r) => (pitching ? paceOuts(r.c) : pacePa(r.c))), idx: Int32Array.from(rows, (r) => r.i) };
     byKey.set(key, hit);
   }
   return hit;
@@ -192,6 +193,35 @@ function firstAbove(cards: Card[], salary: number): number {
   let lo = 0, hi = cards.length;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (cards[mid]!.salary <= salary) lo = mid + 1; else hi = mid; }
   return lo;
+}
+
+/** A filter's cards, cached per pool so repeated fills reuse their candidate lists. */
+const FILTER_CACHE = new WeakMap<Pool, Map<string, Card[]>>();
+function filteredCards(pool: Pool, key: string, f: Filters): Card[] {
+  let m = FILTER_CACHE.get(pool);
+  if (!m) { m = new Map(); FILTER_CACHE.set(pool, m); }
+  let hit = m.get(key);
+  if (!hit) {
+    hit = pool.search({ ...f, excludePersons: undefined }, "war").cards;
+    if (m.size >= 8) m.delete(m.keys().next().value!); // a few recent filters
+    m.set(key, hit);
+  }
+  return hit;
+}
+
+/**
+ * Playing-time shares by pool index, for one set of usage rules: the same for
+ * every club in a league, so CPU fills share them. NaN = not computed yet.
+ */
+const SHARE_CACHE = new WeakMap<Card[], Map<string, Float64Array>>();
+function shareCache(pool: Card[], u: UsageRules, g: SlotGroup): Float64Array {
+  let m = SHARE_CACHE.get(pool);
+  if (!m) { m = new Map(); SHARE_CACHE.set(pool, m); }
+  const kind = g === "lineup" || g === "bench" ? "bat" : g === "rotation" ? "sp" : "rp";
+  const key = `${kind}|${u.cap}|${u.games}|${u.rotation ?? ""}`;
+  let a = m.get(key);
+  if (!a) { a = new Float64Array(pool.length).fill(NaN); m.set(key, a); }
+  return a;
 }
 
 // --- noise ---------------------------------------------------------------
@@ -211,6 +241,8 @@ function mix(a: number, b: number): number {
   return ((h >>> 0) + 0.5) / 4294967296;
 }
 const gumbel = (u: number) => -Math.log(-Math.log(u));
+/** Cards per block in choose()'s skip test. */
+const LEAN_BLOCK = 32;
 
 // --- spending ------------------------------------------------------------
 
@@ -293,7 +325,10 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
   }
 
   // Candidates: the filtered pool first, the whole pool as a fallback.
-  const filtered = req.filters ? req.pool.search({ ...req.filters, excludePersons: undefined }, "war").cards : null;
+  // An empty filter is no filter (it would copy the pool and rebuild every list).
+  const fkey = req.filters ? JSON.stringify({ ...req.filters, excludePersons: undefined }) : "{}";
+  if (fkey === "{}") req = { ...req, filters: undefined };
+  const filtered = req.filters ? filteredCards(req.pool, fkey, req.filters) : null;
   if (req.filters && filtered && !filtered.length) notes.push("The filter matched no one; filled from the whole pool.");
   const primary = filtered?.length ? filtered : req.pool.cards;
   const filterEmpty = !!req.filters && !filtered?.length;
@@ -303,6 +338,11 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
     !usage ? 1
     : g === "lineup" || g === "bench" ? hitterAvailability(c, usage)
     : pitcherAvailability(c, usage, g === "rotation");
+  const shareAt = (sh: Float64Array, from: Card[], i: number, g: SlotGroup) => {
+    let v = sh[i]!;
+    if (v !== v) { v = share(from[i]!, g); sh[i] = v; }
+    return v;
+  };
   const NO_LEAN = { wins: 0, why: [] as string[] };
   const anyLean = active.some((a) => a.style.lean);
   const leanMemo = new Map<SlotGroup, Map<Card, { wins: number; why: string[] }>>();
@@ -314,10 +354,9 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
     if (!hit) { hit = leanOf(c, g); m.set(c, hit); }
     return hit;
   };
-  const leanOf = (c: Card, g: SlotGroup): { wins: number; why: string[] } => {
+  const leanOf = (c: Card, g: SlotGroup, avail = anyLean ? share(c, g) : 1): { wins: number; why: string[] } => {
     let w = 0;
     const why: string[] = [];
-    const avail = active.some((a) => a.style.lean) ? share(c, g) : 1;
     for (const a of active) {
       if (!a.style.lean) continue;
       const l = a.style.lean(c, g, a.env);
@@ -334,18 +373,55 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
 
   // Candidate lists by slot position, cheapest first, with each card's wins
   // there (cached per pool: CPU clubs in one league share the work).
-  const lists = new Map<string, { inFilter: Card[]; all: Card[]; winIn: Float64Array; winAll: Float64Array; workIn: Float64Array; workAll: Float64Array }>();
+  const lists = new Map<string, { inFilter: Card[]; all: Card[]; winIn: Float64Array; winAll: Float64Array; workIn: Float64Array; workAll: Float64Array; idxIn: Int32Array; idxAll: Int32Array }>();
   const listFor = (s: Slot) => {
     const key = `${s.pos}|${s.group}`;
     let l = lists.get(key);
     if (!l) {
       const a = eligibleList(primary, s), b = primary === req.pool.cards ? EMPTY_LIST : eligibleList(req.pool.cards, s);
-      l = { inFilter: a.cards, all: b.cards, winIn: a.wins, winAll: b.wins, workIn: a.work, workAll: b.work };
+      l = { inFilter: a.cards, all: b.cards, winIn: a.wins, winAll: b.wins, workIn: a.work, workAll: b.work, idxIn: a.idx, idxAll: b.idx };
       lists.set(key, l);
     }
     return l;
   };
   const winsOf = (l: ReturnType<typeof listFor>, outside: boolean) => (outside ? l.winAll : l.winIn);
+
+  // Leans by pool index, shared by every list of a group (nine lineup spots).
+  const byPool = new Map<Card[], Map<SlotGroup, Float64Array>>();
+  const poolLeans = (from: Card[], g: SlotGroup) => {
+    let m = byPool.get(from);
+    if (!m) { m = new Map(); byPool.set(from, m); }
+    let a = m.get(g);
+    if (!a) { a = new Float64Array(from.length).fill(NaN); m.set(g, a); }
+    return a;
+  };
+  // Each list card's lean for this fill, and the best wins-plus-lean in each
+  // block of LEAN_BLOCK cards, so choose() can skip blocks that can't make
+  // its top K. Exact: a block is skipped only when no card in it could be kept.
+  const leanCache = new Map<Card[], { lean: Float64Array; blockMax: Float64Array }>();
+  const leansOf = (cards: Card[], wins: Float64Array, idx: Int32Array, from: Card[], g: SlotGroup) => {
+    let hit = leanCache.get(cards);
+    if (!hit) {
+      const la = new Float64Array(cards.length);
+      if (anyLean) {
+        const pl = poolLeans(from, g), sh = usage ? shareCache(from, usage, g) : null;
+        for (let k = 0; k < cards.length; k++) {
+          const i = idx[k]!;
+          let v = pl[i]!;
+          if (v !== v) { v = leanOf(cards[k]!, g, sh ? shareAt(sh, from, i, g) : 1).wins; pl[i] = v; }
+          la[k] = v;
+        }
+      }
+      const bm = new Float64Array(Math.ceil(cards.length / LEAN_BLOCK)).fill(-Infinity);
+      for (let k = 0; k < cards.length; k++) { const v = wins[k]! + la[k]!; const b = (k / LEAN_BLOCK) | 0; if (v > bm[b]!) bm[b] = v; }
+      hit = { lean: la, blockMax: bm };
+      leanCache.set(cards, hit);
+    }
+    return hit;
+  };
+
+  const leanList = (l: ReturnType<typeof listFor>, outside: boolean, g: SlotGroup) =>
+    outside ? leansOf(l.all, l.winAll, l.idxAll, req.pool.cards, g).lean : leansOf(l.inFilter, l.winIn, l.idxIn, primary, g).lean;
 
   // What the cheapest available card for a slot costs (counting enough cheap
   // cards for every slot of the same kind, so none is stranded). In a Prime
@@ -360,10 +436,18 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
       // Priced over the whole pool even under a filter: a club's Prime cards can
       // cost more than the cap allows, and then the filler goes outside the
       // filter for role players rather than leave the lineup thin.
-      const sal = [...l.inFilter, ...l.all].filter((c) => !usedPersons.has(c.person)).map((c) => c.salary).sort((a, b) => a - b);
-      f = sal.length ? sal[Math.min(sharing + 2, sal.length - 1)]! : rules.minSalary;
-      floors.set(s.id, Math.max(f, rules.minSalary));
-      f = floors.get(s.id)!;
+      // The (sharing + 2)th cheapest unused card, or the dearest if there are
+      // fewer: a merge walk of the two salary-sorted lists.
+      const a = l.inFilter, b = l.all, want = sharing + 2;
+      let i = 0, j = 0, seen = -1, last = NaN;
+      while (seen < want && (i < a.length || j < b.length)) {
+        const c = j >= b.length || (i < a.length && a[i]!.salary <= b[j]!.salary) ? a[i++]! : b[j++]!;
+        if (usedPersons.has(c.person)) continue;
+        seen++;
+        last = c.salary;
+      }
+      f = Math.max(seen >= 0 ? last : rules.minSalary, rules.minSalary);
+      floors.set(s.id, f);
     }
     return f;
   };
@@ -398,15 +482,22 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
   // thousands of minimum-salary cards would otherwise always find one lucky
   // enough to beat a real regular.
   const K = 3 + Math.round(15 * wild);
-  const choose = (s: Slot, cands: Card[], wins: Float64Array, lam: number, maxAfford: number) => {
+  const choose = (s: Slot, cands: Card[], wins: Float64Array, idx: Int32Array, from: Card[], lam: number, maxAfford: number) => {
     const m = imp.get(s.id)!;
     const top: { c: Card; u: number; w: number }[] = [];
+    const { lean: la, blockMax } = leansOf(cands, wins, idx, from, s.group);
+    const prune = m >= 0 && lam >= 0;
     for (let k = 0; k < cands.length; k++) {
       const c = cands[k]!;
       if (c.salary > maxAfford + 1e-9) break; // cheapest first
+      // Every card from here on in this block costs at least c.salary.
+      if (prune && top.length >= K && m * blockMax[(k / LEAN_BLOCK) | 0]! - lam * c.salary <= top[top.length - 1]!.u) {
+        k = (((k / LEAN_BLOCK) | 0) + 1) * LEAN_BLOCK - 1;
+        continue;
+      }
       if (usedPersons.has(c.person)) continue;
       const w = wins[k]!;
-      const u = m * (w + lean(c, s.group).wins) - lam * c.salary;
+      const u = m * (w + la[k]!) - lam * c.salary;
       if (top.length < K || u > top[top.length - 1]!.u) {
         let i = top.length;
         while (i > 0 && top[i - 1]!.u < u) i--;
@@ -426,9 +517,9 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
     const lam = solveLambda(remaining.map((x) => ({ m: imp.get(x.id)!, ceil: ceilings.get(x.id)!, min: floorOf(x) })), budget, rules.salaryCurve ?? SAL_V0);
     const maxAfford = budget - remaining.reduce((t, x) => t + (x === s ? 0 : floorOf(x)), 0);
       const l = listFor(s);
-    let got = choose(s, l.inFilter, l.winIn, lam, maxAfford);
+    let got = choose(s, l.inFilter, l.winIn, l.idxIn, primary, lam, maxAfford);
     let outside = false;
-    if (!got && l.all.length) { got = choose(s, l.all, l.winAll, lam, maxAfford); outside = !!got; }
+    if (!got && l.all.length) { got = choose(s, l.all, l.winAll, l.idxAll, req.pool.cards, lam, maxAfford); outside = !!got; }
     remaining = remaining.filter((x) => x !== s);
     if (!got) { empty.push(s); notes.push(`No affordable, available player for ${s.label}.`); continue; }
     usedPersons.add(got.card.person);
@@ -455,6 +546,7 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
         const was = work(p.card);
         const l = listFor(p.slot);
         const cs = p.outsideFilter ? l.all : l.inFilter, ws = winsOf(l, !!p.outsideFilter), wk = p.outsideFilter ? l.workAll : l.workIn;
+        const la = leanList(l, !!p.outsideFilter, p.slot.group);
         const cap = p.card.salary + budget + 1e-9;
         for (let k = 0; k < cs.length; k++) {
           const c = cs[k]!;
@@ -464,7 +556,7 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
           const w = ws[k]!;
           const gain = Math.min(now - was, need - have);
           // Value given up per 100 units of workload gained (negative = a free upgrade).
-          const score = (cur - m * (w + lean(c, p.slot.group).wins)) / gain * 100;
+          const score = (cur - m * (w + la[k]!)) / gain * 100;
           if (!best || score < best.score) best = { i, card: c, wins: w, score, gain: now - was };
         }
       }
@@ -502,6 +594,7 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
       const cur = m * (p.wins + lean(p.card, p.slot.group).wins);
       const l = listFor(p.slot);
       const cs = p.outsideFilter ? l.all : l.inFilter, ws = winsOf(l, !!p.outsideFilter);
+      const la = leanList(l, !!p.outsideFilter, p.slot.group);
       const cap = p.card.salary + budget + 1e-9;
       for (let k = firstAbove(cs, p.card.salary); k < cs.length; k++) {
         const c = cs[k]!;
@@ -509,7 +602,7 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
         if (c.salary <= p.card.salary || usedPersons.has(c.person)) continue;
         if (!keepsMinimum(p, c)) continue;
         const w = ws[k]!;
-        const gain = (m * (w + lean(c, p.slot.group).wins) - cur) / (c.salary - p.card.salary);
+        const gain = (m * (w + la[k]!) - cur) / (c.salary - p.card.salary);
         if (gain > MIN_UPGRADE && (!best || gain > best.gain)) best = { i, card: c, wins: w, gain };
       }
     }

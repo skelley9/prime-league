@@ -286,19 +286,32 @@ export const HITTING_KEYS = new Set(VIEWS.filter((v) => v.role === "hitter").fla
  * fine print: the mean, median and top 10% over seasons with a real sample
  * (150+ PA for a hitting stat, 50+ IP for a pitching stat).
  */
-export function baseline(cards: readonly Card[], col: Column): { mean: number; median: number; p90: number; p10: number; n: number; who: string } | null {
+export type Baseline = { mean: number; median: number; p90: number; p10: number; n: number; who: string };
+const BASELINES = new WeakMap<readonly Card[], Map<string, Baseline | null>>();
+export function baseline(cards: readonly Card[], col: Column): Baseline | null {
+  // Cached per card list and column: the draft room asks for every column at once.
+  let memo = BASELINES.get(cards);
+  if (!memo) { memo = new Map(); BASELINES.set(cards, memo); }
+  if (memo.has(col.key)) return memo.get(col.key)!;
   const pitching = col.sample === "ip" || PITCHING_KEYS.has(col.key);
   const hitting = col.sample === "pa" || HITTING_KEYS.has(col.key);
-  const vals: number[] = [];
+  const buf = new Float64Array(cards.length);
+  let len = 0;
   for (const c of cards) {
     if (pitching ? n(c.ip) < SAMPLE.ip : hitting ? n(c.pa) < SAMPLE.pa : false) continue;
     const v = col.get(c);
-    if (typeof v === "number" && Number.isFinite(v)) vals.push(v);
+    if (typeof v === "number" && Number.isFinite(v)) buf[len++] = v;
   }
-  if (vals.length < 20) return null;
-  vals.sort((a, b) => a - b);
-  const q = (f: number) => vals[Math.min(vals.length - 1, Math.floor(f * vals.length))]!;
-  return { mean: vals.reduce((a, b) => a + b, 0) / vals.length, median: q(0.5), p90: q(0.9), p10: q(0.1), n: vals.length, who: pitching ? `seasons with ${SAMPLE.ip}+ IP` : hitting ? `seasons with ${SAMPLE.pa}+ PA` : "every player-season" };
+  let out: Baseline | null = null;
+  if (len >= 20) {
+    const vals = buf.subarray(0, len).sort(); // a typed array sorts by number
+    const q = (f: number) => vals[Math.min(len - 1, Math.floor(f * len))]!;
+    let sum = 0;
+    for (let i = 0; i < len; i++) sum += vals[i]!;
+    out = { mean: sum / len, median: q(0.5), p90: q(0.9), p10: q(0.1), n: len, who: pitching ? `seasons with ${SAMPLE.ip}+ IP` : hitting ? `seasons with ${SAMPLE.pa}+ PA` : "every player-season" };
+  }
+  memo.set(col.key, out);
+  return out;
 }
 
 /** Rate stats need a sample to sort: below this they sink to the bottom. */
