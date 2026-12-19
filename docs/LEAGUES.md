@@ -136,7 +136,9 @@ that league-season is in the pool whatever its sample. A real club fills only
 from its own players that season (a traded player stays with the club he
 played most games for), in a roster split that fits who it carried; spots it
 can't fill go to minimum-salary replacements that are never upgraded
-(`autoFill` `replacementOutside`). A real club has no cap and no playing-time
+(`autoFill` `replacementOutside`), taken from its own era first: the same
+family of leagues within five years of its season (`replacementFilters`,
+D-168), and only from anywhere if nobody there is left. A real club has no cap and no playing-time
 minimums. In Manager mode the draft room shows only your club's players.
 Trades, waivers and free agency start off in both modes. The standings show
 each real club's real record and this season's pace against it.

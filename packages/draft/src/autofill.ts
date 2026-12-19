@@ -24,6 +24,12 @@ import { hitterAvailability, paceOuts, pacePa, pitcherAvailability, type UsageRu
 
 export interface RosterRules {
   dh: boolean;
+  /**
+   * Under a soft cap (D-166, D-168): when the money left can't cover the
+   * cheapest available player at every open spot, spend that much anyway, so
+   * the roster is complete and the club owes the least tax it can.
+   */
+  fillOverCap?: boolean;
   /** Bench hitters. */
   bench: number;
   /**
@@ -118,6 +124,12 @@ export interface AutoFillRequest {
    * never upgraded (a real club's spots its own players can't fill, D-161).
    */
   replacementOutside?: boolean;
+  /**
+   * Where a replacement comes from first (D-168): a real club's era, so the
+   * 1944 Memphis Red Sox fill a spot with a 1940s Negro Leagues player, not a
+   * 2019 one. Only if nobody there is left does a replacement come from anywhere.
+   */
+  replacementFilters?: Filters;
 }
 
 export interface Pick {
@@ -337,6 +349,7 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
   if (req.filters && filtered && !filtered.length) notes.push("The filter matched no one; filled from the whole pool.");
   const primary = filtered?.length ? filtered : req.pool.cards;
   const filterEmpty = !!req.filters && !filtered?.length;
+  const near = req.replacementOutside && req.replacementFilters ? filteredCards(req.pool, JSON.stringify(req.replacementFilters), req.replacementFilters) : null;
 
   const usage = rules.usage && rules.usage.cap > 0 ? rules.usage : null;
   const share = (c: Card, g: SlotGroup) =>
@@ -463,7 +476,9 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
   const reserved = unrequested.reduce((t, s) => t + floorOf(s), 0);
   if (reserved > 0 && open.length) notes.push(`Kept $${reserved.toFixed(1)}M back so the ${unrequested.length} open slots you didn't ask to fill can still be filled.`);
   let budget = rules.cap - Object.values(locked).reduce((s, c) => s + c.salary, 0) - reserved;
-  if (budget < open.reduce((t, s) => t + floorOf(s), 0) - 1e-9) notes.push("The money left can't cover the cheapest available player at every open slot; some slots may stay empty.");
+  const floorSum = open.reduce((t, s) => t + floorOf(s), 0);
+  if (rules.fillOverCap && budget < floorSum) budget = floorSum;
+  if (budget < floorSum - 1e-9) notes.push("The money left can't cover the cheapest available player at every open slot; some slots may stay empty.");
 
   const ceilings = new Map<string, number>();
   for (const s of open) {
@@ -526,8 +541,12 @@ export function autoFill(req: AutoFillRequest): AutoFillResult {
     let outside = false;
     if (!got && l.all.length) {
       let afford = maxAfford;
-      if (req.replacementOutside) { const c = l.all.find((x) => !usedPersons.has(x.person)); afford = Math.min(maxAfford, c ? c.salary : -1); }
-      got = choose(s, l.all, l.winAll, l.idxAll, req.pool.cards, lam, afford);
+      if (near?.length) {
+        const ln = eligibleList(near, s), c = ln.cards.find((x) => !usedPersons.has(x.person));
+        if (c) got = choose(s, ln.cards, ln.wins, ln.idx, near, lam, Math.min(maxAfford, c.salary));
+      }
+      if (!got && req.replacementOutside) { const c = l.all.find((x) => !usedPersons.has(x.person)); afford = Math.min(maxAfford, c ? c.salary : -1); }
+      if (!got) got = choose(s, l.all, l.winAll, l.idxAll, req.pool.cards, lam, afford);
       outside = !!got;
     }
     // A backup catcher is a wish, not a rule (D-104): with no catcher to be had, any bench bat will do (D-166).

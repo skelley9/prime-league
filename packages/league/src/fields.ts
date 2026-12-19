@@ -146,7 +146,7 @@ export const FIELDS: Field[] = [
   { path: "economy.curveA", label: "Price floor term", help: "$M every card costs before its value.", kind: "number", min: 0, max: 5, step: 0.1, more: true },
   { path: "economy.curveB", label: "Price per win", help: "$M per win of value.", kind: "number", min: 0.5, max: 10, step: 0.1, more: true },
   { path: "economy.curveC", label: "Star premium", help: "Extra $M per win squared. Higher makes stars dearer and depth cheaper.", kind: "number", min: 0, max: 1, step: 0.01, more: true },
-  bool("economy.cashInTrades", "Cash in trades", "Clubs may add cash to a trade to stay under the cap.", true),
+  bool("economy.cashInTrades", "Cash in trades", "Clubs may add cash to a trade to stay under the cap. Cash counts on this season's payroll only: it is gone when the next season opens.", true),
 
   // Roster
   { path: "roster.active", label: "Active roster", help: "Players on the club. MLB carries 26: 13 position players and 13 pitchers. 25 was the rule from 1968 to 2019.", kind: "int", min: 15, max: 40 },

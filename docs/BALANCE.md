@@ -178,3 +178,16 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   next to check is how opponents' platoons treat an all-lefty staff. Gas's
   relievers are +7.0 (high-strikeout relievers, see above). Batter WPA leaves
   out baserunning and defense, so Speed's -5.8 on bats is mostly that.
+- **Strikeout starters, measured again (D-168).** Split by strikeouts against
+  the pitcher's own league (the engine's odds ratio), the gap is at the bottom:
+  at 12 seeds starters at 0.69 of the league K rate fall 0.54 wins short of the
+  fit, those at 0.93 and 1.61 beat it by 0.31 and 0.23 (by raw K rate, an era
+  proxy, it reads -0.37 / -0.07 / +0.45). Not innings: by the card's outs per
+  start (15.4, 18.4, 20.6, 25.0) the sim gives 14.1, 17.9, 18.6 and 21.0 a
+  start, close to the 0.85 sim value assumes, and the leftovers (+0.23 /
+  -0.03 / +0.11 / -0.31) don't follow strikeouts. Not the strikeout's run
+  value: in the engine a strikeout in place of a ball-in-play out is worth
+  0.031 runs (100,000 games), close to real baseball and to sim value's 0.02.
+  The same with calibration off (-0.18 / -0.23 / +0.41 by raw K) and with
+  defense off. Still open; next candidate is how a contact pitcher's card,
+  which carries his real fielders, plays behind a drafted defense.
