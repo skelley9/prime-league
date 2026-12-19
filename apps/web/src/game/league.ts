@@ -11,7 +11,8 @@ import type { RealPark } from "@prime/parks";
 import { calibrate, cardIdOf, clubCards as scope, cpuDepth, createSeason, injuryWords, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState } from "@prime/season";
 import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
 import { enginePark } from "./parks.js";
-import { defaultShape, environment, legality, personOf, rosterRules, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, inRookieDraft, REAL_CAP } from "./rules.js";
+import { clubCards, defaultShape, environment, legality, personOf, rosterRules, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, inRookieDraft, REAL_CAP } from "./rules.js";
+import { books } from "./money.js";
 import type { GameData } from "../data/load.js";
 import { fillOpenSpots, settle } from "./moves.js";
 import { applyReal, findLeague, leagueName, mainClubs, realFilter, realMode, realTarget } from "./real.js";
@@ -121,16 +122,18 @@ function newRealLeague(a: NewLeagueArgs): LeagueSave {
 }
 
 /** Auto-fill options for a real club: its own players only, best first, each player on the club he played most for. */
-function realFill(save: LeagueSave, idx: number, pool: Pool): { filters: Filters; exclude: Set<string>; wildness: number; styles: StylePick[]; replacement: true } | null {
+function realFill(save: LeagueSave, idx: number, pool: Pool): { filters: Filters; exclude: Set<string>; wildness: number; styles: StylePick[]; replacement: true; replacementFilters: Filters } | null {
   const r = save.clubs[idx]?.real;
   if (!r) return null;
+  // A spot its own players can't fill goes to a minimum-salary replacement from its own era (D-168).
+  const replacementFilters: Filters = { family: [leagueFamily(r.lg)], yearMin: r.year - 5, yearMax: r.year + 5 };
   // A dynasty's real club (D-165) signs from the whole league after the first season: its own players are aging or gone.
-  if (save.settings.dynasty?.on && (save.seasonNo ?? 1) > 1) return { filters: { leagues: [r.lg], yearMin: r.year, yearMax: r.year, gen: true }, exclude: new Set(), wildness: 0, styles: [{ id: "balanced" }], replacement: true };
+  if (save.settings.dynasty?.on && (save.seasonNo ?? 1) > 1) return { filters: { leagues: [r.lg], yearMin: r.year, yearMax: r.year, gen: true }, exclude: new Set(), wildness: 0, styles: [{ id: "balanced" }], replacement: true, replacementFilters };
   const ids = new Set(save.clubs.map((c) => c.real?.id).filter((x): x is string => !!x));
   const main = mainClubs(pool.cards, r.year, ids);
   const exclude = new Set<string>();
   for (const [person, team] of main) if (team !== r.id) exclude.add(person);
-  return { filters: realFilter(r.year, r.id), exclude, wildness: 0, styles: [{ id: "balanced" }], replacement: true };
+  return { filters: realFilter(r.year, r.id), exclude, wildness: 0, styles: [{ id: "balanced" }], replacement: true, replacementFilters };
 }
 
 /**
@@ -163,7 +166,7 @@ function personsElsewhere(save: LeagueSave, idx: number): Set<string> {
 }
 
 /** Fill a club's open slots (all of them, or `fill`) in a style. Returns the new club and auto-fill's notes. */
-export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamIndex, opts: { styles?: StylePick[]; wildness?: number; fill?: string[]; filters?: Filters; seed?: string; holdBack?: number; exclude?: Set<string>; replacement?: boolean } = {}): { club: ClubSave; notes: string[] } {
+export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamIndex, opts: { styles?: StylePick[]; wildness?: number; fill?: string[]; filters?: Filters; seed?: string; holdBack?: number; exclude?: Set<string>; replacement?: boolean; replacementFilters?: Filters } = {}): { club: ClubSave; notes: string[] } {
   let club = save.clubs[idx]!;
   // A real club (D-161) only ever fills from its own real roster, in its real shape.
   const rf = realFill(save, idx, pool);
@@ -185,10 +188,10 @@ export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamI
   for (const id of club.farm ?? []) taken.add(personOf(id));
   // Auto-fill suggests a backup catcher only when the bench has none (D-104).
   const benchC = Object.entries(club.slots).some(([k, id]) => k.startsWith("BN") && pool.byId.get(id)?.posG.C);
-  const rules = fillable(held(rosterRules(save.settings, club, { backupC: !benchC }), opts.holdBack ?? 0), save.settings, locked, slotsFor(save.settings, club).filter((sl) => !locked[sl.id] && (!opts.fill || opts.fill.includes(sl.id))).length);
+  const rules = fillable(held(rosterRules(save.settings, club, { backupC: !benchC }), opts.holdBack ?? 0), save.settings);
   const r = autoFill({
     pool, teams, rules, locked, fill: opts.fill, taken, styles: opts.styles ?? [{ id: club.style }],
-    wildness: opts.wildness ?? 0.35, seed: opts.seed ?? `${save.seed}:${club.id}:${Object.keys(club.slots).length}`, filters: opts.filters, replacementOutside: opts.replacement,
+    wildness: opts.wildness ?? 0.35, seed: opts.seed ?? `${save.seed}:${club.id}:${Object.keys(club.slots).length}`, filters: opts.filters, replacementOutside: opts.replacement, replacementFilters: opts.replacementFilters,
   });
   const slots = { ...club.slots };
   for (const p of r.picks) slots[p.slot.id] = p.card.id;
@@ -199,14 +202,13 @@ const held = (r: RosterRules, by: number): RosterRules => (by > 0 ? { ...r, cap:
 
 /**
  * Auto-fill never goes over a cap on purpose (D-138), but under a soft cap a
- * club already at or over it can still fill its open spots at the minimum
- * salary, the least tax it can owe (D-166): players grow and are priced again
- * each dynasty season, and a carried roster can land a few million over.
+ * club already at or over it can still fill its open spots with the cheapest
+ * players available, the least tax it can owe (D-166, D-168): players grow and
+ * are priced again each dynasty season, and a carried roster can land a few
+ * million over. In a made-up league nobody may be left at the minimum salary.
  */
-function fillable(r: RosterRules, s: LeagueSettings, locked: Record<string, Card>, open: number): RosterRules {
-  if (s.economy.capType !== "soft" || open <= 0 || r.cap >= REAL_CAP) return r;
-  const pay = Object.values(locked).reduce((t, c) => t + c.salary, 0);
-  return { ...r, cap: Math.max(r.cap, pay + open * s.economy.minSalary) };
+function fillable(r: RosterRules, s: LeagueSettings): RosterRules {
+  return s.economy.capType === "soft" && r.cap < REAL_CAP ? { ...r, fillOverCap: true } : r;
 }
 
 /**
@@ -262,11 +264,35 @@ function cpuHoldBack(save: LeagueSave, i: number, pool: Pool, open: number): num
   return Math.max(0, Math.min(s.economy.cap - share, s.economy.cap - pay - 2 * open * s.economy.minSalary));
 }
 
+/**
+ * A CPU club gets under the cap before it fills (D-168): it lets go of the
+ * least value per dollar until it has room to fill every open spot at about
+ * twice the minimum salary. Players are priced again each dynasty season, and
+ * cash in a trade counts for that season only, so a carried roster can start
+ * a season over the cap. A real club has no cap.
+ */
+export function cpuTrim(save: LeagueSave, i: number, pool: Pool): LeagueSave {
+  const club = save.clubs[i];
+  if (!club || (club.human && !club.real) || club.real) return save;
+  const slots = slotsFor(save.settings, club);
+  let c = club;
+  const open = () => slots.length - Object.values(c.slots).filter((id) => pool.byId.has(id)).length;
+  for (let k = 0; k < 30 && books(save.settings, c, clubCards(c, pool)).room < 2 * open() * save.settings.economy.minSalary; k++) {
+    const cut = Object.entries(c.slots).map(([sl, id]) => ({ sl, p: pool.byId.get(id) })).filter((x) => x.p)
+      .sort((x, y) => x.p!.war / Math.max(0.5, x.p!.salary) - y.p!.war / Math.max(0.5, y.p!.salary))[0];
+    if (!cut) break;
+    const { [cut.sl]: _x, ...rest } = c.slots;
+    c = { ...c, slots: rest, ready: undefined };
+  }
+  return c === club ? save : { ...save, clubs: save.clubs.map((x, j) => (j === i ? c : x)) };
+}
+
 export function cpuBuild(save: LeagueSave, pool: Pool, teams: TeamIndex): LeagueSave {
   let out = { ...save, clubs: [...save.clubs] };
   for (let i = 0; i < out.clubs.length; i++) {
+    if (out.clubs[i]!.human && !out.clubs[i]!.real) continue;
+    out = cpuTrim(out, i, pool);
     const c = out.clubs[i]!;
-    if (c.human && !c.real) continue;
     const want = slotsFor(out.settings, c).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
     if (!want.length) continue;
     const { club } = fillClub(out, i, pool, teams, { fill: want, wildness: cpuWildness(out), holdBack: cpuHoldBack(out, i, pool, want.length) });
@@ -282,6 +308,7 @@ export async function cpuBuildAsync(save: LeagueSave, pool: Pool, teams: TeamInd
   for (const [k, { i }] of cpu.entries()) {
     onClub?.(k, cpu.length);
     await new Promise((r) => setTimeout(r, 0));
+    out = cpuTrim(out, i, pool);
     const c = out.clubs[i]!;
     const want = slotsFor(out.settings, c).filter((sl) => !c.slots[sl.id]).map((sl) => sl.id);
     if (!want.length) continue;

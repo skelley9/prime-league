@@ -22,7 +22,6 @@ import type { GameData } from "../data/load.js";
 import { nextSeason } from "./history.js";
 import { cpuBuild, touch } from "./league.js";
 import type { ClubSave, DynastyState, LeagueSave } from "./model.js";
-import { books } from "./money.js";
 import { clubCards, environment, personOf, slotsFor } from "./rules.js";
 export { personOf };
 
@@ -161,9 +160,18 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
       ds.cards.push(grown);
       if (ds.potential![c.id] !== undefined && grown.id !== c.id) { ds.potential![grown.id] = ds.potential![c.id]!; delete ds.potential![c.id]; }
     }
-    // Baseball never runs out of journeymen: the pool is topped up with made-up veterans, so every club can fill its roster.
-    const want = Math.max(1, s.basics.teams) * FREE_AGENTS_PER_CLUB;
-    const fresh = kept.length < want ? makePlayers(kit, d, new Rng(`${baseSeed(save)}|journeymen|${n}`), { count: want - kept.length, season: n, prefix: `w${n}-`, taken: names, minAge: 23 }) : [];
+    // Baseball never runs out of journeymen: the pool is topped up with made-up veterans, so every club can fill its roster,
+    // with someone free at every position (D-168): the best free agents kept can all be pitchers and outfielders,
+    // and a club whose catcher retired needs a catcher.
+    const clubs = Math.max(1, s.basics.teams), want = clubs * FREE_AGENTS_PER_CLUB;
+    const byPos: Pos[] = [];
+    for (const pos of JOURNEY_POS) {
+      const need = pos === "C" ? clubs : Math.ceil(clubs / 2);
+      for (let k = kept.filter(({ c }) => isHitter(c) && eligible(c, pos)).length; k < need; k++) byPos.push(pos);
+    }
+    // The positions short come first; past the deck, makePlayers draws positions as it always has.
+    const count = byPos.length + Math.max(0, want - kept.length - byPos.length);
+    const fresh = count ? makePlayers(kit, d, new Rng(`${baseSeed(save)}|journeymen|${n}`), { count, season: n, prefix: `w${n}-`, taken: names, minAge: 23, deck: byPos }) : [];
     for (const p of fresh) {
       ds.cards.push(p.card);
       ds.traits[p.card.person] = p.traits;
@@ -459,17 +467,6 @@ export function cpuOffseason(save: LeagueSave, pool: Pool, teams: TeamIndex): Le
       if (!worst || p.war <= worst.w + 0.5) continue;
       const next = callUp(cur, i, id, worst.sl.id);
       if (covers(next.clubs[i]!)) { cur = next; c = cur.clubs[i]!; }
-    }
-    // Leave room to fill every open spot at about twice the minimum salary (players are priced again each season, so a club can find itself over).
-    const b = () => books(cur.settings, cur.clubs[i]!, clubCards(cur.clubs[i]!, pool));
-    const open = () => slots.length - Object.keys(cur.clubs[i]!.slots).filter((k) => pool.byId.has(cur.clubs[i]!.slots[k]!)).length;
-    for (let k = 0; k < 30 && b().room < 2 * open() * cur.settings.economy.minSalary; k++) {
-      c = cur.clubs[i]!;
-      const entries = Object.entries(c.slots).map(([sl, id]) => ({ sl, c: pool.byId.get(id) })).filter((x) => x.c);
-      const cut = entries.sort((x, y) => x.c!.war / Math.max(0.5, x.c!.salary) - y.c!.war / Math.max(0.5, y.c!.salary))[0];
-      if (!cut) break;
-      const { [cut.sl]: _x, ...rest } = c.slots;
-      cur = { ...cur, clubs: cur.clubs.map((x, j) => (j === i ? { ...x, slots: rest } : x)) };
     }
   });
   return cpuBuild(cur, pool, teams);

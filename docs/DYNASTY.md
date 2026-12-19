@@ -295,6 +295,8 @@ real player at all (`apps/web/src/game/dynasty.ts` `createWorld`).
   else, history's retirement odds apply, and the best 15 per club (by value)
   stay; the rest leave the game. Then the market is topped up to 15 per club
   with made-up journeymen (23 and older), as baseball never runs out of them.
+  The journeymen fill the positions short first (D-168): a free catcher per
+  club and a free player at every other position per two clubs.
 - **The money.** A history pool's salary is endless; a made-up pool's is not.
   CPU clubs that spend to the cap took every star and left the last club
   $20M under the payroll floor. A CPU club in a made-up league spends no more
