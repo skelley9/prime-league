@@ -29,7 +29,7 @@ export function Cards() {
         <span className="help" style={{ margin: 0 }}>Video-game ratings for every skill, as percentiles against regulars in history. A league shows them only if its commissioner turns them on.</span>
       </div>
       <PlayerBrowser id="cards" pool={pool} scouting={scouting} ratings={ratings} onOpen={setCard} />
-      {card && <Sheet title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} teams={g.data?.teams} scouting={scouting} ratings={ratings} pool={pool} onPick={setCard} /></Sheet>}
+      {card && <Sheet bare title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} teams={g.data?.teams} scouting={scouting} ratings={ratings} pool={pool} onPick={setCard} /></Sheet>}
     </div>
   );
 }

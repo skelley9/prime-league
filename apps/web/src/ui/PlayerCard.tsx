@@ -3,10 +3,14 @@
  * much he can play, and every other season of his career in the pool.
  * Grades and the sim's own value appear only when the league's scouting
  * report allows them (D-100). Every number has a scale beside it (DESIGN.md rule 1).
+ * D-177: a card face (league band, the headline number, the key line, price and
+ * playing time) over tabs, with the sign and drop buttons pinned at the bottom.
  */
 import { ATTRS, attrWord, defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, overallOf, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
 import { scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
+import { useState } from "react";
 import type { WebCard } from "../data/compact.js";
+import { RatingChips } from "./Ratings.js";
 import { COL, fmt, visible } from "../game/columns.js";
 import { usageOf } from "../game/rules.js";
 import { attrsOf } from "../game/attrs.js";
@@ -35,18 +39,6 @@ function Bars({ items, ratings }: { items: readonly (readonly [string, string])[
           </div>
         );
       })}
-    </div>
-  );
-}
-
-function StatRow({ card, keys, see }: { card: Card; keys: string[]; see: Scouting }) {
-  const cols = keys.map((k) => COL.get(k)!).filter((c) => visible(c, see));
-  return (
-    <div className="scroll">
-      <table className="t statline">
-        <thead><tr>{cols.map((c) => <th key={c.key} title={c.title}>{c.label}</th>)}</tr></thead>
-        <tbody><tr>{cols.map((c) => { const v = c.get(card), est = c.est?.(card) && v !== undefined; return <td key={c.key} className={est ? "est" : undefined} title={est ? "Estimated: not recorded that season" : undefined}>{est ? "~" : ""}{fmt(c, v)}</td>; })}</tr></tbody>
-      </table>
     </div>
   );
 }
@@ -94,6 +86,39 @@ function proYears(d: NonNullable<Card["dyn"]>): string {
   return `made up, his ${n}${th} year as a pro`;
 }
 
+/** The band across the card's top, by league (D-177): AL red, NL navy, Negro Leagues gold, the 1800s leagues brown, made-up players green. */
+function bandOf(c: Card): string {
+  if (c.dyn?.gen) return "#2f5a3a";
+  const fam = leagueFamily(c.lg);
+  if (fam === "negro") return "#7a5410";
+  if (c.lg === "AL") return "#8c2f24";
+  if (c.lg === "NL") return "#22466b";
+  return "#5a4632";
+}
+
+type Tab = "season" | "ratings" | "fielding" | "career";
+
+/** A big number on the card face, with its label (a stat that wasn't kept that season is marked "~"). */
+function Key({ card, k, label }: { card: Card; k: string; label?: string }) {
+  const col = COL.get(k);
+  if (!col) return null;
+  const v = col.get(card), est = col.est?.(card) && v !== undefined;
+  return <div className="pc-key" title={col.title}><span>{label ?? col.label}</span><b className={est ? "est" : undefined}>{est ? "~" : ""}{fmt(col, v)}</b></div>;
+}
+
+/** A season's line as a grid of labeled numbers: no sideways scrolling on a phone (D-177). */
+function StatGrid({ card, keys, see }: { card: Card; keys: string[]; see: Scouting }) {
+  const cols = keys.map((k) => COL.get(k)!).filter((c) => c && visible(c, see));
+  return (
+    <dl className="pc-grid">
+      {cols.map((col) => {
+        const v = col.get(card), est = col.est?.(card) && v !== undefined;
+        return <div key={col.key} title={est ? `${col.title}. Estimated: not recorded that season` : col.title}><dt>{col.label}</dt><dd className={est ? "est" : undefined}>{est ? "~" : ""}{fmt(col, v)}</dd></div>;
+      })}
+    </dl>
+  );
+}
+
 export function PlayerCard({ card, settings, teams, actions, scouting, pool, onPick, ratings }: {
   card: Card; settings?: LeagueSettings; teams?: TeamIndex; actions?: React.ReactNode;
   /** Defaults to the league's; real stats only outside a league. */
@@ -108,6 +133,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
   // A dynasty player (D-163) has no real line for the player he is now: grades at every scouting level.
   const dyn = c.dyn;
   const adjusted = scoutSees(see, "stats"), grades = scoutSees(see, "grades") || !!dyn, full = scoutSees(see, "full");
+  const show100 = !!(ratings ?? settings?.draft.ratings);
   const hp = hitterProfile(c), pp = pitcherProfile(c);
   const usage = settings ? usageOf(settings) : undefined;
   const club = teams?.teams.find((t) => t.year === c.year && t.id === (c.team ?? c.stints[0]?.[0]));
@@ -115,93 +141,133 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
   const nat = naturalPositions(c), field = fieldPositions(c);
   const pitcher = isPitcher(c) && (c.pos === "P" || c.twoWay);
   const hitter = !!c.bat && (c.pos !== "P" || c.twoWay);
+  const mainPit = pitcher && !c.twoWay;
   const avail = usage ? (pitcher ? pitcherAvailability(c, usage, isStarter(c)) : hitterAvailability(c, usage)) : null;
-  const plus = pitcher && !c.twoWay ? c.pline?.eraPlus : c.line?.opsPlus;
+  const plus = mainPit ? c.pline?.eraPlus : c.line?.opsPlus;
   const career = pool?.byPerson.get(c.person)?.slice().sort((a, b) => a.year - b.year) ?? [];
   const defs = Object.entries(c.def ?? {}).filter((e): e is [string, (number | null)[]] => !!e[1])
     .sort((a, b) => (c.posG[b[0] as keyof typeof c.posG] ?? 0) - (c.posG[a[0] as keyof typeof c.posG] ?? 0) || FIELD_ORDER.indexOf(a[0]) - FIELD_ORDER.indexOf(b[0]))
     .map(([p, g]) => [p, g, defRuns(c, p as never)] as const);
   const games = Object.entries(c.posG).filter(([, g]) => (g ?? 0) > 0).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
+  const hasLine = !!((hitter && c.line && c.pa) || (pitcher && c.pline && c.ip));
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "season", label: dyn ? "Real season" : `${c.year} season` },
+    ...(grades || show100 ? [{ id: "ratings" as Tab, label: "Ratings" }] : []),
+    ...(games.length > 0 || c.fld || defs.length ? [{ id: "fielding" as Tab, label: "Fielding" }] : []),
+    ...(career.length > 1 ? [{ id: "career" as Tab, label: `Career (${career.length})` }] : []),
+  ];
+  const [want, setTab] = useState<Tab>(hasLine ? "season" : "ratings");
+  const tab = tabs.some((t) => t.id === want) ? want : tabs[0]!.id;
+  const bio = [c.bio?.born ? `Born ${c.bio.born}` : "", c.bio?.ht || c.bio?.wt ? `${ft(c.bio?.ht)}${c.bio?.ht && c.bio?.wt ? ", " : ""}${c.bio?.wt ? `${c.bio.wt} lb` : ""}` : "", c.bio?.debut && !dyn ? `debut ${c.bio.debut}${c.year > c.bio.debut ? ` (year ${c.year - c.bio.debut + 1})` : " (rookie)"}` : ""].filter(Boolean).join(" · ");
+
   return (
-    <div className="pcard">
-      <div className="head">
-        {grades ? (
-          <div className="ovr" title="Overall, 20-80 (50 is an average regular)">{c.ovr ?? (dyn ? overallOf(c.war) : "–")}<small>OVR</small></div>
-        ) : (
-          adjusted ? <div className="ovr" title={pitcher && !c.twoWay ? "ERA+ that season: 100 is league average, higher is better" : "OPS+ that season: 100 is league average"}>{plus ?? "–"}<small>{pitcher && !c.twoWay ? "ERA+" : "OPS+"}</small></div>
-          : <div className="ovr" title={pitcher && !c.twoWay ? "Earned run average that season" : "On-base plus slugging that season"}>{pitcher && !c.twoWay ? (c.pline?.era?.toFixed(2) ?? "–") : c.line?.obp !== undefined && c.line?.slg !== undefined ? (c.line.obp + c.line.slg).toFixed(3).replace(/^0/, "") : "–"}<small>{pitcher && !c.twoWay ? "ERA" : "OPS"}</small></div>
-        )}
-        <div>
-          <h2 style={{ fontSize: 30 }}>{c.name}</h2>
-          <div className="muted">
-            {dyn ? <>Season {dyn.season} · {dyn.gen ? proYears(dyn) : `grown from his ${c.year} card`}</> : <>{c.year} · {club ? club.name : c.stints.map((s) => s[0]).join("/")} · {LEAGUE_NAME[c.lg] ?? (fam === "negro" ? `Negro Leagues (${c.lg})` : c.lg)}</>}
-            {c.age !== undefined && <> · age {c.age}</>}
-          </div>
-          <div className="row small" style={{ marginTop: 4 }}>
-            <span className="bt"><Hand est={c.handEst} bats={c.bats} throws={c.throws} role="bat" /><span>Bats {c.bats === "B" ? "both" : c.bats === "L" ? "left" : c.bats === "R" ? "right" : "?"}</span><Hand est={c.handEst} bats={c.bats} throws={c.throws} role="pit" /><span>Throws {c.throws === "L" ? "left" : c.throws === "R" ? "right" : "?"}</span></span>
-            <span className="tag">{c.pos}</span>
-            {c.twoWay && <span className="tag">Two-way</span>}
-            {pitcher && <span className="tag">{isStarter(c) ? "Starter" : "Reliever"}</span>}
-            {!pitcher && field.length > 0 && <span className="muted">Plays {nat.join(", ")}{field.length > nat.length ? `; can move to ${field.filter((p) => !nat.includes(p)).join(", ")}` : ""}</span>}
+    <article className="pcard" aria-label={`${c.name}, ${c.year}`}>
+      <header className="pc-face" style={{ ["--band" as string]: bandOf(c) }}>
+        <div className="pc-band">
+          <span>{dyn ? `Season ${dyn.season}` : c.year} · {dyn?.gen ? "made up" : fam === "negro" ? `Negro Leagues · ${c.lg}` : LEAGUE_NAME[c.lg] ?? c.lg}</span>
+          <span className="pc-pos">{c.pos}{c.twoWay ? " · two-way" : pitcher ? ` · ${isStarter(c) ? "starter" : "reliever"}` : ""}</span>
+        </div>
+        <div className="pc-id">
+          {grades ? (
+            <div className="ovr" title="Overall, 20-80 (50 is an average regular)">{c.ovr ?? (dyn ? overallOf(c.war) : "–")}<small>OVR</small></div>
+          ) : adjusted ? (
+            <div className="ovr" title={mainPit ? "ERA+ that season: 100 is league average, higher is better" : "OPS+ that season: 100 is league average"}>{plus ?? "–"}<small>{mainPit ? "ERA+" : "OPS+"}</small></div>
+          ) : (
+            <div className="ovr" title={mainPit ? "Earned run average that season" : "On-base plus slugging that season"}>{mainPit ? (c.pline?.era?.toFixed(2) ?? "–") : c.line?.obp !== undefined && c.line?.slg !== undefined ? (c.line.obp + c.line.slg).toFixed(3).replace(/^0/, "") : "–"}<small>{mainPit ? "ERA" : "OPS"}</small></div>
+          )}
+          <div className="pc-name">
+            <h2>{c.name}</h2>
+            <div className="pc-sub">{dyn ? (dyn.gen ? proYears(dyn) : `grown from his ${c.year} card`) : club ? club.name : c.stints.map((s) => s[0]).join("/")}{c.age !== undefined && <> · age {c.age}</>}</div>
+            <div className="pc-hands">
+              <span className="bt"><Hand est={c.handEst} bats={c.bats} throws={c.throws} role="bat" /><span>Bats {c.bats === "B" ? "both" : c.bats === "L" ? "left" : c.bats === "R" ? "right" : "?"}</span></span>
+              <span className="bt"><Hand est={c.handEst} bats={c.bats} throws={c.throws} role="pit" /><span>Throws {c.throws === "L" ? "left" : c.throws === "R" ? "right" : "?"}</span></span>
+              {!pitcher && field.length > 0 && <span>Plays {nat.join(", ")}{field.length > nat.length ? <span className="muted"> (can move to {field.filter((p) => !nat.includes(p)).join(", ")})</span> : null}</span>}
+            </div>
           </div>
         </div>
-      </div>
-      <dl>
-        <div><dt>Salary</dt><dd>{money(c.salary)}</dd></div>
-        {full && <div><dt>Sim value</dt><dd title="Wins above replacement in this league's sim, per its playing-time rules">{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)} W</dd></div>}
-        {c.pa !== undefined && !dyn?.gen && <div><dt>{dyn ? `PA in ${c.year}` : "Real PA"}</dt><dd>{c.pa}</dd></div>}
-        {c.ip !== undefined && !dyn?.gen && <div><dt>{dyn ? `IP in ${c.year}` : "Real IP"}</dt><dd>{c.ip.toFixed(1)}</dd></div>}
-        {avail !== null && <div><dt>Can play</dt><dd title="Share of a full job this card's playing-time budget covers">{Math.round(avail * 100)}%</dd></div>}
-        {c.bio?.born && <div><dt>Born</dt><dd>{c.bio.born}</dd></div>}
-        {(c.bio?.ht || c.bio?.wt) && <div><dt>Size</dt><dd>{ft(c.bio.ht)}{c.bio.ht && c.bio.wt ? ", " : ""}{c.bio.wt ? `${c.bio.wt} lb` : ""}</dd></div>}
-        {c.bio?.debut && !dyn && <div><dt>Debut</dt><dd>{c.bio.debut}{c.year > c.bio.debut ? ` (year ${c.year - c.bio.debut + 1})` : " (rookie)"}</dd></div>}
-      </dl>
-      {actions && <div className="row">{actions}</div>}
-      {(ratings ?? settings?.draft.ratings) && <Ratings card={c} />}
-      {hitter && (
-        <section>
-          <h3>Hitting</h3>
-          {grades && c.bat && <Bars items={HIT} ratings={c.bat.ratings} />}
-          {c.line && c.pa ? <><span className="label" style={{ marginTop: 8 }}>{dyn ? `His real ${c.year} season, the card he grew from` : `${c.year} season`}</span><StatRow card={c} keys={BAT_LINE} see={see} /></> : null}
-          {full && hp && <p className="small"><span className="label">Plays in a modern league like, per 600 PA</span><span className="mono">{hp.obp.toFixed(3).replace(/^0/, "")} OBP · {hp.slg.toFixed(3).replace(/^0/, "")} SLG · {hp.hr600.toFixed(0)} HR · {hp.bb600.toFixed(0)} BB · {hp.k600.toFixed(0)} K</span></p>}
+        {hasLine && (
+          <div className="pc-keys">
+            {mainPit ? <>
+              <div className="pc-key" title="Wins and losses"><span>W-L</span><b>{c.pline?.w ?? 0}-{c.pline?.l ?? 0}</b></div>
+              <Key card={c} k="era" /><Key card={c} k="ip" /><Key card={c} k="pso" label="SO" /><Key card={c} k="pbb" label="BB" /><Key card={c} k="whip" />
+            </> : <>
+              <Key card={c} k="avg" /><Key card={c} k="obp" /><Key card={c} k="slg" /><Key card={c} k="hr" /><Key card={c} k="rbi" /><Key card={c} k="sb" />
+            </>}
+          </div>
+        )}
+        <dl className="pc-meta">
+          <div><dt>Salary</dt><dd>{money(c.salary)}</dd></div>
+          {avail !== null && <div><dt>Can play</dt><dd title="Share of a full job this card's playing-time budget covers">{Math.round(avail * 100)}%</dd></div>}
+          {c.pa !== undefined && !dyn?.gen && hitter && <div><dt>{dyn ? `PA in ${c.year}` : "Real PA"}</dt><dd>{c.pa}</dd></div>}
+          {c.ip !== undefined && !dyn?.gen && pitcher && <div><dt>{dyn ? `IP in ${c.year}` : "Real IP"}</dt><dd>{c.ip.toFixed(1)}</dd></div>}
+          {full && <div><dt>Sim value</dt><dd title="Wins above replacement in this league's sim, per its playing-time rules">{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)} W</dd></div>}
+        </dl>
+        {show100 && <RatingChips card={c} role={mainPit ? "pit" : "bat"} force />}
+        {bio && <p className="pc-bio">{bio}</p>}
+      </header>
+
+      {tabs.length > 1 && (
+        <div className="viewtabs pc-tabs" role="tablist" aria-label="Card sections">
+          {tabs.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
+        </div>
+      )}
+
+      {tab === "season" && (
+        <section className="pc-body">
+          {!hasLine && <p className="muted">No real season on record for this card{dyn?.gen ? ": a made-up player has only his ratings" : ""}.</p>}
+          {hitter && c.line && c.pa ? <>
+            {pitcher && <h3>Hitting</h3>}
+            {dyn && <span className="label">His real {c.year} season, the card he grew from</span>}
+            <StatGrid card={c} keys={BAT_LINE} see={see} />
+            {full && hp && <p className="small"><span className="label">Plays in a modern league like, per 600 PA</span><span className="mono">{hp.obp.toFixed(3).replace(/^0/, "")} OBP · {hp.slg.toFixed(3).replace(/^0/, "")} SLG · {hp.hr600.toFixed(0)} HR · {hp.bb600.toFixed(0)} BB · {hp.k600.toFixed(0)} K</span></p>}
+          </> : null}
+          {pitcher && c.pline && c.ip ? <>
+            {hitter && <h3>Pitching</h3>}
+            {dyn && !hitter && <span className="label">His real {c.year} season, the card he grew from</span>}
+            <StatGrid card={c} keys={PIT_LINE} see={see} />
+            {full && pp && <p className="small"><span className="label">Plays in a modern league like, per 9</span><span className="mono">{pp.k9.toFixed(1)} K · {pp.bb9.toFixed(1)} BB · {pp.hr9.toFixed(2)} HR</span></p>}
+          </> : null}
+          <p className="help">The card plays as the real season regularized for sample size and era: a 40-PA hot streak plays like the hitter he was over his career, not like an all-time great. OPS+ and ERA+ compare him with his own league that season (100 is average); "~" marks a number that wasn't recorded and is estimated.</p>
         </section>
       )}
-      {c.pit && pitcher && (
-        <section>
-          <h3>Pitching</h3>
-          {grades && <Bars items={PIT} ratings={c.pit.ratings} />}
-          {c.pline && c.ip ? <><span className="label" style={{ marginTop: 8 }}>{dyn ? `His real ${c.year} season, the card he grew from` : `${c.year} season`}</span><StatRow card={c} keys={PIT_LINE} see={see} /></> : null}
-          {full && pp && <p className="small"><span className="label">Plays in a modern league like, per 9</span><span className="mono">{pp.k9.toFixed(1)} K · {pp.bb9.toFixed(1)} BB · {pp.hr9.toFixed(2)} HR</span></p>}
+
+      {tab === "ratings" && (
+        <section className="pc-body">
+          {grades && hitter && c.bat && <><h3>Hitting <small className="muted">20-80</small></h3><Bars items={HIT} ratings={c.bat.ratings} /></>}
+          {grades && pitcher && c.pit && <><h3>Pitching <small className="muted">20-80</small></h3><Bars items={PIT} ratings={c.pit.ratings} /></>}
+          {grades && <p className="help">The scout's 20-80 scale: 50 is an average regular, 60 plus, 70 all-star, 80 the best there is.</p>}
+          {show100 && <Ratings card={c} />}
         </section>
       )}
-      {(games.length > 0 || c.fldRuns !== undefined || c.fld) && (
-        <section>
-          <h3>Fielding</h3>
-          {games.length > 0 && <p className="small" style={{ margin: "4px 0" }}><span className="label">Games by position</span><span className="mono">{games.map(([p, g]) => `${p} ${g}`).join(" · ")}</span></p>}
-          {c.fld && <FieldingLine fld={c.fld} />}
-          {adjusted && c.fldRuns !== undefined && <p className="small" style={{ margin: "4px 0" }}><span className="label">Fielding runs</span><span className="mono">{c.fldRuns >= 0 ? "+" : ""}{c.fldRuns.toFixed(1)}</span> <span className="muted">above an average fielder at his positions, from plays made, errors, arm and double plays against his league</span></p>}
+
+      {tab === "fielding" && (
+        <section className="pc-body">
           {defs.length > 0 && (
-            <>
-              <p className="glove-sum">
-                <Grade g={defs[0]![1][0]} />
-                <span><b>{gloveWord(defs[0]![1][0])}</b> at {defs[0]![0]}{defs[0]![2] !== null ? <span className="mono"> · {defs[0]![2]! >= 0 ? "+" : ""}{defs[0]![2]!.toFixed(0)} runs per 150 games in the sim</span> : null}</span>
-              </p>
-              <div className="scroll">
-                <table className="t glove">
-                  <thead><tr><th className="l">Pos</th><th>G</th>{DEF_LABEL.map((l) => <th key={l}>{l}</th>)}<th title="Runs per 150 games his glove saves at this position in the sim, against an average fielder there">Runs</th><th className="l">Scout says</th></tr></thead>
-                  <tbody>{defs.map(([p, g, r]) => (
-                    <tr key={p}><td className="l">{p}</td><td>{c.posG[p as keyof typeof c.posG] ?? 0}</td>{DEF_LABEL.map((_, i) => <td key={i}><Grade g={g[i]} title={g[i] == null ? (i === 1 ? "Catchers have no range grade" : i === 3 ? "Infield arms count in range and double plays" : "Not rated") : undefined} /></td>)}<td className="mono">{r === null ? "–" : `${r >= 0 ? "+" : ""}${r.toFixed(0)}`}</td><td className="l small">{gloveWord(g[0])}</td></tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            </>
+            <p className="glove-sum">
+              <Grade g={defs[0]![1][0]} />
+              <span><b>{gloveWord(defs[0]![1][0])}</b> at {defs[0]![0]}{defs[0]![2] !== null ? <span className="mono"> · {defs[0]![2]! >= 0 ? "+" : ""}{defs[0]![2]!.toFixed(0)} runs per 150 games in the sim</span> : null}</span>
+            </p>
           )}
+          {games.length > 0 && <p className="small" style={{ margin: "4px 0" }}><span className="label">Games by position</span><span className="mono">{games.map(([p, g]) => `${p} ${g}`).join(" · ")}</span></p>}
+          {defs.length > 0 && (
+            <div className="scroll">
+              <table className="t glove">
+                <thead><tr><th className="l">Pos</th><th>G</th>{DEF_LABEL.map((l) => <th key={l}>{l}</th>)}<th title="Runs per 150 games his glove saves at this position in the sim, against an average fielder there">Runs</th><th className="l">Scout says</th></tr></thead>
+                <tbody>{defs.map(([p, g, r]) => (
+                  <tr key={p}><td className="l">{p}</td><td>{c.posG[p as keyof typeof c.posG] ?? 0}</td>{DEF_LABEL.map((_, i) => <td key={i}><Grade g={g[i]} title={g[i] == null ? (i === 1 ? "Catchers have no range grade" : i === 3 ? "Infield arms count in range and double plays" : "Not rated") : undefined} /></td>)}<td className="mono">{r === null ? "–" : `${r >= 0 ? "+" : ""}${r.toFixed(0)}`}</td><td className="l small">{gloveWord(g[0])}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+          {c.fld && <><span className="label" style={{ marginTop: 10 }}>The real fielding line</span><FieldingLine fld={c.fld} /></>}
+          {adjusted && c.fldRuns !== undefined && <p className="small" style={{ margin: "6px 0" }}><span className="label">Fielding runs</span><span className="mono">{c.fldRuns >= 0 ? "+" : ""}{c.fldRuns.toFixed(1)}</span> <span className="muted">above an average fielder at his positions, from plays made, errors, arm and double plays against his league</span></p>}
           <p className="help">Fielding grades are on the 20-80 scout's scale against regulars at the same position in his era: 50 is an average regular there, 60 plus, 70 Gold Glove, 40 a liability. Glove is the whole package; range is plays made, hands is errors avoided, arm is outfield assists or a catcher's runners caught. In games, the grade at the position he plays turns hits into outs (or outs into hits), worth the runs shown. Every league sees these, at any scouting level.</p>
         </section>
       )}
-      {career.length > 1 && (
-        <section>
-          <h3>Every season of his in the pool</h3>
+
+      {tab === "career" && (
+        <section className="pc-body">
+          <p className="help" style={{ marginTop: 0 }}>Every season of his in the pool{onPick ? ": tap one to open it" : ""}.</p>
           <div className="scroll">
             <table className="t career">
               <thead><tr><th className="l">Year</th><th className="l">Tm</th><th>$</th>{hitter ? <><th>PA</th><th>HR</th><th>AVG</th><th>OBP</th><th>SLG</th><th>OPS+</th></> : null}{pitcher ? <><th>IP</th><th>W-L</th><th>ERA</th><th>SO</th><th>ERA+</th></> : null}</tr></thead>
@@ -219,8 +285,9 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
           </div>
         </section>
       )}
-      <p className="help">The card plays as the real season regularized for sample size and era: a 40-PA hot streak plays like the hitter he was over his career, not like an all-time great.{grades ? " Ratings are 20-80; 50 is average." : ""} OPS+ and ERA+ compare him with his own league that season (100 is average).</p>
-    </div>
+
+      {actions && <div className="pc-actions">{actions}</div>}
+    </article>
   );
 }
 

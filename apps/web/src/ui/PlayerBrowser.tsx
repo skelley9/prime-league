@@ -206,11 +206,11 @@ export function PlayerBrowser(p: {
       <div className="stack">
         <input type="search" value={q.text} onChange={(e) => set({ text: e.target.value })} placeholder='Try "1986 red sox", "Gibson", "1927", "Yankees 1998"' aria-label="Search players" />
         {p.only ? <div className="row">{p.only.note}</div> : (
-          <div className="row" role="group" aria-label="Position">
+          <div className="row chiprow" role="group" aria-label="Position">
             {POS.map((x) => <button key={x} className="chip" aria-pressed={q.pos === x} onClick={() => pickPos(x)}>{x === "any" ? "All" : x}</button>)}
           </div>
         )}
-        <div className="row">
+        <div className="row who-row">
           {!p.only && <Seg label="Who" value={q.role} onChange={pickRole} options={[{ value: "hitter", label: "Hitters" }, { value: "pitcher", label: "Pitchers" }, { value: "any", label: "Everyone" }]} />}
           <button className="btn small" aria-expanded={panel} onClick={() => setPanel(!panel)}>Filters{chips.length ? ` (${chips.length})` : ""} {panel ? "▴" : "▾"}</button>
           {p.room !== undefined && <label className="check"><input type="checkbox" checked={q.afford} onChange={(e) => set({ afford: e.target.checked })} />Only what I can afford</label>}

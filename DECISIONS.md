@@ -244,3 +244,30 @@ would make us revisit it.
   and no real park uses the builder.
 - **Shown.** The roof help and the wind note say how often this park's roof
   is open.
+
+## D-177: the draft room and the player card, reorganized (2026-12-19)
+
+- **Why.** The owner found the draft screen "confusing and busy and poorly
+  organized" and the player cards in need of work. Measured on a phone, the
+  room stacked eight boxes (four step cards, league clubs, the scoreboard,
+  two playing-time bars, two explainers) before the first player, and 26
+  two-line dashed rows for empty spots: the page was 6,107 px tall. The card
+  printed the name twice, put the swap buttons above the stats, and showed the
+  season as a table that scrolled sideways on a phone.
+- **What.** See docs/DRAFT.md, "The draft room and the player card".
+  - **Room:** a road strip in place of the four step cards; one scoreboard; a
+    players / roster switch on a phone; auto-fill cut to a style and a button;
+    open spots as tiles; an Opening Day box with only the failing checks; the
+    explainers at the bottom. The empty-room phone page went from 6,107 px to
+    2,466 px tall.
+  - **Card:** a face (league band, headline number, key line, price and
+    playing time, ratings, bio), then tabs and a pinned action bar. Sheets
+    that hold a card hide their duplicate title for sighted users (`Sheet
+    bare`).
+  - **Also fixed:** the commissioner's "Start without waiting" was
+    unreadable on the dark Opening Day box, and the real PA and IP figures in
+    the phone scoreboard ran into each other (now "7.1k ✓" once met).
+- **Checked.** Typecheck and tests; screenshots at 390 and 1280 px (empty and
+  filled rosters, the card); the all-modes browser audit (every game mode
+  created, drafted and played 30 days) with no errors.
+

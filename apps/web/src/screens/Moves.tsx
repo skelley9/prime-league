@@ -101,7 +101,7 @@ export function Moves() {
         <div className="groupname">Transactions</div>
         <Log save={save} />
       </section>
-      {card && <Sheet title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={s} teams={g.data!.teams} pool={pool} /></Sheet>}
+      {card && <Sheet bare title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={s} teams={g.data!.teams} pool={pool} /></Sheet>}
       <p className="help" style={{ marginTop: 16 }}>Deadline: game day {deadlineDay(save) + 1}. Today is game day {day + 1}. A traded player's playing time and rest go with him; his stats stay with the club he earned them for.</p>
     </div>
   );

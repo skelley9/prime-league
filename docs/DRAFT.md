@@ -56,6 +56,23 @@ column registry in [apps/web/src/game/columns.ts](../apps/web/src/game/columns.t
 
 The one search box below still reads names, years and club-seasons.
 
+## The draft room and the player card (D-177)
+
+The room is laid out in the order you use it:
+
+- **Header:** your club, a club picker to look at rivals, Club builder and Invite.
+- **Road strip:** one line, "Step 3 of 4", with the four steps and every club's seat folded inside.
+- **Scoreboard:** payroll, money left, roster, and real PA and IP against the minimums.
+- **Two panes:** the players, and your roster. On a wide screen they sit side by side; on a phone a switch shows one at a time, and tapping an open spot jumps to the players who can play there.
+- **The roster:** auto-fill (a style and a Fill button; which spots, eras, price and surprise fold under "More options"), the roster split, open spots as small tiles in each group with a count ("Lineup 3/9"), filled spots as rows, and an Opening Day box that lists only the checks still failing, with the start button.
+- **How it works** (playing time, the cap, stamina, scouting) sits at the bottom.
+
+The player card is a card face over tabs:
+
+- **The face:** a band in the league's color (AL red, NL navy, Negro Leagues gold, 1800s brown, made-up green), the headline number (OVR, OPS+/ERA+ or OPS/ERA by scouting level), name, club, age and hands, a scoreboard of the key line (AVG, OBP, SLG, HR, RBI, SB; or W-L, ERA, IP, SO, BB, WHIP), salary, playing time, rating chips when ratings are on, and a one-line bio.
+- **Tabs:** the season as a grid of numbers (no sideways scrolling), ratings (20-80 and 0-100), fielding, and career.
+- **The sign, replace and drop buttons** are pinned at the bottom of the sheet.
+
 ## Pool depth
 
 Everyone with a playable season is carded. A league chooses how deep the pool
