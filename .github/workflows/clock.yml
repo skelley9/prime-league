@@ -1,0 +1,35 @@
+name: League clock
+
+# Plays the game days that are due in online leagues on a scheduled calendar,
+# when nobody has the league open (D-189, docs/ONLINE.md). Every half hour;
+# GitHub may start a scheduled run some minutes late. It needs the repository
+# secret SUPABASE_SERVICE_ROLE_KEY and does nothing without it.
+on:
+  schedule:
+    - cron: "4,34 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: league-clock
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Play what's due
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx --conditions @prime/source apps/web/scripts/run-clock.ts

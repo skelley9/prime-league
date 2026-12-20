@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { useGame } from "../App.js";
 import { loadProfile, saveProfile as saveLocalProfile } from "../game/profile.js";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
-import { fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publishLeague, pushLeague, putBoxes, saveProfile, signIn, signOut, type Peek } from "../online/cloud.js";
+import { fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publicLeagues, publishLeague, pushLeague, putBoxes, saveProfile, signIn, signOut, type LobbyLeague, type Peek } from "../online/cloud.js";
+import { PRESETS } from "@prime/league";
 import { dropBackup, isBackup } from "../online/backup.js";
 import { compactBox } from "../game/boxes.js";
 import { claimClub, openClubs } from "../online/merge.js";
@@ -125,6 +126,8 @@ export function Join() {
           )}
         </div>
       )}
+
+      <Lobby onPick={(c) => { setCode(c); void look(c); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
 
       <div style={{ marginTop: 24 }}><AccountBox /></div>
 
@@ -270,9 +273,65 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
           <button className="btn" onClick={() => copy(code, "Code")}>Copy the code</button>
         </div>
         <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" style={{ fontFamily: "var(--mono)", fontSize: 13 }} />
+        {s.online.owner === g.account.id && s.phase === "build" && (
+          <label className="check">
+            <input type="checkbox" checked={s.settings.basics.visibility === "public"} onChange={(e) => void g.commit({ ...s, settings: { ...s.settings, basics: { ...s.settings.basics, visibility: e.target.checked ? "public" : "link" } } })} />
+            <span><b>List it in the public lobby</b><br /><small className="muted">Anyone signed in finds it on the Join page and can take an open club until the season starts. Off: only people with the code or link.</small></span>
+          </label>
+        )}
         <ClubSeats save={s} uid={g.account?.id} />
         <p className="help">Friends open the link (or tap Join and type the code), sign in with their email, and pick a club. {s.phase === "build" ? "Start the season when everyone's ready; anyone still building gets their open spots auto-filled." : "Clubs open up again before the next season."}</p>
       </div>
     </Sheet>
+  );
+}
+
+/** What kind of league a lobby entry is, in a few words. */
+function formatOf(l: LobbyLeague): string {
+  if (l.real === "join") return "Real Season";
+  if (l.real === "manage") return "Manager";
+  if (l.dynasty) return "Dynasty";
+  return PRESETS.find((p) => p.id === l.preset)?.name ?? "Custom";
+}
+
+/**
+ * The lobby (D-189): public leagues anyone can join, still building, with
+ * open clubs. A commissioner lists one by setting Who can join to Public and
+ * putting the league online.
+ */
+function Lobby({ onPick }: { onPick: (code: string) => void }) {
+  const [list, setList] = useState<LobbyLeague[] | null | undefined>(undefined);
+  const [kind, setKind] = useState("all");
+  useEffect(() => { publicLeagues().then(setList, () => setList(null)); }, []);
+  if (list === null) return null;
+  const kinds = ["all", ...new Set((list ?? []).map(formatOf))];
+  const shown = (list ?? []).filter((l) => kind === "all" || formatOf(l) === kind);
+  return (
+    <section style={{ marginTop: 24 }} aria-label="Public leagues">
+      <h2 style={{ fontSize: 24 }}>Public leagues</h2>
+      <p className="help">Leagues anyone can join, still building their rosters. Pick one, take an open club, and you're in. To list yours: Invite friends, then List it in the public lobby.</p>
+      {list === undefined ? <p className="muted">Looking…</p> : !list.length ? <p className="muted">No public league has an open club right now. Start one: make a league, open Invite friends and list it.</p> : (
+        <>
+          {kinds.length > 2 && <Seg label="Format" value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: k === "all" ? "All" : k }))} />}
+          <div className="lobby">
+            {shown.map((l) => (
+              <div key={l.id} className="card flat lobby-row">
+                <div>
+                  <b>{l.name}</b>
+                  <div className="muted small">{formatOf(l)} · {l.commissioner} · season {l.season}</div>
+                  <div className="lobby-facts">
+                    <span><small>Open</small>{l.open} of {l.clubs}</span>
+                    <span><small>Games</small>{l.games || "Series"}</span>
+                    <span><small>Cap</small>${Math.round(l.cap)}M</span>
+                    <span><small>Pace</small>{l.advance === "scheduled" ? `${l.per_day ?? 3} days a day` : "Commissioner"}</span>
+                  </div>
+                </div>
+                <button className="btn go" onClick={() => onPick(l.code)}>Take a club</button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
   );
 }

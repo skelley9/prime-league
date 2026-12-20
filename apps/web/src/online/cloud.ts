@@ -137,6 +137,17 @@ export async function peekLeague(code: string): Promise<Peek | null> {
   return row ?? null;
 }
 
+/** A league in the lobby (D-189): public, still building, with open clubs. */
+export interface LobbyLeague { id: string; name: string; code: string; commissioner: string; preset: string; dynasty: boolean; real: string; clubs: number; open: number; games: number; cap: number; advance: string; per_day: number | null; season: number; updated_at: string }
+
+/** The public lobby, or null when this server doesn't have one yet. */
+export async function publicLeagues(): Promise<LobbyLeague[] | null> {
+  const db = await sb();
+  const { data, error } = await db.rpc("public_leagues");
+  if (error) return null;
+  return (data as LobbyLeague[] | null) ?? [];
+}
+
 export async function joinLeague(code: string): Promise<string> {
   const db = await sb();
   const { data, error } = await db.rpc("join_league", { p_code: code });

@@ -29,7 +29,10 @@ export interface GameData {
 
 export type Progress = (p: { label: string; loaded: number; total: number }) => void;
 
-const BASE = "./data/";
+let BASE = "./data/";
+
+/** Where the data files live: the page's own folder, or (the clock server, D-189) the deployed site. */
+export function setDataBase(url: string): void { BASE = url.endsWith("/") ? url : `${url}/`; }
 
 async function fetchBytes(name: string, onBytes?: (n: number, total: number) => void): Promise<Uint8Array> {
   const res = await fetch(BASE + name);

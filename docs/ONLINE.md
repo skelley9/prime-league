@@ -100,8 +100,8 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
 - **Scheduled play (D-118):** on a league calendar, any member's device plays
   the game days that are due when they open the league, read on the
   league's own clock so time zones agree. Days are played from their seeds,
-  so every device plays them the same way. Nothing plays while nobody has
-  the league open; a true server job is the next step.
+  so every device plays them the same way. When nobody has the league
+  open, the clock server plays them (below).
 - **Moves (D-114):** trades, releases, signings and waiver claims go in the
   league's moves log. Before each game day every device carries out what's
   ready, in the same order, so a trade accepted on one phone while another
@@ -123,10 +123,32 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
   public, competitive mode would move the sim to a server job (see
   `docs/PLAN.md`).
 
+## Public leagues and the clock server (D-189)
+
+- **The lobby:** a league whose Who can join is Public (the new-league
+  settings, or the commissioner's "List it in the public lobby" switch on the
+  invite sheet) appears on the Join page while it builds and has an open club.
+  The list comes from `public_leagues()`, a security-definer function that
+  returns only summary fields and the invite code of public leagues. After
+  changing `supabase/schema.sql`, run it again (SQL Editor > paste > Run): the
+  lobby stays hidden until the function exists.
+- **The clock server:** `.github/workflows/clock.yml` runs
+  `apps/web/scripts/run-clock.ts` every half hour (GitHub may start it some
+  minutes late). It plays the due game days of every scheduled league in
+  season or the playoffs with the game's own code and the deployed site's
+  data, saves with the same version check devices use, and stores the box
+  scores. To switch it on, add the project's service-role key (Supabase
+  dashboard > Project Settings > API keys > service_role or a secret key) as
+  the repository secret **`SUPABASE_SERVICE_ROLE_KEY`** (GitHub > Settings >
+  Secrets and variables > Actions > New repository secret). Without it the
+  job logs that it is off. Run it by hand with **Actions > League clock > Run
+  workflow**. The key bypasses row-level security: keep it only in that
+  secret, never in the code or a variable.
+
 ## Security checklist
 
 - Row-level security is on for every table. Visitors (the anon role) reach
-  no table at all, only `peek_league`.
+  no table at all, only `peek_league` and `public_leagues`.
 - You can read only leagues you belong to, change only leagues you belong
   to, and delete only leagues you made. You can add only yourself to a
   league, and only with its code.

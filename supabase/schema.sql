@@ -97,11 +97,31 @@ begin
   return lid;
 end $$;
 
+-- The lobby (D-189): public leagues still building, with open clubs. Only what a stranger needs to decide to join.
+create or replace function public.public_leagues()
+returns table (id text, name text, code text, commissioner text, preset text, dynasty boolean, real text,
+  clubs int, open int, games int, cap numeric, advance text, per_day numeric, season int, updated_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select l.id, l.name, l.code, coalesce(p.name, 'The commissioner'), l.save->>'presetId',
+    coalesce((l.save->'settings'->'dynasty'->>'on')::boolean, false), coalesce(l.save->'settings'->'real'->>'mode', 'off'),
+    jsonb_array_length(l.save->'clubs'),
+    (select count(*)::int from jsonb_array_elements(l.save->'clubs') c where not (c ? 'uid')),
+    (l.save->'settings'->'season'->>'games')::int, (l.save->'settings'->'economy'->>'cap')::numeric,
+    l.save->'settings'->'season'->>'advance', (l.save->'settings'->'season'->>'simsPerDay')::numeric,
+    coalesce((l.save->>'seasonNo')::int, 1), l.updated_at
+  from public.leagues l left join public.profiles p on p.id = l.owner
+  where l.save->'settings'->'basics'->>'visibility' = 'public' and l.save->>'phase' = 'build'
+    and exists (select 1 from jsonb_array_elements(l.save->'clubs') c where not (c ? 'uid'))
+  order by l.updated_at desc
+  limit 60;
+$$;
+
 -- Signed-in players reach the tables (row-level security above decides which rows); visitors reach none.
 grant select, insert, update, delete on public.profiles, public.leagues, public.members to authenticated;
 revoke all on public.profiles, public.leagues, public.members from anon;
 grant execute on function public.peek_league(text) to anon, authenticated;
 grant execute on function public.join_league(text) to authenticated;
+grant execute on function public.public_leagues() to anon, authenticated;
 
 -- Live updates: everyone in a league sees new days and moves as they happen.
 do $$ begin
