@@ -113,6 +113,7 @@ const TERMS: { t: string; d: string; k?: string }[] = [
   { t: "Rookie moment", d: "A rookie's first hit, home run, win or strikeout for your club, and his call-up in a dynasty. They go in the paper and on the Rookie moments shelf of the trophy room." },
   { t: "Scout's take", d: "One line on a player from one of six made-up scouts. They're right most of the time, not always; once the season says enough, the player's season page shows whether he called it. No effect on games." },
   { t: "Almanac", d: "Stats, Almanac: every finished season on its own page (final table, October, awards, leaders, the rivalry of the year and the year's moments), and every day's best game and feats. The Season page and the paper show a line from the same day in a past season." },
+  { t: "Expansion draft", d: "Between seasons the commissioner can add 1 to 4 clubs. Every club protects its best players (set your own list on the League page); the new clubs take turns picking from the rest, a few from each club at most. Clubs can also move to a new town then, and take its name." },
   { t: "Rivalry", d: "Heat between two clubs, 0 to 100: neighbors, the same division, close games, pennant races and playoff series make it, and any manager can name a rival on My club. Simmering, Heated, Bad blood, Blood feud. Bigger crowds and stories; no effect on how games play." },
   { t: "Invite code", d: "Six letters and numbers that let a friend find and join your online league." },
 ];

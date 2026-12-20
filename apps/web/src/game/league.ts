@@ -32,7 +32,7 @@ export function abbr(name: string): string {
 }
 
 /** Real parks a club can be handed: major-league parks with a few hundred games, in a seeded order. */
-function parkDeck(catalog: RealPark[], seed: string): RealPark[] {
+export function parkDeck(catalog: RealPark[], seed: string): RealPark[] {
   const good = catalog.filter((p) => p.league === "mlb" && p.games >= 400 && p.to >= 1950);
   let h = 0;
   for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -49,7 +49,7 @@ export interface NewLeagueArgs {
 }
 
 /** CPU styles in a seeded order, so every league gets a mix. */
-const CPU_STYLES = ["balanced", "stars", "depth", "power", "obp", "speed", "ace", "pen", "contact", "control", "lefty", "gas"];
+export const CPU_STYLES = ["balanced", "stars", "depth", "power", "obp", "speed", "ace", "pen", "contact", "control", "lefty", "gas"];
 
 export function newLeague(a: NewLeagueArgs): LeagueSave {
   if (realMode(a.settings) !== "off") return newRealLeague(a);
