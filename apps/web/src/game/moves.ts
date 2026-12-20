@@ -239,19 +239,106 @@ export function formOf(save: LeagueSave, pool: Pool): Map<string, number> {
 }
 
 /**
- * How a CPU club values a deal: what it gets over what it gives, by price
- * ($M, the sim's value) times each player's form this season (D-156), plus
- * cash. It asks a premium by skill: none (Rookie), 4% (Pro), 8% (Hall of
- * Fame). With every club built to a hard cap, a deal works when the players
- * you send are playing better than their price and the ones you get worse:
- * sell high, buy low.
+ * How a CPU club values a deal (D-156, D-187), and why it says no. It can't
+ * be fleeced:
+ * - a player is worth his price over the league minimum, tilted by his form
+ *   this season (D-156), and stars are worth more than the sum of filler
+ *   (value grows a little faster than price: two $5M players don't buy a
+ *   $10M one);
+ * - bodies beyond the ones it sends count at half: they'd be depth;
+ * - it won't open a hole at catcher, shortstop or center field, or in the
+ *   rotation, without paying for the replacement;
+ * - its best player takes an overpay; in a race it buys rather than sells,
+ *   and out of it it listens; in a dynasty age and youth count;
+ * - cash counts at 75 cents on the dollar (it's cap room for one season);
+ * - two deals with the same club in 30 game days is enough for now.
+ * It asks a premium by skill: none (Rookie), 4% (Pro), 8% (Hall of Fame).
  */
-export function cpuView(save: LeagueSave, pool: Pool, t: TradeOffer): { gets: number; gives: number; wants: number } {
+export interface CpuView { gets: number; gives: number; wants: number; reasons: string[]; hard?: string }
+const PREMIUM = new Set(["C", "SS", "CF"]);
+export function cpuView(save: LeagueSave, pool: Pool, t: TradeOffer): CpuView {
+  const s = save.settings;
   const f = formOf(save, pool);
-  const val = (ids: string[], club: string) => ids.reduce((x, id) => x + (pool.byId.get(id)?.salary ?? 0) * (f.get(`${id}@${club}`) ?? 1), 0);
-  const k = save.settings.basics.cpuDifficulty === "hof" ? 1.08 : save.settings.basics.cpuDifficulty === "rookie" ? 1.0 : 1.04;
-  const gets = val(t.give, t.from) + t.cash, gives = val(t.get, t.to);
-  return { gets, gives, wants: gives * k };
+  const B = save.clubs.find((c) => c.id === t.to);
+  const reasons: string[] = [];
+  const k = s.basics.cpuDifficulty === "hof" ? 1.08 : s.basics.cpuDifficulty === "rookie" ? 1.0 : 1.04;
+  const floor = s.economy.minSalary ?? 0.5;
+  const dyn = !!s.dynasty?.on;
+  const ageTilt = (c: Card) => {
+    if (!dyn || c.age === undefined) return 1;
+    return c.age <= 24 ? 1.15 : c.age <= 27 ? 1.07 : c.age <= 31 ? 1 : c.age <= 33 ? 0.9 : 0.78;
+  };
+  // Price over the minimum, by form and age, made convex: 20 * (x/20)^1.2 keeps a $20M player at 20.
+  const worth = (id: string, club: string) => {
+    const c = pool.byId.get(id);
+    if (!c) return 0;
+    const x = Math.max(0, c.salary - floor) * (f.get(`${id}@${club}`) ?? 1) * ageTilt(c);
+    return x <= 0 ? 0 : 20 * Math.pow(x / 20, 1.2);
+  };
+  const ins = t.give.map((id) => ({ id, v: worth(id, t.from) })).sort((a, b) => b.v - a.v);
+  const outs = t.get.map((id) => ({ id, v: worth(id, t.to) }));
+  // Depth: what comes in past the number going out counts half.
+  let gets = ins.reduce((x, p, i) => x + (i < Math.max(1, outs.length) ? p.v : 0.5 * p.v), 0);
+  if (ins.length > Math.max(1, outs.length) && ins.slice(Math.max(1, outs.length)).some((p) => p.v > 0.5)) reasons.push(`${ins.length} for ${Math.max(1, outs.length)} doesn't add up for them: the extra players would be depth, and they count half.`);
+  gets += 0.75 * t.cash;
+  let gives = outs.reduce((x, p) => x + p.v, 0);
+  let premium = k;
+  if (B) {
+    const spots = slotsFor(s, B);
+    const incoming = t.give.map((id) => pool.byId.get(id)).filter((c): c is Card => !!c);
+    for (const o of outs) {
+      const at = spots.find((x) => B.slots[x.id] === o.id);
+      const c = pool.byId.get(o.id);
+      if (!at || !c) continue;
+      if (at.group === "lineup" && PREMIUM.has(at.pos) && !incoming.some((x) => fits(x, at))) {
+        gives += 0.25 * o.v;
+        reasons.push(`It would leave them without a regular ${at.pos === "C" ? "catcher" : at.pos === "SS" ? "shortstop" : "center fielder"}: send one back, or pay for the hole.`);
+      }
+      if (at.group === "rotation" && !incoming.some((x) => isPitcher(x) && isStarter(x))) {
+        gives += 0.15 * o.v;
+        reasons.push(`${c.name} is in their rotation and nothing coming back can start.`);
+      }
+    }
+    // The face of the franchise.
+    const best = Object.values(B.slots).map((id) => ({ id, v: worth(id, B.id) })).sort((a, b) => b.v - a.v)[0];
+    if (best && t.get.includes(best.id)) {
+      premium *= 1.12;
+      reasons.push(`${pool.byId.get(best.id)?.name ?? "He"} is the face of their franchise: it takes an overpay.`);
+    }
+    // The race, once a third of the schedule is played: buyers in it, sellers out of it.
+    const st = save.season;
+    if (st && save.phase === "season" && st.next >= st.schedule.length / 3 && s.playoffs.teams > 0) {
+      const tb = table(st);
+      const line = tb[Math.min(tb.length, s.playoffs.teams) - 1];
+      const me = tb.find((r) => r.club === B.id);
+      if (line && me) {
+        const gb = (line.w - me.w + (me.l - line.l)) / 2;
+        if (gb <= 4 && outs.length) { premium *= 1.05; reasons.push(`They're in the race${gb <= 0 ? "" : `, ${gb} back`}: buyers, not sellers.`); }
+        else if (gb >= 10) premium *= 0.95;
+      }
+    }
+    if (dyn) {
+      const old = incoming.filter((c) => (c.age ?? 0) >= 34);
+      if (old.length && outs.length) reasons.push(`In a dynasty they discount age: ${old.map((c) => `${c.name} is ${c.age}`).join(", ")}.`);
+    }
+    // Enough for now: two deals with the same club in 30 game days.
+    const day = gameDay(save);
+    const recent = (save.tx ?? []).filter((x) => x.kind === "trade" && (x.status === "accepted" || x.status === "review") && day - x.day < 30 && ((x.from === t.from && x.to === t.to) || (x.from === t.to && x.to === t.from)));
+    if (recent.length >= 2) {
+      const A = save.clubs.find((c) => c.id === t.from);
+      return { gets, gives, wants: gives * premium, reasons, hard: `The ${B.name} have made ${recent.length} deals with the ${A?.name ?? "you"} in the last 30 game days. They want to see how those play out first.` };
+    }
+  }
+  if (t.cash > 0) reasons.push("Cash counts at 75 cents on the dollar: it's cap room for one season.");
+  return { gets, gives, wants: gives * premium, reasons };
+}
+
+/** What a CPU club would say to an offer: yes, or no and why (D-187). */
+export function cpuAnswer(v: CpuView, name: string): { yes: boolean; note: string } {
+  if (v.hard) return { yes: false, note: v.hard };
+  if (v.gets + 1e-9 >= v.wants) return { yes: true, note: `The ${name} accept.` };
+  const why = v.reasons.length ? ` ${v.reasons.slice(0, 2).join(" ")}` : "";
+  return { yes: false, note: `The ${name} pass: they want about ${money(v.wants - v.gets)} more in value back.${why}` };
 }
 
 /**
@@ -273,12 +360,13 @@ export function suggestDeal(save: LeagueSave, pool: Pool, offer: TradeOffer): Tr
     const inB = t.give.reduce((x, id) => x + sal(id), 0) - t.get.reduce((x, id) => x + sal(id), 0);
     const v = cpuView(save, pool, { ...t, cash: 0 });
     const most = s.economy.cap * 0.1;
-    const cash = Math.max(inB - roomB, v.wants - v.gets, -most);
+    // The CPU counts cash at 75 cents on the dollar (D-187).
+    const cash = Math.max(inB - roomB, (v.wants - v.gets) / 0.75, -most);
     const c = Math.ceil(cash * 100 - 1e-6) / 100;
     if (c > most + 1e-9 || c > roomA + inB + 1e-9) return t;
     return { ...t, cash: Math.abs(c) < 0.005 ? 0 : c };
   };
-  const ok = (t: TradeOffer) => { const v = cpuView(save, pool, t); return v.gets + 1e-9 >= v.wants && !tradeProblem(save, pool, t); };
+  const ok = (t: TradeOffer) => { const v = cpuView(save, pool, t); return !v.hard && v.gets + 1e-9 >= v.wants && !tradeProblem(save, pool, t); };
   const ids = (c: ClubSave) => Object.values(c.slots).filter((id) => pool.byId.has(id));
   const pairs = (xs: string[]) => xs.flatMap((a, i) => xs.slice(i + 1).map((b) => [a, b]));
   const total = (xs: string[]) => xs.reduce((t, x) => t + sal(x), 0);
@@ -342,12 +430,12 @@ export function propose(save: LeagueSave, pool: Pool, offer: TradeOffer): { save
   let t: Trade = { id: uid(), kind: "trade", at: Date.now(), day: gameDay(save), ...offer, status: "offered", rev: 1, objections: [] };
   const B = save.clubs.find((c) => c.id === offer.to)!;
   if (!B.human) {
-    const v = cpuView(save, pool, offer);
-    if (v.gets + 1e-9 < v.wants) {
-      t = { ...t, status: "declined", rev: 2, note: `The ${B.name} pass: they want about ${money(v.wants - v.gets)} more in value back.` };
+    const a = cpuAnswer(cpuView(save, pool, offer), B.name);
+    if (!a.yes) {
+      t = { ...t, status: "declined", rev: 2, note: a.note };
       return { save: put(save, t), tx: t };
     }
-    t = { ...t, note: `The ${B.name} accept.` };
+    t = { ...t, note: a.note };
     const next = afterYes(save, pool, t);
     return { save: next, tx: next.tx!.find((x) => x.id === t.id) as Trade };
   }

@@ -150,7 +150,7 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
           {others.map((c) => <option key={c.id} value={c.id}>{c.human ? "★ " : ""}{c.name}{c.human ? "" : " (CPU)"}</option>)}
         </select>
       </div>
-      <p className="help" style={{ margin: 0 }}>Tick the players each side sends. {them && !them.human ? "CPU clubs answer at once. They value a player by his price, tilted by his form this season (sim OPS+ or ERA+, more as the sample grows), and want a little more back than they give: sell a hot player, buy a cold one. Pick only your side and tap What would they give? to shop him to every CPU club." : "Your friend answers from their Moves page."} Both clubs must stay legal: under the cap{s.economy.capType === "soft" ? " (or, over it, taking on no salary)" : ""}{s.economy.floor > 0 ? " and over the floor" : ""}, every spot fillable, the real playing-time minimums met.</p>
+      <p className="help" style={{ margin: 0 }}>Tick the players each side sends. {them && !them.human ? "CPU clubs answer at once, and say why when they pass. They value a player by his price, tilted by his form this season (sim OPS+ or ERA+, more as the sample grows), and want a little more back than they give: sell a hot player, buy a cold one. They can't be fleeced: a pile of lesser players doesn't buy a star, they won't open a hole at catcher, shortstop, center or in the rotation for free, their best player costs extra, cash counts at 75 cents, and two deals with one club a month is their limit. Pick only your side and tap What would they give? to shop him to every CPU club." : "Your friend answers from their Moves page."} Both clubs must stay legal: under the cap{s.economy.capType === "soft" ? " (or, over it, taking on no salary)" : ""}{s.economy.floor > 0 ? " and over the floor" : ""}, every spot fillable, the real playing-time minimums met.</p>
       <div className="trade2">
         <Roster title={`${me.abbr} send`} club={me} picked={give} onPick={(id) => toggle(give, setGive, id)} onCard={onCard} />
         {them && <Roster title={`${them.abbr} send`} club={them} picked={get} onPick={(id) => toggle(get, setGet, id)} onCard={onCard} />}
@@ -163,8 +163,11 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
       {them && (give.length > 0 || get.length > 0) && (
         <div className="muted small">
           Payroll after: {me.abbr} {money(after(me, give, get, cash))} · {them.abbr} {money(after(them, get, give, -cash))} (caps {money(books(s, me, clubCards(me, pool)).cap)} · {money(books(s, them, clubCards(them, pool)).cap)}).
-          {view && (view.gets + 1e-9 >= view.wants ? ` The ${them.name} would take it.` : ` The ${them.name} want about ${money(view.wants - view.gets)} more in value.`)}
+          {view && (view.hard ? ` ${view.hard}` : view.gets + 1e-9 >= view.wants ? ` The ${them.name} would take it.` : ` The ${them.name} want about ${money(view.wants - view.gets)} more in value.`)}
         </div>
+      )}
+      {view && !view.hard && view.gets + 1e-9 < view.wants && view.reasons.length > 0 && (
+        <ul className="small trade-why">{view.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
       )}
       {them && (give.length > 0 || get.length > 0) && <ValueMeter save={save} out={give} inn={get} cash={cash} me={me} them={them} />}
       {problem && <div className="note warn" role="status">{problem}</div>}

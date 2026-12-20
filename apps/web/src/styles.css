@@ -1144,3 +1144,7 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .almanac-days li{padding:6px 0;border-bottom:1px dashed var(--rule)}
 .almanac-days li.feat{font-weight:600}
 .almanac-days li.feat small{color:var(--seam)}
+
+/* D-187: why a CPU club passes. */
+.trade-why{margin:0;padding-left:18px;color:var(--ink2)}
+.trade-why li{margin:2px 0}

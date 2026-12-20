@@ -206,7 +206,8 @@ own clubs** (`moves.selfTrades`, off; it needs the first). In-season moves
 (trades, signings, waivers, the deadline, review or vote) are described in
 D-114, with the fantasy-style free agents (add / drop as one move), the
 trade value meter, "What would they give?" and how CPU clubs value a deal
-(price times this season's form) in D-156; injuries (`rules.injuries`, off in
+(price times this season's form) in D-156, and why they can't be fleeced,
+with the reasons they give, in D-187; injuries (`rules.injuries`, off in
 Standard) in D-113.
 
 No preset runs a timed draft. A pick clock, a draft deadline or a lock date

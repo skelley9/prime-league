@@ -98,6 +98,44 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     expect(later.season!.next).toBeGreaterThan(after.season!.next);
   });
 
+  it("CPU clubs can't be fleeced (D-187): filler for a star, holes at key spots, their best player, cash, too many deals", () => {
+    const { save, pool } = setup();
+    const me = save.clubs[0]!, cpu = save.clubs[2]!;
+    const card = (id: string) => pool.byId.get(id)!;
+    const hitters = (c: typeof me) => Object.values(c.slots).map(card).filter((x) => x.pos !== "P").sort((a, b) => b.salary - a.salary);
+    const all = (c: typeof me) => Object.values(c.slots).map(card).sort((a, b) => b.salary - a.salary);
+    // Two of mine for one of theirs: the second counts half, as depth, and they say so.
+    const star = all(cpu)[0]!, [a1, a2] = all(me);
+    const one = (id: string) => cpuView(save, pool, { from: me.id, to: cpu.id, give: [id], get: [star.id], cash: 0 }).gets;
+    const v2 = cpuView(save, pool, { from: me.id, to: cpu.id, give: [a1!.id, a2!.id], get: [star.id], cash: 0 });
+    expect(v2.gets).toBeLessThan(one(a1!.id) + one(a2!.id) - 1);
+    expect(v2.reasons.join(" ")).toMatch(/2 for 1/);
+    // Their best player takes an overpay.
+    // Their best player (price by form) takes an overpay: exactly one of them.
+    const faces = all(cpu).filter((x) => cpuView(save, pool, { from: me.id, to: cpu.id, give: [all(me)[0]!.id], get: [x.id], cash: 0 }).reasons.some((r) => /face of their franchise/.test(r)));
+    expect(faces).toHaveLength(1);
+    // A regular at shortstop (or catcher, or center) for a pitcher: they want the hole paid for.
+    const spots = slotsFor(save.settings, cpu);
+    const key = spots.find((x) => x.group === "lineup" && ["SS", "C", "CF"].includes(x.pos) && cpu.slots[x.id]);
+    const arm = Object.values(me.slots).map(card).find((x) => x.pos === "P")!;
+    if (key) {
+      const v = cpuView(save, pool, { from: me.id, to: cpu.id, give: [arm.id], get: [cpu.slots[key.id]!], cash: 0 });
+      expect(v.reasons.join(" ")).toMatch(/without a regular/);
+    }
+    // Cash counts at 75 cents on the dollar.
+    const g1 = hitters(me)[5]!;
+    const plain = cpuView(save, pool, { from: me.id, to: cpu.id, give: [g1.id], get: [], cash: 0 });
+    const paid = cpuView(save, pool, { from: me.id, to: cpu.id, give: [g1.id], get: [], cash: 4 });
+    expect(paid.gets - plain.gets).toBeCloseTo(3, 5);
+    // Two deals with the same club in 30 game days: the third waits, whatever the value.
+    const day = save.season!.games.at(-1)?.day ?? 0;
+    const tx = [1, 2].map((n) => ({ id: `t${n}`, kind: "trade" as const, at: n, day, from: me.id, to: cpu.id, give: [], get: [], cash: 0, status: "accepted" as const, rev: 2, objections: [] }));
+    const tired = cpuView({ ...save, tx }, pool, { from: me.id, to: cpu.id, give: [hitters(me)[0]!.id], get: [hitters(cpu).at(-1)!.id], cash: 0 });
+    expect(tired.hard).toMatch(/last 30 game days/);
+    const r = propose({ ...save, tx }, pool, { from: me.id, to: cpu.id, give: [hitters(me)[0]!.id], get: [hitters(cpu).at(-1)!.id], cash: 0 });
+    if ("tx" in r) expect(r.tx.status).toBe("declined");
+  });
+
   it("find a deal (D-156): what a CPU club would give for a player, and what it would take, both go through", () => {
     const { save, pool } = setup();
     const me = save.clubs[0]!, cpu = save.clubs[2]!;

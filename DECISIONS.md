@@ -491,3 +491,33 @@ would make us revisit it.
   browser run at 390 px through a full season, the almanac, season 2's
   Opening Day and a week, with the line on the Season page and in the paper,
   and no page errors.
+
+## D-187: Trade logic you can't fleece
+
+- **Why.** The owner: "Trade logic you can't fleece: CPU clubs refuse
+  lopsided deals and say why." D-156 valued a player by price times form,
+  which a person could game with quantity for quality, cash, or a deal that
+  empties a key position.
+- **What (`cpuView` in `apps/web/src/game/moves.ts`).**
+  - Worth: price over the league minimum, times form (D-156), times age in a
+    dynasty (24 and under 1.15, to 34 and over 0.78), made convex
+    (20 x (x/20)^1.2), so two $5M players don't buy a $10M one and
+    minimum-salary filler is worth nothing.
+  - Depth: players coming in beyond the number going out count half.
+  - Holes: sending away the regular at catcher, shortstop or center field
+    with nobody coming back who can play there costs 25% of that player
+    again; a rotation arm with no starter coming back, 15%.
+  - The face of the franchise (the club's best player by worth) takes a
+    12% overpay. In the race (within 4 games of the last playoff spot, after
+    a third of the schedule) a club asks 5% more to sell; 10 back, 5% less.
+  - Cash counts at 75 cents on the dollar ("What would they give?" works the
+    cash out with that).
+  - Two accepted deals with the same club in 30 game days: the next one
+    waits, whatever the value.
+  - The skill premium stays: none, 4%, 8%.
+- **Say why.** A refusal names the value gap and the two main reasons, and
+  the trade screen lists every reason as the offer is built.
+- **Checked.** moves.test.ts: two for one counts the second as depth and
+  says so, exactly one face of the franchise, a hole at a key spot is named,
+  cash counts 75%, the third deal in a month is refused; the D-156 tests (a
+  fair deal accepted, a lopsided one declined, find a deal) still pass.
