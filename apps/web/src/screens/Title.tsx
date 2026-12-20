@@ -4,7 +4,7 @@
  * the league ticker. Motion stops under prefers-reduced-motion.
  */
 import { useEffect, useRef, useState } from "react";
-import { APP_NAME, useGame, type View } from "../App.js";
+import { APP_NAME, useGame } from "../App.js";
 import { loadProfile } from "../game/profile.js";
 import { SignIn } from "./Join.js";
 
@@ -114,8 +114,7 @@ export function Title() {
     { label: "Park builder", act: () => g.go("parks") },
     { label: "Player cards", sub: "117,786 seasons", act: () => g.go("cards") },
     { label: "Join a league", sub: g.online ? "got a code from a friend?" : "play with friends", act: () => g.go("join") },
-    { label: "Help", sub: "how to play, FAQ, glossary", act: () => g.go("help") },
-    { label: "About and data", act: () => g.go("about" as View) },
+    { label: "Help", sub: "how to play, FAQ, glossary, data", act: () => g.go("help") },
   ];
   const news = g.league?.news.slice(0, 8).map((n) => n.text) ?? [];
   const ticker = [...news, ...FACTS];

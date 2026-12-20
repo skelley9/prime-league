@@ -177,6 +177,8 @@ export function Draft() {
   const seatList = seats(save, g.account?.id);
   const people = seatList.filter((x) => x.kind === "you" || x.kind === "friend" || x.kind === "device").length;
   const openSeats = seatList.filter((x) => x.kind === "open").length;
+  // Offline, every CPU club is a seat a friend could take once the league goes online (D-181).
+  const friendSeats = save.online ? openSeats : g.online ? seatList.filter((x) => x.kind === "cpu").length : 0;
   const doneClub = (c: ClubSave) => legalClub(c) && (!save.online || !!c.ready);
   const waiting = seatList.filter((x) => (x.kind === "you" || x.kind === "friend" || x.kind === "device") && !doneClub(save.clubs[x.idx]!));
   const allDone = waiting.length === 0;
@@ -214,13 +216,21 @@ export function Draft() {
             {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
           </select>
           {mine && !club.real && <button className="btn small" onClick={() => g.go("studio")}>Club builder</button>}
-          {build && <button className="btn small" onClick={() => window.dispatchEvent(new Event("pl-invite"))}>Invite</button>}
         </div>
       </div>
       {!build && <div className="note">The season has started: rosters are locked. Lineup and rotation changes are on My club.</div>}
       {build && club.human && !mine && <div className="note">{club.manager} runs this club. You can look; only they can change it.</div>}
       {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). You're looking; you can't change it.</div>}
 
+      {build && boss && friendSeats > 0 && (
+        <div className="invite-cta" role="region" aria-label="Invite friends">
+          <div>
+            <b>{save.online ? `${openSeats} club${openSeats === 1 ? "" : "s"} open for friends` : "Playing with friends?"}</b>
+            <p>{save.online ? `Code ${save.online.code}. Anyone with it takes a club and drafts on their own phone while you draft on yours.` : `Send a link. Each friend takes one of the ${friendSeats} CPU clubs and drafts on their own phone, at their own pace. No clock.`}</p>
+          </div>
+          <button className="btn" onClick={() => window.dispatchEvent(new Event("pl-invite"))}>{save.online ? "Share the invite" : "Invite friends"}</button>
+        </div>
+      )}
       {build && (
         <details className="road" open={!!save.online && !allDone && openSeats > 0}>
           <summary>

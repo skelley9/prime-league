@@ -6,8 +6,9 @@
 import { useMemo, useState } from "react";
 import { useGame } from "../App.js";
 import { Seg } from "../ui/kit.js";
+import { About } from "./Info.js";
 
-type Tab = "start" | "faq" | "terms";
+type Tab = "start" | "faq" | "terms" | "data";
 
 const STEPS: { h: string; p: string }[] = [
   { h: "Start a league", p: "Tap New league. Standard is the main game: 12 clubs, 162 games, a $200M cap, 26-man rosters. Name your club and pick a home town. Empty seats go to CPU clubs that build in their own styles." },
@@ -24,7 +25,7 @@ const STEPS: { h: string; p: string }[] = [
 const FAQ: { q: string; a: string; tags?: string }[] = [
   { q: "Is it free? Do I need an account?", a: "Free, no ads. Without an account your leagues are saved in this browser after every move, and clearing your history or site data deletes them. With an account (an email and a password) every league is also backed up to it a few seconds after each change and comes back when you sign in, on any device." },
   { q: "I cleared my history and my leagues are gone. Can I get them back?", a: "If you were signed in while you played, yes: sign in again and they come back to My leagues on their own. Leagues played while signed out are backed up the next time you sign in on that browser, so sign in before you clear anything. A save code (My leagues, More, Save code) is a backup you keep yourself." },
-  { q: "How do I invite friends?", a: "Open your league and tap Invite friends at the top. The first time, make an account and put the league online. Then share the link or the code. Friends tap the link, make an account, and pick a club. You stay the commissioner." },
+  { q: "How do I invite friends?", a: "When you make the league, pick Me and friends, online: the invite opens as soon as the league exists. In a league you already have, tap Invite friends at the top or the yellow banner in the draft room. The first time, make an account and the league goes online. Then share the link or the 6-letter code. Friends tap the link, make an account, and pick a club. You stay the commissioner." },
   { q: "How do I make an account?", a: "Tap Sign in (top right), pick Create an account, and type a manager name, your email and a password. That's it: there's no email to confirm. Sign in with the same email and password on any phone or computer." },
   { q: "Who plays the games in an online league?", a: "The commissioner (whoever made the league) starts the season and can play days by hand. On a league calendar, game days play at their set times whenever anyone in the league has it open, and every device plays them exactly the same way. Everyone sees results the moment they happen. Each manager runs their own club: roster, lineups, rest and bullpen." },
   { q: "How do trades work?", a: "Open Moves during the season. Pick a partner, tick the players each side gives, add cash if the league allows it, and send the offer. A friend accepts or declines on their device; a CPU club answers at once, and it wants a little more value than it gives. Depending on the league, the commissioner reviews trades or the other managers can vote one down. Trades stop at the trade deadline." },
@@ -114,7 +115,7 @@ const TERMS: { t: string; d: string; k?: string }[] = [
 
 export function Help() {
   const g = useGame();
-  const [tab, setTab] = useState<Tab>(() => (location.hash.includes("faq") ? "faq" : "start"));
+  const [tab, setTab] = useState<Tab>(() => (location.hash.includes("faq") ? "faq" : location.hash.includes("about") ? "data" : "start"));
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
   const faq = useMemo(() => FAQ.filter((x) => !needle || (x.q + x.a).toLowerCase().includes(needle)), [needle]);
@@ -124,8 +125,8 @@ export function Help() {
       <h1>Help</h1>
       <p className="lead">New here? Read the nine steps and you're ready. Stuck on a word? It's in the glossary.</p>
       <div className="row" style={{ marginBottom: 12 }}>
-        <Seg label="Help section" value={tab} onChange={setTab} options={[{ value: "start", label: "How to play" }, { value: "faq", label: "FAQ" }, { value: "terms", label: "Glossary" }]} />
-        {tab !== "start" && <input type="search" placeholder={tab === "faq" ? "Search questions" : "Search terms: OPS+, platoon, cap…"} aria-label="Search help" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: "1 1 200px" }} />}
+        <Seg label="Help section" value={tab} onChange={setTab} options={[{ value: "start", label: "How to play" }, { value: "faq", label: "FAQ" }, { value: "terms", label: "Glossary" }, { value: "data", label: "Data and sim" }]} />
+        {(tab === "faq" || tab === "terms") && <input type="search" placeholder={tab === "faq" ? "Search questions" : "Search terms: OPS+, platoon, cap…"} aria-label="Search help" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: "1 1 200px" }} />}
       </div>
 
       {tab === "start" && (
@@ -153,6 +154,8 @@ export function Help() {
           {!faq.length && <p className="muted">Nothing matches “{q}”. Try the glossary.</p>}
         </div>
       )}
+
+      {tab === "data" && <About />}
 
       {tab === "terms" && (
         <dl className="glossary">

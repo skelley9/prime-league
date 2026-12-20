@@ -3,7 +3,7 @@
  * link, and inviting friends to yours. Built to take a minute: one email
  * field (no password), one code, one tap on a club.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGame } from "../App.js";
 import { loadProfile, saveProfile as saveLocalProfile } from "../game/profile.js";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
@@ -212,13 +212,30 @@ export function AccountBox() {
 }
 
 /** Invite friends: put the league online if it isn't, then a big code and a link to share. */
-export function InviteSheet({ onClose }: { onClose: () => void }) {
+export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just made the league to play with friends (D-181): put it online without asking. */ auto?: boolean }) {
   const g = useGame();
   const s = g.league!;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const goOnline = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const next = await publishLeague(s, g.account!);
+      await g.commit(next);
+      // The online copy is the account's copy from now on: its box scores go with it, and the private backup goes (D-140).
+      const games = [...(await g.store.games(`${s.id}:r:`)), ...(await g.store.games(`${s.id}:p:`))];
+      void putBoxes(next.online!.id, games.map((x) => ({ key: x.key, box: compactBox(x) }))).then(() => dropBackup(s.id)).catch(() => {});
+    } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
+    setBusy(false);
+  };
+  const tried = useRef(false);
+  useEffect(() => {
+    if (!auto || tried.current || !g.online || !g.account || s.online || s.phase !== "build") return;
+    tried.current = true;
+    void goOnline();
+  }, [auto, g.online, g.account, s.online]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!g.online) return <Sheet title="Invite friends" onClose={onClose}><OfflineNote /></Sheet>;
-  if (!g.account) return <Sheet title="Invite friends" onClose={onClose}><SignIn why="Sign in first: your league goes online under your account, and you stay its commissioner." /></Sheet>;
+  if (!g.account) return <Sheet title="Invite friends" onClose={onClose}>{auto && <div className="note" style={{ marginBottom: 10 }}><b>{s.name}</b> is made. One step before the invite: sign in (or make an account) so the league is yours online. Then the link and code appear here.</div>}<SignIn why="Sign in first: your league goes online under your account, and you stay its commissioner." /></Sheet>;
   if (!s.online) return (
     <Sheet title="Invite friends" onClose={onClose}>
       <div className="stack">
@@ -231,17 +248,7 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
         <ClubSeats save={s} uid={g.account?.id} compact />
         {s.phase !== "build" && <div className="note warn">This league's season has started, so friends can follow along but can't take a club until the next season.</div>}
         {err && <div className="note err" role="alert">{err}</div>}
-        <div className="row"><button className="btn go big" disabled={busy} onClick={async () => {
-          setBusy(true); setErr(null);
-          try {
-            const next = await publishLeague(s, g.account!);
-            await g.commit(next);
-            // The online copy is the account's copy from now on: its box scores go with it, and the private backup goes (D-140).
-            const games = [...(await g.store.games(`${s.id}:r:`)), ...(await g.store.games(`${s.id}:p:`))];
-            void putBoxes(next.online!.id, games.map((x) => ({ key: x.key, box: compactBox(x) }))).then(() => dropBackup(s.id)).catch(() => {});
-          } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
-          setBusy(false);
-        }}>{busy ? "Putting it online…" : "Put this league online"}</button></div>
+        <div className="row"><button className="btn go big" disabled={busy} onClick={() => void goOnline()}>{busy ? "Putting it online…" : "Put this league online"}</button></div>
       </div>
     </Sheet>
   );
