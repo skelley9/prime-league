@@ -210,6 +210,10 @@ trade value meter, "What would they give?" and how CPU clubs value a deal
 with the reasons they give, in D-187; injuries (`rules.injuries`, off in
 Standard) in D-113.
 
+Between seasons clubs can move to a new town and the league can grow by 1 to
+4 clubs with an expansion draft (protected lists, a loss limit per club),
+from the Offseason card on the League page (D-188).
+
 No preset runs a timed draft. A pick clock, a draft deadline or a lock date
 are options a commissioner can set (D-096).
 

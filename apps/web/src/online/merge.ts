@@ -13,11 +13,12 @@ import { mergeTx } from "../game/moves.js";
 import type { ClubSave, LeagueSave } from "../game/model.js";
 
 /** Club fields a person edits. The season state is the league's. */
-const MINE: (keyof ClubSave)[] = ["name", "abbr", "color", "logo", "identity", "park", "home", "slots", "shape", "orderStyle", "tactics", "plan", "style", "manager", "human", "uid", "ready", "rivalry"];
+const MINE: (keyof ClubSave)[] = ["name", "abbr", "color", "logo", "identity", "park", "home", "slots", "shape", "orderStyle", "tactics", "plan", "style", "manager", "human", "uid", "ready", "rivalry", "formerly"];
 
 const progress = (s: LeagueSave) => {
   const phase = ["build", "season", "post", "done"].indexOf(s.phase);
-  return [s.seasonNo ?? 1, phase, s.season?.next ?? 0, s.post?.state.next ?? 0];
+  // An expansion (D-188) adds clubs in the offseason: the copy with more clubs is further along.
+  return [s.seasonNo ?? 1, phase, s.clubs.length, s.season?.next ?? 0, s.post?.state.next ?? 0];
 };
 const ahead = (a: LeagueSave, b: LeagueSave) => {
   const x = progress(a), y = progress(b);

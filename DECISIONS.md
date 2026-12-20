@@ -521,3 +521,40 @@ would make us revisit it.
   says so, exactly one face of the franchise, a hole at a key spot is named,
   cash counts 75%, the third deal in a month is refused; the D-156 tests (a
   fair deal accepted, a lopsided one declined, find a deal) still pass.
+
+## D-188: Moving clubs and adding new ones between seasons
+
+- **Why.** The owner: "Moving clubs and adding new ones: relocation and
+  expansion drafts between seasons (NBA 2K's MyLeague)."
+- **When.** The build phase after at least one season (the offseason); never
+  in a real league-season, whose clubs are history (`offseason()` in
+  `apps/web/src/game/expand.ts`). An "Offseason" card on the League page.
+- **Relocation.** A person moves their own club; the commissioner also moves
+  CPU clubs. Pick any U.S. town or a made-up place; the club can take the
+  town's name and keep its nickname. Game-time weather follows the town (it
+  comes from the home), rivalries by distance and geographic divisions
+  follow the map, the park stays (change it in the club builder). The club
+  keeps its id and so its history, and remembers `formerly` (old name and
+  town, through which season); the archive's standings already keep each
+  season's names. A news item says it.
+- **Expansion.** The commissioner plans 1 to 4 new clubs (32 at most), the
+  picks each makes (6, 9 or 12) and how many players every club protects
+  (12, 15 or 18). People set their own protected lists; CPU clubs protect
+  their priciest. The draft runs in snake order: each new club takes the
+  priciest unprotected player who fits its roster spots and leaves the
+  minimum salary for every open spot under the cap, and never a second card
+  of the same person. Each existing club loses at most ceil(new clubs x picks /
+  clubs). Then the CPU fills every CPU club's holes (new and old, as any
+  offseason), and people fill theirs in the draft room. `basics.teams`
+  follows the club count; the expansion log keeps every pick.
+- **Online.** Each person's roster lives on their device, so online the new
+  clubs draft from CPU clubs only; relocations of a person's club travel with
+  that person's copy (`formerly` joins the fields a club's owner carries),
+  and a copy with more clubs counts as further along when copies meet.
+- **Checked.** expand.test.ts: a move with a new name, the old one kept, a
+  taken name refused; a 2-club expansion of a 6-club league with 6 picks
+  each: no protected player taken, no club over the loss limit, every CPU
+  club legal, the person's protected players kept, the 8-club season plays,
+  and the merge keeps the expanded copy. A browser run at 390 px: a season,
+  a move to Boise, a 2-club expansion of 12 (24 picks), the news, and a week
+  of the 14-club season with no page errors.

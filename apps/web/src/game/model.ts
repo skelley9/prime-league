@@ -5,6 +5,7 @@
  */
 import type { Moment } from "./rookies.js";
 import type { AlmanacNote } from "./almanac.js";
+import type { ExpansionPlan } from "./expand.js";
 import type { FormState } from "./form.js";
 import type { LeagueSettings } from "@prime/league";
 import type { ParkSpec } from "@prime/parks";
@@ -209,6 +210,10 @@ export interface ClubSave {
    * Names: what this club calls a rivalry, by the other club's id.
    */
   rivalry?: { mode?: "auto" | "mine"; picks?: string[]; names?: Record<string, string> };
+  /** Where the club played before it moved (D-188): its old name and town, through season `until`. */
+  formerly?: { name: string; town?: string; until: number }[];
+  /** The season an expansion club first plays (D-188). */
+  joined?: number;
 }
 
 /**
@@ -321,6 +326,10 @@ export interface LeagueSave {
   moments?: Moment[];
   /** This season's feats for the almanac (D-186), moved to the archive when the season closes. */
   notes?: AlmanacNote[];
+  /** An expansion being planned this offseason (D-188). */
+  expansion?: ExpansionPlan;
+  /** Every expansion draft: the season the new clubs joined, and who they took from whom. */
+  expansionLog?: { season: number; clubs: string[]; picks: { to: string; card: string; from: string }[] }[];
   /** Divisions set at Opening Day (D-183): each club's division by club index, and the division names. Unset: club order. */
   divs?: { of: number[]; names: string[] };
 }

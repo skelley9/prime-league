@@ -3,6 +3,7 @@
  * news wire, then the playoff bracket and the awards.
  */
 import { OnThisDate } from "../ui/Almanac.js";
+import { Offseason } from "../ui/Offseason.js";
 import { RivalryBoard, RivalTag } from "../ui/Rivals.js";
 import { HomeTowns } from "../ui/HomeTowns.js";
 import { divName, divOf } from "../game/rivals.js";
@@ -100,6 +101,7 @@ export function Season() {
             );
           })}
         </div>
+        <Offseason save={save} />
         <HomeTowns save={save} boss={boss} />
         <RivalryBoard save={save} />
         {save.online && save.settings.basics.multiClub && g.account && myClubs(save, g.account.id).length > 0 && openClubs(save).length > 0 && (
