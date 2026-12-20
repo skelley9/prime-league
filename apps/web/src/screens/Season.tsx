@@ -2,6 +2,7 @@
  * The season hub: play a day, a week or the rest; standings, scores, the
  * news wire, then the playoff bracket and the awards.
  */
+import { OnThisDate } from "../ui/Almanac.js";
 import { RivalryBoard, RivalTag } from "../ui/Rivals.js";
 import { HomeTowns } from "../ui/HomeTowns.js";
 import { divName, divOf } from "../game/rivals.js";
@@ -80,6 +81,7 @@ export function Season() {
       <div className="wrap section">
         <h1>{save.name}</h1>
         <p className="muted">Season {save.seasonNo ?? 1} hasn't started. Every club is building its roster in the draft room.</p>
+        <OnThisDate save={save} day={0} />
         {prev && (
           <div className="board" style={{ margin: "12px 0" }}>
             <div className="px">Last season</div>
@@ -228,6 +230,7 @@ export function Season() {
         <div>
           <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{save.name}</h1>
           <div className="muted">{save.phase === "season" ? `Day ${day + 1} of ${lastDay + 1} · ${played} of ${total} games played` : save.phase === "post" ? `Playoffs · ${roundLabel(save.settings.playoffs.rounds.length, save.post!.round)}` : champ ? `Champions: ${champ.name}` : "Season over"}</div>
+          {save.phase === "season" && <OnThisDate save={save} day={day} />}
         </div>
         <div className="row">
           {!boss && save.phase !== "done" && <span className="small muted">{save.clock && save.settings.season.advance === "scheduled" ? "Game days play on the league's schedule whenever anyone in the league has it open. Results show up here live." : "The commissioner plays the days. Results show up here live."}</span>}

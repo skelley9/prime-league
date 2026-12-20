@@ -462,3 +462,32 @@ would make us revisit it.
 - **No game effect.**
 - **Checked.** rookies.test.ts (who is a rookie, a first hit and homer found
   once, CPU clubs skipped, a call-up recorded once).
+
+## D-186: The almanac and "on this date in your league"
+
+- **Why.** The owner: "An almanac of every past season, and an 'on this date
+  in your league' line." A league with a past people can browse, and that
+  talks back on today's date, feels like a world.
+- **What.**
+  - Each archived season now keeps a day-by-day log (`SeasonRecord.days`):
+    the season's feats (no-hitters, three-homer games, 14-strikeout days,
+    rookies' firsts), kept as they happen in `save.notes`, and the best game
+    of every day (walk-offs, marathons, 1-0 duels, routs and slugfests rated
+    by `gameStory`), plus the final's games and October's walk-offs and
+    marathons. About 300 short lines a season.
+  - The Almanac tab in Stats: a page per season with the champion and the
+    final, the league's environment, the final table by division, October's
+    bracket, the awards, the rivalry of the year (from head to head), the
+    top three of every leader list, the year in moments and every day's log.
+    The record book's "Season by season" list is gone; its button opens the
+    almanac.
+  - "On this date": the same day of the schedule in a past season, a feat
+    when there is one, else that day's best game, picked by the league seed
+    so every device shows the same line. On the Season page (Opening Day
+    before the season) and in the paper's wire.
+- **Older saves.** Seasons archived before this have no day log; the almanac
+  says so and still shows everything else.
+- **Checked.** almanac.test.ts (game ratings, the day log, on this date); a
+  browser run at 390 px through a full season, the almanac, season 2's
+  Opening Day and a week, with the line on the Season page and in the paper,
+  and no page errors.

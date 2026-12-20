@@ -4,6 +4,7 @@
  * then the playoffs. Pure functions over a LeagueSave (copy in, copy out), so
  * the same code can later run on the league server.
  */
+import { featsOf } from "./almanac.js";
 import { firstsOfDay } from "./rookies.js";
 import { divOf, seasonDivisions } from "./rivals.js";
 import { autoFill, isHitter, isPitcher, leagueFamily, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
@@ -519,6 +520,9 @@ export function simulate(save: LeagueSave, pool: Pool, data: GameData, days: num
     const firsts = firstsOfDay(cur, pool, cur.season!, st, dayGames);
     news.push(...firsts.news);
     if (firsts.moments.length) cur = { ...cur, moments: [...(cur.moments ?? []), ...firsts.moments] };
+    // The almanac (D-186) keeps the day's feats for the archive.
+    const feats = featsOf(news);
+    if (feats.length) cur = { ...cur, notes: [...(cur.notes ?? []), ...feats] };
     for (const x of (st.injuries ?? []).slice(hurtBefore)) {
       const c = cur.clubs.find((k) => k.id === x.club);
       if (!c || (!c.human && x.until - x.day < 11)) continue;

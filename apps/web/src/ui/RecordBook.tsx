@@ -1,18 +1,17 @@
 /**
  * The league's record book (D-101): champions by season, each club's
- * all-time line, single-season records and every archived season's final
- * table, awards and leaders.
+ * all-time line and single-season records. Each season in full is in the
+ * almanac (D-186).
  */
 import { useMemo } from "react";
-import { recordBook, RECORD_STATS, type SeasonRecord } from "../game/history.js";
+import { recordBook, type SeasonRecord } from "../game/history.js";
 import type { LeagueSave } from "../game/model.js";
 import { Pennant } from "./kit.js";
 import { ballot, HALL_BAR } from "../game/hall.js";
-import { RecapButton } from "./Recap.js";
 
 const pct = (w: number, l: number) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, "") : "–");
 
-export function RecordBook({ save, current }: { save: LeagueSave; current?: SeasonRecord }) {
+export function RecordBook({ save, current, onAlmanac }: { save: LeagueSave; current?: SeasonRecord; onAlmanac?: () => void }) {
   const book = useMemo(() => recordBook(save, current), [save, current]);
   if (!book.seasons.length) {
     return (
@@ -24,7 +23,6 @@ export function RecordBook({ save, current }: { save: LeagueSave; current?: Seas
   }
   const club = (id: string | undefined, rec: SeasonRecord) => rec.standings.find((s) => s.club === id);
   const award = (rec: SeasonRecord, title: string) => rec.awards.find((a) => a.title === title);
-  const fmtOf = (stat: string) => RECORD_STATS.find((s) => s.stat === stat)!.fmt;
 
   const hall = save.settings.social.hallOfFame;
   const near = hall ? ballot(save, book.seasons) : [];
@@ -131,29 +129,7 @@ export function RecordBook({ save, current }: { save: LeagueSave; current?: Seas
         </div>
       </section>
 
-      <section>
-        <h2 style={{ fontSize: 24 }}>Season by season</h2>
-        {[...book.seasons].reverse().map((rec) => (
-          <details key={rec.n} className="card seasonrec">
-            <summary><b>Season {rec.n}</b> <span className="muted">· {club(rec.champion, rec)?.name ?? "no champion"} · {rec.games.toLocaleString("en-US")} games · {new Date(rec.ended).toLocaleDateString()}</span></summary>
-            <div className="hub" style={{ marginTop: 8 }}>
-              <div className="scroll">
-                <table className="t">
-                  <thead><tr><th className="l">Club</th><th>W</th><th>L</th><th>Pct</th><th>RS</th><th>RA</th><th>Seed</th></tr></thead>
-                  <tbody>{rec.standings.map((s) => <tr key={s.club} className={s.human ? "me" : ""}><td className="name">{s.name}{s.club === rec.champion ? " (champions)" : ""}</td><td>{s.w}</td><td>{s.l}</td><td>{pct(s.w, s.l)}</td><td>{s.rs}</td><td>{s.ra}</td><td>{s.seed ?? ""}</td></tr>)}</tbody>
-                </table>
-              </div>
-              <div>
-                <h3 style={{ fontSize: 18 }}>Awards</h3>
-                <ul className="plain">{rec.awards.map((a) => <li key={a.title}><b>{a.title}:</b> {a.who}{a.club ? ` (${a.club})` : ""}{a.line ? ` · ${a.line}` : ""}</li>)}</ul>
-                <h3 style={{ fontSize: 18, marginTop: 8 }}>Leaders</h3>
-                <ul className="plain">{rec.leaders.filter((l) => l.rows.length).map((l) => <li key={l.stat}><b>{l.label}:</b> {l.rows[0]!.who} {fmtOf(l.stat)(l.rows[0]!.value)}</li>)}</ul>
-                <div style={{ marginTop: 8 }}><RecapButton save={save} rec={rec} mine={save.clubs.find((c) => c.human)?.id} /></div>
-              </div>
-            </div>
-          </details>
-        ))}
-      </section>
+      {onAlmanac && <p><button className="btn" onClick={onAlmanac}>Every season in full: the almanac</button></p>}
     </div>
   );
 }

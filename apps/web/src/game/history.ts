@@ -14,6 +14,7 @@ import { inductions, playerLines, type PlayerSeasonLine } from "./hall.js";
 import { books, nextBonus } from "./money.js";
 import { clubCards, cardLabel } from "./rules.js";
 import { rivalArchive } from "./rivals.js";
+import { almanacDays, type AlmanacNote } from "./almanac.js";
 
 const fmtM = (x: number) => `$${x.toFixed(1)}M`;
 
@@ -51,6 +52,8 @@ export interface SeasonRecord {
   meetings?: { a: string; b: string; winner: string; round: number; winsA: number; winsB: number; bestOf: number; final: boolean }[];
   /** Divisions that season (D-183): club id -> division name. */
   divs?: Record<string, string>;
+  /** The almanac's day-by-day log (D-186): feats and each day's best game. Older saves lack it. */
+  days?: AlmanacNote[];
 }
 
 /** The stats the archive keeps, with how to read and show each. Low = lower is better. */
@@ -122,6 +125,7 @@ export function seasonRecord(save: LeagueSave, pool: Pool): SeasonRecord {
     // Runs per team game: every game has two teams.
     lg: { rpg: a.lg.runs / Math.max(1, 2 * a.lg.games), avg: a.lg.avg, era: a.lg.era },
     ...rivalArchive(save, st),
+    days: almanacDays(save, st),
   };
 }
 
@@ -148,7 +152,7 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
     return opts.rebuildCpu && !c.human ? { ...kept, slots: {} } : kept;
   });
   const moneyNews = money.map((text) => ({ day: 0, kind: "league" as const, clubs: [], text }));
-  const { season: _s, post: _p, clock: _c, ...rest } = save;
+  const { season: _s, post: _p, clock: _c, notes: _n, ...rest } = save;
   const history = [...(save.history ?? []), rec];
   const inducted = inductions(save, history);
   const hallNews = inducted.map((h) => ({ day: 0, kind: "league" as const, clubs: [], text: `HALL OF FAME: ${h.name} (${h.clubs.join(", ")}) is inducted. ${h.line}` }));

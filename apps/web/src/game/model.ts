@@ -4,6 +4,7 @@
  * without change. Cards are stored by id and looked up in the pool.
  */
 import type { Moment } from "./rookies.js";
+import type { AlmanacNote } from "./almanac.js";
 import type { FormState } from "./form.js";
 import type { LeagueSettings } from "@prime/league";
 import type { ParkSpec } from "@prime/parks";
@@ -318,6 +319,8 @@ export interface LeagueSave {
   hall?: HallMember[];
   /** Rookie moments (D-185): call-ups and firsts, oldest first. */
   moments?: Moment[];
+  /** This season's feats for the almanac (D-186), moved to the archive when the season closes. */
+  notes?: AlmanacNote[];
   /** Divisions set at Opening Day (D-183): each club's division by club index, and the division names. Unset: club order. */
   divs?: { of: number[]; names: string[] };
 }
