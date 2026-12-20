@@ -558,3 +558,54 @@ would make us revisit it.
   and the merge keeps the expanded copy. A browser run at 390 px: a season,
   a move to Boise, a 2-club expansion of 12 (24 picks), the news, and a week
   of the 14-club season with no page errors.
+
+## D-189: Public leagues and the league clock server
+
+**Context.** Public leagues anyone can join, the way WhatIfSports runs them,
+need two things: a place to find them, and a league that keeps playing on its
+calendar while nobody has it open (D-118 played due days only on a member's
+device).
+
+**Decision.**
+- **The lobby.** A league whose Who can join is Public lists itself on the
+  Join page while it is building its rosters and has a club without a
+  manager: name, format (Standard, Dynasty, Real Season and so on),
+  commissioner, open clubs, games, cap and pace, filterable by format. "Take a
+  club" looks the league up by its code and joins as any invite does
+  (`join_league`). The list comes from a new security-definer function,
+  `public_leagues()` in `supabase/schema.sql`, which returns those summary
+  fields and the invite code of public leagues only (60 most recent), to
+  visitors and players alike; no save is exposed. The commissioner lists or
+  unlists an online league from the invite sheet ("List it in the public
+  lobby", visibility public or link). If the database lacks the function the
+  lobby hides itself.
+- **The clock server.** `apps/web/scripts/run-clock.ts`, run every half hour
+  by `.github/workflows/clock.yml`, reads every online league on a
+  scheduled calendar in season or the playoffs, and plays its due sim times
+  with the game's own code (`apps/web/src/game/server.ts`: carry out ready
+  moves, then a week at a time in the season, a day at a time in the
+  playoffs, as a device catching up does). It loads the deployed site's own
+  data files, so it prices and plays exactly what members' devices do; days
+  are seeded, so whoever plays a day first, the league comes out the same.
+  It writes back only if the version hasn't moved (else it reads again), and
+  stores the box scores in `boxes`. It needs the Supabase service-role key as
+  the repository secret `SUPABASE_SERVICE_ROLE_KEY` (never in the code);
+  without it, it logs that it is off and does nothing, and devices keep
+  catching up as before. GitHub may start a scheduled run some minutes late,
+  so a game day can land up to about 40 minutes after its sim time when
+  nobody is online.
+- **Trust.** The league's rules still run in each member's browser, so a
+  public league trusts its members as a friends' league does. Moving the
+  rules themselves to the server is the step after this one.
+
+**Why.** GitHub Actions is already where the site builds and costs nothing
+for a public repository; a Supabase edge function would need the game code
+bundled for Deno and the data on hand. Reusing the web game's own modules
+keeps one engine and one set of rules.
+
+**Checked.** server.test.ts: a scheduled 4-club league owes nothing before
+its first sim time, plays exactly 3 game days a day later (the same games
+`simulate` plays), owes nothing a minute after, and a month later has played
+the season and the playoffs out. The runner loads the live data files in Node
+(117,786 cards in about 2 s) and refuses to start without the key.
+

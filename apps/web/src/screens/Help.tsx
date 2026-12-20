@@ -115,6 +115,7 @@ const TERMS: { t: string; d: string; k?: string }[] = [
   { t: "Almanac", d: "Stats, Almanac: every finished season on its own page (final table, October, awards, leaders, the rivalry of the year and the year's moments), and every day's best game and feats. The Season page and the paper show a line from the same day in a past season." },
   { t: "Expansion draft", d: "Between seasons the commissioner can add 1 to 4 clubs. Every club protects its best players (set your own list on the League page); the new clubs take turns picking from the rest, a few from each club at most. Clubs can also move to a new town then, and take its name." },
   { t: "Rivalry", d: "Heat between two clubs, 0 to 100: neighbors, the same division, close games, pennant races and playoff series make it, and any manager can name a rival on My club. Simmering, Heated, Bad blood, Blood feud. Bigger crowds and stories; no effect on how games play." },
+  { t: "Public league", d: "A league listed in the lobby on the Join page, so anyone signed in can take an open club before the season starts. On a league calendar it keeps playing its game days even when nobody has it open." },
   { t: "Invite code", d: "Six letters and numbers that let a friend find and join your online league." },
 ];
 

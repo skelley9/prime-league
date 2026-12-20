@@ -1156,3 +1156,9 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .protect-list label{display:flex;gap:8px;align-items:center;min-height:44px}
 .protect-list label span{flex:1}
 .protect-list b{font-family:var(--mono)}
+
+/* D-189: the lobby. */
+.lobby{display:grid;gap:8px;margin-top:8px}
+.lobby-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.lobby-facts{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font:600 15px var(--mono)}
+.lobby-facts small{display:block;font:11px var(--pixel);text-transform:uppercase;color:var(--ink3)}
