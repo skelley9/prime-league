@@ -121,7 +121,7 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 
 /* --- Sheets (dialogs and drawers) --- */
 .scrim{position:fixed;inset:0;background:rgba(15,18,16,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
-.sheet{background:var(--paper);border:2px solid var(--ink);box-shadow:6px 6px 0 #000;width:min(760px,100%);max-height:92vh;overflow:auto;padding:18px;position:relative;animation:rise .18s ease-out}
+.sheet{background:var(--paper);color:var(--ink);text-align:left;border:2px solid var(--ink);box-shadow:6px 6px 0 #000;width:min(760px,100%);max-height:92vh;overflow:auto;padding:18px;position:relative;animation:rise .18s ease-out}
 @media(min-width:760px){.scrim{align-items:center}.sheet{max-height:88vh}}
 .sheet .x{position:absolute;right:10px;top:10px}
 @keyframes fade{from{opacity:0}}
@@ -1068,3 +1068,15 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .mu-side .avatar{width:56px;height:auto;border:2px solid #000;flex:none}
 .mu-vs{font-size:28px;color:var(--amber)}
 @media(max-width:460px){.mu-side .avatar{width:44px}.mu-side small{display:none}}
+
+/* D-181 who's playing, invites */
+.presets.who{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+.presets.who .preset.main{grid-column:auto;border-color:var(--ink)}
+.presets.who .preset.main:not([aria-pressed=true]) .px{color:var(--red,#8c2f24)}
+.presets.who .preset[disabled]{opacity:.5;cursor:not-allowed}
+.invite-plan ol{margin:6px 0 8px;padding-left:20px;display:grid;gap:4px}
+.invite-plan b{color:var(--amber)}
+.invite-cta{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border:2px solid var(--ink);background:var(--amber);color:var(--ink);box-shadow:4px 4px 0 var(--ink);padding:10px 14px}
+.invite-cta b{font:900 20px/1.1 var(--display);text-transform:uppercase}
+.invite-cta p{margin:2px 0 0;font-size:14px}
+.invite-cta .btn{background:var(--ink);color:var(--amber);border-color:var(--ink)}

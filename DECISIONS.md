@@ -339,3 +339,47 @@ would make us revisit it.
   screenshots of the gallery across 19 seasons from 1875 to 2022, the card,
   the roster, the matchup and the live field at 390 and 1280 px.
 
+
+
+## D-181: Who's playing comes first, and the invite opens itself
+
+- **Why.** The owner: "The league set up is still a confusing flow. Adding
+  other players needs to be easier and more prominent." Friends were a
+  small "Someone else is here" link and an Invite button in the header; an
+  online league took a separate trip to the invite sheet after creating it.
+- **What.** Step 2 of a new league is "Who's playing": Just me, Me and
+  friends online (marked best with friends), or Pass this device, as three
+  large cards. Online shows what happens next and how many seats friends
+  get; the create button says "Create league and invite friends", and the
+  invite sheet opens over the club builder by itself, signing in first if
+  need be and then putting the league online. The draft room's small Invite
+  button became a yellow "Playing with friends?" banner while there are
+  clubs a friend could take (open seats online; CPU clubs before the league
+  is online). The invite sheet now sets its own ink color (it had taken the
+  header's light text, fading its title).
+- **Checked.** A browser run at 390 and 1280 px: the three cards, a second
+  person on this device, online create into the sign-in sheet, the draft
+  banner; no page errors. Typecheck and every test.
+
+
+## D-182: Fewer pages, same reach
+
+- **Why.** The owner: "Remove pages/features/etc that have been made useless
+  and redundant by new features."
+- **What.**
+  - About and data is now Help's "Data and sim" tab (old #about links land
+    there); the main menu loses an item. The Retrosheet notice stays on
+    every page's footer and in that tab.
+  - The old How to play page (`HowTo`, unreachable since the Help hub) is
+    deleted; #howto opens Help.
+  - In a league with a club you build, the Parks tab is gone: the club
+    builder has the full park editor (D-173), and the park library stays on
+    the main menu. Leagues where you run a real club keep Parks.
+  - The Club builder tab shows until Opening Day; after that it's the
+    button on My club. The season nav is two tabs shorter.
+  - The draft room's small Invite button gave way to the D-181 banner.
+- **Kept on purpose.** The Trophy room (yours across every league; the
+  record book is one league's), Player cards (browse every season without a
+  league), and My leagues inside a league (the way back out).
+- **Next.** docs/IDEAS.md has a new list from what the best sports games
+  and sims do for a living world.

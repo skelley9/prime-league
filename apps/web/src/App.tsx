@@ -33,7 +33,6 @@ import { Studio } from "./screens/Studio.js";
 import { Leaders } from "./screens/Leaders.js";
 import { Cards } from "./screens/Cards.js";
 import { Parks } from "./screens/Parks.js";
-import { About } from "./screens/Info.js";
 import { Live } from "./screens/Live.js";
 import { Manager } from "./screens/Manager.js";
 import { backupBoxes, backupLeague, pushRoom, syncAccount, syncRoom } from "./online/backup.js";
@@ -350,7 +349,7 @@ export function App() {
       {view === "cards" && <Cards />}
       {view === "parks" && <Parks />}
       {view === "howto" && <Help />}
-      {view === "about" && <About />}
+      {view === "about" && <Help />}
       {view === "join" && <Join />}
       {view === "help" && <Help />}
       {view === "moves" && <Moves />}
@@ -372,6 +371,7 @@ function TopBar() {
   const g = useGame();
   const l = g.league;
   const [invite, setInvite] = useState(false);
+  const [auto, setAuto] = useState(false);
   // Phones: the menu scrolls sideways. Fade the edge that has more tabs past it,
   // and bring the current tab into view.
   const navRef = useRef<HTMLElement>(null);
@@ -399,17 +399,24 @@ function TopBar() {
   }, [g.view, l?.phase, measure]);
   useEffect(() => { window.addEventListener("resize", measure); return () => window.removeEventListener("resize", measure); }, [measure]);
   // The draft room's "Invite friends" step opens the same sheet (D-148).
-  useEffect(() => { const open = () => setInvite(true); window.addEventListener("pl-invite", open); return () => window.removeEventListener("pl-invite", open); }, []);
+  useEffect(() => {
+    const open = (e: Event) => { setAuto(!!(e as CustomEvent<{ auto?: boolean }>).detail?.auto); setInvite(true); };
+    window.addEventListener("pl-invite", open);
+    return () => window.removeEventListener("pl-invite", open);
+  }, []);
+  // A club of your own to build: the builder is a tab until Opening Day, then a button on My club (D-182).
+  const builds = !!l?.clubs.some((c) => c.human && !c.real);
   const tabs: [View, string][] = l
     ? [
         ["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"],
         ...(l.phase !== "build" ? [["scores", "Scores"] as [View, string]] : []),
         ...(l.settings.social.newspaper ? [["news", "News"] as [View, string]] : []),
-        ["club", "My club"], ...(l.clubs.some((c) => c.human && !c.real) ? [["studio", "Club builder"] as [View, string]] : []), ["manager", "Manager"],
+        ["club", "My club"], ...(builds && l.phase === "build" ? [["studio", "Club builder"] as [View, string]] : []), ["manager", "Manager"],
         ...(l.phase !== "build" && (l.settings.moves.trades || l.settings.moves.freeAgency || l.settings.rules.injuries) ? [["moves", "Moves"] as [View, string]] : []),
         ["leaders", "Stats"],
         ...(l.settings.social.chat ? [["chat", "Chat"] as [View, string]] : []),
-        ["parks", "Parks"], ["saves", "My leagues"],
+        // The club builder holds the park editor (D-173); the park library stays on the main menu (D-182).
+        ...(builds ? [] : [["parks", "Parks"] as [View, string]]), ["saves", "My leagues"],
       ]
     : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["room", "Trophy room"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
   return (
@@ -419,12 +426,12 @@ function TopBar() {
         {l && <span className="leaguebar">{l.name}</span>}
         <nav aria-label="Main" ref={navRef} onScroll={measure} data-more={more || undefined}>
           {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v ? "page" : undefined} onClick={() => g.go(v)}>{label}</button>)}
-          {l && <button className="invite" onClick={() => setInvite(true)}>{l.online ? "Invite" : "Invite friends"}</button>}
+          {l && <button className="invite" onClick={() => { setAuto(false); setInvite(true); }}>{l.online ? "Invite" : "Invite friends"}</button>}
           {!l && g.online && <button className={`invite${g.account ? "" : " cta"}`} onClick={() => g.go("join")}>{g.account ? "Account" : "Sign in"}</button>}
           <button onClick={() => g.go("title")}>Menu</button>
         </nav>
       </div>
-      {invite && <InviteSheet onClose={() => setInvite(false)} />}
+      {invite && <InviteSheet auto={auto} onClose={() => { setInvite(false); setAuto(false); }} />}
     </header>
   );
 }

@@ -1,7 +1,9 @@
 /**
- * New league in three steps (docs/LEAGUES.md): pick a preset, name the league
- * and the clubs of the people playing on this device, then review what the
+ * New league in three steps (docs/LEAGUES.md): pick a format; say who's
+ * playing (just you, friends on their own phones, or people taking turns on
+ * this device) and name the league and your club; then review what the
  * settings mean, with every setting a tap away and problems fixed in one tap.
+ * Friends online get the invite the moment the league exists (D-181).
  */
 import { useEffect, useMemo, useState } from "react";
 import { applyFix, changedFrom, consequences, fromPreset, FIELDS, GAME_MODES, PRESETS, SECTIONS, setPath, suggestClubNames, validate, validateClubName, type LeagueSettings } from "@prime/league";
@@ -39,7 +41,10 @@ const BIG_SWITCHES = ["rules.dh", "draft.scouting", "draft.ratings", "season.gam
  * loading screen (unmounting this one), and a person who leaves comes back to
  * where they were. Cleared when a league is created.
  */
-let MEMO: { step: number; presetId: string; s: LeagueSettings; people: Person[] } | null = null;
+let MEMO: { step: number; presetId: string; s: LeagueSettings; people: Person[]; who: Who } | null = null;
+
+/** Who's playing (D-181): just you, friends on their own phones, or people passing this device. */
+type Who = "solo" | "online" | "local";
 
 export function NewLeague() {
   const g = useGame();
@@ -51,7 +56,14 @@ export function NewLeague() {
   const [s, setS] = useState<LeagueSettings>(() => tpl ? { ...tpl.settings, basics: { ...tpl.settings.basics, name: tpl.name.slice(0, 60) } } : memo?.s ?? fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
   const [me] = useState(() => loadProfile());
   const [people, setPeople] = useState<Person[]>(() => memo?.people ?? [{ manager: me?.name ?? "", color: me?.color, club: suggestClubNames(String(Date.now()), 1)[0]! }]);
-  useEffect(() => { MEMO = { step, presetId, s, people }; }, [step, presetId, s, people]);
+  const [who, setWho] = useState<Who>(() => memo?.who ?? ((memo?.people.length ?? 1) > 1 ? "local" : "solo"));
+  useEffect(() => { MEMO = { step, presetId, s, people, who }; }, [step, presetId, s, people, who]);
+  const pickWho = (w: Who) => {
+    setWho(w);
+    // Only "pass this device" lists more than one person here; friends online pick their clubs themselves.
+    if (w !== "local" && people.length > 1) setPeople((ps) => ps.slice(0, 1));
+    if (w === "local" && people.length < 2 && people.length < maxPeople) addPerson();
+  };
   const edit = (i: number, patch: Partial<Person>) => setPeople((ps) => ps.map((q, j) => (j === i ? { ...q, ...patch } : q)));
   const [open, setOpen] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -127,8 +139,12 @@ export function NewLeague() {
       MEMO = null;
       await g.commit(save);
       await g.open(save.id);
-      // A club of your own is built first (D-173): town, colors, logo, uniforms, park. Then the draft room.
-      if (save.clubs.some((c) => c.human && !c.real)) {
+      // Friends online (D-181): the invite comes first, on top of the club builder: sign in if need be, the league goes online, then the link and the code.
+      if (who === "online") {
+        g.go(save.clubs.some((c) => c.human && !c.real) ? "studio" : "draft");
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent("pl-invite", { detail: { auto: true } })), 60);
+      } else if (save.clubs.some((c) => c.human && !c.real)) {
+        // A club of your own is built first (D-173): town, colors, logo, uniforms, park. Then the draft room.
         g.go("studio");
         g.toast(`${save.name} is ready. Build your club first: its town, colors, logo, uniforms and ballpark. Then pick your players.`);
       } else g.toast(`${save.name} is ready. The CPU clubs have built their rosters; take your time with yours.`);
@@ -143,7 +159,7 @@ export function NewLeague() {
     <div className="wrap section">
       <h1>New league</h1>
       <div className="steps" aria-label="Steps">
-        {["Pick a format", "Name it", "Review and play"].map((t, i) => <span key={t} aria-current={i === step ? "step" : undefined}>{i + 1}. {t}</span>)}
+        {["Pick a format", "Who's playing", "Review and create"].map((t, i) => <span key={t} aria-current={i === step ? "step" : undefined}>{i + 1}. {t}</span>)}
       </div>
 
       {step === 0 && (
@@ -182,67 +198,96 @@ export function NewLeague() {
               </div>
             </details>
           )}
-          <div className="row" style={{ marginTop: 18 }}><button className="btn go big" onClick={() => setStep(1)}>Next: name it</button></div>
+          <div className="row" style={{ marginTop: 18 }}><button className="btn go big" onClick={() => setStep(1)}>Next: who's playing</button></div>
         </>
       )}
 
       {step === 1 && (
-        <div className="grid2" style={{ marginTop: 8 }}>
+        <div className="stack" style={{ marginTop: 8 }}>
           <div className="card stack">
             <div>
               <label className="label" htmlFor="lname">League name</label>
               <input id="lname" type="text" value={s.basics.name} onChange={(e) => set("basics.name", e.target.value)} maxLength={40} />
               {issues.find((i) => i.path === "basics.name") && <div className="note err">{issues.find((i) => i.path === "basics.name")!.message}</div>}
             </div>
-            {real === "off" && <FieldControl f={FIELDS.find((f) => f.path === "basics.teams")!} s={s} onChange={set} />}
           </div>
           {real !== "off" && (
-            <div className="card stack" style={{ gridColumn: "1/-1" }}>
+            <div className="card stack">
               {teams ? <RealPicker s={s} teams={teams} onChange={(next) => setS(applyReal(next, teams))} /> : <p className="muted">Opening the record book…</p>}
             </div>
           )}
-          <div className="card stack">
-            <div>
-              <span className="label">{real === "off" ? "People playing on this device" : real === "manage" ? "Who runs which club" : "Drafted clubs"}</span>
-              <p className="help" style={{ marginTop: 0 }}>
-                {real === "manage" ? "Each person runs a real club with its real players. Add a person per club for a league of friends; give every club a person for no CPU at all. The rest play their real rosters."
-                  : real === "join" ? "Each person builds a club in the draft room, under the cap, from any season, and it takes the place of the real club picked for them. Every other club plays its real roster."
-                  : "Each person runs a club and takes their turn here (pass the phone). Every other club is a CPU club."}
-                {" "}Friends on their own phones: create the league, then tap <b>Invite friends</b> in the draft room; each friend takes a CPU club.
-              </p>
+
+          <h2 style={{ margin: "8px 0 0" }}>Who's playing?</h2>
+          <div className="presets who" role="group" aria-label="Who's playing">
+            <button className="preset" aria-pressed={who === "solo"} onClick={() => pickWho("solo")}>
+              <span className="px">Solo</span>
+              <h3>Just me</h3>
+              <span className="tagline">You against CPU clubs.</span>
+              <span className="muted small">Start right away. You can still invite friends any time before Opening Day.</span>
+            </button>
+            <button className="preset main" aria-pressed={who === "online"} disabled={!g.online} onClick={() => pickWho("online")}>
+              <span className="px">Best with friends</span>
+              <h3>Me and friends, online</h3>
+              <span className="tagline">Everyone on their own phone.</span>
+              <span className="muted small">{g.online ? "As soon as the league exists you get a link and a 6-letter code to send. Friends tap it, sign in and pick a club." : "Online play isn't set up in this copy of the game."}</span>
+            </button>
+            <button className="preset" aria-pressed={who === "local"} onClick={() => pickWho("local")}>
+              <span className="px">Couch</span>
+              <h3>Pass this device</h3>
+              <span className="tagline">Two or more people, one screen.</span>
+              <span className="muted small">Each person runs a club and takes their turn here.</span>
+            </button>
+          </div>
+
+          {who === "online" && (
+            <div className="board invite-plan" role="note">
+              <div className="px">How friends get in</div>
+              <ol>
+                <li><b>Create the league</b> on the next step.{g.account ? <> You're signed in as <b>{g.account.name || g.account.email}</b>.</> : " You'll sign in with your email first (about ten seconds), so the league is yours."}</li>
+                <li><b>Send the invite:</b> share the link, or read out the code. It opens by itself.</li>
+                <li><b>Friends pick a club</b> and build it at their own pace. You start the season when everyone's ready; nobody has to finish at once.</li>
+              </ol>
+              <p className="small" style={{ margin: 0 }}>{real === "off" ? `With ${s.basics.teams} clubs, up to ${s.basics.teams - people.length} friends can join. Any club nobody takes is run by the CPU.` : "Each friend takes one of the real clubs. Any club nobody takes plays its real roster."}</p>
             </div>
-            {people.map((p, i) => (
-              <div key={i} className="stack" style={{ borderTop: i ? "1px dashed var(--rule)" : 0, paddingTop: i ? 10 : 0 }}>
-                <div className="row">
-                  {i === 0 && me ? <div style={{ flex: "1 1 140px" }}><span className="label">Manager</span><b>{me.name}</b><div className="help" style={{ marginTop: 0 }}>Your name; change it on My leagues.</div></div>
-                    : <div style={{ flex: "1 1 140px" }}><label className="label" htmlFor={`m${i}`}>Manager</label><input id={`m${i}`} type="text" value={p.manager} placeholder={`Manager ${i + 1}`} onChange={(e) => edit(i, { manager: e.target.value })} /></div>}
-                  {real !== "manage" && <div style={{ flex: "2 1 200px" }}><label className="label" htmlFor={`c${i}`}>Club name</label><input id={`c${i}`} type="text" value={p.club} onChange={(e) => edit(i, { club: e.target.value, typed: true })} /></div>}
-                  {rl && targets[i] && (
-                    <div style={{ flex: "2 1 200px" }}>
-                      <label className="label" htmlFor={`rt${i}`}>{real === "join" ? "Takes the place of" : "Runs"}</label>
-                      <select id={`rt${i}`} value={targets[i]!.id} onChange={(e) => pickReal(i, e.target.value)}>
-                        {rl.teams.filter((t) => !targets.some((x, j) => j !== i && x.id === t.id)).map((t) => <option key={t.id} value={t.id}>{t.name} · {t.w ?? "?"}-{t.l ?? "?"}</option>)}
-                      </select>
-                    </div>
-                  )}
-                </div>
-                {real !== "manage" && peopleErr[i] && <div className="note err">{peopleErr[i]}</div>}
-                {real !== "manage" && (
-                  <>
+          )}
+
+          <div className="grid2">
+            {real === "off" && <div className="card stack"><FieldControl f={FIELDS.find((f) => f.path === "basics.teams")!} s={s} onChange={set} /></div>}
+            <div className="card stack" style={{ gridColumn: real === "off" ? undefined : "1/-1" }}>
+              <span className="label">{who === "local" ? (real === "manage" ? "Who runs which club" : "The people on this device") : real === "manage" ? "The club you run" : "Your club"}</span>
+              {who === "local" && <p className="help" style={{ marginTop: 0 }}>{real === "manage" ? "Each person runs a real club with its real players; give every club a person for no CPU at all." : real === "join" ? "Each person builds a club in the draft room, and it takes the place of the real club picked for them." : "Each person runs a club and takes their turn here. Every other club is a CPU club."}</p>}
+              {people.map((p, i) => (
+                <div key={i} className="stack person" style={{ borderTop: i ? "1px dashed var(--rule)" : 0, paddingTop: i ? 10 : 0 }}>
+                  <div className="row">
+                    {i === 0 && me ? <div style={{ flex: "1 1 140px" }}><span className="label">Manager</span><b>{me.name}</b><div className="help" style={{ marginTop: 0 }}>You. Change your name on My leagues.</div></div>
+                      : <div style={{ flex: "1 1 140px" }}><label className="label" htmlFor={`m${i}`}>Manager</label><input id={`m${i}`} type="text" value={p.manager} placeholder={i === 0 ? "Your name" : `Player ${i + 1}`} onChange={(e) => edit(i, { manager: e.target.value })} /></div>}
+                    {real !== "manage" && <div style={{ flex: "2 1 200px" }}><label className="label" htmlFor={`c${i}`}>Club name</label><input id={`c${i}`} type="text" value={p.club} onChange={(e) => edit(i, { club: e.target.value, typed: true })} /></div>}
+                    {rl && targets[i] && (
+                      <div style={{ flex: "2 1 200px" }}>
+                        <label className="label" htmlFor={`rt${i}`}>{real === "join" ? "Takes the place of" : "Runs"}</label>
+                        <select id={`rt${i}`} value={targets[i]!.id} onChange={(e) => pickReal(i, e.target.value)}>
+                          {rl.teams.filter((t) => !targets.some((x, j) => j !== i && x.id === t.id)).map((t) => <option key={t.id} value={t.id}>{t.name} · {t.w ?? "?"}-{t.l ?? "?"}</option>)}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                  {real !== "manage" && peopleErr[i] && <div className="note err">{peopleErr[i]}</div>}
+                  {real !== "manage" && (
                     <div className="row">
                       <span className="muted small">Ideas:</span>
                       {suggestClubNames(`${i}:${p.club}`, 3, people.filter((_, j) => j !== i).map((q) => q.club).concat(p.club), p.home ? { town: townWord(p.home), elev: p.home.elev, temp: p.home.temp, humidity: p.home.humidity, windMph: p.home.windMph } : undefined).map((n) => <button key={n} className="chip" onClick={() => edit(i, { club: n, typed: false })}>{n}</button>)}
                     </div>
-                  </>
-                )}
-                {people.length > 1 && <div className="row"><button className="btn small warn" onClick={() => removePerson(i)}>Remove {p.manager.trim() || `Manager ${i + 1}`}</button></div>}
-              </div>
-            ))}
-            {real !== "manage" && <p className="help" style={{ margin: 0 }}>Next, the club builder: each club's town, colors, logo, uniforms and ballpark, made in that order. Players come after, in the draft room.</p>}
-            {people.length < maxPeople && <button className="btn" onClick={addPerson}>Add a person</button>}
-            {real !== "off" && rl && <p className="help" style={{ margin: 0 }}>{people.length >= rl.teams.length ? "Every club has a person: no CPU clubs." : `${people.length} of ${rl.teams.length} clubs run by people; ${rl.teams.length - people.length} CPU club${rl.teams.length - people.length === 1 ? "" : "s"}.`}</p>}
+                  )}
+                  {i > 0 && <div className="row"><button className="btn small warn" onClick={() => { removePerson(i); if (people.length <= 2) setWho("solo"); }}>Remove {p.manager.trim() || `Player ${i + 1}`}</button></div>}
+                </div>
+              ))}
+              {who === "local" && people.length < maxPeople && <button className="btn go" onClick={addPerson}>Add another person</button>}
+              {who !== "local" && people.length < maxPeople && <button className="btn small" onClick={() => pickWho("local")}>Someone else is here with me</button>}
+              {real !== "off" && rl && <p className="help" style={{ margin: 0 }}>{people.length >= rl.teams.length ? "Every club has a person: no CPU clubs." : `${people.length} of ${rl.teams.length} clubs run by people here; ${rl.teams.length - people.length} ${who === "online" ? "open to friends, or" : ""} CPU.`}</p>}
+            </div>
           </div>
-          <div className="row" style={{ gridColumn: "1/-1" }}>
+          {real !== "manage" && <p className="help" style={{ margin: 0 }}>After the league is made: {who === "online" ? "send the invite, then " : ""}build your club (town, colors, logo, uniforms and ballpark), then pick your players in the draft room.</p>}
+          <div className="row">
             <button className="btn" onClick={() => setStep(0)}>Back</button>
             <button className="btn go big" disabled={peopleErr.some(Boolean) || !!issues.find((i) => i.path === "basics.name" && i.level === "error")} onClick={() => setStep(2)}>Next: review</button>
           </div>
@@ -301,7 +346,7 @@ export function NewLeague() {
           })}
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn" onClick={() => setStep(1)}>Back</button>
-            <button className="btn go big" disabled={!!errors.length || !!notPlayable || making} onClick={create}>{making ? "Building the league…" : "Create league"}</button>
+            <button className="btn go big" disabled={!!errors.length || !!notPlayable || making} onClick={create}>{making ? "Building the league…" : who === "online" ? "Create league and invite friends" : "Create league"}</button>
             {errors.length > 0 && <span className="muted">{errors.length} thing{errors.length > 1 ? "s" : ""} to fix first.</span>}
           </div>
         </div>
