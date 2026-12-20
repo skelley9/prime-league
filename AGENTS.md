@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-182 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-183 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -191,6 +191,11 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   by his season (pine-tar bat, dirty jersey, flame glove, gold star), on the
   card, the roster rows and the whole live game, where runners run the bases
   (`apps/web/src/game/avatar.ts`, `sprite.ts`, `runners.ts`).
+- **Rivalries (D-183).** Heat for every pair of clubs from distance between
+  towns, divisions, close games and walk-offs, races, playoff series and
+  managers' picks, older seasons cooling; divisions by geography at Opening
+  Day; real home towns for CPU clubs; a league map; tags, crowds and the
+  paper (`apps/web/src/game/rivals.ts`, `docs/SEASON.md`).
 - **Not built yet:** a true server job for scheduled sims (nothing plays while
   nobody has the league open; D-118 says what it needs), giving a club back
   to the CPU on screen. Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).

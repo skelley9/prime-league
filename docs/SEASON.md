@@ -193,6 +193,43 @@ empty slots ("Waiting on the semifinal"); each series has win pips, its
 status ("Owls lead 2-1") and every game's score, which opens its box score.
 `nextPostGames(save)` says who is home in each series' next game.
 
+## Rivalries and divisions (D-183)
+
+Every pair of clubs has a heat from 0 to 100 (`apps/web/src/game/rivals.ts`),
+rebuilt from the save so every device agrees:
+
+| What | Heat |
+|---|---|
+| Same town (within 25 miles) | 34 |
+| Farther apart | 34 x e^-(miles - 25)/300: 26 at 100 miles, 14 at 300, 5 at 600 |
+| Same state | +6 |
+| Same division | +14 |
+| A manager picks the other club | +35 (and it is always at least Heated) |
+| Close games (one run, extras or a walk-off) | +0.8 each, +0.7 more per walk-off, at most 10 a season |
+| One club wins 75% of 8 or more meetings | +4 |
+| Within 3 games near the top (this season, scaled by how much is played) or 4 (a past season) | +7 |
+| A playoff series | +14, +6 if it went the distance, +6 if it was the final |
+
+Past seasons count 0.75 times as much for every season since. Tiers:
+Simmering (20), Heated (35), Bad blood (55), Blood feud (80). A rivalry is
+named for its towns (the Seattle-Tacoma Series, the Springfield Crosstown
+Classic, the Battle of Texas), for October (an October Grudge), or the
+nicknames; a manager can rename it.
+
+**Divisions by geography** (`basics.divisionsBy`, default "geography"): at
+Opening Day clubs are sorted west to east and cut into equal groups (West and
+East; West, Central and East; four quadrants). Before Opening Day the League
+page previews them. Clubs without a home town fill out groups last; with
+fewer than half the clubs homed, club order is used. **CPU home towns:** the
+commissioner can give CPU clubs real cities, near the people's clubs (one
+crosstown neighbor when a city sits within 30 miles) or across the country,
+renamed for the town if wanted.
+
+Heat is color, never a game effect: rivalry games draw up to 25% more fans
+(by the heat at Opening Day), carry a tag on the scoreboard and in the live
+game, and make the paper's Rivalries section. The archive keeps each
+season's head to head, playoff meetings and divisions.
+
 ## Injuries (D-113)
 
 Off by default (`rules.injuries`). Each game rolls injuries from its own

@@ -2,6 +2,9 @@
  * The season hub: play a day, a week or the rest; standings, scores, the
  * news wire, then the playoff bracket and the awards.
  */
+import { RivalryBoard, RivalTag } from "../ui/Rivals.js";
+import { HomeTowns } from "../ui/HomeTowns.js";
+import { divName, divOf } from "../game/rivals.js";
 import { RaceChart } from "../ui/RaceChart.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { spreadHours } from "@prime/league";
@@ -90,6 +93,8 @@ export function Season() {
             );
           })}
         </div>
+        <HomeTowns save={save} boss={boss} />
+        <RivalryBoard save={save} />
         {save.online && save.settings.basics.multiClub && g.account && myClubs(save, g.account.id).length > 0 && openClubs(save).length > 0 && (
           <div className="card" style={{ marginTop: 12 }}>
             <h2 style={{ fontSize: 22 }}>Run another club</h2>
@@ -203,7 +208,7 @@ export function Season() {
   const d = save.settings.basics.divisions;
   const idxOf = (id: string) => save.clubs.findIndex((c) => c.id === id);
   const anyReal = save.clubs.some((c) => c.real);
-  const groups = d > 0 ? Array.from({ length: d }, (_, k) => ({ name: `Division ${String.fromCharCode(65 + k)}`, rows: t.filter((r) => idxOf(r.club) % d === k) })) : [{ name: "Standings", rows: t }];
+  const groups = d > 0 ? Array.from({ length: d }, (_, k) => ({ name: divName(save, k), rows: t.filter((r) => divOf(save, idxOf(r.club)) === k) })) : [{ name: "Standings", rows: t }];
   const human = new Set(save.clubs.filter((c) => c.human).map((c) => c.id));
   // A series league (no regular season, D-112) shows its playoff games here instead.
   const seriesOnly = save.settings.season.games === 0;
@@ -295,6 +300,7 @@ export function Season() {
             </section>
           ))}
           {save.phase === "done" || save.phase === "post" ? <Awards save={save} /> : null}
+          <RivalryBoard save={save} />
         </div>
         <div className="stack">
           <section>
@@ -305,7 +311,7 @@ export function Season() {
                 const A = save.clubs[idxOf(x.away)]!, H = save.clubs[idxOf(x.home)]!;
                 return (
                   <button key={i} className="score" onClick={() => openBox(`${save.id}:${seriesOnly ? "p" : "r"}:${i}`)} aria-label={`${A.name} ${x.awayRuns}, ${H.name} ${x.homeRuns}: box score`}>
-                    <small>Day {x.day + 1}{x.innings !== 9 ? ` · ${x.innings} inn` : ""}</small>
+                    <small>Day {x.day + 1}{x.innings !== 9 ? ` · ${x.innings} inn` : ""} <RivalTag save={save} away={x.away} home={x.home} /></small>
                     <div className={`ln ${x.awayRuns < x.homeRuns ? "lose" : ""}`}><b>{A.name}</b><span>{x.awayRuns}</span></div>
                     <div className={`ln ${x.homeRuns < x.awayRuns ? "lose" : ""}`}><b>{H.name}</b><span>{x.homeRuns}</span></div>
                   </button>

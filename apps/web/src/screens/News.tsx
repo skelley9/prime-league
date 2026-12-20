@@ -10,7 +10,7 @@ import { edition, SECTION_NAME, type Section, type Story } from "../game/media.j
 import { runs } from "../online/merge.js";
 import { Pennant, Seg } from "../ui/kit.js";
 
-const ORDER: Section[] = ["front", "race", "stars", "moves", "offseason", "local", "wire"];
+const ORDER: Section[] = ["front", "race", "rivals", "stars", "moves", "offseason", "local", "wire"];
 
 export function News() {
   const g = useGame();

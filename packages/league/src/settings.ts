@@ -45,6 +45,8 @@ export interface LeagueSettings {
     multiClub: boolean;
     /** Divisions: 0 = one table. */
     divisions: number;
+    /** How clubs are split into divisions at Opening Day (D-183): by their home towns, or in club order. Unset: club order. */
+    divisionsBy?: "geography" | "order";
   };
   /** Which cards exist in this league. */
   pool: {
@@ -264,7 +266,7 @@ export interface LeagueSettings {
  * 6 pitchers, real seasons adding up to 4,800 PA and 1,200 IP).
  */
 export const DEFAULTS: LeagueSettings = {
-  basics: { name: "", teams: 12, humanSeats: 12, visibility: "link", autoApprove: true, cpuFill: true, cpuDifficulty: "pro", coManagers: true, multiClub: false, divisions: 2 },
+  basics: { name: "", teams: 12, humanSeats: 12, visibility: "link", autoApprove: true, cpuFill: true, cpuDifficulty: "pro", coManagers: true, multiClub: false, divisions: 2, divisionsBy: "geography" },
   pool: {
     mode: "season", yearFrom: 1871, yearTo: 2025, includeMlb: true, include19th: true, includeFederal: true, includeNegroLeagues: true,
     minCareerGames: 0, minSeasonAb: 50, minSeasonIp: 25, duplicates: "perClub", excluded: [],

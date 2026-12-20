@@ -85,6 +85,13 @@ export const FIELDS: Field[] = [
   bool("basics.coManagers", "Co-managers", "Two people can run one club together.", true),
   bool("basics.multiClub", "One person, several clubs", "A person may run more than one club in this league: two friends splitting twelve clubs, or one manager running a rival on the side. Off: one club per person."),
   { path: "basics.divisions", label: "Divisions", help: "0 puts everyone in one table. Divisions need at least 3 clubs each.", kind: "int", min: 0, max: 8, more: true },
+  {
+    path: "basics.divisionsBy", label: "Divisions by", help: "How clubs are split into divisions when the season starts.", kind: "choice", more: true,
+    choices: [
+      { value: "geography", label: "Geography", help: "Clubs near each other share a division (West, East, Central...), from their home towns. Neighbors become rivals." },
+      { value: "order", label: "Club order", help: "Clubs are dealt into divisions in the order they were made." },
+    ],
+  },
 
   // Player pool
   {

@@ -110,6 +110,7 @@ const TERMS: { t: string; d: string; k?: string }[] = [
   { t: "IL (injured list)", d: "Players who are hurt and can't play until they heal. Only in leagues with injuries on." },
   { t: "Hall of Fame", d: "Great league careers with one club, inducted when a season ends. See the Record book." },
   { t: "Game log", d: "A player's line in every game this season. Tap a player on your roster or in the leaders to see it." },
+  { t: "Rivalry", d: "Heat between two clubs, 0 to 100: neighbors, the same division, close games, pennant races and playoff series make it, and any manager can name a rival on My club. Simmering, Heated, Bad blood, Blood feud. Bigger crowds and stories; no effect on how games play." },
   { t: "Invite code", d: "Six letters and numbers that let a friend find and join your online league." },
 ];
 

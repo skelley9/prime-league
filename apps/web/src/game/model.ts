@@ -201,6 +201,12 @@ export interface ClubSave {
   dead?: number;
   /** This season's cap change carried from last season ($M): rollover in, luxury tax out (D-138). */
   capBonus?: number;
+  /**
+   * Rivalries (D-183): "auto" counts every rival the league makes (division,
+   * distance, results, picks); "mine" shows only the clubs this club picked.
+   * Names: what this club calls a rivalry, by the other club's id.
+   */
+  rivalry?: { mode?: "auto" | "mine"; picks?: string[]; names?: Record<string, string> };
 }
 
 /**
@@ -309,6 +315,8 @@ export interface LeagueSave {
   dyn?: DynastyState;
   /** The Hall of Fame (D-115), in order of induction. */
   hall?: HallMember[];
+  /** Divisions set at Opening Day (D-183): each club's division by club index, and the division names. Unset: club order. */
+  divs?: { of: number[]; names: string[] };
 }
 
 /** Pennant colors: ink-safe pairs drawn from the design palette (field, letter). */
