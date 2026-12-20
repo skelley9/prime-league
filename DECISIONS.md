@@ -422,3 +422,72 @@ would make us revisit it.
   errors.
 - **Next.** An unbalanced schedule (more games inside a division) as a
   league option, which needs the season package's scheduler.
+
+
+## D-184: Scouts with opinions
+
+- **Why.** The owner: "Scouts with opinions: a one-line take on each player,
+  and sometimes the scout is wrong." Every great sports game has a voice in
+  the front office; a take you can't fully trust is a reason to look at the
+  numbers yourself.
+- **What.** Six made-up scouts, each with a track record (right 78% to 90%
+  of the time) and the tools they love. Every card gets one line from one
+  of them, chosen by the league seed, the player and the year, so a take
+  is the same every time in a league and differs between leagues. The take
+  reads the 0-100 attributes (bat, starter or reliever) into a few phrases
+  and a verdict. A wrong take misreads one trait and calls the verdict a
+  tier off.
+- **Shown.** On the player card and the player-season page. Once the season
+  has said enough (250 PA, 60 IP, or the season is over) the season page
+  shows "Called it" or what the scout missed.
+- **No game effect.** Takes never change a rating, a price or a game.
+- **Checked.** scouts.test.ts (a line from the best and worst tools with a
+  verdict, the same take in one league and different ones across leagues,
+  misses at about each scout's rate, and waiting for enough of a season).
+
+## D-185: Rookie moments
+
+- **Why.** The owner: "a call-up card with fanfare, and his first hit kept
+  in the trophy room."
+- **What.** A rookie is a real card in his debut season, or a generated
+  dynasty player 26 or younger who has never played a season in the
+  league. For the people's clubs only, each sim day looks for a rookie's
+  first hit, first home run, first win and first strikeout and keeps the
+  moment in the save (`moments`) and the paper (milestone news). Calling a
+  player up from the reserve in a dynasty shows a call-up card (the little
+  player in the club's uniform, age, overall and ceiling, the scout's take)
+  and records a "Called up" moment.
+- **Trophy room.** A "Rookie moments" shelf; the moments are collected
+  automatically on the Season page, with a toast.
+- **No game effect.**
+- **Checked.** rookies.test.ts (who is a rookie, a first hit and homer found
+  once, CPU clubs skipped, a call-up recorded once).
+
+## D-186: The almanac and "on this date in your league"
+
+- **Why.** The owner: "An almanac of every past season, and an 'on this date
+  in your league' line." A league with a past people can browse, and that
+  talks back on today's date, feels like a world.
+- **What.**
+  - Each archived season now keeps a day-by-day log (`SeasonRecord.days`):
+    the season's feats (no-hitters, three-homer games, 14-strikeout days,
+    rookies' firsts), kept as they happen in `save.notes`, and the best game
+    of every day (walk-offs, marathons, 1-0 duels, routs and slugfests rated
+    by `gameStory`), plus the final's games and October's walk-offs and
+    marathons. About 300 short lines a season.
+  - The Almanac tab in Stats: a page per season with the champion and the
+    final, the league's environment, the final table by division, October's
+    bracket, the awards, the rivalry of the year (from head to head), the
+    top three of every leader list, the year in moments and every day's log.
+    The record book's "Season by season" list is gone; its button opens the
+    almanac.
+  - "On this date": the same day of the schedule in a past season, a feat
+    when there is one, else that day's best game, picked by the league seed
+    so every device shows the same line. On the Season page (Opening Day
+    before the season) and in the paper's wire.
+- **Older saves.** Seasons archived before this have no day log; the almanac
+  says so and still shows everything else.
+- **Checked.** almanac.test.ts (game ratings, the day log, on this date); a
+  browser run at 390 px through a full season, the almanac, season 2's
+  Opening Day and a week, with the line on the Season page and in the paper,
+  and no page errors.

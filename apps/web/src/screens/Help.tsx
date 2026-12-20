@@ -110,6 +110,9 @@ const TERMS: { t: string; d: string; k?: string }[] = [
   { t: "IL (injured list)", d: "Players who are hurt and can't play until they heal. Only in leagues with injuries on." },
   { t: "Hall of Fame", d: "Great league careers with one club, inducted when a season ends. See the Record book." },
   { t: "Game log", d: "A player's line in every game this season. Tap a player on your roster or in the leaders to see it." },
+  { t: "Rookie moment", d: "A rookie's first hit, home run, win or strikeout for your club, and his call-up in a dynasty. They go in the paper and on the Rookie moments shelf of the trophy room." },
+  { t: "Scout's take", d: "One line on a player from one of six made-up scouts. They're right most of the time, not always; once the season says enough, the player's season page shows whether he called it. No effect on games." },
+  { t: "Almanac", d: "Stats, Almanac: every finished season on its own page (final table, October, awards, leaders, the rivalry of the year and the year's moments), and every day's best game and feats. The Season page and the paper show a line from the same day in a past season." },
   { t: "Rivalry", d: "Heat between two clubs, 0 to 100: neighbors, the same division, close games, pennant races and playoff series make it, and any manager can name a rival on My club. Simmering, Heated, Bad blood, Blood feud. Bigger crowds and stories; no effect on how games play." },
   { t: "Invite code", d: "Six letters and numbers that let a friend find and join your online league." },
 ];

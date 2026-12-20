@@ -2,6 +2,7 @@
  * The season hub: play a day, a week or the rest; standings, scores, the
  * news wire, then the playoff bracket and the awards.
  */
+import { OnThisDate } from "../ui/Almanac.js";
 import { RivalryBoard, RivalTag } from "../ui/Rivals.js";
 import { HomeTowns } from "../ui/HomeTowns.js";
 import { divName, divOf } from "../game/rivals.js";
@@ -24,7 +25,7 @@ import { RecapButton } from "../ui/Recap.js";
 import { claimClub, commissioner, myClubs, openClubs, runs } from "../online/merge.js";
 import { loadProfile } from "../game/profile.js";
 import { AwardsNight, Champions, seen } from "../ui/Ceremony.js";
-import { collect } from "../game/room.js";
+import { collectRookies, collect } from "../game/room.js";
 import { Trophy, trophyFor } from "../ui/Trophy.js";
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
@@ -53,6 +54,11 @@ export function Season() {
     const n = collect(save, pool, (id) => { const c = save.clubs.find((x) => x.id === id); return !!c && runs(save, c, g.account?.id); });
     if (n) g.toast(`${n} new ${n === 1 ? "trophy" : "trophies"} in your trophy room.`);
   }, [save.phase, save.id, save.seasonNo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Rookie moments (D-185): your rookies' firsts go to the trophy room as they happen.
+  useEffect(() => {
+    const k = collectRookies(save, pool, (id) => { const c = save.clubs.find((x) => x.id === id); return !!c && runs(save, c, g.account?.id); });
+    if (k.length) g.toast(k.length === 1 ? `${k[0]!.title}: ${k[0]!.who}. Kept in your trophy room.` : `${k.length} rookie moments kept in your trophy room.`);
+  }, [save.moments?.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Online, the commissioner's device plays the days (D-106); everyone else follows along live.
   const boss = commissioner(save, g.account?.id);
   const name = useMemo(() => nameOf(pool), [pool]);
@@ -75,6 +81,7 @@ export function Season() {
       <div className="wrap section">
         <h1>{save.name}</h1>
         <p className="muted">Season {save.seasonNo ?? 1} hasn't started. Every club is building its roster in the draft room.</p>
+        <OnThisDate save={save} day={0} />
         {prev && (
           <div className="board" style={{ margin: "12px 0" }}>
             <div className="px">Last season</div>
@@ -223,6 +230,7 @@ export function Season() {
         <div>
           <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{save.name}</h1>
           <div className="muted">{save.phase === "season" ? `Day ${day + 1} of ${lastDay + 1} · ${played} of ${total} games played` : save.phase === "post" ? `Playoffs · ${roundLabel(save.settings.playoffs.rounds.length, save.post!.round)}` : champ ? `Champions: ${champ.name}` : "Season over"}</div>
+          {save.phase === "season" && <OnThisDate save={save} day={day} />}
         </div>
         <div className="row">
           {!boss && save.phase !== "done" && <span className="small muted">{save.clock && save.settings.season.advance === "scheduled" ? "Game days play on the league's schedule whenever anyone in the league has it open. Results show up here live." : "The commissioner plays the days. Results show up here live."}</span>}

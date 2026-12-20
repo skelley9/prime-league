@@ -4,6 +4,8 @@
  * then the playoffs. Pure functions over a LeagueSave (copy in, copy out), so
  * the same code can later run on the league server.
  */
+import { featsOf } from "./almanac.js";
+import { firstsOfDay } from "./rookies.js";
 import { divOf, seasonDivisions } from "./rivals.js";
 import { autoFill, isHitter, isPitcher, leagueFamily, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
 import { Rng, type GameResult } from "@prime/engine";
@@ -503,6 +505,7 @@ export function simulate(save: LeagueSave, pool: Pool, data: GameData, days: num
     const st: SeasonState = structuredClone(cur.season!);
     const clubs = seasonClubs(cur, pool, data);
     const news: NewsItem[] = [];
+    const dayGames: { g: GameSummary; r: GameResult }[] = [];
     const hurtBefore = st.injuries?.length ?? 0;
     simDays(st, {
       clubs, context: env.ctx, days: 1, recordPlayByPlay: true,
@@ -510,8 +513,16 @@ export function simulate(save: LeagueSave, pool: Pool, data: GameData, days: num
         const keep = humanIds.has(g.away) || humanIds.has(g.home);
         games.push({ key: `${save.id}:r:${st.games.length - 1}`, summary: g, box: { away: r.away, home: r.home, innings: r.innings, winner: r.winner, winningPitcher: r.winningPitcher, losingPitcher: r.losingPitcher, savePitcher: r.savePitcher }, pbp: keep ? r.pbp : undefined });
         news.push(...headlines(g, r, cur, name));
+        dayGames.push({ g, r });
       },
     });
+    // Rookie moments (D-185): firsts for people's rookies.
+    const firsts = firstsOfDay(cur, pool, cur.season!, st, dayGames);
+    news.push(...firsts.news);
+    if (firsts.moments.length) cur = { ...cur, moments: [...(cur.moments ?? []), ...firsts.moments] };
+    // The almanac (D-186) keeps the day's feats for the archive.
+    const feats = featsOf(news);
+    if (feats.length) cur = { ...cur, notes: [...(cur.notes ?? []), ...feats] };
     for (const x of (st.injuries ?? []).slice(hurtBefore)) {
       const c = cur.clubs.find((k) => k.id === x.club);
       if (!c || (!c.human && x.until - x.day < 11)) continue;

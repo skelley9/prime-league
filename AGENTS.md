@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-183 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-186 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -196,6 +196,15 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   managers' picks, older seasons cooling; divisions by geography at Opening
   Day; real home towns for CPU clubs; a league map; tags, crowds and the
   paper (`apps/web/src/game/rivals.ts`, `docs/SEASON.md`).
+- **Scouts and rookies (D-184, D-185).** Every card carries a scout's
+  one-line take (six made-up scouts, sometimes wrong, judged once the
+  season says enough; `apps/web/src/game/scouts.ts`); rookies' firsts and
+  call-ups become moments in the paper and the trophy room, with a call-up
+  card (`apps/web/src/game/rookies.ts`).
+- **The almanac (D-186).** Every season archived with a day-by-day log of
+  feats and best games; an Almanac tab in Stats with a page per season; an
+  "on this date in your league" line on the Season page and in the paper
+  (`apps/web/src/game/almanac.ts`, `ui/Almanac.tsx`).
 - **Not built yet:** a true server job for scheduled sims (nothing plays while
   nobody has the league open; D-118 says what it needs), giving a club back
   to the CPU on screen. Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).

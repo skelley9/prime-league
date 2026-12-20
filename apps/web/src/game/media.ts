@@ -13,6 +13,7 @@ import { analyze, races } from "./analytics.js";
 import { headline, paperName, situation } from "./identity.js";
 import type { LeagueSave, NewsItem } from "./model.js";
 import { cardLabel } from "./rules.js";
+import { onThisDate } from "./almanac.js";
 import { inLine, rivalries, rivalryOf, walkOff } from "./rivals.js";
 
 export type Section = "front" | "race" | "rivals" | "stars" | "moves" | "offseason" | "local" | "wire";
@@ -187,6 +188,8 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
   }
 
   // --- The wire ----------------------------------------------------------------
+  const otd = onThisDate(save, save.phase === "season" ? day : 0);
+  if (otd && (save.phase === "season" || save.phase === "build")) out.push({ id: `otd-${otd.season}-${otd.day}`, section: "wire", clubs: [], head: `${otd.day === 0 ? "On Opening Day" : "On this date"} in season ${otd.season}`, deck: otd.text });
   save.news.slice(0, 30).forEach((x, i) => out.push({ id: `wire-${i}`, section: "wire", clubs: x.clubs, head: x.text, kind: x.kind, day: x.day }));
 
   const phase = save.phase === "build" ? "Spring" : save.phase === "post" ? "Playoffs" : save.phase === "done" ? "Final" : `Day ${day + 1}`;

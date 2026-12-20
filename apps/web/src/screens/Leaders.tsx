@@ -12,12 +12,13 @@ import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayerSeason } from "../ui/PlayerSeason.js";
 import { StatTable, type Baseline, type StatCol } from "../ui/StatTable.js";
 import { RecordBook } from "../ui/RecordBook.js";
+import { Almanac } from "../ui/Almanac.js";
 import { seasonRecord } from "../game/history.js";
 import { managerRace } from "../game/stats.js";
 import { splitRows, type SplitRow } from "../ui/Splits.js";
 import { yearLong } from "../game/rules.js";
 
-type Tab = "leaders" | "bat" | "pit" | "splits" | "teams" | "awards" | "book";
+type Tab = "leaders" | "bat" | "pit" | "splits" | "teams" | "awards" | "book" | "almanac";
 const r3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
 const f1 = (x: number) => x.toFixed(1), f2 = (x: number) => x.toFixed(2), pct = (x: number) => `${(x * 100).toFixed(1)}`;
 const sgn = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}`;
@@ -44,7 +45,7 @@ export function Leaders() {
     <div className="wrap section">
       <h1>Stats</h1>
       <p className="muted">No games played {hasBook ? "this season" : "yet"}. Every number here comes from your league's own games.</p>
-      {hasBook && <><h2 style={{ fontSize: 28, marginTop: 16 }}>Record book</h2><RecordBook save={save} current={current} /></>}
+      {hasBook && <><h2 style={{ fontSize: 28, marginTop: 16 }}>Record book</h2><RecordBook save={save} current={current} /><h2 style={{ fontSize: 28, marginTop: 16 }}>Almanac</h2><Almanac save={save} current={current} /></>}
     </div>
   );
 
@@ -83,7 +84,7 @@ export function Leaders() {
       </div>
       <p className="help">{st.games.length.toLocaleString("en-US")} games · league {r3(a.lg.avg)}/{r3(a.lg.obp)}/{r3(a.lg.slg)}, {f2(a.lg.era)} ERA, {f2((a.lg.runs / Math.max(1, st.games.length)) / 2)} runs per team game · {f1(a.lg.rpw)} runs per win. All analytics are measured against this league and its parks; see <i>How the numbers work</i> below.</p>
       <div className="viewtabs" role="tablist" aria-label="Stats" style={{ marginTop: 8 }}>
-        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["splits", "Splits"], ["teams", "Team stats"], ["awards", "Award races"], ["book", "Record book"]] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
+        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["splits", "Splits"], ["teams", "Team stats"], ["awards", "Award races"], ["book", "Record book"], ...(hasBook ? [["almanac", "Almanac"]] : [])] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {(tab === "bat" || tab === "pit" || tab === "splits") && (
         <div className="row" style={{ margin: "10px 0" }}>
@@ -123,7 +124,8 @@ export function Leaders() {
       )}
       {tab === "awards" && <Races a={a} who={who} onOpen={open} done={save.phase !== "season"} />}
       {tab === "awards" && <ManagerRace />}
-      {tab === "book" && <RecordBook save={save} current={current} />}
+      {tab === "book" && <RecordBook save={save} current={current} onAlmanac={hasBook ? () => setTab("almanac") : undefined} />}
+      {tab === "almanac" && <Almanac save={save} current={current} />}
       <details className="more" style={{ marginTop: 18 }}>
         <summary>How the numbers work</summary>
         <ul className="help">

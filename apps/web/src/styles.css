@@ -1103,3 +1103,44 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .lmap-box{position:relative;border:2px solid #000;box-shadow:5px 5px 0 var(--shadow);background:var(--board);line-height:0}
 .lmap-box canvas{width:100%;height:auto;image-rendering:pixelated}
 .lmap-box svg{position:absolute;inset:0;width:100%;height:100%}
+
+/* Scouts (D-184) */
+.scout{margin:10px 0 0;padding:8px 12px;border-left:4px solid var(--amber);background:var(--paper2)}
+.scout blockquote{margin:0;font:22px/1.15 var(--vt);color:var(--ink)}
+.scout figcaption{font-size:13px;color:var(--ink3);margin-top:4px}
+.scout figcaption b{color:var(--ink2)}
+.scout-call{display:inline-block;margin-left:8px;font:11px var(--pixel);text-transform:uppercase;padding:2px 6px;border:1.5px solid #000;color:#F3EEE2}
+.scout-call.hit{background:var(--good)}
+.scout-call.miss{background:#B3362B}
+
+/* Rookie moments (D-185) */
+.callup-scrim{align-items:center}
+.callup{background:var(--board);color:var(--chalk);border:3px solid #000;box-shadow:8px 8px 0 #000;width:min(520px,100%);padding:20px;animation:cer-in .35s ease-out}
+.callup-kicker{color:var(--amber);font-size:14px}
+.callup-face{display:flex;gap:16px;align-items:center;margin:12px 0}
+.callup-face h2{font-size:clamp(30px,7vw,46px);color:#F3EEE2;text-shadow:3px 3px 0 #000}
+.callup-meta{font:15px var(--mono);color:var(--amber)}
+.callup .scout{background:rgba(0,0,0,.25);border-left-color:var(--amber)}
+.callup .scout blockquote{color:var(--chalk)}
+.callup .scout figcaption,.callup .help{color:#cfc8b6}
+
+/* D-186: the almanac and "on this date". */
+.otd{margin:6px 0 0;font-size:14px;max-width:62ch;border-left:3px solid var(--amber);padding:2px 0 2px 8px}
+.otd .px{display:block;font-size:11px;color:var(--ink3);margin-bottom:2px}
+.almanac-years{max-width:100%}
+.almanac-years button{flex:0 0 auto}
+.almanac-head{padding:14px}
+.almanac-champ{font:900 clamp(28px,6vw,48px)/1 var(--display);text-transform:uppercase;color:var(--amber)}
+.almanac-env{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font:600 18px var(--mono);color:var(--amber)}
+.almanac-env small{display:block;font:11px var(--pixel);color:#cfc8b6;text-transform:uppercase}
+.almanac-bracket li{padding:4px 0;border-bottom:1px dashed var(--rule)}
+.almanac-bracket small,.almanac-days small{font:11px var(--pixel);text-transform:uppercase;color:var(--ink3);margin-right:6px}
+.almanac-leaders{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.almanac-leaders .card{padding:8px 10px}
+@media (max-width:520px){.almanac-leaders{grid-template-columns:1fr 1fr}.almanac-leaders li{font-size:13px}}
+.almanac-leaders ol{margin:6px 0 0;padding-left:18px}
+.almanac-leaders li{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.almanac-leaders li b{font-family:var(--mono)}
+.almanac-days li{padding:6px 0;border-bottom:1px dashed var(--rule)}
+.almanac-days li.feat{font-weight:600}
+.almanac-days li.feat small{color:var(--seam)}
