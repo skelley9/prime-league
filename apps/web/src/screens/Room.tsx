@@ -15,6 +15,7 @@ const SHELVES: { kind: KeepKind[]; title: string; empty: string }[] = [
   { kind: ["award"], title: "Awards", empty: "MVPs, Cy Youngs and the rest won by your players." },
   { kind: ["club"], title: "Kept club seasons", empty: "On My club, tap Keep this season." },
   { kind: ["player"], title: "Kept player seasons", empty: "On any of your players' cards, tap Keep this season." },
+  { kind: ["rookie"], title: "Rookie moments", empty: "Your rookies' call-ups, first hits, homers, wins and strikeouts land here." },
 ];
 
 export function Room() {

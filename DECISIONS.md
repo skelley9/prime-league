@@ -422,3 +422,43 @@ would make us revisit it.
   errors.
 - **Next.** An unbalanced schedule (more games inside a division) as a
   league option, which needs the season package's scheduler.
+
+
+## D-184: Scouts with opinions
+
+- **Why.** The owner: "Scouts with opinions: a one-line take on each player,
+  and sometimes the scout is wrong." Every great sports game has a voice in
+  the front office; a take you can't fully trust is a reason to look at the
+  numbers yourself.
+- **What.** Six made-up scouts, each with a track record (right 78% to 90%
+  of the time) and the tools they love. Every card gets one line from one
+  of them, chosen by the league seed, the player and the year, so a take
+  is the same every time in a league and differs between leagues. The take
+  reads the 0-100 attributes (bat, starter or reliever) into a few phrases
+  and a verdict. A wrong take misreads one trait and calls the verdict a
+  tier off.
+- **Shown.** On the player card and the player-season page. Once the season
+  has said enough (250 PA, 60 IP, or the season is over) the season page
+  shows "Called it" or what the scout missed.
+- **No game effect.** Takes never change a rating, a price or a game.
+- **Checked.** scouts.test.ts (a line from the best and worst tools with a
+  verdict, the same take in one league and different ones across leagues,
+  misses at about each scout's rate, and waiting for enough of a season).
+
+## D-185: Rookie moments
+
+- **Why.** The owner: "a call-up card with fanfare, and his first hit kept
+  in the trophy room."
+- **What.** A rookie is a real card in his debut season, or a generated
+  dynasty player 26 or younger who has never played a season in the
+  league. For the people's clubs only, each sim day looks for a rookie's
+  first hit, first home run, first win and first strikeout and keeps the
+  moment in the save (`moments`) and the paper (milestone news). Calling a
+  player up from the reserve in a dynasty shows a call-up card (the little
+  player in the club's uniform, age, overall and ceiling, the scout's take)
+  and records a "Called up" moment.
+- **Trophy room.** A "Rookie moments" shelf; the moments are collected
+  automatically on the Season page, with a toast.
+- **No game effect.**
+- **Checked.** rookies.test.ts (who is a rookie, a first hit and homer found
+  once, CPU clubs skipped, a call-up recorded once).

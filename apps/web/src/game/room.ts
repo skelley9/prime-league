@@ -9,8 +9,9 @@ import { cardIdOf, table } from "@prime/season";
 import type { LeagueSave } from "./model.js";
 import { awards } from "./stats.js";
 import { cardLabel } from "./rules.js";
+import { MOMENT_TITLE } from "./rookies.js";
 
-export type KeepKind = "title" | "pennant" | "award" | "club" | "player";
+export type KeepKind = "title" | "pennant" | "award" | "club" | "player" | "rookie";
 export interface Keepsake {
   /** Deterministic for automatic ones, so they are kept once. */
   id: string;
@@ -130,4 +131,23 @@ export function collect(save: LeagueSave, pool: Pool, mine: (clubId: string) => 
     if (auto({ ...base, id: `award:${save.id}:${n}:${a.title}`, kind: "award", title: a.title, who: a.who, club: { name: c.name, abbr: c.abbr, color: c.color }, line: a.line, detail: [a.why] })) added++;
   }
   return added;
+}
+
+/** Rookie moments (D-185) of the clubs this person runs, kept as they happen. Idempotent; returns the new ones. */
+export function collectRookies(save: LeagueSave, pool: Pool, mine: (clubId: string) => boolean): Keepsake[] {
+  const out: Keepsake[] = [];
+  for (const m of save.moments ?? []) {
+    if (!mine(m.club)) continue;
+    const c = save.clubs.find((x) => x.id === m.club);
+    const card = pool.byId.get(cardIdOf(m.card));
+    const vs = m.vs ? save.clubs.find((x) => x.id === m.vs)?.name : undefined;
+    const k: Keepsake = {
+      id: `rookie:${m.id}`, kind: "rookie", at: Date.now(), league: save.id, leagueName: save.name, season: m.season,
+      title: MOMENT_TITLE[m.kind], who: card ? cardLabel(card) : m.person,
+      ...(c ? { club: { name: c.name, abbr: c.abbr, color: c.color } } : {}),
+      line: `Season ${m.season}, day ${m.day + 1}${vs ? `, against the ${vs}` : ""}`, detail: [m.text],
+    };
+    if (auto(k)) out.push(k);
+  }
+  return out;
 }

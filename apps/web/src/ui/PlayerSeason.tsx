@@ -2,6 +2,8 @@
  * A player's season in this league (D-117): his line, his game log, a strip
  * of every game, his injuries, and his real card one tap away.
  */
+import { ScoutNote } from "./Scout.js";
+import { settled } from "../game/scouts.js";
 import { useEffect, useMemo, useState } from "react";
 import { isPitcher, overallOf, type Card } from "@prime/draft";
 import { formCard, formOf } from "../game/form.js";
@@ -65,6 +67,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
         <Seg label="View" value={tab} onChange={setTab} options={[{ value: "season", label: "This season" }, { value: "splits", label: "Splits" }, { value: "card", label: "Real card" }]} />
       </div>
       <RatingChips card={card} role={pitcher ? "pit" : "bat"} />
+      <ScoutNote card={card} reveal={settled({ pa: b?.PA, outs: p?.outs, done: save.phase === "post" || save.phase === "done" })} />
       {form && (now.war !== card.war || form.war !== 0) && (
         <p className="note" aria-label="Development this season">
           <b>Developing.</b> Overall {overallOf(card.war)} on opening day, {overallOf(now.war)} now

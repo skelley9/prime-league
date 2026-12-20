@@ -13,6 +13,7 @@ import type { WebCard } from "../data/compact.js";
 import { Avatar } from "./Avatar.js";
 import { lookOf } from "../game/avatar.js";
 import { RatingChips } from "./Ratings.js";
+import { ScoutNote } from "./Scout.js";
 import { COL, fmt, visible } from "../game/columns.js";
 import { usageOf } from "../game/rules.js";
 import { attrsOf } from "../game/attrs.js";
@@ -210,6 +211,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         {show100 && <RatingChips card={c} role={mainPit ? "pit" : "bat"} force />}
         {bio && <p className="pc-bio">{bio}</p>}
         <LookLine card={c} career={career} />
+        <ScoutNote card={c} />
       </header>
 
       {tabs.length > 1 && (

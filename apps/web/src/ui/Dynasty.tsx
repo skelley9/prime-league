@@ -10,6 +10,8 @@ import { useGame } from "../App.js";
 import { bestAvailable, callUp, draftView, pickRookie, potentialOf, releaseReserve, reserveSize, runCpuPicks } from "../game/dynasty.js";
 import type { LeagueSave } from "../game/model.js";
 import { slotsFor } from "../game/rules.js";
+import { callUpMoment } from "../game/rookies.js";
+import { CallUpCard } from "./CallUp.js";
 
 const ROLE = (c: Card) => (c.pit ? (c.pit.startOuts ? "SP" : "RP") : c.pos);
 const KEYS: Record<string, [string, string][]> = {
@@ -107,8 +109,16 @@ export function Reserve({ save, pool, idx, canEdit }: { save: LeagueSave; pool: 
   const farm = (club.farm ?? []).map((id) => pool.byId.get(id)).filter((c): c is Card => !!c);
   const slots = slotsFor(save.settings, club);
   const [to, setTo] = useState<Record<string, string>>({});
+  const [called, setCalled] = useState<Card | null>(null);
+  const up = (c: Card, slot: string) => {
+    const m = callUpMoment(save, pool, idx, c.id);
+    const next = callUp(save, idx, c.id, slot);
+    g.commit(m ? { ...next, moments: [...(next.moments ?? []), m], news: [{ day: m.day, kind: "milestone", clubs: [club.id], text: m.text }, ...next.news] } : next);
+    setCalled(c);
+  };
   return (
     <section className="card flat" style={{ marginTop: 12 }} aria-label="Reserve">
+      {called && <CallUpCard save={save} card={called} club={club.id} onClose={() => setCalled(null)} />}
       <div className="spread"><b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>Reserve</b><span className="tag">{farm.length}/{reserveSize(save.settings)}</span></div>
       <p className="help" style={{ margin: "4px 0 8px" }}>Outside the cap and the active roster. Reserves grow a year every offseason; call one up when he's ready (whoever he replaces goes down if there's room, or is let go).</p>
       {!farm.length ? <p className="muted small">Empty. The rookie draft fills it each offseason.</p> : (
@@ -122,7 +132,7 @@ export function Reserve({ save, pool, idx, canEdit }: { save: LeagueSave; pool: 
                   <select aria-label={`Call ${c.name} up to`} value={pick} onChange={(e) => setTo({ ...to, [c.id]: e.target.value })} style={{ flex: "1 1 120px", width: "auto", minWidth: 0 }}>
                     {spots.map((sl) => { const at = pool.byId.get(club.slots[sl.id] ?? ""); return <option key={sl.id} value={sl.id}>{sl.label}{at ? ` (for ${at.name})` : " (open)"}</option>; })}
                   </select>
-                  <button className="btn small go" onClick={() => { g.commit(callUp(save, idx, c.id, pick)); g.toast(`${c.name} is called up.`); }}>Call up</button>
+                  <button className="btn small go" onClick={() => up(c, pick)}>Call up</button>
                 </>}
                 {canEdit && <button className="btn small warn" onClick={() => { g.commit(releaseReserve(save, idx, c.id)); g.toast(`${c.name} is released.`); }}>Release</button>}
               </Row>

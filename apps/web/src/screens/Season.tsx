@@ -24,7 +24,7 @@ import { RecapButton } from "../ui/Recap.js";
 import { claimClub, commissioner, myClubs, openClubs, runs } from "../online/merge.js";
 import { loadProfile } from "../game/profile.js";
 import { AwardsNight, Champions, seen } from "../ui/Ceremony.js";
-import { collect } from "../game/room.js";
+import { collectRookies, collect } from "../game/room.js";
 import { Trophy, trophyFor } from "../ui/Trophy.js";
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
@@ -53,6 +53,11 @@ export function Season() {
     const n = collect(save, pool, (id) => { const c = save.clubs.find((x) => x.id === id); return !!c && runs(save, c, g.account?.id); });
     if (n) g.toast(`${n} new ${n === 1 ? "trophy" : "trophies"} in your trophy room.`);
   }, [save.phase, save.id, save.seasonNo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Rookie moments (D-185): your rookies' firsts go to the trophy room as they happen.
+  useEffect(() => {
+    const k = collectRookies(save, pool, (id) => { const c = save.clubs.find((x) => x.id === id); return !!c && runs(save, c, g.account?.id); });
+    if (k.length) g.toast(k.length === 1 ? `${k[0]!.title}: ${k[0]!.who}. Kept in your trophy room.` : `${k.length} rookie moments kept in your trophy room.`);
+  }, [save.moments?.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Online, the commissioner's device plays the days (D-106); everyone else follows along live.
   const boss = commissioner(save, g.account?.id);
   const name = useMemo(() => nameOf(pool), [pool]);

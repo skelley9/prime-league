@@ -3,6 +3,7 @@
  * between this browser, a copied save code and, later, the league server
  * without change. Cards are stored by id and looked up in the pool.
  */
+import type { Moment } from "./rookies.js";
 import type { FormState } from "./form.js";
 import type { LeagueSettings } from "@prime/league";
 import type { ParkSpec } from "@prime/parks";
@@ -315,6 +316,8 @@ export interface LeagueSave {
   dyn?: DynastyState;
   /** The Hall of Fame (D-115), in order of induction. */
   hall?: HallMember[];
+  /** Rookie moments (D-185): call-ups and firsts, oldest first. */
+  moments?: Moment[];
   /** Divisions set at Opening Day (D-183): each club's division by club index, and the division names. Unset: club order. */
   divs?: { of: number[]; names: string[] };
 }
