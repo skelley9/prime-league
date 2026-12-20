@@ -383,3 +383,42 @@ would make us revisit it.
   league), and My leagues inside a league (the way back out).
 - **Next.** docs/IDEAS.md has a new list from what the best sports games
   and sims do for a living world.
+
+
+## D-183: Rivalries from the map, the divisions, the results and the people
+
+- **Why.** The owner: "a more in-depth rivalry thing shaped by divisions and
+  real results and geography (or just user preference)". Rivals are why a
+  long season feels like a world, in every sports game people love.
+- **What.**
+  - A heat for every pair of clubs from distance (same town 34, fading over
+    about 300 miles, same state +6), the same division (+14), close games
+    and walk-offs, one club owning the other, races near the top, playoff
+    series (more for the distance and the final), and a manager's pick (+35).
+    Old seasons count 0.75x per season. Full table in docs/SEASON.md.
+  - Tiers Simmering, Heated, Bad blood, Blood feud; names from the towns,
+    October or the nicknames; managers can rename.
+  - My club: the club's rivals with heat, all-time and season records,
+    close games, playoff meetings, why; pick up to 3 rivals, drop a pick,
+    name a rivalry, or "Only my picks".
+  - The League page: the hottest rivalries and a pixel map of the U.S. (from
+    Census places) with every club at its town and rivalries drawn between.
+  - Divisions by geography, a new setting `basics.divisionsBy` (default
+    "geography"): set at Opening Day, previewed before it. Older leagues
+    keep club order.
+  - The commissioner can give CPU clubs real home towns, near the people's
+    clubs or across the country, renamed for the town if wanted.
+  - Tags on rivalry games (scoreboard, scores, live game banner), a
+    Rivalries section in the paper, and up to 25% more fans at rivalry
+    games (by the heat at Opening Day).
+  - The archive keeps each season's head to head, playoff meetings and
+    divisions, so rivalries carry across seasons.
+- **No game effect.** Heat never changes a plate appearance: rivalries are
+  for the world, the crowds and the stories. The engine is untouched.
+- **Checked.** rivals.test.ts (distance, divisions by map and quadrants,
+  walk-offs, head to head, names, heat from results and cooling, picks and
+  "mine", CPU towns); a browser run at 390 and 1280 px through towns,
+  a full season, My club, the League page and the paper, with no page
+  errors.
+- **Next.** An unbalanced schedule (more games inside a division) as a
+  league option, which needs the season package's scheduler.

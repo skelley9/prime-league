@@ -13,6 +13,7 @@ import type { ClubLogo, LeagueSave } from "./model.js";
 import { inductions, playerLines, type PlayerSeasonLine } from "./hall.js";
 import { books, nextBonus } from "./money.js";
 import { clubCards, cardLabel } from "./rules.js";
+import { rivalArchive } from "./rivals.js";
 
 const fmtM = (x: number) => `$${x.toFixed(1)}M`;
 
@@ -44,6 +45,12 @@ export interface SeasonRecord {
   final?: { a: string; b: string; winsA: number; winsB: number; bestOf: number; games: { away: string; home: string; ar: number; hr: number; inn: number }[] };
   /** Each player worth remembering, for the Hall of Fame (D-115). Older saves lack it. */
   players?: PlayerSeasonLine[];
+  /** Head to head (D-183), by pair key "idA|idB" (ids sorted): [wins of A, wins of B, close games (one run, extra innings or a walk-off)]. Playoffs included. */
+  h2h?: Record<string, [number, number, number]>;
+  /** Playoff series (D-183): club ids, a = the higher seed. */
+  meetings?: { a: string; b: string; winner: string; round: number; winsA: number; winsB: number; bestOf: number; final: boolean }[];
+  /** Divisions that season (D-183): club id -> division name. */
+  divs?: Record<string, string>;
 }
 
 /** The stats the archive keeps, with how to read and show each. Low = lower is better. */
@@ -114,6 +121,7 @@ export function seasonRecord(save: LeagueSave, pool: Pool): SeasonRecord {
     } } : {}),
     // Runs per team game: every game has two teams.
     lg: { rpg: a.lg.runs / Math.max(1, 2 * a.lg.games), avg: a.lg.avg, era: a.lg.era },
+    ...rivalArchive(save, st),
   };
 }
 

@@ -4,6 +4,7 @@
  * then the playoffs. Pure functions over a LeagueSave (copy in, copy out), so
  * the same code can later run on the league server.
  */
+import { divOf, seasonDivisions } from "./rivals.js";
 import { autoFill, isHitter, isPitcher, leagueFamily, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
 import { Rng, type GameResult } from "@prime/engine";
 import { suggestClubNames, type LeagueSettings } from "@prime/league";
@@ -437,7 +438,9 @@ export function startSeason(save: LeagueSave, pool: Pool, data: GameData): Leagu
   // Score like the environment (D-158): measured on a preseason of these rosters, kept in the season so every device plays the same.
   if (save.settings.rules.calibrate !== false && save.settings.season.games > 0) season.calib = calibrate(season, { clubs, context: environment(save.settings, data.envs).ctx });
   const clock = save.settings.season.advance === "scheduled" ? { start: Date.now(), done: 0, tz: new Date().getTimezoneOffset() } : undefined;
-  const started: LeagueSave = { ...save, phase: "season", season, clock, tx: [], done: [], clubs: save.clubs.map((c) => ({ ...c, capAdj: undefined, dead: undefined })) };
+  // Divisions are set for the season at Opening Day (D-183): by home towns when the league says so.
+  const divs = seasonDivisions(save);
+  const started: LeagueSave = { ...save, phase: "season", season, clock, tx: [], done: [], divs, clubs: save.clubs.map((c) => ({ ...c, capAdj: undefined, dead: undefined })) };
   // No regular season (a series, D-112): straight to the playoffs.
   if (save.settings.season.games === 0) {
     const two = save.clubs.length === 2;
@@ -540,7 +543,7 @@ export function seeds(save: LeagueSave): number[] {
   const n = save.settings.playoffs.teams;
   const d = save.settings.basics.divisions;
   if (d > 0) {
-    const div = (ci: number) => ci % d;
+    const div = (ci: number) => divOf(save, ci);
     const winners: number[] = [];
     for (let k = 0; k < d; k++) { const w = order.find((ci) => div(ci) === k); if (w !== undefined) winners.push(w); }
     const top = winners.slice(0, n);

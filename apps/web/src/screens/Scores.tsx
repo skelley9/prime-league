@@ -3,6 +3,7 @@
  * line scores. Tap a game for its full box score. Filter to one club for its
  * whole schedule of results. Playoff games carry their series and game number.
  */
+import { RivalTag } from "../ui/Rivals.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameSummary } from "@prime/season";
 import { useGame } from "../App.js";
@@ -163,7 +164,7 @@ export function Scores() {
           );
           return (
             <button key={r.key} className={`sgame${club && (r.g.home === club ? r.g.homeRuns > r.g.awayRuns : awayWon) ? " won" : club ? " lost" : ""}`} onClick={() => show(r)} aria-label={`${A.name} ${r.g.awayRuns}, ${H.name} ${r.g.homeRuns}. Open the box score`}>
-              <div className="sg-top"><span>{club || phase === "p" ? `Day ${r.g.day + 1}` : "Final"}{r.g.innings !== 9 ? ` · ${r.g.innings} inn` : ""}</span>{r.tag && <span className="sg-tag">{r.tag}</span>}</div>
+              <div className="sg-top"><span>{club || phase === "p" ? `Day ${r.g.day + 1}` : "Final"}{r.g.innings !== 9 ? ` · ${r.g.innings} inn` : ""}</span>{r.tag && <span className="sg-tag">{r.tag}</span>}<RivalTag save={save} away={r.g.away} home={r.g.home} /></div>
               <table className="linescore mini">
                 <thead><tr><th />{Array.from({ length: n }, (_, k) => <th key={k}>{k + 1}</th>)}<th>R</th><th>H</th><th>E</th></tr></thead>
                 <tbody>{line(0, A, r.g.awayRuns, awayWon, r.rec[0])}{line(1, H, r.g.homeRuns, !awayWon, r.rec[1])}</tbody>

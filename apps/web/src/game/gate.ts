@@ -9,6 +9,7 @@
  * season and last), the day (opening day, Friday and Saturday crowds), the
  * month and the pennant race, and the visitors. The park's seats cap it.
  */
+import { baseHeat, pairKey } from "./rivals.js";
 import { Rng } from "@prime/engine";
 import type { GameSummary } from "@prime/season";
 import type { ClubSave, LeagueSave, ParkChoice } from "./model.js";
@@ -51,6 +52,8 @@ export function seasonGate(save: LeagueSave, games: GameSummary[], opts: { post?
   const rec = new Map<string, { w: number; l: number }>();
   const lastDay = games.at(-1)?.day ?? 0;
   const out: GameGate[] = [];
+  // Rivalry games draw more (D-183): heat before the season's first pitch, up to a quarter more people.
+  const heat = baseHeat(save);
   games.forEach((g, index) => {
     const h = club.get(g.home), a = club.get(g.away);
     const hr = rec.get(g.home) ?? { w: 0, l: 0 }, ar = rec.get(g.away) ?? { w: 0, l: 0 };
@@ -74,6 +77,8 @@ export function seasonGate(save: LeagueSave, games: GameSummary[], opts: { post?
       d *= 1 + 0.3 * (ap - 0.5);
       // September with something to play for.
       if (lastDay > 0 && g.day > lastDay * 0.83 && fv >= 60) d *= 1.12;
+      const hot = heat.get(pairKey(g.home, g.away)) ?? 0;
+      if (hot >= 20) d *= 1 + 0.25 * Math.min(1, hot / 100);
       d *= Math.exp(0.09 * (rng.next() + rng.next() + rng.next() - 1.5));
       att = Math.min(seats, d);
     }

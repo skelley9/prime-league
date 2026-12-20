@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import { fromPreset } from "@prime/league";
+import type { GameSummary } from "@prime/season";
+import type { ClubSave, LeagueSave, Place } from "../src/game/model.js";
+import type { SeasonRecord } from "../src/game/history.js";
+import { divOf, geoDivisions, headToHead, miles, pairKey, rivalries, rivalryOf, rivalsOf, seasonDivisions, setRivalry, walkOff } from "../src/game/rivals.js";
+import { homesFor } from "../src/game/homes.js";
+import type { Places, RealPlace } from "../src/data/places.js";
+
+const town = (name: string, state: string, lat: number, lon: number, pop = 200000): Place => ({ kind: "town", name, state, lat, lon, elev: 500, temp: 72, humidity: 60, windMph: 5, windFrom: 180, pop });
+const TOWNS: Place[] = [
+  town("Seattle", "WA", 47.6, -122.3), town("Tacoma", "WA", 47.25, -122.44), town("Denver", "CO", 39.74, -104.99),
+  town("Chicago", "IL", 41.88, -87.63), town("Boston", "MA", 42.36, -71.06), town("Miami", "FL", 25.76, -80.19),
+];
+
+function league(n: number, homes: (Place | undefined)[], divisions = 2): LeagueSave {
+  const settings = fromPreset("standard", "Rivals");
+  settings.basics.teams = n;
+  settings.basics.divisions = divisions;
+  settings.basics.divisionsBy = "geography";
+  const clubs = Array.from({ length: n }, (_, i): ClubSave => ({
+    id: `c${i}`, name: `Club${i} Nick${i}`, abbr: `C${i}`, human: i === 0, manager: "x", style: "balanced", color: i,
+    park: { kind: "neutral" }, ...(homes[i] ? { home: homes[i] } : {}), slots: {}, orderStyle: "modern", tactics: { hook: 1, steal: 1, bunt: 0 },
+  }));
+  return { v: 1, id: "L", name: "L", presetId: "standard", settings, dataset: "t", seed: "s", created: 0, updated: 0, clubs, phase: "build", active: 0, news: [], seasonNo: 1, history: [] } as LeagueSave;
+}
+
+const game = (away: string, home: string, ar: number, hr: number, innings = 9, ls?: [number[], number[]]): GameSummary =>
+  ({ day: 0, away, home, awayRuns: ar, homeRuns: hr, innings, wp: null, lp: null, sv: null, seed: "x", ...(ls ? { ls } : {}) }) as GameSummary;
+
+describe("rivalries (D-183)", () => {
+  it("measures distance on the globe", () => {
+    expect(miles(TOWNS[4]!, town("New York", "NY", 40.71, -74.0))).toBeGreaterThan(180);
+    expect(miles(TOWNS[4]!, town("New York", "NY", 40.71, -74.0))).toBeLessThan(200);
+  });
+
+  it("splits divisions by the map: west and east, or four quadrants", () => {
+    const two = geoDivisions(TOWNS.map((home) => ({ home })), 2)!;
+    expect(two.names).toEqual(["West", "East"]);
+    expect(two.of.slice(0, 3)).toEqual([0, 0, 0]);
+    expect(two.of.slice(3)).toEqual([1, 1, 1]);
+    const eight = [...TOWNS, town("San Diego", "CA", 32.7, -117.2), town("Atlanta", "GA", 33.75, -84.39)];
+    const four = geoDivisions(eight.map((home) => ({ home })), 4)!;
+    expect(four.names).toEqual(["Northwest", "Southwest", "Northeast", "Southeast"]);
+    expect(four.of[0]).toBe(0); // Seattle: northwest
+    expect(four.of[6]).toBe(1); // San Diego: southwest
+    expect(four.of[4]).toBe(2); // Boston: northeast
+    expect(four.of[5]).toBe(3); // Miami: southeast
+    for (let k = 0; k < 4; k++) expect(four.of.filter((x) => x === k)).toHaveLength(2);
+    // Too few homes: club order.
+    expect(geoDivisions([{ home: TOWNS[0] }, {}, {}, {}], 2)).toBeNull();
+  });
+
+  it("sets the divisions at Opening Day and reads them back", () => {
+    const save = { ...league(6, TOWNS), divs: undefined };
+    const divs = seasonDivisions(save)!;
+    const started = { ...save, divs };
+    expect(divOf(started, 0)).toBe(divOf(started, 1)); // Seattle and Tacoma
+    expect(divOf(started, 0)).not.toBe(divOf(started, 4)); // Seattle and Boston
+    const ordered = league(6, TOWNS);
+    ordered.settings.basics.divisionsBy = "order";
+    expect(seasonDivisions(ordered)).toBeUndefined();
+    expect(divOf(ordered, 3)).toBe(1); // club order: index % divisions
+  });
+
+  it("finds walk-offs and close games, head to head", () => {
+    expect(walkOff(game("a", "b", 3, 4, 9, [[1, 0, 0, 0, 0, 2, 0, 0, 0], [0, 0, 1, 0, 0, 0, 2, 0, 1]]))).toBe(true);
+    expect(walkOff(game("a", "b", 3, 5, 9, [[1, 0, 0, 0, 0, 2, 0, 0, 0], [0, 0, 1, 0, 0, 0, 4, 0]]))).toBe(false);
+    const h = headToHead([game("c0", "c1", 3, 4), game("c1", "c0", 8, 1), game("c0", "c1", 2, 1, 11)]);
+    const k = pairKey("c0", "c1");
+    expect(h[k]).toEqual([1, 2, 2]);
+  });
+
+  it("makes neighbors rivals, names them for their towns, and orients records", () => {
+    const save = league(6, TOWNS, 0);
+    const r = rivalryOf(save, "c0", "c1")!;
+    expect(r.tier).not.toBeNull();
+    expect(r.name).toBe("The Seattle-Tacoma Series");
+    expect(r.dist).toBeLessThan(30);
+    expect(rivalryOf(save, "c0", "c5")).toBeUndefined(); // Seattle and Miami: no
+    const same = league(2, [town("Springfield", "IL", 39.8, -89.65), town("Springfield", "IL", 39.81, -89.6)], 0);
+    expect(rivalryOf(same, "c0", "c1")!.name).toBe("The Springfield Crosstown Classic");
+  });
+
+  it("heats up with close games, races and playoff meetings, and cools with time", () => {
+    const save = league(6, TOWNS, 0);
+    const before = rivalries(save).find((x) => x.key === pairKey("c3", "c4"))?.heat ?? 0;
+    const meet = (n: number): SeasonRecord => ({
+      n, ended: 0, games: 162, pennant: "c3", awards: [], leaders: [], lg: { rpg: 4.5, avg: 0.25, era: 4 },
+      standings: [{ club: "c3", name: "", abbr: "", manager: "", human: false, color: 0, w: 95, l: 67, rs: 0, ra: 0 }, { club: "c4", name: "", abbr: "", manager: "", human: false, color: 0, w: 94, l: 68, rs: 0, ra: 0 }],
+      h2h: { [pairKey("c3", "c4")]: [10, 9, 9] },
+      meetings: [{ a: "c3", b: "c4", winner: "c4", round: 1, winsA: 3, winsB: 4, bestOf: 7, final: true }],
+    });
+    const hot = { ...save, history: [meet(1)] };
+    const r = rivalryOf(hot, "c4", "c3")!;
+    expect(r.heat).toBeGreaterThan(before + 35);
+    expect(r.all).toEqual({ w: 9, l: 10, close: 9 });
+    expect(r.series[0]!.distance).toBe(true);
+    expect(r.name).toContain("October Grudge");
+    // The same meeting four seasons ago counts for less.
+    const old = { ...save, history: [meet(1), ...[2, 3, 4, 5].map((n) => ({ ...meet(n), h2h: {}, meetings: [], standings: [] }))] };
+    expect(rivalries(old).find((x) => x.key === pairKey("c3", "c4"))!.heat).toBeLessThan(r.heat / 2);
+  });
+
+  it("lets a manager pick, name, or keep only their own rivals", () => {
+    let save = league(6, TOWNS, 0);
+    save = { ...save, clubs: save.clubs.map((c, i) => (i === 0 ? setRivalry(c, { pick: "c5" }) : c)) };
+    expect(rivalryOf(save, "c0", "c5")!.picked).toBe(true);
+    save = { ...save, clubs: save.clubs.map((c, i) => (i === 0 ? setRivalry(setRivalry(c, { mode: "mine" }), { name: ["c5", "The Long Haul"] }) : c)) };
+    const mine = rivalsOf(save, 0);
+    expect(mine.map((r) => save.clubs[r.b]!.id)).toEqual(["c5"]);
+    expect(mine[0]!.name).toBe("The Long Haul");
+    save = { ...save, clubs: save.clubs.map((c, i) => (i === 0 ? setRivalry(c, { unpick: "c5" }) : c)) };
+    expect(rivalsOf(save, 0)).toHaveLength(0);
+  });
+
+  it("gives CPU clubs real towns near the people's club and renames them for it", () => {
+    const save = league(4, [TOWNS[3], undefined, undefined, undefined], 0);
+    const real = (name: string, state: string, lat: number, lon: number, pop: number): RealPlace => ({ kind: "p", name, state, lat, lon, elev: 600, pop, temp: 72, humidity: 60, dayTemp: 78, windMph: 5, windFrom: 200, windAvg: 8, station: "", stationKm: 0, key: name });
+    const all = [real("Evanston", "IL", 42.04, -87.69, 75000), real("Milwaukee", "WI", 43.04, -87.91, 570000), real("Indianapolis", "IN", 39.77, -86.16, 880000), real("Detroit", "MI", 42.33, -83.05, 630000), real("Phoenix", "AZ", 33.45, -112.07, 1600000)];
+    const places: Places = { version: "t", all, byKey: new Map(all.map((p) => [p.key, p])) };
+    const out = homesFor(save, places, "near", true);
+    const towns = out.clubs.slice(1).map((c) => c.home?.name);
+    expect(towns).toContain("Evanston"); // the crosstown neighbor
+    expect(towns).not.toContain("Phoenix");
+    expect(out.clubs[1]!.name).toBe(`${out.clubs[1]!.home!.name} Nick1`);
+    expect(out.clubs[0]).toBe(save.clubs[0]);
+    expect(rivalryOf(out, "c0", out.clubs.find((c) => c.home?.name === "Evanston")!.id)?.name).toBe("The Chicago-Evanston Series");
+  });
+});

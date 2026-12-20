@@ -22,6 +22,7 @@ import { PlayerSeason } from "../ui/PlayerSeason.js";
 import { KeepButton } from "../ui/KeepButton.js";
 import { clubSeason } from "../game/room.js";
 import { RatingChips, useRatings } from "../ui/Ratings.js";
+import { MyRivals } from "../ui/Rivals.js";
 
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
 
@@ -125,6 +126,7 @@ export function Club() {
       })}
       {reg && <RecordSplits st={reg} club={club.id} pool={pool} names={names} />}
       <Gate save={save} st={reg} club={club} rec={rec} />
+      <MyRivals key={club.id} save={save} ci={idx} edit={runs(save, club, g.account?.id)} onSave={(s) => g.commit(s)} />
       {st?.splits && (
         <section style={{ marginTop: 16 }}>
           <div className="spread">

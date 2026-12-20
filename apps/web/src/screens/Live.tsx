@@ -3,6 +3,8 @@
  * is replayed from its play-by-play in the home club's park (D-107), with the
  * ball flying, bouncing and rolling, the runners on, and the scoreboard.
  */
+import { rivalryOf } from "../game/rivals.js";
+import { RivalTag } from "../ui/Rivals.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PbpEvent } from "@prime/engine";
 import { useGame } from "../App.js";
@@ -164,6 +166,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     };
   }
 
+  const rival = rivalryOf(save, A.id, H.id);
   return (
     <div className="wrap">
       <div className="spread" style={{ paddingTop: 16 }}>
@@ -171,6 +174,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
           {series && <div className="px live-series">{series.round} · Game {series.game} · best of {series.bestOf}</div>}
           <h1 style={{ fontSize: "clamp(26px,5vw,40px)" }}>{A.name} at {H.name}</h1>
           {series && <div className="muted small">{seriesLine(series, done ? game : null, save.clubs)}</div>}
+          {rival && <div className="rvbanner"><RivalTag save={save} away={A.id} home={H.id} /> <b>{rival.name}</b> · {rival.tier ?? "Heated"} · all time {A.abbr} {rival.all.w}-{rival.all.l}{rival.now.w + rival.now.l ? ` (${rival.now.w}-${rival.now.l} this season)` : ""}</div>}
         </div>
         <div className="row live-tools">
           <Seg label="Speed" value={speed} onChange={setSpeed} options={[{ value: 1600, label: "Slow" }, { value: 900, label: "Normal" }, { value: 300, label: "Fast" }]} />
