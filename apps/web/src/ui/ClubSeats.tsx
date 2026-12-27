@@ -5,7 +5,9 @@
  */
 import { PENNANTS, type LeagueSave } from "../game/model.js";
 import { slotsFor } from "../game/rules.js";
-import { runs } from "../online/merge.js";
+import { useState } from "react";
+import { useGame } from "../App.js";
+import { releaseClub, runs } from "../online/merge.js";
 
 export type SeatKind = "you" | "friend" | "device" | "open" | "cpu";
 
@@ -27,8 +29,26 @@ export function seats(s: LeagueSave, uid: string | null | undefined): Seat[] {
 
 const WHO: Record<SeatKind, string> = { you: "You", friend: "Friend", device: "This device", open: "Open seat", cpu: "CPU" };
 
-export function ClubSeats({ save, uid, compact }: { save: LeagueSave; uid: string | null | undefined; compact?: boolean }) {
+export function ClubSeats({ save, uid, compact, manage }: { save: LeagueSave; uid: string | null | undefined; compact?: boolean; /** Offer "give it back" and "open this seat" (D-190). */ manage?: boolean }) {
+  const g = useGame();
+  const [sure, setSure] = useState<string | null>(null);
   const list = seats(save, uid);
+  const boss = !!save.online && !!uid && save.online.owner === uid;
+  const mine = list.filter((x) => x.kind === "you").length;
+  // Before Opening Day a manager can leave their club, and the commissioner can open a quiet friend's seat.
+  const action = (x: Seat): string | null => {
+    if (!manage || compact || !save.online || save.phase !== "build" || !uid) return null;
+    if (x.kind === "you") return boss && mine <= 1 ? null : "Give it back";
+    if (x.kind === "friend" && boss) return "Open this seat";
+    return null;
+  };
+  const release = async (x: Seat) => {
+    const id = save.clubs[x.idx]!.id;
+    if (sure !== id) { setSure(id); return; }
+    setSure(null);
+    try { await g.commit(releaseClub(save, id, uid!)); g.toast(x.kind === "you" ? `The ${x.name} are an open seat again.` : `The ${x.name}'s seat is open. Anyone with the code can take it.`); }
+    catch (e) { g.toast(e instanceof Error ? e.message : String(e)); }
+  };
   const people = list.filter((x) => x.kind === "you" || x.kind === "friend" || x.kind === "device").length;
   const open = list.filter((x) => x.kind === "open").length;
   const out = invited(save.id);
@@ -51,6 +71,13 @@ export function ClubSeats({ save, uid, compact }: { save: LeagueSave; uid: strin
               {stageText(x)}
               {x.kind !== "open" && <span className="bar" aria-hidden="true"><span style={{ width: `${(100 * x.picked) / Math.max(1, x.total)}%` }} /></span>}
             </span>
+            {action(x) && (
+              <span className="seat-act">
+                <button type="button" className={`btn small ${sure === save.clubs[x.idx]!.id ? "warn" : ""}`} onClick={() => void release(x)}>
+                  {sure === save.clubs[x.idx]!.id ? `Tap again: ${x.kind === "you" ? "leave the" : "remove the manager of the"} ${x.name}` : action(x)}
+                </button>
+              </span>
+            )}
           </li>
         ))}
       </ol>

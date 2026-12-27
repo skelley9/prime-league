@@ -92,6 +92,10 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
   can see a league's name, commissioner and which clubs are open from the
   code (the `peek_league` function), nothing more. Joining (`join_league`)
   needs an account.
+- **Giving a club back (D-190):** before Opening Day a manager can give
+  their club back and the commissioner can open a friend's seat (Invite
+  friends or the draft room's club list); it becomes an open seat again. Seat
+  changes carry a time, and the latest wins when copies merge.
 - **Who does what:** each person runs one club (several, if the league turns
   on "One person, several clubs", D-112): roster, lineups, platoons, rest,
   bullpen and manager settings. The commissioner starts the season, can play
@@ -122,6 +126,19 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
   run in each browser. That is the right trade for friends' leagues; a
   public, competitive mode would move the sim to a server job (see
   `docs/PLAN.md`).
+
+## If online play stops working: the server is asleep (D-190)
+
+A free Supabase project pauses after a week without use. The game then says
+"The league server isn't answering right now" on every sign-in form, and
+leagues on each device keep working. To wake it (only the project's owner can):
+
+1. Go to **supabase.com** and sign in.
+2. Click the project **Pennant Chase**.
+3. Click **Restore project** and wait a few minutes until it says it is healthy.
+
+The League clock workflow sends one tiny public query every run so the
+project counts as in use and doesn't pause again (no secret needed).
 
 ## Public leagues and the clock server (D-189)
 

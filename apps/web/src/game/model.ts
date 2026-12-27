@@ -330,6 +330,12 @@ export interface LeagueSave {
   expansion?: ExpansionPlan;
   /** Every expansion draft: the season the new clubs joined, and who they took from whom. */
   expansionLog?: { season: number; clubs: string[]; picks: { to: string; card: string; from: string }[] }[];
+  /**
+   * Who holds each club's seat, and since when (D-190): the latest change wins
+   * when two copies meet, so a seat given back or freed by the commissioner
+   * stays free even if the old manager's device saves later.
+   */
+  seats?: Record<string, { uid?: string; at: number }>;
   /** Divisions set at Opening Day (D-183): each club's division by club index, and the division names. Unset: club order. */
   divs?: { of: number[]; names: string[] };
 }

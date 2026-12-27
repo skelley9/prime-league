@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-189 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-190 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -219,9 +219,13 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   (`.github/workflows/clock.yml`, `apps/web/scripts/run-clock.ts`) plays
   scheduled leagues' due days when nobody has them open. It needs the
   repository secret `SUPABASE_SERVICE_ROLE_KEY` and is off without it.
+- **Awake, honest, and open seats (D-190).** The clock workflow keeps the
+  free Supabase project from pausing (a public query each run, no secret);
+  sign-in says plainly when the server isn't answering; a manager can give a
+  club back and the commissioner can open a quiet friend's seat, with seat
+  changes merged by time (`LeagueSave.seats`).
 - **Not built yet:** the league's rules running on the server (members'
-  browsers still run them, D-189), giving a club back
-  to the CPU on screen. Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
+  browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 
 ## Priorities, in order
 

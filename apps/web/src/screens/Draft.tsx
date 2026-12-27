@@ -245,7 +245,7 @@ export function Draft() {
             <li className={allDone ? "now" : ""}><span className="n">4</span><div><b>Opening Day</b><small>{allDone ? (boss ? (openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} become CPU clubs.` : "Everyone's done.") : "Everyone's done: the commissioner starts the season.") : "Unlocks when every club run by a person is done."}</small></div></li>
           </ol>
           <span className="label">League clubs: {people} run by people, {seatList.filter((x) => x.stage === "done").length} done</span>
-          <ClubSeats save={save} uid={g.account?.id} />
+          <ClubSeats save={save} uid={g.account?.id} manage />
         </details>
       )}
       {build && dynasty && save.dyn?.draft && myIdx >= 0 && <RookieDraft save={save} pool={pool} mine={myIdx} />}
