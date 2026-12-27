@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClubSave, LeagueSave } from "../src/game/model.js";
-import { claimClub, commissioner, inviteCode, mergeLeague, openClubs, runs } from "../src/online/merge.js";
+import { claimClub, commissioner, inviteCode, mergeLeague, openClubs, releaseClub, runs } from "../src/online/merge.js";
 
 const club = (id: string, extra: Partial<ClubSave> = {}): ClubSave => ({ id, name: `Club ${id}`, abbr: id.toUpperCase(), human: false, manager: "CPU · Power", style: "power", color: 0, slots: {}, ...extra } as ClubSave);
 const league = (extra: Partial<LeagueSave> = {}): LeagueSave => ({
@@ -72,6 +72,34 @@ describe("online leagues (D-106)", () => {
     let seed = 1;
     const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 500; i++) expect(inviteCode(rand)).toMatch(/^[A-HJKMNP-Z2-9]{6}$/);
+  });
+});
+
+describe("giving a club back (D-190)", () => {
+  it("a freed seat stays free when the old manager's stale copy saves later", () => {
+    const base = league();
+    // Bo's device still has his club, with an edit made after the commissioner freed it.
+    const bos = { ...base, clubs: base.clubs.map((c) => (c.id === "c1" ? { ...c, slots: { C: "late-pick" } } : c)) };
+    const freed = releaseClub(base, "c1", "ann");
+    expect(freed.clubs[1]!.uid).toBeUndefined();
+    expect(freed.clubs[1]!.manager).toBe("CPU · power");
+    expect(openClubs(freed).map((c) => c.id)).toEqual(["c1", "c2"]);
+    for (const m of [mergeLeague(bos, freed, "bo"), mergeLeague(freed, bos, "ann")]) {
+      expect(m.clubs[1]!.uid).toBeUndefined();
+      expect(m.clubs[1]!.human).toBe(false);
+    }
+    // Someone new takes the seat; that sticks too, from either side.
+    const cy = claimClub(freed, "c1", "cy", "Cy");
+    expect(mergeLeague(bos, cy, "bo").clubs[1]!.uid).toBe("cy");
+    expect(mergeLeague(cy, bos, "cy").clubs[1]!.uid).toBe("cy");
+  });
+
+  it("a manager can leave; only the commissioner frees someone else's seat; the commissioner keeps a club", () => {
+    const base = league();
+    expect(releaseClub(base, "c1", "bo").clubs[1]!.uid).toBeUndefined();
+    expect(() => releaseClub(base, "c0", "bo")).toThrow();
+    expect(() => releaseClub(base, "c0", "ann")).toThrow(/keeps at least one/);
+    expect(() => releaseClub({ ...base, phase: "season" } as LeagueSave, "c1", "bo")).toThrow();
   });
 });
 

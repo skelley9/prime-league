@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useGame } from "../App.js";
 import { loadProfile, saveProfile as saveLocalProfile } from "../game/profile.js";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
-import { fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publicLeagues, publishLeague, pushLeague, putBoxes, saveProfile, signIn, signOut, type LobbyLeague, type Peek } from "../online/cloud.js";
+import { fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publicLeagues, publishLeague, pushLeague, putBoxes, saveProfile, serverAwake, SERVER_DOWN, signIn, signOut, type LobbyLeague, type Peek } from "../online/cloud.js";
 import { PRESETS } from "@prime/league";
 import { dropBackup, isBackup } from "../online/backup.js";
 import { compactBox } from "../game/boxes.js";
@@ -166,6 +166,8 @@ export function SignIn({ why }: { why?: string }) {
   const [name, setName] = useState(() => loadProfile()?.name ?? "");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [down, setDown] = useState(false);
+  useEffect(() => { let on = true; void serverAwake().then((a) => { if (on) setDown(!a); }); return () => { on = false; }; }, []);
   const ok = email.includes("@") && pw.length >= 6 && (mode === "back" || name.trim().length > 0);
   return (
     <form className="stack signin" onSubmit={async (e) => {
@@ -173,6 +175,7 @@ export function SignIn({ why }: { why?: string }) {
       try { await signIn(email, pw, mode, name); try { localStorage.setItem("pl-has-account", "1"); } catch { /* ignore */ } } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
       setBusy(false);
     }}>
+      {down && <div className="note warn" role="status">{SERVER_DOWN}</div>}
       {why && <p style={{ margin: 0 }}>{why}</p>}
       <Seg label="New or returning" value={mode} onChange={(m) => { setMode(m); setErr(null); }} options={[{ value: "new", label: "Create an account" }, { value: "back", label: "I have an account" }]} />
       {mode === "new" && <label className="field"><span>Manager name (friends see this)</span><input maxLength={40} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name or a nickname" /></label>}
@@ -279,7 +282,7 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
             <span><b>List it in the public lobby</b><br /><small className="muted">Anyone signed in finds it on the Join page and can take an open club until the season starts. Off: only people with the code or link.</small></span>
           </label>
         )}
-        <ClubSeats save={s} uid={g.account?.id} />
+        <ClubSeats save={s} uid={g.account?.id} manage />
         <p className="help">Friends open the link (or tap Join and type the code), sign in with their email, and pick a club. {s.phase === "build" ? "Start the season when everyone's ready; anyone still building gets their open spots auto-filled." : "Clubs open up again before the next season."}</p>
       </div>
     </Sheet>

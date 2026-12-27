@@ -20,8 +20,40 @@ export const onlineEnabled = !!(URL_ && KEY);
 let client: Promise<SupabaseClient> | null = null;
 export function sb(): Promise<SupabaseClient> {
   if (!onlineEnabled) return Promise.reject(new Error("Online play isn't switched on for this site."));
-  client ??= import("@supabase/supabase-js").then(({ createClient }) => createClient(URL_!, KEY!, { auth: { flowType: "pkce", persistSession: true, detectSessionInUrl: true } }));
+  client ??= import("@supabase/supabase-js").then(({ createClient }) => createClient(URL_!, KEY!, { auth: { flowType: "pkce", persistSession: true, detectSessionInUrl: true }, global: { fetch: plainFetch } }));
   return client;
+}
+
+/** What a player reads when the league server can't be reached at all (D-190). */
+export const SERVER_DOWN = "The league server isn't answering right now. Leagues on this device keep working, and online leagues catch up when it's back.";
+
+/** fetch, with a network failure said in words a player understands instead of "Failed to fetch". */
+const plainFetch: typeof fetch = async (input, init) => {
+  try { return await fetch(input, init); } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    lastAwake = { at: Date.now(), ok: false };
+    throw new Error(SERVER_DOWN);
+  }
+};
+
+let lastAwake: { at: number; ok: boolean } | null = null;
+/**
+ * Whether the league server answers (a quick health check, cached a minute).
+ * A free Supabase project that sleeps or is paused stops answering entirely.
+ */
+export async function serverAwake(): Promise<boolean> {
+  if (!onlineEnabled) return false;
+  if (lastAwake && Date.now() - lastAwake.at < 60_000) return lastAwake.ok;
+  let ok = false;
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(`${URL_}/auth/v1/health`, { headers: { apikey: KEY! }, signal: ctl.signal });
+    clearTimeout(t);
+    ok = r.status < 500;
+  } catch { ok = false; }
+  lastAwake = { at: Date.now(), ok };
+  return ok;
 }
 
 export interface Account { id: string; email: string; name: string; color: number }

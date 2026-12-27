@@ -1,9 +1,10 @@
 name: League clock
 
 # Plays the game days that are due in online leagues on a scheduled calendar,
-# when nobody has the league open (D-189, docs/ONLINE.md). Every half hour;
-# GitHub may start a scheduled run some minutes late. It needs the repository
-# secret SUPABASE_SERVICE_ROLE_KEY and does nothing without it.
+# when nobody has the league open (D-189, docs/ONLINE.md), and keeps the free
+# Supabase project from pausing (D-190). Every half hour;
+# GitHub may start a scheduled run some minutes late. Playing days needs the
+# repository secret SUPABASE_SERVICE_ROLE_KEY; the keep-awake step needs nothing.
 on:
   schedule:
     - cron: "4,34 * * * *"
@@ -27,6 +28,14 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Keep the league server awake
+        # A free Supabase project pauses after a week without database use (D-190). One tiny public
+        # query each run (the invite lookup, with the site's public key) counts as use. No secret needed.
+        run: |
+          KEY=$(grep -o 'sb_publishable_[A-Za-z0-9_-]*' apps/web/src/online/config.ts | head -1)
+          URL="${{ vars.SUPABASE_URL }}"; URL="${URL:-$(grep -o 'https://[a-z0-9]*\.supabase\.co' apps/web/src/online/config.ts | head -1)}"
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 -X POST "$URL/rest/v1/rpc/peek_league" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"p_code":"KEEPUP"}' || true)
+          if [ "$code" = "200" ]; then echo "League server awake."; else echo "::warning::The league server didn't answer (HTTP $code). If it was paused, restore it in the Supabase dashboard (docs/ONLINE.md)."; fi
       - run: pnpm install --frozen-lockfile
       - name: Play what's due
         env:

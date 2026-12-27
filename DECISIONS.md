@@ -609,3 +609,40 @@ its first sim time, plays exactly 3 game days a day later (the same games
 the season and the playoffs out. The runner loads the live data files in Node
 (117,786 cards in about 2 s) and refuses to start without the key.
 
+## D-190: A league server that stays awake, says when it isn't, and seats that can be given back
+
+**Context.** On 2026-12-27 the live Supabase project stopped answering: its
+host no longer resolves in public DNS, the sign of a free project paused
+after a week without database use. Sign-in then failed with a bare "Failed to
+fetch". Separately, nobody could give a club back to the CPU on screen, which
+a public league with strangers needs (someone takes a seat and goes quiet).
+
+**Decision.**
+- **Keep awake.** The league clock workflow (D-189) now starts with one tiny
+  public query (the invite lookup `peek_league`, with the site's public key)
+  every run, which counts as database use. It needs no secret, so it works
+  even while the clock itself is off, and it warns in the run log, without
+  failing, when the server doesn't answer. Restoring a paused project is a
+  button in the Supabase dashboard (docs/ONLINE.md); only the owner can.
+- **Say it plainly.** The game's Supabase client uses a fetch that turns a
+  network failure into "The league server isn't answering right now. Leagues
+  on this device keep working, and online leagues catch up when it's back."
+  Every sign-in form checks the server's health once a minute at most and
+  shows that note up front.
+- **Seats.** Before Opening Day a manager can give their club back, and the
+  commissioner can open a friend's seat (the commissioner keeps one club).
+  The club becomes an open seat with its roster as a starting point, and
+  shows up again in the lobby. Who holds each seat is now a record with a
+  time (`LeagueSave.seats`); when two copies meet, the latest seat change
+  wins, so a freed seat stays free even if the old manager's device saves
+  later, and a new manager's claim sticks from either side. Leagues without
+  the record merge as before.
+
+**Checked.** online.test.ts: a freed seat survives the old manager's stale
+copy from both sides, a new claim sticks from both sides, only the manager or
+the commissioner can free a seat, and not after Opening Day (9 tests). A
+browser run with every request to the project failing at the network shows
+the note on the sign-in form and hides the lobby, with no page errors. The
+seat buttons need a signed-in online league, which the paused server didn't
+allow testing in a browser this time.
+
