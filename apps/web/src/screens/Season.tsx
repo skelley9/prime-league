@@ -383,7 +383,7 @@ export function Season() {
             <ul className="news">
               {save.news.slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day + 1}</small>{n.text}</li>)}
             </ul>
-            {save.settings.social.newspaper !== false && <button className="btn small" onClick={() => g.go("news")}>Read the paper</button>}
+            {save.settings.social.newspaper !== false && <button className="btn small" style={{ marginTop: 10 }} onClick={() => g.go("news")}>Read the paper</button>}
           </section>
         </div>
         <RivalryBoard save={save} />
