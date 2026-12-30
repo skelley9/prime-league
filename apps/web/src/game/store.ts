@@ -39,7 +39,7 @@ export interface LeagueSummary {
   v?: number;
 }
 /** Raise it whenever `summarize` adds a field the list needs. */
-const ROW = 2;
+const ROW = 3;
 
 export interface SaveStore {
   list(): Promise<LeagueSummary[]>;
@@ -104,14 +104,17 @@ export function summarize(s: LeagueSave, uid: string | null = whoAmI()): LeagueS
     const open = s.clubs.filter(own).reduce((n, c) => n + Math.max(0, need - Object.keys(c.slots).length), 0);
     // Online (D-191): what the league is waiting for, the way this person needs to hear it.
     const wait = s.clubs.filter((c) => c.uid && !c.ready && c !== me).map((c) => c.manager);
-    next = open ? `Draft room: ${open} roster spot${open === 1 ? "" : "s"} to fill`
+    // The rookie draft comes first (D-194): whose pick it is.
+    const dr = s.dyn?.draft, up = dr && s.clubs.find((c) => c.id === dr.order[dr.picks.length]);
+    next = up ? `Rookie draft: ${own(up) ? "you're" : `${up.human ? up.manager : `the ${up.name}`} ${up.human ? "is" : "are"}`} on the clock`
+      : open ? `Draft room: ${open} roster spot${open === 1 ? "" : "s"} to fill`
       : !s.online ? "Rosters full: ready for Opening Day"
       : me && !me.ready ? "Roster full: say you're done drafting"
       : wait.length ? `Waiting on ${wait.length > 2 ? `${wait.length} managers` : wait.join(" and ")}`
       : s.online.owner === uid ? "Everyone's done: start the season" : "Everyone's done: the commissioner starts the season";
   } else if (s.phase === "season") next = `Day ${day + 1} of ${lastDay ? lastDay + 1 : "?"}${s.settings.season.advance === "scheduled" ? " · plays on its own" : ""}`;
   else if (s.phase === "post") next = "Playoffs under way";
-  else next = champion ? `${champion} won it all. Start the next season` : "Season over";
+  else next = champion ? `${champion} won it all.${!s.online || s.online.owner === uid ? " Start the next season" : ""}` : "Season over";
   return {
     id: s.id, name: s.name, phase: s.phase, updated: s.updated, clubs: s.clubs.length, you: s.clubs.filter(own).map((c) => c.name),
     day, games: s.settings.season.games, champion,
@@ -182,6 +185,8 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
     const st = s.settings as Record<string, Record<string, unknown>>;
     return { ...s, v: 7, settings: { ...st, dynasty: { world: "history", ...(st.dynasty ?? {}) } } };
   },
+  // v7 -> v8 (D-194): nothing in a save changes, but moves are carried out by new rules, and every device in a league has to agree on them.
+  7: (s) => ({ ...s, v: 8 }),
 };
 
 /** A league written by a newer version of the game than this page runs. */

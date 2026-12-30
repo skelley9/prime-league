@@ -8,7 +8,10 @@ import { loadParkCatalog } from "@prime/parks/node";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { applyDepth, cpuBuild, newLeague, simPostAll, simulate, startSeason, swapSlots } from "../src/game/league.js";
-import { addDrop, answer, cpuView, deadlineDay, evenCash, freeAgents, propose, release, reslot, settle, sign, suggestDeal, tradeProblem } from "../src/game/moves.js";
+import { addDrop, answer, claim, cpuView, deadlineDay, evenCash, freeAgents, gameDay, weekLimit, onWaivers, propose, release, reslot, settle, sign, suggestDeal, tradeProblem, unclaim } from "../src/game/moves.js";
+import { markOf, missed, starOf } from "../src/game/since.js";
+import { arrivals } from "../src/game/inbox.js";
+import { nextSeason } from "../src/game/history.js";
 import { clubCards, environment, fits, isLegal, leaguePool, legality, slotsFor } from "../src/game/rules.js";
 import { books } from "../src/game/money.js";
 import { editsOf, mergeLeague, reconcile } from "../src/online/merge.js";
@@ -185,6 +188,31 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     }
   });
 
+  it("the weekly limit (D-194): one player for another is one move, a move that fell through is none, and the next one opens a week later", () => {
+    const { save, pool } = setup((s) => setPath(s, "moves.movesPerWeek", 2));
+    const me = save.clubs[0]!, spots = slotsFor(save.settings, me).filter((x) => x.group === "bullpen");
+    // Swap relievers until the league says no.
+    const swap = (s: LeagueSave, k: number) => {
+      const c = s.clubs[0]!, out = pool.byId.get(c.slots[spots[k]!.id]!)!, room = books(s.settings, c, clubCards(c, pool)).room;
+      return addDrop(s, pool, c.id, freeAgents(s, pool, c.id).find((x) => fits(x, spots[k]!) && x.salary <= out.salary + room)!.id, out.id);
+    };
+    expect(weekLimit(save, me.id)).toEqual({ most: 2, used: 0, next: null });
+    let s = (swap(save, 0) as { save: LeagueSave }).save;
+    const first = gameDay(s);
+    expect(weekLimit(s, me.id)).toEqual({ most: 2, used: 1, next: null });
+    s = (swap(simulate(s, pool, data, 1).save, 1) as { save: LeagueSave }).save;
+    expect(weekLimit(s, me.id)).toEqual({ most: 2, used: 2, next: first + 7 });
+    const why = `That's 2 moves this week, the league's limit. The next one opens up on game day ${first + 8}.`;
+    expect(swap(s, 2)).toEqual({ error: why });
+    expect(release(s, pool, me.id, s.clubs[0]!.slots[spots[2]!.id]!)).toEqual({ error: why });
+    // The other club has its own count. A week after the first swap, one opens up, and only one.
+    expect(weekLimit(s, save.clubs[1]!.id).used).toBe(0);
+    s = simulate(s, pool, data, first + 7 - gameDay(s)).save;
+    expect(weekLimit(s, me.id)).toEqual({ most: 2, used: 1, next: null });
+    s = (swap(s, 2) as { save: LeagueSave }).save;
+    expect(weekLimit(s, me.id).next).toBe(first + 8);
+  });
+
   it("dead money (soft cap): a player released in season leaves the rest of his salary on the cap (D-138)", () => {
     const { save, pool } = setup((s) => setPath(setPath(s, "economy.capType", "soft"), "economy.deadMoney", "prorated"));
     const me = save.clubs[0]!;
@@ -246,6 +274,91 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     const r2 = release(s2, pool, me.id, me.slots[slotsFor(save.settings, me).find((x) => x.group === "bullpen")!.id]!) as { save: LeagueSave };
     const played = simulate(r2.save, pool, data, 1).save;
     expect(Object.keys(played.clubs[0]!.slots)).toHaveLength(slotsFor(save.settings, me).length);
+  });
+
+  it("waiver claims (D-194): one into an open spot outlasts the stopgap, one can name who to drop, the worst record wins, and one can be taken back", () => {
+    const { save, pool } = setup((s) => setPath(setPath(s, "pool.duplicates", "perLeague"), "moves.movesPerWeek", 0));
+    const [me, other] = [save.clubs[0]!, save.clubs[1]!];
+    const cards = (s: LeagueSave, i: number) => Object.values(s.clubs[i]!.slots);
+    const cheap = (c: LeagueSave["clubs"][number]) => slotsFor(save.settings, c).filter((x) => x.group === "bullpen").map((x) => ({ slot: x.id, card: pool.byId.get(c.slots[x.id]!)! })).sort((a, b) => a.card.salary - b.card.salary);
+    // The other club lets a reliever go. The first opens a spot and claims him: nobody has to go.
+    const gone = cheap(other)[0]!, mine = cheap(me).at(-1)!;
+    let s = (release(save, pool, other.id, gone.card.id) as { save: LeagueSave }).save;
+    expect(onWaivers(s).map((w) => w.card)).toEqual([gone.card.id]);
+    expect(claim(s, pool, other.id, gone.card.id, gone.slot)).toEqual({ error: "You just released him." });
+    s = (release(s, pool, me.id, mine.card.id) as { save: LeagueSave }).save;
+    const open = claim(s, pool, me.id, gone.card.id, mine.slot);
+    expect("save" in open && open.save.tx!.at(-1)!.kind).toBe("claim");
+    s = (open as { save: LeagueSave }).save;
+    expect(claim(s, pool, me.id, gone.card.id, mine.slot)).toEqual({ error: "You already have a claim in." });
+    // The next day is played with a stopgap in the spot; he makes way when the claim wins, and costs nothing.
+    const day1 = simulate(s, pool, data, 1).save, stopgap = day1.clubs[0]!.slots[mine.slot]!;
+    expect(stopgap && stopgap !== gone.card.id).toBe(true);
+    const dead = day1.clubs[0]!.dead ?? 0, used = weekLimit(day1, me.id).used;
+    const after = simulate(day1, pool, data, 2).save;
+    expect(cards(after, 0)).toContain(gone.card.id);
+    expect(cards(after, 0)).not.toContain(stopgap);
+    expect(after.clubs[0]!.dead ?? 0).toBe(dead);
+    expect(weekLimit(after, me.id).used).toBe(used + 1);
+    expect(after.tx!.find((t) => t.kind === "claim")).toMatchObject({ status: "won", drop: stopgap });
+    expect(legality(after, 0, pool).filter((c) => c.hard && !c.ok)).toEqual([]);
+    // Settling again changes nothing.
+    expect(settle(after, pool).clubs[0]!.slots).toEqual(after.clubs[0]!.slots);
+
+    // Both want the next one, each naming who'd go: the worst record gets him, and the other keeps everybody.
+    const third = save.clubs[2]!, prize = cheap(third)[0]!;
+    let t = (release(save, pool, third.id, prize.card.id) as { save: LeagueSave }).save;
+    const out = [me, other].map((c) => cheap(c).at(-1)!);
+    expect("error" in claim(t, pool, me.id, prize.card.id, out[0]!.slot)).toBe(true);
+    for (const [k, c] of [me, other].entries()) t = (claim(t, pool, c.id, prize.card.id, out[k]!.slot, out[k]!.card.id) as { save: LeagueSave }).save;
+    const mark = markOf(t);
+    const done = simulate(t, pool, data, 3).save;
+    const won = [0, 1].filter((i) => cards(done, i).includes(prize.card.id));
+    expect(won).toHaveLength(1);
+    const lost = 1 - won[0]!;
+    expect(cards(done, won[0]!)).not.toContain(out[won[0]!]!.card.id);
+    expect(cards(done, lost)).toContain(out[lost]!.card.id);
+    expect(done.tx!.find((x) => x.kind === "claim" && x.club === done.clubs[lost]!.id)).toMatchObject({ status: "lost" });
+    // The dropped player goes through waivers himself, and each manager reads how it went (D-195).
+    expect(done.tx!.some((x) => x.kind === "release" && x.card === out[won[0]!]!.card.id)).toBe(true);
+    const said = (i: number) => missed({ ...done, active: i, clubs: done.clubs.map((c, k) => ({ ...c, human: k === i })) }, null, mark, (id) => pool.byId.get(id)?.name ?? id)!.lines.join(" ");
+    expect(said(won[0]!)).toContain("You claimed ");
+    expect(said(lost)).toContain("Your claim on ");
+
+    // Taken back: nothing happens.
+    const back = unclaim(s, s.tx!.at(-1)!.id);
+    const quiet = simulate(back, pool, data, 3).save;
+    expect(cards(quiet, 0)).not.toContain(gone.card.id);
+  });
+
+  it("what you missed (D-195): the club's games since the last look, where it stands and stood, and the best of it", () => {
+    const { save, pool } = setup();
+    const me = { ...save, clubs: save.clubs.map((c, i) => ({ ...c, human: i === 0 })), active: 0 } as LeagueSave, id = me.clubs[0]!.id, name = (x: string) => pool.byId.get(x.split("@")[0]!)?.name ?? x;
+    const mark = markOf(me);
+    expect(missed(me, null, mark, name)).toBeNull();
+    const r = simulate(me, pool, data, 5), x = missed(r.save, null, mark, name)!;
+    const games = r.save.season!.games.slice(mark.g).filter((g) => g.home === id || g.away === id);
+    expect(x.games).toHaveLength(games.length);
+    expect(x.w + x.l).toBe(games.length);
+    expect(x.w).toBe(games.filter((g) => (g.home === id) === g.homeRuns > g.awayRuns).length);
+    expect(x.games.map((g) => g.key)).toEqual(r.games.filter((g) => g.summary.home === id || g.summary.away === id).map((g) => g.key));
+    const row = r.save.season!.standings.find((s) => s.club === id)!;
+    expect(x.stand).toContain(`${row.w}-${row.l} now, `);
+    // Offline there are no friends to compare with; the star is one of the club's own.
+    expect(x.friends).toEqual([]);
+    const star = starOf(r.games, id)!;
+    expect(Object.keys(r.save.season!.standings).length && (r.save.season!.bat[star.id] ?? r.save.season!.pit[star.id])).toBeTruthy();
+    expect(star.id.endsWith(`@${id}`)).toBe(true);
+    // Looked at again: nothing new. A mark from last season starts at Opening Day.
+    expect(missed(r.save, null, markOf(r.save), name)).toBeNull();
+    expect(missed(r.save, null, { n: 1, g: 0, p: 0 }, name)!.games.length).toBeGreaterThan(x.games.length);
+    // The playoffs speak of the series.
+    const end = simulate(r.save, pool, data, 999).save, p0 = markOf(end), post = simPostAll(end, pool, data).save;
+    for (let i = 0; i < 2; i++) {
+      const club = post.clubs.findIndex((c, k) => post.post!.series.some((z) => z.a === k || z.b === k) && (i === 0) === (k === post.post!.champion));
+      const seen = missed({ ...post, active: club, clubs: post.clubs.map((c, k) => ({ ...c, human: k === club })) }, null, p0, name)!;
+      expect(seen.stand).toMatch(i === 0 ? /^Champions! They beat the / : /^Out of the playoffs: the /);
+    }
   });
 
   it("fair trades between two friends built to the cap are nearly always possible (D-191)", () => {
@@ -380,6 +493,78 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     const atAnn = reconcile(mergeLeague(server, back, "ann", []), server, "ann", [], pool);
     expect(atAnn.clubs.map((c) => c.slots)).toEqual(m.clubs.map((c) => c.slots));
     expect(atAnn.season!.depth).toEqual(m.season!.depth);
+  });
+
+  it("online: two friends sign the same free agent (D-194): the server's comes first, the other keeps the player he'd have dropped and is told", () => {
+    const { save, pool } = setup((s) => setPath(setPath(s, "pool.duplicates", "perLeague"), "moves.movesPerWeek", 0));
+    const online: LeagueSave = { ...save, online: { id: save.id, code: "ABC234", owner: "ann", version: 7 }, clubs: save.clubs.map((c, i) => (i === 0 ? { ...c, uid: "ann" } : i === 1 ? { ...c, uid: "bo" } : c)) };
+    const pen = (i: number) => slotsFor(online.settings, online.clubs[i]!).filter((x) => x.group === "bullpen").map((x) => online.clubs[i]!.slots[x.id]!).sort((a, b) => pool.byId.get(b)!.salary - pool.byId.get(a)!.salary)[0]!;
+    const [annsMan, bosMan] = [pen(0), pen(1)], room = Math.min(pool.byId.get(annsMan)!.salary, pool.byId.get(bosMan)!.salary);
+    const prize = freeAgents(online, pool, online.clubs[0]!.id).find((c) => c.pos === "P" && c.salary <= room && slotsFor(online.settings, online.clubs[0]!).filter((x) => x.group === "bullpen").every((x) => fits(c, x)))!;
+    const anns = (addDrop(online, pool, online.clubs[0]!.id, prize.id, annsMan) as { save: LeagueSave }).save;
+    const bos = (addDrop(online, pool, online.clubs[1]!.id, prize.id, bosMan) as { save: LeagueSave }).save;
+    const has = (s: LeagueSave, i: number, id: string) => Object.values(s.clubs[i]!.slots).includes(id);
+    expect([has(anns, 0, prize.id), has(bos, 1, prize.id)]).toEqual([true, true]);
+    // Ann's reached the server first. Bo's phone takes it in with his own still unsent.
+    const server: LeagueSave = { ...anns, online: { ...online.online!, version: 8 } }, edits = editsOf(online, bos);
+    const m = reconcile(mergeLeague(bos, server, "bo", edits), bos, "bo", edits, pool);
+    expect([has(m, 0, prize.id), has(m, 1, prize.id), has(m, 1, bosMan), has(m, 0, annsMan)]).toEqual([true, false, true, false]);
+    expect(onWaivers(m).map((w) => w.card)).toEqual([annsMan]);
+    expect(m.tx!.filter((t) => t.kind === "release").map((t) => t.kind === "release" && t.card)).toEqual([annsMan]);
+    expect(arrivals(bos, m, "bo")).toEqual([`A signing of yours didn't go through. ${prize.name} plays for the ${online.clubs[0]!.name}.`]);
+    // Ann takes in what Bo's phone sent: the same clubs, and nothing to tell her.
+    const back = { ...m, online: { ...m.online!, version: 9 } }, atAnn = reconcile(mergeLeague(server, back, "ann", []), server, "ann", [], pool);
+    expect(atAnn.clubs.map((c) => c.slots)).toEqual(m.clubs.map((c) => c.slots));
+    expect(arrivals(server, atAnn, "ann")).toEqual([]);
+    // Told once: the next copy says nothing new.
+    expect(arrivals(m, back, "bo")).toEqual([]);
+  });
+
+  it("online: waiver claims from two devices are settled once, the same way for both (D-194)", () => {
+    const { save, pool } = setup((s) => setPath(setPath(s, "pool.duplicates", "perLeague"), "moves.movesPerWeek", 0));
+    const online: LeagueSave = { ...save, online: { id: save.id, code: "ABC234", owner: "ann", version: 7 }, clubs: save.clubs.map((c, i) => (i === 0 ? { ...c, uid: "ann" } : i === 1 ? { ...c, uid: "bo" } : c)) };
+    const pen = (s: LeagueSave, i: number) => slotsFor(s.settings, s.clubs[i]!).filter((x) => x.group === "bullpen").map((x) => ({ slot: x.id, card: pool.byId.get(s.clubs[i]!.slots[x.id]!)! })).sort((a, b) => a.card.salary - b.card.salary);
+    const third = online.clubs[2]!, prize = pen(online, 2)[0]!;
+    const start = (release(online, pool, third.id, prize.card.id) as { save: LeagueSave }).save;
+    const out = [0, 1].map((i) => pen(start, i).at(-1)!);
+    const [anns, bos] = [0, 1].map((i) => (claim(start, pool, start.clubs[i]!.id, prize.card.id, out[i]!.slot, out[i]!.card.id) as { save: LeagueSave }).save);
+    // Ann's phone has both claims and plays three days; Bo's plays them too, before he hears from her.
+    const both = (mine: LeagueSave, other: LeagueSave, uid: string) => { const e = editsOf(start, mine); return reconcile(mergeLeague(mine, { ...other, online: { ...online.online!, version: 8 } }, uid, e), mine, uid, e, pool); };
+    const atAnn = simulate(both(anns!, bos!, "ann"), pool, data, 3).save, atBo = simulate(both(bos!, anns!, "bo"), pool, data, 3).save;
+    expect(atAnn.clubs.map((c) => c.slots)).toEqual(atBo.clubs.map((c) => c.slots));
+    expect(atAnn.tx!.filter((t) => t.kind === "claim").map((t) => "status" in t && t.status).sort()).toEqual(["lost", "won"]);
+    // Bo's copy meets the server's, played on his phone alone and further along: his claim is carried out there, both halves of it.
+    const ahead = simulate(start, pool, data, 3).save, server: LeagueSave = { ...ahead, online: { ...online.online!, version: 9 } }, e = editsOf(start, bos!);
+    const late = reconcile(mergeLeague(bos!, server, "bo", e), bos!, "bo", e, pool);
+    expect(late.season!.next).toBe(server.season!.next);
+    expect(Object.values(late.clubs[1]!.slots)).toContain(prize.card.id);
+    expect(Object.values(late.clubs[1]!.slots)).not.toContain(out[1]!.card.id);
+  });
+
+  it("online: a phone that last looked in season 1 doesn't make its moves again in season 2 (D-194)", () => {
+    const { save, pool } = setup((s) => setPath(s, "moves.movesPerWeek", 0));
+    const online: LeagueSave = { ...save, online: { id: save.id, code: "ABC234", owner: "ann", version: 7 }, clubs: save.clubs.map((c, i) => (i === 0 ? { ...c, uid: "ann" } : i === 1 ? { ...c, uid: "bo" } : c)) };
+    const ann = online.clubs[0]!, pen = slotsFor(online.settings, ann).filter((x) => x.group === "bullpen");
+    const old = pen.map((x) => pool.byId.get(ann.slots[x.id]!)!).sort((a, b) => b.salary - a.salary)[0]!;
+    const fresh = freeAgents(online, pool, ann.id).find((c) => c.pos === "P" && c.salary <= old.salary && pen.every((x) => fits(c, x)))!;
+    // Season 1: Ann swaps a reliever, and it's played to the end.
+    const swapped = (addDrop(online, pool, ann.id, fresh.id, old.id) as { save: LeagueSave }).save;
+    expect(Object.values(swapped.clubs[0]!.slots)).not.toContain(old.id);
+    const over = simPostAll(simulate(swapped, pool, data, 200).save, pool, data).save;
+    expect(over.phase).toBe("done");
+    // Season 2: she builds with the first one again. The log starts empty.
+    const s2 = nextSeason(over, pool, { rebuildCpu: false });
+    expect([s2.tx, s2.done]).toEqual([undefined, undefined]);
+    const on = startSeason({ ...s2, clubs: s2.clubs.map((c, i) => (i === 0 ? { ...c, slots: ann.slots } : c)) }, pool, data);
+    const server: LeagueSave = { ...on, online: { ...online.online!, version: 30 } };
+    // Bo's phone last looked when season 1 was on, with nothing unsent, with something, or not knowing.
+    for (const mine of [over, swapped, { ...s2, tx: over.tx, done: over.done }]) for (const edits of [[], ["@", "@settings", "@clock"], ["*"]]) {
+      const m = reconcile(mergeLeague(mine, server, "bo", edits), mine, "bo", edits, pool);
+      expect(m.tx).toEqual([]);
+      expect(m.clubs.map((c) => c.slots)).toEqual(server.clubs.map((c) => c.slots));
+      expect(m.clock).toEqual(server.clock);
+      expect(m.settings).toBe(server.settings);
+    }
   });
 
   it("injuries on: players get hurt and it makes the news; the season still finishes", () => {

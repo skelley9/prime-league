@@ -141,13 +141,14 @@ export function mergeLeague(local: LeagueSave, remote: LeagueSave, me: string, e
     }
     return out;
   });
-  const league = <K extends (typeof LEAGUE)[number]>(k: K): LeagueSave[K] => (unknown ? base : mine.has(`@${k}`) ? local : remote)[k];
-  const clock = mine.has("@clock") ? local.clock : unknown || local.clock?.start === remote.clock?.start ? base.clock : remote.clock;
+  // Settings, the calendar and the moves log belong to the stretch they were made in (D-194): a copy from last season brings none of them into this one.
+  const league = <K extends (typeof LEAGUE)[number]>(k: K): LeagueSave[K] => (unknown || (!together && k !== "name") ? base : mine.has(`@${k}`) ? local : remote)[k];
+  const clock = unknown || !together || local.clock?.start === remote.clock?.start ? base.clock : mine.has("@clock") ? local.clock : remote.clock;
   const played = <T extends SeasonState | undefined>(st: T): T => (st && charts.size ? { ...st, depth: st.depth.map((d, i) => charts.get(st.clubs[i]!) ?? d) } : st);
   const news = written<NewsItem>(mine, "news:").filter((n) => !base.news.some((x) => x.text === n.text));
   const moments = written<Moment>(mine, "moment:").filter((m) => !base.moments?.some((x) => x.id === m.id));
   // Moves (D-114): every move from either copy; `done` stays the base copy's, and settle() carries out the rest.
-  const tx = mergeTx(base, base === local ? remote : local);
+  const tx = together ? mergeTx(base, base === local ? remote : local) : base.tx;
   const expansion = league("expansion"), season = played(base.season);
   const out: LeagueSave = {
     ...base, name: league("name"), settings: league("settings"), clubs, online: remote.online, updated: Math.max(local.updated, remote.updated),

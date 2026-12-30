@@ -35,7 +35,7 @@ export interface DynastyState {
   form?: FormState;
 }
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export type ParkChoice =
   | { kind: "neutral" }
@@ -242,9 +242,12 @@ export type Tx =
       reviewUntil?: number;
       note?: string;
     }
-  | { id: string; kind: "release"; at: number; day: number; club: string; card: string; note?: string }
-  | { id: string; kind: "sign"; at: number; day: number; club: string; card: string; slot: string; note?: string; status?: "failed" }
-  | { id: string; kind: "claim"; at: number; day: number; club: string; card: string; slot: string; note?: string; status?: "won" | "lost" };
+  /** `temp`: a stopgap making way for a claimed player (D-194): no dead money, and no move used up. */
+  | { id: string; kind: "release"; at: number; day: number; club: string; card: string; note?: string; temp?: boolean }
+  /** `drop`: the player he replaces, let go in the same move. */
+  | { id: string; kind: "sign"; at: number; day: number; club: string; card: string; slot: string; drop?: string; temp?: boolean; note?: string; status?: "failed" }
+  /** `drop`: who makes way for him if the claim wins (`temp`: a stopgap signed into the open spot he was claimed for). */
+  | { id: string; kind: "claim"; at: number; day: number; club: string; card: string; slot: string; drop?: string; temp?: boolean; note?: string; status?: "won" | "lost" };
 
 /** A Hall of Famer (D-115): a player by his league career, or a manager. */
 export interface HallMember {

@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-193 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-195 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -244,6 +244,16 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   news; a net under every page (`ui/Safety.tsx`), a note when a new version is
   out (`game/version.ts`), and a page from before an update that recovers by
   itself (`index.html`).
+- **Whose turn, who's free, what it costs (D-194).** The New league buttons
+  stay in reach on phones and "play with friends" comes first when signed in;
+  rookie-draft picks are announced; Moves is three tabs (free agents, trade,
+  log) with costs shown before the tap; waiver claims work while days are
+  being played (name who you'd drop, take it back, private until settled); one
+  rule for who is taken; a swap is one move and both halves happen or neither.
+  Save version 8 (`apps/web/src/game/moves.ts`).
+- **What you missed (D-195).** A "Since your last look" card on the Season
+  page after games were played without you (`apps/web/src/game/since.ts`,
+  `ui/Since.tsx`).
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

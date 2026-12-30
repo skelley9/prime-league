@@ -807,3 +807,90 @@ opened at once owing three days (played once, copies equal). 18 kinds of
 unfinished roster all became legal with 0 to 6 players let go. An old page, a
 script that never comes, a slow phone, a dropped signal, a tab left open an
 hour and a page broken on purpose were each tried in a browser.
+
+## D-194: Whose turn it is, who is free, and what a move costs
+
+**Context.** Two more rehearsals with friends, one a Dynasty league into its
+second season and one a signed-in person making a league on a phone, turned up
+places where the game knew something and didn't say it, and places where a
+move could go wrong once two phones were involved.
+
+- A waiver claim could not be won while days were being played: the coach
+  filled the empty spot before the claim cleared.
+- That same fill could sign back the player the club had just put on waivers.
+  When somebody else's claim then won, he was on two clubs.
+- Two friends could sign the same free agent at the same moment, and both
+  kept him after their copies met.
+- A phone that last looked at the league in one season brought that season's
+  moves into the next, and made them again: a release or a trade from last
+  year, carried out on this year's rosters and sent to everybody.
+- The page called an add and drop "one move", but the weekly limit counted
+  two, and nobody heard about the limit until a tap was refused.
+- Nobody was told when their pick came up in the rookie draft.
+- On a phone, free agents started two screens down the Moves page and
+  waivers three, and New league's buttons sat under the fold.
+
+**Decision.**
+- **One rule for who is taken** (`takenProblem` and `offLimits` in
+  `game/moves.ts`): your own roster and reserve, other clubs when players
+  belong to one, retired players, prospects during the rookie draft, and
+  anybody on waivers. It is asked when the button is drawn, when the move is
+  made and again when the move is carried out.
+- **A swap is one move.** A signing or a claim can name who makes way; both
+  halves happen or neither does, on one phone or after copies meet. The
+  weekly limit counts a signing or a won claim once, a plain release once,
+  and a failed move not at all.
+- **Claims work while days are being played.** The coach's stopgap steps
+  aside for the claimed player, free of charge and off the limit. A claim can
+  be taken back, and only its club sees it until it's settled.
+- **The copy further along decides.** A signing or claim that the server's
+  copy hasn't carried out is decided there, so the first one it heard has the
+  player. The other manager keeps whoever they'd have dropped, and is told.
+- **What was done in a season stays in it.** The moves log is cleared when a
+  season ends, and when copies from two seasons meet, the later one's moves,
+  settings and calendar stand as they are.
+- **Costs before the tap.** Moves is three tabs (free agents, trade, log)
+  with cap room, open spots and moves left on top. Picking who makes way
+  shows dead money, waivers and the payroll after. The log and the paper give
+  a swap one line.
+- **Whose pick it is:** a badge on Roster, a line in the inbox and the card
+  at the top of the draft room, and everybody else sees who they're waiting
+  for and when their own pick comes.
+- **New league on a phone:** the Next and Create buttons stay in reach, each
+  step opens at its top, and "play with friends" comes first for somebody
+  who's signed in.
+- **Save version 8.** The shape didn't change, but the rules for carrying out
+  moves did, and every device in a league has to carry them out the same way.
+  A page from before the update reloads itself first (D-193).
+
+**Checked.** Tests for claims, the weekly limit, two friends after the same
+player, claims from two devices, a phone from last season (which failed on the
+old code) and the rookie draft's notices. On a local league server with three phones: a player released, claimed by two clubs, one
+claim taken back and put in again, a day played, the claim settled by record,
+the loser told why, and the copies equal at every step. A swap on a phone in a
+Standard league and the same page on a desktop.
+
+**Known limit.** A signing into a spot that was already open can still lose to
+a day played on another phone at that moment ("That spot was filled
+meanwhile"). The manager is told, and nothing else changes.
+
+## D-195: What you missed
+
+**Context.** A league with friends plays three game days a day whether or not
+you're looking. Coming back meant working out from the standings, the scores
+and the wire what happened to your club.
+
+**Decision.** The Season page opens with a card, "Since your last look": your
+record over the stretch, where that leaves you and where you stood before,
+each score (tap one for the box), the star of the stretch, how your friends
+did, and what happened to your club: trades, claims, injuries, milestones.
+Days you play by hand get the same card for the stretch just played. "Got it"
+puts it away. Each device remembers for itself how far it has shown you
+(`game/since.ts`), so nothing new is stored in the league. A league a device
+has never seen starts from now, not from Opening Day.
+
+Ties are said the way a paper says them ("tied for 2nd"), the place goes by
+winning percentage, and claims you took back aren't news.
+
+**Checked.** Three tests, and in a browser after days played by friends and
+by hand, on a phone and a desktop.

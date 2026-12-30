@@ -297,8 +297,10 @@ From season 2 a real league goes on as its own history:
 - A CPU club calls up a prospect only if the roster still meets the real PA
   and IP minimums: prospects' flat innings in place of real arms left one
   full roster 95 innings short, which no fill could fix.
-- A club run by a person waits for its person in the rookie draft. If they
-  stay away, the commissioner can let their scout make that pick (D-191).
+- A club run by a person waits for its person in the rookie draft. They're
+  told it's their pick: a badge on Roster, a line in the inbox and the card at
+  the top of the draft room (D-194). If they stay away, the commissioner can
+  let their scout make that pick (D-191).
 
 In every dynasty a retired player is gone for good (`dyn.gone`): no season of
 his can be signed again.

@@ -121,7 +121,18 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
 - **Moves (D-114):** trades, releases, signings and waiver claims go in the
   league's moves log. Before each game day every device carries out what's
   ready, in the same order, so a trade accepted on one phone while another
-  plays days happens once, the same way everywhere.
+  plays days happens once, the same way everywhere. When copies meet, the copy
+  further along decides a signing or claim the other hasn't carried out, a
+  swap's release goes with it, and a manager whose signing lost out is told
+  why (D-194). When the copies are from two different seasons, or one is still
+  building and the other is playing, the later one's moves, settings and
+  calendar stand. A league saved by a newer version of the rules makes older pages
+  reload first (`SAVE_VERSION`), so no two devices carry out moves differently.
+- **What you missed (D-195):** opening a league after games were played shows
+  a card on the Season page: your record over the stretch, where that leaves
+  you, every score, the star, how your friends did, and the headlines and
+  moves about your club. "Got it" puts it away; each device remembers for
+  itself what it has shown (`apps/web/src/game/since.ts`).
 - **Chat (D-116):** the `chat` table. Members read and post as themselves
   (20 messages a minute, 1,000 characters each), delete their own messages,
   and the commissioner can delete any. Live through Realtime.

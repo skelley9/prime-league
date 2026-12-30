@@ -12,6 +12,7 @@ import { cardIdOf, table } from "@prime/season";
 import { analyze, races } from "./analytics.js";
 import { headline, paperName, situation } from "./identity.js";
 import type { LeagueSave, NewsItem } from "./model.js";
+import { isHalf } from "./moves.js";
 import { cardLabel } from "./rules.js";
 import { onThisDate } from "./almanac.js";
 import { inLine, rivalries, rivalryOf, walkOff } from "./rivals.js";
@@ -134,13 +135,14 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
   // --- Transactions ------------------------------------------------------------
   // Only moves that happened: accepted trades, and releases, signings and won claims this copy carried out (a note on one is why it didn't).
   const did = new Set(save.done ?? []);
-  const tx = (save.tx ?? []).filter((t) => t.kind === "trade" ? t.status === "accepted" : did.has(t.id) && !t.note && (t.kind !== "claim" || t.status === "won"));
+  const tx = (save.tx ?? []).filter((t) => t.kind === "trade" ? t.status === "accepted" : did.has(t.id) && !t.note && !isHalf(t) && (t.kind !== "claim" || t.status === "won"));
+  const room = (t: { drop?: string }) => (t.drop ? { deck: `${player(t.drop)} makes way.` } : {});
   // What one side of a trade gets: its players, and the cash sent its way ($M).
   const side = (ids: string[], cash: number) => [...ids.map(player), ...(cash > 0 ? [`$${cash}M`] : [])].join(", ") || "nothing";
   for (const t of tx.slice(-8).reverse()) {
     if (t.kind === "trade") out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.from, t.to], head: `${nm(t.from)} and ${nm(t.to)} make a deal`, deck: `${nm(t.from)} get ${side(t.get, -t.cash)}; ${nm(t.to)} get ${side(t.give, t.cash)}.` });
-    else if (t.kind === "sign") out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.club], head: `${nm(t.club)} sign ${player(t.card)}` });
-    else if (t.kind === "claim") out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.club], head: `${nm(t.club)} claim ${player(t.card)} off waivers` });
+    else if (t.kind === "sign") out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.club], head: `${nm(t.club)} sign ${player(t.card)}`, ...room(t) });
+    else if (t.kind === "claim") out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.club], head: `${nm(t.club)} claim ${player(t.card)} off waivers`, ...room(t) });
     else out.push({ id: t.id, section: "moves", day: t.day, clubs: [t.club], head: `${nm(t.club)} release ${player(t.card)}` });
   }
 
