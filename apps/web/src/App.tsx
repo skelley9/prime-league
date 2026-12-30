@@ -13,12 +13,13 @@ import { dynCards } from "./game/dynasty.js";
 import { makeStore, NewerSave, persistent, rememberMe, type LeagueSummary, type SaveStore } from "./game/store.js";
 import type { StoredGame } from "./game/league.js";
 import { newVersionOut, reloadQuietly } from "./game/version.js";
+import { met } from "./game/since.js";
 import { Loading } from "./ui/kit.js";
 import { Safety } from "./ui/Safety.js";
 import { fetchLeague, LeagueGone, leagueVersion, markSent, markUnsent, onlineEnabled, pushLeague, unsent, watchAccount, watchLeague, type Account } from "./online/cloud.js";
 import { oweGames, shareGames } from "./online/games.js";
 import { settle } from "./game/moves.js";
-import { arrivals, inbox, waiting } from "./game/inbox.js";
+import { arrivals, inbox, onClock, waiting } from "./game/inbox.js";
 import { useLeagueChat, type LeagueChat } from "./online/useChat.js";
 import { compactBox } from "./game/boxes.js";
 import { Moves } from "./screens/Moves.js";
@@ -478,6 +479,7 @@ export function App() {
     const d = await ensureData();
     const mine = await store.load(id);
     if (!mine) { toast("That league is gone."); return; }
+    met(mine);
     let s = mine, theirs = just ?? null;
     // An online league: know who's signed in, then catch up with the server first.
     if (s.online) await Promise.race([ready.current!.p, new Promise((r) => setTimeout(r, 5000))]);
@@ -629,11 +631,11 @@ function TopBar() {
   // A club of your own to build: the builder is a tab until Opening Day, then a button on My club (D-182).
   const builds = !!l?.clubs.some((c) => !c.real && runs(l, c, g.account?.id));
   const box = useMemo(() => (l ? inbox(l, g.account?.id) : null), [l, g.account?.id]);
-  const calls = box ? waiting(box) : 0, unread = g.chat.unread;
-  const count: Partial<Record<View, number>> = { moves: calls, chat: unread };
-  const what = [box?.offers.length ? `${box.offers.length} trade offer${box.offers.length === 1 ? "" : "s"}` : "", box?.approve.length ? `${box.approve.length} trade${box.approve.length === 1 ? "" : "s"} to approve` : "", unread ? `${unread} new message${unread === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+  const calls = box ? waiting(box) : 0, unread = g.chat.unread, turn = l?.online && onClock(l, g.account?.id) ? 1 : 0;
+  const count: Partial<Record<View, number>> = { moves: calls, chat: unread, draft: turn }, all = calls + unread + turn;
+  const what = [turn ? "your pick in the rookie draft" : "", box?.offers.length ? `${box.offers.length} trade offer${box.offers.length === 1 ? "" : "s"}` : "", box?.approve.length ? `${box.approve.length} trade${box.approve.length === 1 ? "" : "s"} to approve` : "", unread ? `${unread} new message${unread === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
   // A tab in the background says so in its title.
-  useEffect(() => { document.title = calls + unread ? `(${calls + unread}) ${APP_NAME}` : APP_NAME; return () => { document.title = APP_NAME; }; }, [calls, unread]);
+  useEffect(() => { document.title = all ? `(${all}) ${APP_NAME}` : APP_NAME; return () => { document.title = APP_NAME; }; }, [all]);
   const tabs: [View, string][] = l
     ? [
         ["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"],
@@ -652,7 +654,7 @@ function TopBar() {
       <div className="wrap">
         <button className="brand" onClick={() => g.go("title")} aria-label={`${APP_NAME}: main menu`}><i />{APP_NAME}</button>
         {l && <span className="leaguebar">{l.name}</span>}
-        {what && <button className="mailsign" title={what} aria-label={`Waiting for you: ${what}`} onClick={() => g.go(calls ? "moves" : "chat")}><Envelope />{calls + unread > 9 ? "9+" : calls + unread}</button>}
+        {what && <button className="mailsign" title={what} aria-label={`Waiting for you: ${what}`} onClick={() => g.go(turn ? "draft" : calls ? "moves" : "chat")}><Envelope />{all > 9 ? "9+" : all}</button>}
         {l?.online && <SyncSign />}
         <nav aria-label="Main" ref={navRef} onScroll={measure} data-more={more || undefined}>
           {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v ? "page" : undefined} onClick={() => g.go(v)}>{label}{count[v] ? <span className="count" aria-label={`, ${count[v]} new`}>{count[v]! > 9 ? "9+" : count[v]}</span> : null}</button>)}

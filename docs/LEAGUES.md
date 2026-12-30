@@ -214,6 +214,20 @@ Between seasons clubs can move to a new town and the league can grow by 1 to
 4 clubs with an expansion draft (protected lists, a loss limit per club),
 from the Offseason card on the League page (D-188).
 
+**Signings, claims and the weekly limit (D-194).** Adding a player to a full
+roster asks who makes way and shows what it costs first (dead money, waivers,
+payroll after); the two halves are one move, and both happen or neither does.
+`moves.movesPerWeek` counts signings, won claims and plain releases in any 7
+game days, and the page says how many are left and when the next one opens. A
+waiver claim can name who it drops, can be taken back, and is private until
+it's settled; the claiming club with the worst record wins, and a stopgap the
+coach signed for the empty spot makes way for free. One rule says who is
+taken (`takenProblem` in `apps/web/src/game/moves.ts`): your own roster and
+reserve, other clubs (one club per player), retired players, undrafted
+prospects during the rookie draft, and anybody on waivers. When two friends
+sign the same player at once, the one the server heard first has him, and the
+other keeps the player they'd have dropped and is told.
+
 Trades between friends (D-191): if one side wouldn't fit under the cap, the
 game works out the cash that makes it fit (when `economy.cashInTrades` is on),
 and once the season is on, moves only have to keep 90% of the real PA and IP

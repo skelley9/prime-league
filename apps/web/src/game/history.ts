@@ -141,7 +141,7 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
   const base = save.seed.split("#")[0]!;
   const champ = rec.champion ? save.clubs.find((c) => c.id === rec.champion)?.name : undefined;
   // The books close (D-138): luxury tax and rollover set each club's cap for the new season;
-  // trade cash and dead money belong to the season that ended.
+  // trade cash, dead money and the moves log belong to the season that ended.
   const money: string[] = [];
   const clubs = save.clubs.map((c) => {
     const b = books(save.settings, c, clubCards(c, pool));
@@ -152,7 +152,7 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
     return opts.rebuildCpu && !c.human ? { ...kept, slots: {} } : kept;
   });
   const moneyNews = money.map((text) => ({ day: 0, kind: "league" as const, clubs: [], text }));
-  const { season: _s, post: _p, clock: _c, notes: _n, ...rest } = save;
+  const { season: _s, post: _p, clock: _c, notes: _n, tx: _t, done: _d, ...rest } = save;
   const history = [...(save.history ?? []), rec];
   const inducted = inductions(save, history);
   const hallNews = inducted.map((h) => ({ day: 0, kind: "league" as const, clubs: [], text: `HALL OF FAME: ${h.name} (${h.clubs.join(", ")}) is inducted. ${h.line}` }));

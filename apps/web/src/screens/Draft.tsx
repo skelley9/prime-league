@@ -21,6 +21,7 @@ import { ClubSeats, seats } from "../ui/ClubSeats.js";
 import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { Reserve, RookieDraft } from "../ui/Dynasty.js";
 import { draftView, isCreatedWorld, isDynasty } from "../game/dynasty.js";
+import { Go } from "../ui/Go.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Slider, Stepper, money } from "../ui/kit.js";
 import { SCOUTING } from "@prime/league";
 import { RatingChips } from "../ui/Ratings.js";
@@ -76,7 +77,7 @@ export function Draft() {
   const [eraPick, setEraPick] = useState("any");
   const [maxPrice, setMaxPrice] = useState(0);
   const [ask, setAsk] = useState<null | "clear" | "start">(null);
-  const [welcome, setWelcome] = useState(() => welcomeFor(save.id));
+  const [welcome, setWelcome] = useState(() => welcomeFor(save.id, "build"));
   const [notes, setNotes] = useState<string[]>([]);
   // On a phone the room shows one pane at a time (D-177): your roster, or the players for a spot.
   const [pane, setPane] = useState<"players" | "roster">("roster");
@@ -222,8 +223,16 @@ export function Draft() {
       else { await navigator.clipboard.writeText(`${text} ${url}`); g.toast("Reminder copied. Paste it to your friends."); }
     } catch (e) { if (!(e instanceof DOMException && e.name === "AbortError")) g.toast("Couldn't copy the reminder. The invite link is under Invite."); }
   };
+  // The rookie draft comes first: whose pick it is, and when yours comes (D-194).
+  const draftCard = (issue: string): { say: string; more: string; act?: React.ReactNode } => {
+    const dr = save.dyn?.draft, at = dr?.picks.length ?? 0, up = save.clubs.find((c) => c.id === dr?.order[at]);
+    if (!dr || !up) return { say: "The rookie draft is on", more: issue };
+    const mineAt = myClub ? dr.order.findIndex((id, k) => k >= at && id === myClub.id) : -1;
+    if (mineAt === at) return { say: "You're on the clock", more: `Pick ${at + 1} of ${dr.order.length} in the rookie draft. Take a prospect, or let your scout pick.`, act: <button className="btn go" onClick={() => document.getElementById("rookies")?.scrollIntoView({ block: "start", behavior: "smooth" })}>See the prospects</button> };
+    return { say: "The rookie draft is on", more: `${up.human ? up.manager : `The ${up.name}`} ${up.human ? "is" : "are"} on the clock with pick ${at + 1} of ${dr.order.length}.${mineAt >= 0 ? ` Yours is pick ${mineAt + 1}${save.online ? ", and you'll hear when it comes" : ""}.` : ""}` };
+  };
   const next: { say: string; more: string; act?: React.ReactNode } = !build ? { say: "", more: "" }
-    : rookies ? { say: "The rookie draft is on", more: rookies.issues[0]! }
+    : rookies ? draftCard(rookies.issues[0]!)
     : !myClub ? { say: "You're following this league", more: `Waiting on ${list(names(waiting)) || bossName}.` }
     : myOpen ? {
       say: `${myOpen} roster spot${myOpen === 1 ? "" : "s"} to fill`, more: "Tap a spot to find a player, or have the rest filled in and change what you like after. Take all the time you want.",
@@ -271,13 +280,13 @@ export function Draft() {
       {build && club.human && !mine && <div className="note">{club.manager} runs this club. You can look; only they can change it.</div>}
       {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). You're looking; you can't change it.</div>}
 
-      {greet && myClub && (
+      {greet && myClub && !myClub.ready && (
         <div className="board welcome" role="region" aria-label="Welcome">
           <span className="px">Welcome to {save.name}</span>
           <p><b>The {myClub.name} are yours.</b> They come with a full roster, so you could play today. Or make them your own:</p>
           <ul>
             <li><b>Change players.</b> Tap a name for his card, ⇄ to replace him, ✕ to let him go. Or clear the roster and build from nothing.</li>
-            {!myClub.real && <li><b>Make it look like you.</b> <button className="linkish" onClick={() => g.go("studio")}>Club builder</button>: name, colors, logo, uniforms, town and ballpark.</li>}
+            {!myClub.real && <li><b>Make it look like you.</b> <Go to="studio">Club builder</Go>: name, colors, logo, uniforms, town and ballpark.</li>}
             <li><b>Say you're done.</b> {bossName} starts the season once everyone has. No clock.</li>
           </ul>
           <button className="btn small" style={{ marginTop: 10 }} onClick={() => { welcomed(); setWelcome(false); }}>Got it</button>

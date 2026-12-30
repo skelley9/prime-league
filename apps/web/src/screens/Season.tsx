@@ -18,9 +18,12 @@ import { clubGame, playAndWatch, watchReplay } from "./Live.js";
 import type { LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
 import { deadlineDay } from "../game/moves.js";
-import { inbox, type Trade } from "../game/inbox.js";
+import { inbox, onClock, type Trade } from "../game/inbox.js";
 import { cardLabel } from "../game/rules.js";
 import { BoxScore } from "../ui/BoxScore.js";
+import { Go } from "../ui/Go.js";
+import { Since } from "../ui/Since.js";
+import { startFrom } from "../game/since.js";
 import { Confirm, Pennant, Sheet } from "../ui/kit.js";
 import { welcomed, welcomeFor } from "./Join.js";
 import { nextSeason, seasonRecord } from "../game/history.js";
@@ -49,7 +52,7 @@ export function Season() {
   const setBusy = (line: string | null, done?: number) => { setBusyLine(line); setShare(done); };
   const stop = useRef(false);
   const [sure, setSure] = useState<{ what: string; play: () => void } | null>(null);
-  const [welcome, setWelcome] = useState(() => welcomeFor(save.id));
+  const [welcome, setWelcome] = useState(() => welcomeFor(save.id, "season"));
   const [box, setBox] = useState<StoredGame | null>(null);
   // Pomp (D-143): Awards Night once the regular season ends, the celebration once the title is won.
   const [show, setShow] = useState<"awards" | "title" | null>(null);
@@ -89,11 +92,13 @@ export function Season() {
 
   if (save.phase === "build") {
     const prev = save.history?.[save.history.length - 1];
+    const dr = save.dyn?.draft, up = dr && save.clubs.find((c) => c.id === dr.order[dr.picks.length]), turn = onClock(save, g.account?.id);
+    const rookies = !dr || !up ? "" : turn ? `you're on the clock with pick ${turn.pick} of ${turn.of}` : `${up.human ? up.manager : `the ${up.name}`} ${up.human ? "is" : "are"} on the clock with pick ${dr.picks.length + 1} of ${dr.order.length}`;
     return (
       <div className="wrap section">
         <h1>{save.name}</h1>
-        <p className="muted">Season {save.seasonNo ?? 1} hasn't started. Every club is building its roster in the draft room.</p>
-        <button className="btn go big" onClick={() => g.go("draft")}>Go to the draft room</button>
+        <p className="muted">Season {save.seasonNo ?? 1} hasn't started. {rookies ? `The rookie draft is on: ${rookies}.` : "Every club is building its roster in the draft room."}</p>
+        <button className="btn go big" onClick={() => g.go("draft")}>{turn ? "Make your pick" : "Go to the draft room"}</button>
         <OnThisDate save={save} day={0} />
         {prev && (
           <div className="board" style={{ margin: "12px 0" }}>
@@ -150,6 +155,7 @@ export function Season() {
     await pause();
     const now = await g.fresh();
     if (!now) { setBusy(null); g.toast(NO_SERVER); return; }
+    startFrom(now, "played");
     let cur: LeagueSave = now;
     const all: StoredGame[] = [];
     let why: string | null = null;
@@ -224,13 +230,15 @@ export function Season() {
     cur = { ...cur, clock: cur.clock ? { ...cur.clock, done: cur.clock.done + n } : cur.clock };
     await live.current.g.commit(cur, all);
     setBusy(null);
-    live.current.g.toast(`While you were away, the league played ${n} game day${n === 1 ? "" : "s"}. The wire has the news.`);
+    // Someone with a club here gets the card (D-195); anyone else gets a word.
+    if (!mineIds(cur, live.current.g.account?.id).size) live.current.g.toast(`While you were away, the league played ${n} game day${n === 1 ? "" : "s"}. The wire has the news.`);
   }
   async function post(how: "day" | "round" | "all") {
     setBusy(how === "all" ? "Playing the playoffs" : how === "round" ? "Playing the round" : "Playing today's games");
     await pause();
     const now = await g.fresh();
     if (!now) { setBusy(null); g.toast(NO_SERVER); return; }
+    startFrom(now, "played");
     const r = how === "all" ? simPostAll(now, pool, data) : how === "round" ? simPostRound(now, pool, data) : simPostDay(now, pool, data);
     await g.commit(r.save, r.games);
     setBusy(null);
@@ -291,15 +299,16 @@ export function Season() {
           <span className="px">Welcome to {save.name}</span>
           <p><b>The {mine.name} are yours.</b> They come with their record and roster. From here on you run them:</p>
           <ul>
-            <li><button className="linkish" onClick={() => g.go("draft")}>Look over your roster</button>. Tap a name for his card.</li>
-            <li><button className="linkish" onClick={() => g.go("manager")}>Set the lineup, the rotation and the bullpen</button>, or leave it all on Recommended.</li>
-            <li><button className="linkish" onClick={() => g.go("moves")}>Trade with a friend or sign a free agent</button>.</li>
-            {!mine.real && <li><button className="linkish" onClick={() => g.go("studio")}>Make it look like you</button>: name, colors, logo, uniforms, town and ballpark.</li>}
+            <li><Go to="draft">Look over your roster</Go>. Tap a name for his card.</li>
+            <li><Go to="manager">Set the lineup, the rotation and the bullpen</Go>, or leave it all on Recommended.</li>
+            <li><Go to="moves">Trade with a friend or sign a free agent</Go>.</li>
+            {!mine.real && <li><Go to="studio">Make it look like you</Go>: name, colors, logo, uniforms, town and ballpark.</li>}
           </ul>
           <button className="btn small" style={{ marginTop: 10 }} onClick={() => { welcomed(); setWelcome(false); }}>Got it</button>
         </div>
       )}
       <Waiting save={save} />
+      {!busy && <Since save={save} name={name} onBox={openBox} />}
       {(save.phase === "season" || save.phase === "post") && <Calendar save={save} boss={boss} busy={!!busy} lastDay={lastDay} day={day} />}
       {save.clubs.filter((c) => runs(save, c, g.account?.id) && c.real?.w !== undefined).map((c) => {
         const r = t.find((x) => x.club === c.id);

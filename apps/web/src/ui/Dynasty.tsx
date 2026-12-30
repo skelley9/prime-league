@@ -68,7 +68,7 @@ export function RookieDraft({ save, pool, mine }: { save: LeagueSave; pool: Pool
   const away = !done && !myTurn && !!onClock?.human && commissioner(save, g.account?.id);
   const recent = dr.picks.map((id, k) => ({ id, k, club: save.clubs.find((c) => c.id === dr.order[k]) })).slice(-6).reverse();
   return (
-    <section className="card" style={{ marginTop: 12 }} aria-label="Rookie draft">
+    <section id="rookies" className="card" style={{ marginTop: 12, scrollMarginTop: 72 }} aria-label="Rookie draft">
       <div className="spread">
         <h2 style={{ fontSize: 24 }}>Rookie draft · season {dr.season}</h2>
         <span className="tag">{done ? "Done" : `Pick ${v.at! + 1} of ${dr.order.length} · round ${v.round(v.at!)}`}</span>

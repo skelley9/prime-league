@@ -41,7 +41,7 @@ const BIG_SWITCHES = ["rules.dh", "draft.scouting", "draft.ratings", "season.gam
  * loading screen (unmounting this one), and a person who leaves comes back to
  * where they were. Cleared when a league is created.
  */
-let MEMO: { step: number; presetId: string; s: LeagueSettings; people: Person[]; who: Who } | null = null;
+let MEMO: { step: number; presetId: string; s: LeagueSettings; people: Person[]; who: Who; chose: boolean } | null = null;
 
 /** Who's playing (D-181): just you, friends on their own phones, or people passing this device. */
 type Who = "solo" | "online" | "local";
@@ -54,12 +54,19 @@ export function NewLeague() {
   const [step, setStep] = useState(memo?.step ?? 0);
   const [presetId, setPresetId] = useState(tpl?.presetId ?? memo?.presetId ?? "standard");
   const [s, setS] = useState<LeagueSettings>(() => tpl ? { ...tpl.settings, basics: { ...tpl.settings.basics, name: tpl.name.slice(0, 60) } } : memo?.s ?? fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
+  const mode = PRESETS.find((p) => p.id === presetId)?.mode ?? "league";
   const [me] = useState(() => loadProfile());
   const [people, setPeople] = useState<Person[]>(() => memo?.people ?? [{ manager: me?.name ?? "", color: me?.color, club: suggestClubNames(String(Date.now()), 1)[0]! }]);
-  const [who, setWho] = useState<Who>(() => memo?.who ?? ((memo?.people.length ?? 1) > 1 ? "local" : "solo"));
-  useEffect(() => { MEMO = { step, presetId, s, people, who }; }, [step, presetId, s, people, who]);
+  const [who, setWho] = useState<Who>(() => memo?.who ?? "solo");
+  /** Friends first (D-194): signed in, a league you can play with friends starts out online. The person's own tap always wins. */
+  const [chose, setChose] = useState(!!memo?.chose);
+  const signedIn = g.online && !!g.account;
+  useEffect(() => { if (!chose) setWho(signedIn && ["league", "dynasty"].includes(mode) ? "online" : "solo"); }, [chose, signedIn, presetId]);
+  useEffect(() => { MEMO = { step, presetId, s, people, who, chose }; }, [step, presetId, s, people, who, chose]);
+  // Every step opens at its top.
+  useEffect(() => { window.scrollTo(0, 0); }, [step]);
   const pickWho = (w: Who) => {
-    setWho(w);
+    setWho(w); setChose(true);
     // Only "pass this device" lists more than one person here; friends online pick their clubs themselves.
     if (w !== "local" && people.length > 1) setPeople((ps) => ps.slice(0, 1));
     if (w === "local" && people.length < 2 && people.length < maxPeople) addPerson();
@@ -74,7 +81,6 @@ export function NewLeague() {
 
   const pick = (id: string) => { setPresetId(id); setS(fromPreset(id, s.basics.name)); };
   const set = (path: string, v: unknown) => setS((cur) => setPath(cur, path, v));
-  const mode = PRESETS.find((p) => p.id === presetId)?.mode ?? "league";
   const real = realMode(s);
   const kind = isCreatedWorld(s) ? "created" : real;
   // A real league needs the record book: load it, then size the league to that season (D-161).
@@ -198,7 +204,7 @@ export function NewLeague() {
               </div>
             </details>
           )}
-          <div className="row" style={{ marginTop: 18 }}><button className="btn go big" onClick={() => setStep(1)}>Next: who's playing</button></div>
+          <div className="wizbar"><button className="btn go big" onClick={() => setStep(1)}>Next: who's playing</button></div>
         </>
       )}
 
@@ -219,17 +225,17 @@ export function NewLeague() {
 
           <h2 style={{ margin: "8px 0 0" }}>Who's playing?</h2>
           <div className="presets who" role="group" aria-label="Who's playing">
-            <button className="preset" aria-pressed={who === "solo"} onClick={() => pickWho("solo")}>
-              <span className="px">Solo</span>
-              <h3>Just me</h3>
-              <span className="tagline">You against CPU clubs.</span>
-              <span className="muted small">Start right away. You can still invite friends any time before Opening Day.</span>
-            </button>
             <button className="preset main" aria-pressed={who === "online"} disabled={!g.online} onClick={() => pickWho("online")}>
               <span className="px">Best with friends</span>
               <h3>Me and friends, online</h3>
               <span className="tagline">Everyone on their own phone.</span>
               <span className="muted small">{g.online ? "As soon as the league exists you get a link and a 6-letter code to send. Friends tap it, sign in and pick a club." : "Online play isn't set up in this copy of the game."}</span>
+            </button>
+            <button className="preset" aria-pressed={who === "solo"} onClick={() => pickWho("solo")}>
+              <span className="px">Solo</span>
+              <h3>Just me</h3>
+              <span className="tagline">You against CPU clubs.</span>
+              <span className="muted small">Start right away. You can still invite friends any time before Opening Day.</span>
             </button>
             <button className="preset" aria-pressed={who === "local"} onClick={() => pickWho("local")}>
               <span className="px">Couch</span>
@@ -287,7 +293,7 @@ export function NewLeague() {
             </div>
           </div>
           {real !== "manage" && <p className="help" style={{ margin: 0 }}>After the league is made: {who === "online" ? "send the invite, then " : ""}build your club (town, colors, logo, uniforms and ballpark), then pick your players in the draft room.</p>}
-          <div className="row">
+          <div className="wizbar">
             <button className="btn" onClick={() => setStep(0)}>Back</button>
             <button className="btn go big" disabled={peopleErr.some(Boolean) || !!issues.find((i) => i.path === "basics.name" && i.level === "error")} onClick={() => setStep(2)}>Next: review</button>
           </div>
@@ -296,6 +302,7 @@ export function NewLeague() {
 
       {step === 2 && (
         <div className="stack" style={{ marginTop: 8 }}>
+          <p className="muted" style={{ margin: 0 }}>Good to go as it is: {PRESETS.find((p) => p.id === presetId)?.name}, {s.basics.teams} clubs, {s.season.games ? `${s.season.games} games` : "straight to a series"}, a ${s.economy.cap}M cap{s.season.games > 0 && s.season.advance === "scheduled" ? `, ${s.season.simsPerDay} game day${s.season.simsPerDay === 1 ? "" : "s"} played every day` : ""}. Create it now, or change anything below first.</p>
           <div className="card stack">
             <div className="px">The big switches</div>
             <div className="fields">
@@ -344,10 +351,10 @@ export function NewLeague() {
               </div>
             );
           })}
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="wizbar">
+            {errors.length > 0 && <span className="muted">{errors.length} thing{errors.length > 1 ? "s" : ""} to fix first.</span>}
             <button className="btn" onClick={() => setStep(1)}>Back</button>
             <button className="btn go big" disabled={!!errors.length || !!notPlayable || making} onClick={create}>{making ? "Building the league…" : who === "online" ? "Create league and invite friends" : "Create league"}</button>
-            {errors.length > 0 && <span className="muted">{errors.length} thing{errors.length > 1 ? "s" : ""} to fix first.</span>}
           </div>
         </div>
       )}

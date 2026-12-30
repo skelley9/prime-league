@@ -19,15 +19,19 @@
  * - cash (economy.cashInTrades) moves cap room: the club that sends $3M
  *   counts $3M more against the cap this season, the other $3M less;
  * - releases and signings (moves.freeAgency), at most moves.movesPerWeek
- *   a club in any 7 game days; in a one-club-per-player league with
+ *   a club in any 7 game days (one player for another is one move); in a
+ *   one-club-per-player league with
  *   moves.waivers on, a released player is on waivers for two game days and
- *   the club with the worst record that claims him gets him.
+ *   the club with the worst record that claims him gets him;
+ * - a signing or a claim can name who it drops: both happen or neither does,
+ *   and who is taken is one rule (`takenProblem`) for the list, the button and
+ *   the carrying out, so two friends can't both sign one player (D-194).
  */
 import { isPitcher, isStarter, winsAt, type Card, type Pool, type Slot, type TeamIndex } from "@prime/draft";
 import { table } from "@prime/season";
-import type { ClubSave, LeagueSave, Tx } from "./model.js";
+import { whose, type ClubSave, type LeagueSave, type Tx } from "./model.js";
 import { applyDepth, fillClub, touch, uid } from "./league.js";
-import { clubCards, fits, legality, slotsFor, cardLabel, type Check } from "./rules.js";
+import { clubCards, fits, legality, personOf, slotsFor, takenElsewhere, cardLabel, type Check } from "./rules.js";
 import { books, deadFor, signingProblem } from "./money.js";
 import { analyze } from "./analytics.js";
 
@@ -532,15 +536,26 @@ export function object(save: LeagueSave, id: string, club: string): LeagueSave {
 /** One-club-per-player leagues with waivers on put released players on the wire. */
 export const usesWaivers = (save: LeagueSave) => save.settings.moves.waivers && save.settings.pool.duplicates === "perLeague";
 const WIRE_DAYS = 2;
+/** The release half of a signing or a claim that names who it drops, under its own id in the log. */
+const HALF = ":drop";
+export const isHalf = (t: Tx) => t.id.endsWith(HALF);
 
-/** Moves a club has made in the 7 game days up to `day`. */
-export function movesThisWeek(save: LeagueSave, club: string, day = gameDay(save)): number {
-  return (save.tx ?? []).filter((x) => x.kind !== "trade" && x.club === club && x.day > day - 7 && (save.done ?? []).includes(x.id)).length;
+/**
+ * The league's weekly limit for a club: how many moves it may make in any 7
+ * game days (0 is no limit), how many it has made, and once they are used up,
+ * the game day the next one opens up. A signing or a winning claim is one
+ * move, whoever it drops (D-194); so is a release on its own.
+ */
+export function weekLimit(save: LeagueSave, club: string): { most: number; used: number; next: number | null } {
+  const most = save.settings.moves.movesPerWeek, day = gameDay(save), done = new Set(save.done ?? []);
+  const counts = (x: Tx) => (x.kind === "release" ? !isHalf(x) : x.kind === "sign" ? x.status !== "failed" : x.kind === "claim" && x.status === "won");
+  const days = (save.tx ?? []).filter((x) => x.kind !== "trade" && x.club === club && x.day > day - 7 && done.has(x.id) && counts(x)).map((x) => x.day).sort((x, y) => x - y);
+  return { most, used: days.length, next: most > 0 && days.length >= most ? days[days.length - most]! + 7 : null };
 }
 
 function weekProblem(save: LeagueSave, club: string): string | null {
-  const most = save.settings.moves.movesPerWeek;
-  return most > 0 && movesThisWeek(save, club) >= most ? `That's ${most} move${most === 1 ? "" : "s"} this week, the league's limit. More next week.` : null;
+  const { most, next } = weekLimit(save, club);
+  return next === null ? null : `That's ${most} move${most === 1 ? "" : "s"} this week, the league's limit. The next one opens up on game day ${next + 1}.`;
 }
 
 /** Players on waivers now: released in a waiver league less than two game days ago. */
@@ -551,8 +566,29 @@ export function onWaivers(save: LeagueSave): { card: string; from: string; until
     .map((x) => ({ card: x.card, from: x.club, until: x.day + WIRE_DAYS }));
 }
 
-/** Can this club sign this card into this spot now? */
-export function signProblem(save: LeagueSave, pool: Pool, club: string, cardId: string, slot: string): string | null {
+/** Everyone a club can't sign: its own players, reserve included; with one club per player, everyone else's, the retired, the prospects still to be drafted and anyone on waivers. */
+function offLimits(save: LeagueSave, i: number): Set<string> {
+  const c = save.clubs[i], out = takenElsewhere(save, i);
+  if (save.settings.pool.duplicates !== "allowed") for (const id of Object.values(c?.slots ?? {})) out.add(personOf(id));
+  for (const id of c?.farm ?? []) out.add(personOf(id));
+  for (const w of onWaivers(save)) out.add(personOf(w.card));
+  return out;
+}
+
+/** The same rule for one player, in words (D-194). `but`: the club's own player who'd leave for him. `wire`: a waiver claim, for somebody on waivers. */
+function takenProblem(save: LeagueSave, i: number, card: Card, o: { but?: string; wire?: boolean } = {}): string | null {
+  const c = save.clubs[i]!, is = (id: string) => personOf(id) === card.person;
+  if (save.settings.pool.duplicates !== "allowed" && Object.values(c.slots).some((id) => id !== o.but && is(id))) return `The ${c.name} already have a season of ${card.name}.`;
+  if (c.farm?.some(is)) return `${card.name} is in the ${whose(c.name)} own reserve: call him up instead.`;
+  if (save.settings.pool.duplicates !== "perLeague") return null;
+  const at = save.clubs.find((x, k) => k !== i && [...Object.values(x.slots), ...(x.farm ?? [])].some(is));
+  if (at) return `${card.name} plays for the ${at.name}.`;
+  if (takenElsewhere(save, i).has(card.person)) return save.dyn?.gone?.includes(card.person) ? `${card.name} has retired.` : `${card.name} is still to be drafted.`;
+  return !o.wire && onWaivers(save).some((w) => is(w.card)) ? `${card.name} is on waivers: put in a claim instead.` : null;
+}
+
+/** Can this club sign this card into this spot now, in place of `drop` if the spot is his? */
+export function signProblem(save: LeagueSave, pool: Pool, club: string, cardId: string, slot: string, drop?: string): string | null {
   const w = signingWindow(save);
   if (!w.open) return w.why;
   const i = clubIdx(save, club);
@@ -560,16 +596,9 @@ export function signProblem(save: LeagueSave, pool: Pool, club: string, cardId: 
   if (!c || !card) return "That player isn't in this league's pool.";
   const sl = slotsFor(save.settings, c).find((x) => x.id === slot);
   if (!sl) return "Pick an open spot.";
-  if (c.slots[slot]) return "That spot isn't open: release someone first.";
+  if (c.slots[slot] !== drop) return drop ? "He isn't in that spot any more." : "That spot isn't open: release someone first.";
   if (!fits(card, sl)) return `${card.name} can't play ${sl.label}.`;
-  const people = Object.values(c.slots).map((id) => pool.byId.get(id)?.person);
-  if (save.settings.pool.duplicates !== "allowed" && people.includes(card.person)) return `The ${c.name} already have a season of ${card.name}.`;
-  if (save.settings.pool.duplicates === "perLeague") {
-    const elsewhere = save.clubs.some((x, k) => k !== i && Object.values(x.slots).some((id) => pool.byId.get(id)?.person === card.person));
-    if (elsewhere) return `${card.name} plays for another club in this one-club-per-player league.`;
-    if (onWaivers(save).some((w) => pool.byId.get(w.card)?.person === card.person)) return `${card.name} is on waivers: put in a claim instead.`;
-  }
-  return weekProblem(save, club);
+  return takenProblem(save, i, card, { but: drop }) ?? weekProblem(save, club);
 }
 
 /** Release a player: his spot opens; in season, dead money may stay on the cap (D-138). */
@@ -585,11 +614,11 @@ export function release(save: LeagueSave, pool: Pool, club: string, cardId: stri
   return { save: carryOut(put(save, t), pool, t as Move) };
 }
 
-/** Sign a free agent into an open spot. */
-export function sign(save: LeagueSave, pool: Pool, club: string, cardId: string, slot: string): { save: LeagueSave } | { error: string } {
-  const why = signProblem(save, pool, club, cardId, slot);
+/** Sign a free agent into an open spot, or into the spot of the player he replaces (`drop`). */
+export function sign(save: LeagueSave, pool: Pool, club: string, cardId: string, slot: string, drop?: string): { save: LeagueSave } | { error: string } {
+  const why = signProblem(save, pool, club, cardId, slot, drop);
   if (why) return { error: why };
-  const t: Tx = { id: uid(), kind: "sign", at: Date.now(), day: gameDay(save), club, card: cardId, slot };
+  const t: Tx = { id: uid(), kind: "sign", at: Date.now(), day: gameDay(save), club, card: cardId, slot, ...(drop ? { drop } : {}) };
   const next = carryOut(put(save, t), pool, t as Move);
   const done = next.tx!.find((x) => x.id === t.id)!;
   if ("status" in done && done.status === "failed") return { error: done.note ?? "That signing didn't go through." };
@@ -599,8 +628,8 @@ export function sign(save: LeagueSave, pool: Pool, club: string, cardId: string,
 /**
  * Add one, drop one, as a single move (D-156): release `dropId` and sign
  * `addId` into the spot he leaves. Both happen or neither does: if the
- * signing would fail (cap, the weekly limit, a position he can't play) the
- * release is not kept either.
+ * signing would fail (cap, the weekly limit, a position he can't play, or a
+ * friend who signed him first, D-194) nobody is let go.
  */
 export function addDrop(save: LeagueSave, pool: Pool, club: string, addId: string, dropId: string): { save: LeagueSave } | { error: string } {
   const c = save.clubs[clubIdx(save, club)];
@@ -609,13 +638,14 @@ export function addDrop(save: LeagueSave, pool: Pool, club: string, addId: strin
   const add = pool.byId.get(addId);
   const sl = slotsFor(save.settings, c).find((x) => x.id === slot);
   if (!add || !sl || !fits(add, sl)) return { error: `${add?.name ?? "He"} can't take that spot (${sl?.label ?? slot}).` };
-  const r = release(save, pool, club, dropId);
-  if ("error" in r) return r;
-  return sign(r.save, pool, club, addId, slot);
+  return sign(save, pool, club, addId, slot, dropId);
 }
 
-/** Put in a waiver claim (worst record wins when the player clears). */
-export function claim(save: LeagueSave, pool: Pool, club: string, cardId: string, slot: string): { save: LeagueSave } | { error: string } {
+/**
+ * Put in a waiver claim (worst record wins when the player clears). He takes
+ * an open spot, or the spot of the player the claim would `drop` (D-194).
+ */
+export function claim(save: LeagueSave, pool: Pool, club: string, cardId: string, slot: string, drop?: string): { save: LeagueSave } | { error: string } {
   const w = onWaivers(save).find((x) => x.card === cardId);
   if (!w) return { error: "He isn't on waivers." };
   if (w.from === club) return { error: "You just released him." };
@@ -623,11 +653,24 @@ export function claim(save: LeagueSave, pool: Pool, club: string, cardId: string
   const c = save.clubs[i]!;
   const sl = slotsFor(save.settings, c).find((x) => x.id === slot);
   const card = pool.byId.get(cardId);
-  if (!sl || c.slots[slot] || !card || !fits(card, sl)) return { error: "Pick an open spot he can play." };
+  if (!sl || !card || !fits(card, sl) || c.slots[slot] !== drop) return { error: "Pick an open spot he can play, or somebody to drop for him." };
   if ((save.tx ?? []).some((x) => x.kind === "claim" && x.card === cardId && x.club === club && !x.status)) return { error: "You already have a claim in." };
+  const taken = takenProblem(save, i, card, { but: drop, wire: true });
+  if (taken) return { error: taken };
+  const out = drop ? pool.byId.get(drop) : undefined, bk = books(save.settings, c, clubCards(c, pool));
+  const over = signingProblem(save.settings, out ? { ...bk, payroll: bk.payroll - out.salary + deadFor(save, c.id, out.salary) } : bk, card);
+  if (over) return { error: over };
   const wk = weekProblem(save, club);
   if (wk) return { error: wk };
-  return { save: put(save, { id: uid(), kind: "claim", at: Date.now(), day: gameDay(save), club, card: cardId, slot }) };
+  return { save: put(save, { id: uid(), kind: "claim", at: Date.now(), day: gameDay(save), club, card: cardId, slot, ...(drop ? { drop } : {}) }) };
+}
+
+/** The note on a claim its own manager withdrew. */
+export const TAKEN_BACK = "Taken back.";
+/** Take a claim back before the player clears. */
+export function unclaim(save: LeagueSave, id: string): LeagueSave {
+  const t = (save.tx ?? []).find((x) => x.id === id);
+  return t?.kind === "claim" && !t.status ? fail(save, t, TAKEN_BACK) : save;
 }
 
 type Move = Exclude<Tx, { kind: "trade" }>;
@@ -647,21 +690,35 @@ function carryOut(save: LeagueSave, pool: Pool, t: Move): LeagueSave {
     const slots = Object.fromEntries(Object.entries(c.slots).filter(([, v]) => v !== t.card));
     if (Object.keys(slots).length === Object.keys(c.slots).length) return put(save, { ...t, note: "He had already left." });
     const clubs = [...save.clubs];
-    const owed = card ? deadFor(save, c.id, card.salary) : 0;
+    const owed = card && !t.temp ? deadFor(save, c.id, card.salary) : 0;
     clubs[i] = { ...c, slots, ...(owed > 0 ? { dead: Math.round(((c.dead ?? 0) + owed) * 100) / 100 } : {}) };
     const wire = usesWaivers(save) ? " He goes on waivers for two game days." : "";
     const deadNote = owed > 0 ? ` ${money(owed)} of his salary stays on their cap.` : "";
     const next = afterRosterChange({ ...save, clubs, done: [...(save.done ?? []), t.id], news: [{ day: t.day, kind: "league" as const, clubs: [c.id], text: `The ${c.name} release ${who}.${deadNote}${wire}` }, ...save.news].slice(0, 300) }, pool, [c.id]);
     return touch(next);
   }
-  // A signing: check again (another copy may have filled the spot or signed him first).
+  if (t.drop) {
+    // The player he replaces goes first, wherever he plays now. Both moves happen or neither does.
+    const at = Object.keys(c.slots).find((k) => c.slots[k] === t.drop);
+    if (at) {
+      const rel: Move = { id: `${t.id}${HALF}`, kind: "release", at: t.at, day: gameDay(save), club: t.club, card: t.drop, ...(t.temp ? { temp: true } : {}) };
+      const got = carryOut(carryOut(put(save, rel), pool, rel), pool, { ...t, slot: at, drop: undefined });
+      const end = got.tx!.find((x) => x.id === t.id) as Exclude<Move, { kind: "release" }>;
+      return (end.kind === "claim" ? end.status === "won" : !end.status) ? put(got, { ...end, drop: t.drop }) : fail(save, t, end.note ?? "That didn't go through.");
+    }
+  }
+  // Check again: another copy may have signed him first, or filled the spot.
+  const taken = card ? takenProblem(save, i, card, { wire: t.kind === "claim" }) : "Not in this league's pool.";
+  if (!card || taken) return fail(save, t, taken!);
   const sl = slotsFor(save.settings, c).find((x) => x.id === t.slot);
-  const problem = !card ? "Not in this league's pool." : !sl ? "That spot no longer exists." : c.slots[t.slot] ? "That spot was filled meanwhile." : !fits(card, sl) ? `${card.name} can't play ${sl.label}.` : null;
-  if (problem) return fail(save, t, problem);
-  const over = signingProblem(save.settings, books(save.settings, c, clubCards(c, pool)), card!);
+  let slots = sl && !c.slots[t.slot] && fits(card, sl) ? { ...c.slots, [t.slot]: t.card } : undefined;
+  // Two days have gone by since a claim was put in: any open spot he can play will do, with the fewest others moved for him (D-191).
+  if (!slots && t.kind === "claim") { const r = reslot(save, c, pool, [], [card]); if ("slots" in r) slots = r.slots; }
+  if (!slots) return fail(save, t, t.kind === "claim" ? "There was no spot left for him." : !sl ? "That spot no longer exists." : c.slots[t.slot] ? "That spot was filled meanwhile." : `${card.name} can't play ${sl.label}.`);
+  const over = signingProblem(save.settings, books(save.settings, c, clubCards(c, pool)), card);
   if (over) return fail(save, t, over);
   const clubs = [...save.clubs];
-  clubs[i] = { ...c, slots: { ...c.slots, [t.slot]: t.card } };
+  clubs[i] = { ...c, slots };
   const trial: LeagueSave = { ...save, clubs };
   const verb = t.kind === "claim" ? "claim" : "sign";
   const signed = touch(afterRosterChange({ ...trial, done: [...(save.done ?? []), t.id], news: [{ day: t.day, kind: "league" as const, clubs: [c.id], text: `The ${c.name} ${verb} ${who}${t.kind === "claim" ? " off waivers" : ""}.` }, ...save.news].slice(0, 300) }, pool, [c.id]));
@@ -727,7 +784,14 @@ export function mergeTx(base: LeagueSave, other: LeagueSave): Tx[] | undefined {
     if (t.kind === "trade" && have.kind === "trade") {
       const win = t.rev > have.rev ? t : have;
       byId.set(t.id, { ...win, objections: [...new Set([...have.objections, ...t.objections])] });
-    } else if ("status" in t && t.status && !("status" in have && have.status)) byId.set(t.id, t);
+    } else if (t.kind === "claim" && t.note === TAKEN_BACK && have.kind === "claim" && !have.status) byId.set(t.id, t);
+  }
+  // How a signing or a claim turned out is for the copy that goes on to say: it carries out what it hasn't, both halves of it or neither (D-194).
+  const done = new Set(base.done ?? []);
+  for (const [id, t] of byId) {
+    if (done.has(id)) continue;
+    if (isHalf(t)) byId.delete(id);
+    else if ((t.kind === "sign" || t.kind === "claim") && t.status && t.note !== TAKEN_BACK) byId.set(id, { ...t, status: undefined, note: undefined });
   }
   return [...byId.values()].sort((a, b) => a.at - b.at);
 }
@@ -744,25 +808,21 @@ export function fillOpenSpots(save: LeagueSave, pool: Pool, teams: TeamIndex): L
   out.clubs.forEach((c, i) => {
     const open = slotsFor(out.settings, c).filter((x) => !c.slots[x.id]).map((x) => x.id);
     if (!open.length) return;
-    const { club } = fillClub(out, i, pool, teams, { fill: open, seed: `${out.seed}|fill|${gameDay(out)}|${c.id}` });
+    const { club } = fillClub(out, i, pool, teams, { fill: open, seed: `${out.seed}|fill|${gameDay(out)}|${c.id}`, exclude: new Set(onWaivers(out).map((w) => personOf(w.card))) });
     const added = Object.entries(club.slots).filter(([k]) => open.includes(k)).map(([, v]) => v);
     if (!added.length) return;
     const clubs = [...out.clubs];
     clubs[i] = club;
     out = afterRosterChange({ ...out, clubs, news: [{ day: gameDay(out), kind: "league" as const, clubs: [c.id], text: `The ${c.name} fill ${added.length === 1 ? "an open spot" : `${added.length} open spots`}: ${names(pool, added)}.` }, ...out.news].slice(0, 300) }, pool, [c.id]);
+    // A waiver claim into one of those spots still stands (D-194): the stopgap makes way if it wins.
+    const here = new Set(Object.values(c.slots));
+    for (const t of out.tx ?? []) if (t.kind === "claim" && !t.status && t.club === c.id && !(t.drop && here.has(t.drop)) && open.includes(t.slot) && club.slots[t.slot]) out = put(out, { ...t, drop: club.slots[t.slot]!, temp: true });
   });
   return out;
 }
 
 /** Free agents for a club: in the pool, not on its roster (and, one-club-per-player, on nobody's). */
 export function freeAgents(save: LeagueSave, pool: Pool, club: string): Card[] {
-  const i = clubIdx(save, club);
-  const mine = new Set(Object.values(save.clubs[i]?.slots ?? {}).map((id) => pool.byId.get(id)?.person));
-  const elsewhere = new Set<string | undefined>();
-  if (save.settings.pool.duplicates === "perLeague") {
-    save.clubs.forEach((c, k) => { if (k !== i) for (const id of Object.values(c.slots)) elsewhere.add(pool.byId.get(id)?.person); });
-    for (const w of onWaivers(save)) elsewhere.add(pool.byId.get(w.card)?.person);
-  }
-  const dupOk = save.settings.pool.duplicates === "allowed";
-  return pool.cards.filter((c) => (dupOk || !mine.has(c.person)) && !elsewhere.has(c.person));
+  const off = offLimits(save, clubIdx(save, club));
+  return pool.cards.filter((c) => !off.has(c.person));
 }

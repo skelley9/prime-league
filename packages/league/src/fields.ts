@@ -280,10 +280,10 @@ export const FIELDS: Field[] = [
     ],
   },
   { path: "moves.tradeDeadline", label: "Trade deadline", help: "Share of the season after which trades stop. 0.67 is about August 1.", kind: "share", min: 0, max: 1, step: 0.05, more: true },
-  bool("moves.waivers", "Waivers", "Released players pass through waivers, worst record claims first.", true),
+  bool("moves.waivers", "Waivers", "A released player waits two game days, and the club with the worst record gets first claim. After that anyone can sign him.", true),
   bool("moves.freeAgency", "Free agents", "Sign undrafted players during the season.", true),
   bool("moves.selfTrades", "Trades between your own clubs", "When one person runs two clubs, they may trade between them. Off: your clubs trade only with other people's clubs and CPU clubs."),
-  { path: "moves.movesPerWeek", label: "Moves per week", help: "Signings and releases per club per sim week. 0 = unlimited.", kind: "int", min: 0, max: 50, more: true },
+  { path: "moves.movesPerWeek", label: "Moves per week", help: "Signings, claims and releases a club can make in any 7 game days. Adding one player for another is one move. 0 = unlimited.", kind: "int", min: 0, max: 50, more: true },
 
   // Dynasty
   // A real league (D-161) is picked on its own card in the new-league wizard (year, league, club); no section lists these.

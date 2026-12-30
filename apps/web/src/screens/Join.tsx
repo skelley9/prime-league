@@ -31,9 +31,9 @@ export function pendingCode(): string {
 export const pickClubIn = (code: string) => { try { localStorage.setItem(PENDING, clean(code)); } catch { /* storage may be off */ } };
 const forget = () => { try { localStorage.removeItem(PENDING); } catch { /* ignore */ } };
 
-/** Which league to welcome its newest manager to (the draft room, or the Season page once it's on, shows a short "here's what's next" once, D-191). */
+/** Which league to welcome its newest manager to, and when they came: the draft room, or the Season page once it's on, shows a short "here's what's next" once (D-191). Somebody who drafted with the rest isn't new on Opening Day. */
 const WELCOME = "pl-welcome";
-export const welcomeFor = (id: string) => { try { return localStorage.getItem(WELCOME) === id; } catch { return false; } };
+export const welcomeFor = (id: string, phase: "build" | "season") => { try { return localStorage.getItem(WELCOME) === `${id}|${phase}`; } catch { return false; } };
 export const welcomed = () => { try { localStorage.removeItem(WELCOME); } catch { /* storage may be off */ } };
 
 export function Join() {
@@ -94,7 +94,7 @@ export function Join() {
       const already = s.clubs.some((c) => c.uid === me.id);
       if (!already && !follow && openClubs(s).length) {
         s = await changeOnServer(id, (x) => claimClub(x, pick ?? openClubs(x)[0]!.id, me.id, me.name || loadProfile()?.name || "Manager"));
-        try { localStorage.setItem(WELCOME, s.id); } catch { /* storage may be off */ }
+        try { localStorage.setItem(WELCOME, `${s.id}|${s.phase}`); } catch { /* storage may be off */ }
       }
       await g.store.save(s);
       forget();

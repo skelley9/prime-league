@@ -182,7 +182,7 @@ export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamI
   // A real club (D-161) only ever fills from its own real roster, in its real shape.
   const rf = realFill(save, idx, pool);
   if (rf) {
-    opts = { ...opts, ...rf };
+    opts = { ...opts, ...rf, exclude: new Set([...rf.exclude, ...(opts.exclude ?? [])]) };
     if (!club.shape) {
       club = { ...club, shape: realShape(save.settings, club, pool, rf.exclude) };
       save = { ...save, clubs: save.clubs.map((c, i) => (i === idx ? club : c)) };

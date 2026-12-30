@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivals, inbox, waiting, type Trade } from "../src/game/inbox.js";
+import { arrivals, inbox, onClock, waiting, type Trade } from "../src/game/inbox.js";
 import type { LeagueSave } from "../src/game/model.js";
 
 const trade = (id: string, from: string, to: string, status: Trade["status"], extra: Partial<Trade> = {}): Trade => ({ id, kind: "trade", at: 1, day: 3, from, to, give: [], get: [], cash: 0, status, rev: 1, objections: [], ...extra });
@@ -59,8 +59,36 @@ describe("what's waiting for a manager (D-191)", () => {
     expect(arrivals(build(), build((s) => { s.online!.owner = "bo"; }), "bo")).toEqual(["You're the commissioner now: you start the season, play the days and open seats."]);
     // The last friend is done: only the commissioner hears it.
     const near = build((s) => { s.clubs[1]!.ready = true; }), all = build((s) => { s.clubs[1]!.ready = true; s.clubs[2]!.ready = true; });
-    expect(arrivals(near, all, "ann")).toEqual(["Everyone is done drafting: start the season whenever you like."]);
+    expect(arrivals(near, all, "ann")).toEqual(["Everyone else is done drafting. When your club is ready too, start the season."]);
+    const mine = (s: LeagueSave) => { const x = structuredClone(s); x.clubs[0]!.ready = true; return x; };
+    expect(arrivals(mine(near), mine(all), "ann")).toEqual(["Everyone is done drafting: start the season whenever you like."]);
     expect(arrivals(near, all, "bo")).toEqual([]);
     expect(arrivals(all, all, "ann")).toEqual([]);
+  });
+
+  it("the rookie draft tells a manager when the pick comes to them, once (D-194)", () => {
+    const draft = (picks: (string | null)[], phase: LeagueSave["phase"] = "build") => { const s = structuredClone(league([], "vote", phase)); s.dyn = { draft: { order: ["b", "a", "d", "b"], picks, class: [], season: 2 } } as unknown as LeagueSave["dyn"]; return s; };
+    expect(onClock(draft([]), "bo")).toEqual({ pick: 1, of: 4, club: "b" });
+    expect(onClock(draft([]), "ann")).toBeNull();
+    expect(onClock(draft(["x"]), "ann")).toEqual({ pick: 2, of: 4, club: "a" });
+    // The CPU's pick is nobody's, a full board is over, and so is the draft once the season is on.
+    for (const uid of ["ann", "bo", "cy"]) expect(onClock(draft(["x", "y"]), uid)).toBeNull();
+    expect(onClock(draft(["x", "y", "z", null]), "bo")).toBeNull();
+    expect(onClock(draft([], "season"), "bo")).toBeNull();
+    // Heard when the pick arrives, and not again while it stays.
+    expect(arrivals(draft(["x"]), draft(["x", "y", "z"]), "bo")).toEqual(["You're on the clock in the rookie draft: pick 4 of 4."]);
+    expect(arrivals(draft(["x", "y", "z"]), draft(["x", "y", "z"]), "bo")).toEqual([]);
+    expect(arrivals(draft(["x"]), draft(["x", "y", "z"]), "ann")).toEqual([]);
+  });
+
+  it("Opening Day says what the scouts did to your roster, and nothing else (D-193)", () => {
+    const was = league([], "vote", "build"), now = structuredClone(was);
+    now.phase = "season";
+    now.news = [
+      { day: 0, kind: "league", text: "The scouts fill 2 open spots on the Dabbers' roster for Opening Day: X and Y.", clubs: [now.clubs[2]!.id] },
+      { day: 0, kind: "league", text: "Bo takes over the Beans.", clubs: [now.clubs[1]!.id] },
+    ];
+    expect(arrivals(was, now, "bo")).toEqual([`Play ball! The ${now.name} season has started.`]);
+    expect(arrivals(was, now, "cy")).toEqual([`Play ball! The ${now.name} season has started. The scouts fill 2 open spots on the Dabbers' roster for Opening Day: X and Y.`]);
   });
 });

@@ -47,6 +47,8 @@ export function LeagueMap({ save, focus }: { save: LeagueSave; focus?: number })
   const at = save.clubs.map((c) => (c.home ? project(c.home.lat, c.home.lon) : null));
   const lines = rivalries(save).filter((r) => (r.tier || r.picked) && at[r.a] && at[r.b] && (focus === undefined || r.a === focus || r.b === focus)).slice(0, 24);
   const homeless = save.clubs.filter((c) => !c.home);
+  // Nobody has a town: an empty map says nothing.
+  if (homeless.length === save.clubs.length) return null;
   return (
     <figure className="lmap">
       <div className="lmap-box">

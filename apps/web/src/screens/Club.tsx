@@ -78,7 +78,7 @@ export function Club() {
         </select>
       </div>
       <Press save={save} club={club} />
-      {canMove && <p className="muted">{move ? `Moving ${slots.find((x) => x.id === move)?.label}: tap where he goes.` : "Tap Move on a player, then tap the spot to swap with: bench to lineup, bullpen to rotation, closer and setup."}</p>}
+      {canMove && <p className="muted">{move ? `Moving ${slots.find((x) => x.id === move)?.label}: tap the spot he goes to, or his own spot again to leave him there.` : "To swap two players, tap one's spot (C, SS, SP1), then the other's: bench to lineup, bullpen to rotation, closer and setup."}</p>}
       {usage && <p className="help">Playing time: each card can play about {Math.round(usage.cap * 100)}% of his real season's PA or innings, at a 162-game pace (short old schedules scale up; at most 750 PA or 260 IP before the cap). The tick on each bar is where he'd be on an even pace; past it, he's running hot and the manager rests him more.</p>}
 
       {(["lineup", "bench", "rotation", "closer", "bullpen"] as const).map((grp) => {
@@ -94,7 +94,6 @@ export function Club() {
                   <tr>
                     <th className="l">Spot</th><th className="l">Player</th>{ratings && <th className="l">Ratings</th>}<th className="l" style={{ minWidth: 120 }}>Playing time</th>
                     {pitching ? <><th>G</th><th>GS</th><th>W-L</th><th>SV</th><th>IP</th><th>ERA</th><th>WHIP</th><th>K</th></> : <><th>G</th><th>PA</th><th>AVG</th><th>OBP</th><th>SLG</th><th>HR</th><th>RBI</th><th>SB</th></>}
-                    {canMove && <th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -107,14 +106,12 @@ export function Club() {
                     const used = u ? (showPit ? u.outs : u.pa) : 0;
                     return (
                       <tr key={sl.id} className={move === sl.id ? "me" : ""}>
-                        <td className="l">{sl.label}</td>
-                        <td className="name">{c ? <><button className="rowname" onClick={() => setCard({ card: c, who: sid })}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={showPit ? "pit" : "bat"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>{yearTag(c)}</span></button>{reg && (reg.injured?.[sid]?.until ?? -1) > (reg.schedule[reg.next]?.day ?? Infinity) ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }} title={reg.injured![sid]!.what}>IL</span> : null}</> : <span className="muted">Open</span>}</td>
-                        {ratings && <td className="l">{c && <RatingChips card={c} role={showPit ? "pit" : "bat"} />}</td>}
+                        <td className="l">{canMove ? <button className={`btn small spot${move && move !== sl.id ? " here" : ""}`} onClick={() => tap(sl.id)} aria-pressed={move === sl.id} aria-label={!move ? `Move ${c?.name ?? "the open spot"} from ${sl.label}` : move === sl.id ? `Leave ${c?.name ?? "the open spot"} at ${sl.label}` : `Swap with ${c?.name ?? "the open spot"} at ${sl.label}`}>{sl.label}</button> : sl.label}</td>
+                        <td className="name">{c ? <><button className="rowname" onClick={() => setCard({ card: c, who: sid })}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={showPit ? "pit" : "bat"} />{c.name} <span className="muted" style={{ fontWeight: 400, whiteSpace: "nowrap" }}>{yearTag(c)}</span></button>{reg && (reg.injured?.[sid]?.until ?? -1) > (reg.schedule[reg.next]?.day ?? Infinity) ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }} title={reg.injured![sid]!.what}>IL</span> : null}</> : <span className="muted">Open</span>}</td>
+                        {ratings && <td className="l ratecol">{c && <RatingChips card={c} role={showPit ? "pit" : "bat"} />}</td>}
                         <td className="l">{c && budget > 0 ? <><Meter value={used} max={budget} mark={pace * budget} label={`${used} of ${Math.round(budget)} ${showPit ? "outs" : "PA"}`} /><span className="help" style={{ margin: 0 }}>{showPit ? `${fmtIp(used)} of ${fmtIp(Math.round(budget))} IP` : `${used} of ${Math.round(budget)} PA`}</span></> : <span className="muted">{usage ? "–" : "No cap"}</span>}</td>
                         {showPit ? <><td>{p?.G ?? 0}</td><td>{p?.GS ?? 0}</td><td>{p ? `${p.W}-${p.L}` : "0-0"}</td><td>{p?.SV ?? 0}</td><td>{fmtIp(p?.outs ?? 0)}</td><td>{p?.outs ? era(p).toFixed(2) : "–"}</td><td>{p?.outs ? whip(p).toFixed(2) : "–"}</td><td>{p?.SO ?? 0}</td></>
                           : <><td>{b?.G ?? 0}</td><td>{b?.PA ?? 0}</td><td>{b?.AB ? rate3(avg(b)) : "–"}</td><td>{b?.PA ? rate3(obp(b)) : "–"}</td><td>{b?.AB ? rate3(slg(b)) : "–"}</td><td>{b?.HR ?? 0}</td><td>{b?.RBI ?? 0}</td><td>{b?.SB ?? 0}</td></>}
-                        
-                        {canMove && <td><button className="btn small" onClick={() => tap(sl.id)} aria-pressed={move === sl.id}>{move ? (move === sl.id ? "Cancel" : "Here") : "Move"}</button></td>}
                       </tr>
                     );
                   })}
