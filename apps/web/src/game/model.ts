@@ -342,6 +342,9 @@ export interface LeagueSave {
   divs?: { of: number[]; names: string[] };
 }
 
+/** "Owls'", "Big Train's": a name as an owner. */
+export const whose = (name: string) => `${name}${/s$/i.test(name) ? "'" : "'s"}`;
+
 /** Pennant colors: ink-safe pairs drawn from the design palette (field, letter). */
 export const PENNANTS: [string, string][] = [
   ["#1E3B2F", "#F2B53A"], ["#B3362B", "#F3EEE2"], ["#1F4E8C", "#F3EEE2"], ["#D0743A", "#1B1D1A"],

@@ -110,7 +110,9 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
   on "One person, several clubs", D-112): roster, lineups, platoons, rest,
   bullpen and manager settings. The commissioner starts the season, can play
   days by hand and starts the next season. When the commissioner starts the
-  season, auto-fill finishes any open spots on friends' clubs.
+  season, auto-fill finishes any open spots on friends' clubs and the league
+  paper says who came; before that, "Remind them" sends the ones who aren't
+  done a message with the link (D-193).
 - **Scheduled play (D-118):** on a league calendar, any member's device plays
   the game days that are due when they open the league, read on the
   league's own clock so time zones agree. Days are played from their seeds,
@@ -193,6 +195,7 @@ project counts as in use and doesn't pause again (no secret needed).
 - You can read only leagues you belong to, change only leagues you belong
   to, and delete only leagues you made. You can add only yourself to a
   league, and only with its code.
-- Tested against Postgres 16 with Supabase's roles stubbed: the owner sees
-  their league; an outsider sees and changes nothing; a member can update
-  but not delete; anon reads nothing; join needs a sign-in.
+- Tested on every run of `pnpm test` (`apps/web/test/schema.test.ts`, D-192):
+  the file runs twice on an in-process Postgres with Supabase's roles
+  stubbed, and each rule above is tried from both sides. Change the file and
+  the test together.

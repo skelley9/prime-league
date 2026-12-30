@@ -7,12 +7,63 @@
 <meta name="claude:search" content="Pennant Chase historical baseball sim league: draft real player-seasons from 1871 to 2025 under a salary cap, build ballparks, play 162-game seasons" />
 <meta name="description" content="Draft real major-league and Negro Leagues player-seasons from 1871 to 2025 under a salary cap and play full simulated seasons." />
 <meta name="theme-color" content="#1E3B2F" />
+<link rel="icon" type="image/png" sizes="48x48" href="/favicon.png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="apple-mobile-web-app-title" content="Pennant Chase" />
+<!-- What a shared link looks like in a chat (D-192). The picture is drawn by design/share/build.ts; chat apps need its full address. -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Pennant Chase" />
+<meta property="og:title" content="Pennant Chase: a baseball league with your friends" />
+<meta property="og:description" content="Draft any player-season since 1871, Negro Leagues included, under a salary cap. Then play a full season against your friends. Free, nothing to install." />
+<meta property="og:image" content="https://skelley9.github.io/prime-league/share.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Pennant Chase. Seven pixel-art ballplayers from 1884 to 2025 on a night ballpark. Draft any season since 1871. Play your friends." />
+<meta name="twitter:card" content="summary_large_image" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@400;600;700&family=Silkscreen&family=VT323&display=swap" rel="stylesheet" />
+<script>
+/* Plain old script on purpose: it has to run where the game itself can't (D-193). */
+(function () {
+  var KEY = "pl-again";
+  function kept() { try { return sessionStorage.getItem(KEY); } catch (e) { return "1"; } }
+  function keep(v) { try { if (v) sessionStorage.setItem(KEY, v); else sessionStorage.removeItem(KEY); } catch (e) {} }
+  function say(text) {
+    var box = document.querySelector("#boot>div");
+    if (!box) return;
+    box.innerHTML = "<b>Pennant Chase</b><p></p><button>Reload</button>";
+    box.querySelector("p").textContent = text;
+    box.querySelector("button").onclick = function () { keep(""); location.reload(); };
+  }
+  /* The game's file is missing: this page is from before the last update. Get the new page, once. */
+  window.addEventListener("error", function (e) {
+    if (!e.target || e.target.tagName !== "SCRIPT") return;
+    if (kept() || !window.fetch) { say("The game didn't load. Check your connection, then reload."); return; }
+    keep("1");
+    var again = function () { location.reload(); };
+    fetch(location.href, { cache: "reload" }).then(again, again);
+  }, true);
+  window.setTimeout(function () {
+    if (document.getElementById("boot")) say("This is taking longer than it should. Check your connection, then reload. If it keeps happening, this browser may be too old for the game: update it, or open the link on another device.");
+    else keep("");
+  }, 15000);
+})();
+</script>
+<!-- The page shows before the fonts are here, and never waits for them (D-193). -->
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@400;600;700&family=Silkscreen&family=VT323&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+<style>
+#boot{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#F3EEE2;font:16px/1.45 "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif}
+#boot>div{width:100%;max-width:400px;box-sizing:border-box;background:#1E3B2F;color:#EDE6D3;border:2px solid #000;box-shadow:5px 5px 0 #1B1D1A;padding:18px 22px}
+#boot b{display:block;font:900 32px/1 "Big Shoulders Display",Impact,"Arial Narrow",sans-serif;text-transform:uppercase;color:#F2B53A}
+#boot p{margin:8px 0 0}
+#boot button{margin-top:14px;min-height:44px;padding:8px 18px;border:2px solid #000;box-shadow:3px 3px 0 #000;background:#F2B53A;color:#1B1D1A;font:inherit;font-weight:700}
+@media(prefers-color-scheme:dark){#boot{background:#14181a}}
+</style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root"><div id="boot"><div role="status"><b>Pennant Chase</b><p>Opening the clubhouse</p></div></div></div>
+<noscript><p style="padding:0 24px">Pennant Chase needs JavaScript. Turn it on in your browser's settings, then reload.</p></noscript>
 <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

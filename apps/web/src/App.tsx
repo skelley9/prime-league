@@ -10,9 +10,11 @@ import { loadGame, loadPeak, type GameData } from "./data/load.js";
 import type { LeagueSave } from "./game/model.js";
 import { environment, leaguePool } from "./game/rules.js";
 import { dynCards } from "./game/dynasty.js";
-import { makeStore, persistent, rememberMe, type LeagueSummary, type SaveStore } from "./game/store.js";
+import { makeStore, NewerSave, persistent, rememberMe, type LeagueSummary, type SaveStore } from "./game/store.js";
 import type { StoredGame } from "./game/league.js";
+import { newVersionOut, reloadQuietly } from "./game/version.js";
 import { Loading } from "./ui/kit.js";
+import { Safety } from "./ui/Safety.js";
 import { fetchLeague, LeagueGone, leagueVersion, markSent, markUnsent, onlineEnabled, pushLeague, unsent, watchAccount, watchLeague, type Account } from "./online/cloud.js";
 import { oweGames, shareGames } from "./online/games.js";
 import { settle } from "./game/moves.js";
@@ -21,8 +23,8 @@ import { useLeagueChat, type LeagueChat } from "./online/useChat.js";
 import { compactBox } from "./game/boxes.js";
 import { Moves } from "./screens/Moves.js";
 import { Chat } from "./screens/Chat.js";
-import { editsOf, mergeLeague, reconcile, runs } from "./online/merge.js";
-import { InviteSheet, Join, pendingCode } from "./screens/Join.js";
+import { editsOf, mergeLeague, mineIds, openClubs, reconcile, runs } from "./online/merge.js";
+import { InviteSheet, Join, pendingCode, pickClubIn } from "./screens/Join.js";
 import { Help } from "./screens/Help.js";
 import { Title } from "./screens/Title.js";
 import { NewLeague } from "./screens/NewLeague.js";
@@ -115,6 +117,8 @@ export function App() {
   const [view, setView] = useState<View>(readHash);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The site has a newer version of the game than this page runs (D-193). */
+  const [newer, setNewer] = useState(false);
   const poolFor = useRef<string>("");
   const poolRef = useRef<Pool | null>(null);
   // Priced for a copy of the league that is about to show.
@@ -140,8 +144,8 @@ export function App() {
   const backupTimer = useRef<number | null>(null);
   const backupBox = useRef<{ id: string; rows: { key: string; box: ReturnType<typeof compactBox> }[] }[]>([]);
   useEffect(() => {
-    let off = () => {};
-    watchAccount((a) => {
+    let off = () => {}, on = true, again = 0, wait = 2000;
+    const start = (): Promise<void> => watchAccount((a) => {
       accountRef.current = a; setAccount(a);
       if (a && rememberMe(a.id)) void reindex();
       ready.current!.done();
@@ -149,8 +153,13 @@ export function App() {
       if (a && a.name !== "Manager") { const me = loadProfile(); if (!me || me.name !== a.name) saveLocalProfile({ name: a.name, color: me?.color ?? a.color, created: me?.created ?? Date.now() }); }
       // Just signed in with an invite waiting: straight to it.
       if (a && pendingCode() && location.hash !== "#join") location.hash = "join";
-    }).then((f) => { off = f; }).catch(() => ready.current!.done());
-    return () => off();
+    }).then((f) => { if (on) off = f; else f(); }).catch(() => {
+      // No signal as the page opened: go on without the account, and keep asking for it (D-193).
+      ready.current!.done();
+      if (on) { again = window.setTimeout(() => void start(), wait); wait = Math.min(60_000, wait * 2); }
+    });
+    void start();
+    return () => { on = false; off(); window.clearTimeout(again); };
   }, []);
 
   // The title screen and My leagues show where every online league stands now, not when this device last had it open (D-191).
@@ -254,11 +263,11 @@ export function App() {
   const announce = useCallback((was: LeagueSave, now: LeagueSave) => {
     const played = gamesIn(now) - gamesIn(was);
     const mine = arrivals(was, now, accountRef.current?.id);
+    const opened = was.phase === "build" && now.phase !== "build";
+    if (opened && ["#draft", "#studio"].includes(location.hash)) go("season");
     if (mine.length) toast(mine.slice(0, 2).join(" "));
-    else if (was.phase === "build" && now.phase !== "build") {
-      toast(`Play ball! The ${now.name} season has started.`);
-      if (["#draft", "#studio"].includes(location.hash)) go("season");
-    } else if ((now.seasonNo ?? 1) > (was.seasonNo ?? 1)) toast(`Season ${now.seasonNo} is open: build your club in the draft room.`);
+    else if (opened) toast(`Play ball! The ${now.name} season has started.`);
+    else if ((now.seasonNo ?? 1) > (was.seasonNo ?? 1)) toast(`Season ${now.seasonNo} is open: build your club in the draft room.`);
     else if (played > 0) toast(`${played} new result${played === 1 ? "" : "s"} just came in.`);
   }, [toast, go]);
 
@@ -321,6 +330,7 @@ export function App() {
       } catch (e) {
         // Kept on this device: the next change, a return to the app or a new connection sends it.
         setSync(e instanceof LeagueGone ? "gone" : "waiting");
+        if (e instanceof NewerSave) setNewer(true);
       }
       pushing.current = null;
       const after = leagueRef.current;
@@ -398,7 +408,7 @@ export function App() {
       else { setSync("live"); if (store && leagueRef.current?.id === id) void shareGames(store, leagueRef.current).catch(() => {}); }
       lastCheck.current = { id, at: Date.now() };
       return true;
-    } catch (e) { setSync(e instanceof LeagueGone ? "gone" : "waiting"); return false; }
+    } catch (e) { setSync(e instanceof LeagueGone ? "gone" : "waiting"); if (e instanceof NewerSave) setNewer(true); return false; }
   }, [store, pull, pushNow]);
 
   const fresh = useCallback(async (): Promise<LeagueSave | null> => {
@@ -439,6 +449,26 @@ export function App() {
     const t = window.setInterval(check, 30_000);
     return () => { on = false; off(); document.removeEventListener("visibilitychange", seen); window.removeEventListener("online", check); window.clearInterval(t); };
   }, [league?.online?.id, account?.id, pull, pushNow, checkServer]);
+
+  // A page left open for days runs old code (D-193): coming back to it after a while loads the new version, and otherwise a note offers it.
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  useEffect(() => {
+    let hidden = 0, asked = Date.now(), on = true;
+    const look = async (awayMs: number) => {
+      if (Date.now() - asked < 5 * 60_000) return;
+      asked = Date.now();
+      if (!(await newVersionOut()) || !on) return;
+      const id = leagueRef.current?.online?.id;
+      const waiting = !!pushing.current || !!pushTimer.current || (!!id && unsent(id).size > 0), typing = document.activeElement?.matches("input,textarea,select") ?? false;
+      if (reloadQuietly({ view: viewRef.current, awayMs, unsent: waiting, busy: typing || !!document.querySelector(".sheet") })) location.reload();
+      else setNewer(true);
+    };
+    const seen = () => { if (document.visibilityState === "hidden") hidden = Date.now(); else { const away = hidden ? Date.now() - hidden : 0; hidden = 0; void look(away); } };
+    document.addEventListener("visibilitychange", seen);
+    const t = window.setInterval(() => { if (document.visibilityState !== "hidden") void look(0); }, 15 * 60_000);
+    return () => { on = false; document.removeEventListener("visibilitychange", seen); window.clearInterval(t); };
+  }, []);
 
   /** Open a league. `just`: the server's copy, when the caller has only now fetched it. `stay`: keep the page the address asks for (a reload). */
   const openWith = useCallback(async (id: string, just?: LeagueSave | null, stay = false) => {
@@ -548,7 +578,10 @@ export function App() {
   return (
     <Ctx.Provider value={game}>
       {view !== "title" && <TopBar />}
-      <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>{body}</main>
+      <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+        {newer && <div className="wrap" style={{ paddingTop: 14 }}><div className="note newver" role="status"><span><b>A new version of the game is out.</b> Your leagues carry on where they are.</span><button className="btn go small" onClick={() => location.reload()}>Load it</button></div></div>}
+        <Safety at={`${view}|${league?.id ?? ""}`} onMenu={view === "title" ? undefined : () => go("title")}><NoClub />{body}</Safety>
+      </main>
       {view !== "title" && <Footer />}
       {!persistent && view !== "title" && <div className="toast" role="status">This browser isn't keeping saves (private mode?). Copy a save code from My leagues before you leave.</div>}
       {msg && <div className="toast" role="status">{msg}</div>}
@@ -630,6 +663,21 @@ function TopBar() {
       </div>
       {invite && <InviteSheet auto={auto} onClose={() => { setInvite(false); setAuto(false); }} />}
     </header>
+  );
+}
+
+/** The pages about running a club. */
+const CLUB_VIEWS = new Set<View>(["draft", "season", "club", "studio", "manager", "moves"]);
+/** For somebody in an online league with no club of their own (they lost a race for one, came to follow, or their seat was opened): the way to get one (D-192). */
+function NoClub() {
+  const g = useGame(), l = g.league;
+  if (!l?.online || !g.account || g.sync === "gone" || !CLUB_VIEWS.has(g.view) || mineIds(l, g.account.id).size) return null;
+  const open = openClubs(l).length, code = l.online.code;
+  if (!open) return null;
+  return (
+    <div className="wrap" style={{ paddingTop: 14 }}>
+      <div className="note noclub"><span>You don't run a club in this league. {open === 1 ? "One is" : `${open} are`} open.</span><button className="btn go small" onClick={() => { pickClubIn(code); g.go("join"); }}>Pick a club</button></div>
+    </div>
   );
 }
 

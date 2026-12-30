@@ -15,7 +15,7 @@ import { STYLES, type Pool } from "@prime/draft";
 import type { DepthChart, SeasonState } from "@prime/season";
 import { applyDepth } from "../game/league.js";
 import { mergeTx, settle } from "../game/moves.js";
-import type { ClubSave, LeagueSave, NewsItem } from "../game/model.js";
+import { whose, type ClubSave, type LeagueSave, type NewsItem } from "../game/model.js";
 import type { Moment } from "../game/rookies.js";
 
 /** Club fields a person edits. The season state is the league's, and who holds a club travels by its seat record. */
@@ -183,6 +183,23 @@ export function reconcile(merged: LeagueSave, local: LeagueSave, me: string, edi
   return out;
 }
 
+const equal = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => equal(x[k], y[k]));
+};
+/**
+ * Do two copies of a league say the same? What only a device knows (when it
+ * was last touched, which club is open, the version) doesn't count (D-193).
+ * Several phones that play the same due day end up with the same league: the
+ * first one writes it, the others have nothing left to send.
+ */
+export function sameLeague(a: LeagueSave, b: LeagueSave): boolean {
+  const bare = ({ updated: _u, active: _a, online: _o, ...rest }: LeagueSave) => rest;
+  return equal(bare(a), bare(b));
+}
+
 /** Who runs a club nobody holds: the CPU, in the club's style. */
 const cpuManager = (c: ClubSave) => `CPU · ${STYLES.find((x) => x.id === c.style)?.name ?? c.style}`;
 
@@ -236,7 +253,7 @@ export function releaseClub(s: LeagueSave, clubId: string, me: string): LeagueSa
   if (!c || !c.uid || (c.uid !== me && !boss)) throw new Error("You don't run that club.");
   if (c.uid === me && boss && s.clubs.filter((x) => x.uid === me).length === 1) throw new Error("The commissioner keeps at least one club.");
   const clubs = s.clubs.map((x) => (x.id === clubId ? { ...x, uid: undefined, human: false, ready: undefined, manager: cpuManager(x) } : x));
-  const text = c.uid === me ? `${c.manager} hands the ${c.name} back. The seat is open.` : `The commissioner opens the ${c.name}'s seat; ${c.manager} is out.`;
+  const text = c.uid === me ? `${c.manager} hands the ${c.name} back. The seat is open.` : `The commissioner opens the ${whose(c.name)} seat; ${c.manager} is out.`;
   return { ...s, clubs, seats: seated(s, { [clubId]: undefined }), updated: Date.now(), news: [{ day: today(s), kind: "league", clubs: [clubId], text }, ...s.news] };
 }
 

@@ -5,9 +5,11 @@
 --rule:light-dark(#CFC5AE,#39433f);--ink:light-dark(#1B1D1A,#ECE6D6);--ink2:light-dark(#4A4A42,#c9c3b3);--ink3:light-dark(#5E5A4E,#a7a291);
 --board:#1E3B2F;--board2:#163126;--chalk:#EDE6D3;--amber:#F2B53A;--seam:light-dark(#B3362B,#ef6a58);
 --above:light-dark(#1F4E8C,#8db3ea);--below:light-dark(#C8692F,#eba070);--shadow:light-dark(#1B1D1A,#000);--good:light-dark(#2F6B3A,#7fcf8f);
+--news:light-dark(#f7f1e1,#20272a);--bar:light-dark(#1E3B2F,#6fae7b);
 --g20:#E39A6B;--g30:#EDB894;--g40:#F3D5BE;--g50:#E2DDCF;--g60:#C4D6EC;--g70:#95B5DC;--g80:#6E97CB;
 --display:"Big Shoulders Display",Impact,"Arial Narrow",sans-serif;--pixel:Silkscreen,"Courier New",monospace;
 --read:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;--vt:VT323,"Courier New",monospace}
+/* light-dark() is written out for older phones by the build. color-mix() can't be, so tints are written as rgba() (D-193). */
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -117,7 +119,7 @@ table.t th.l,table.t td.l{text-align:left}
 table.t td{padding:5px 6px;border-bottom:1px solid var(--rule);text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
 table.t td.name{font-family:var(--read);font-weight:600;text-align:left;white-space:normal;min-width:9em}
 table.t tbody tr:hover{background:var(--paper2)}
-table.t tr.me{background:color-mix(in srgb,var(--amber) 22%,transparent)}
+table.t tr.me{background:rgba(242,181,58,.22)}
 table.t th button{all:unset;cursor:pointer}
 /* Touch screens: a sort header or a name in a table is a real tap target (at least 36px tall), without widening the columns. */
 @media(pointer:coarse){table.t th button{display:block;min-height:36px;line-height:36px;padding:0 2px}table.t .linkish,table.t td.name button{min-height:36px}input[type=checkbox],input[type=radio]{width:24px;height:24px}}
@@ -141,6 +143,8 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 @keyframes fade{from{opacity:0}}
 @keyframes rise{from{transform:translateY(24px);opacity:.4}}
 .toast{pointer-events:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--board);color:var(--chalk);border:2px solid #000;box-shadow:4px 4px 0 #000;padding:10px 16px;z-index:60;max-width:92vw;animation:rise .2s}
+/* With a sheet open, its buttons sit where a toast would: it shows at the top instead. */
+body:has(.sheet) .toast{bottom:auto;top:14px}
 
 /* --- Title screen --- */
 .title{flex:1;display:flex;flex-direction:column;background:#0d1714;color:var(--chalk);min-height:100vh}
@@ -235,7 +239,7 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 .diamond{display:block;width:100%;max-width:420px;margin:0 auto}
 .pbp{list-style:none;margin:0;padding:0;max-height:52vh;overflow:auto;display:flex;flex-direction:column-reverse;gap:4px}
 .pbp li{padding:4px 8px;border-left:3px solid var(--rule);font-size:15px}
-.pbp li.run{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 14%,transparent)}
+.pbp li.run{border-color:var(--amber);background:rgba(242,181,58,.14)}
 .pbp li.inn{border:0;font:400 12px var(--pixel);text-transform:uppercase;color:var(--ink3);padding-top:10px}
 
 /* --- Wizard --- */
@@ -285,7 +289,7 @@ details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex
 .sl.num input[type=range]{grid-column:1;grid-row:1}
 /* A button that reads as a link inside a dense table row (still a 44px tap row via the row's padding). */
 .linkish{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
-table.t tbody tr[style*="cursor"]:hover{background:color-mix(in srgb,var(--amber) 12%,transparent)}
+table.t tbody tr[style*="cursor"]:hover{background:rgba(242,181,58,.12)}
 /* A segmented control keeps paper colors even on a green board. */
 .seg button{color:var(--ink)}
 .seg button[aria-pressed=true]{color:var(--chalk)}
@@ -299,10 +303,10 @@ table.t tbody tr[style*="cursor"]:hover{background:color-mix(in srgb,var(--amber
 table.t th.stick,table.t td.stick{position:sticky;left:0;z-index:1;background:var(--input);border-right:2px solid var(--ink)}
 table.t th.stick{z-index:3;background:var(--paper2)}
 table.t thead th{z-index:2}
-table.t tr.me td.stick{background:color-mix(in srgb,var(--amber) 22%,var(--input))}
+table.t tr.me td.stick{background:linear-gradient(rgba(242,181,58,.22),rgba(242,181,58,.22)),var(--input)}
 table.t tbody tr:hover td.stick{background:var(--paper2)}
 table.t tr.off{opacity:.5}
-table.t td.srt{background:color-mix(in srgb,var(--board) 9%,transparent);font-weight:600}
+table.t td.srt{background:rgba(30,59,47,.09);font-weight:600}
 table.t td.hot{color:var(--seam);font-weight:600}
 table.t td.cold{color:var(--ink3)}
 .rowbtn{all:unset;cursor:pointer;font-weight:600}
@@ -343,7 +347,7 @@ table.career td,table.career th{padding-left:6px;padding-right:6px}
 ol.race{list-style:none;margin:0;padding:0}
 ol.race li{display:grid;grid-template-columns:2.2em 1fr auto;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--rule);cursor:pointer}
 ol.race li:hover{background:var(--paper2)}
-ol.race li:first-child{background:color-mix(in srgb,var(--amber) 16%,transparent)}
+ol.race li:first-child{background:rgba(242,181,58,.16)}
 ol.race .rk{font:400 13px var(--pixel);color:var(--ink3);text-align:center}
 ol.race li:first-child .rk{color:var(--seam)}
 ol.race .sc{font:22px/1 var(--vt);color:var(--ink);white-space:nowrap}
@@ -502,8 +506,8 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 @media (max-width:640px){.trade2{grid-template-columns:1fr}}
 
 /* --- Chat (D-116): the clubhouse board --- */
-.chatpage{display:flex;flex-direction:column;min-height:calc(100dvh - 140px)}
-.chatlog{flex:1;background:var(--board);color:var(--chalk);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:14px;margin:12px 0;overflow-y:auto;max-height:62dvh;min-height:280px;
+.chatpage{display:flex;flex-direction:column;min-height:calc(100vh - 140px);min-height:calc(100dvh - 140px)}
+.chatlog{flex:1;background:var(--board);color:var(--chalk);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:14px;margin:12px 0;overflow-y:auto;max-height:62vh;max-height:62dvh;min-height:280px;
   background-image:repeating-linear-gradient(0deg,transparent 0 23px,rgba(237,230,211,.05) 23px 24px)}
 .chatlog .muted{color:#b9c4b5}
 .msg{margin:2px 0;display:flex;flex-direction:column;align-items:flex-start}
@@ -641,7 +645,7 @@ ol.bigplays .neg{color:var(--seam)}
 .racechips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 /* Estimated hands (D-136) */
 .hand.est{border-style:dashed}
-.hand.est.hL{background:color-mix(in srgb,var(--amber) 55%,var(--paper))}
+.hand.est.hL{background:linear-gradient(rgba(242,181,58,.55),rgba(242,181,58,.55)),var(--paper)}
 
 /* The scoreboard (D-141) */
 .sg-club select{min-height:44px}
@@ -678,13 +682,18 @@ ol.bigplays .neg{color:var(--seam)}
 .bx-r{font:clamp(44px,9vw,64px)/.9 var(--vt);color:var(--amber);text-shadow:3px 3px 0 #000;min-width:1.4em;text-align:right}
 .bx-dec{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}
 .bx-dec b,.bx-notes b{font:400 11px var(--pixel);color:var(--seam);margin-right:3px}
-.bx-star{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;border:2px solid var(--ink);background:color-mix(in srgb,var(--amber) 25%,var(--paper));box-shadow:3px 3px 0 var(--shadow);padding:8px 12px}
+.bx-star{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;border:2px solid var(--ink);background:linear-gradient(rgba(242,181,58,.25),rgba(242,181,58,.25)),var(--paper);box-shadow:3px 3px 0 var(--shadow);padding:8px 12px}
 .bx-star .px{font-size:11px;text-transform:uppercase}
 .bx-star b{font:800 20px/1 var(--display);text-transform:uppercase}
 .bx-team h3{display:flex;align-items:center;gap:8px}
 .bx-notes{font-size:13px;line-height:1.45;margin:0;color:var(--ink2)}
 .bx-sub{font:400 9px var(--pixel);color:var(--ink3);margin-right:6px}
 table.t tr.sub td.name{padding-left:18px}
+@supports not (overflow-x:clip){body{overflow-x:hidden}}
+/* The transaction log reads as sentences: they wrap, so a phone shows the whole move and how it ended (D-193). */
+.txlog td{vertical-align:top}
+.txlog td.l{white-space:normal;font-family:var(--read)}
+.txlog td:last-child{min-width:5.5em}
 table.t tfoot td{border-top:2px solid var(--ink);font-weight:700}
 .race-team{font:400 10px var(--pixel);text-transform:uppercase;color:var(--ink3)}
 .race-parts{display:flex;flex-wrap:wrap;gap:2px 8px;font:12px var(--mono);color:var(--ink2);margin-top:2px}
@@ -733,7 +742,7 @@ table.t tfoot td{border-top:2px solid var(--ink);font-weight:700}
 .room-sum .px{font-size:9px;text-transform:uppercase;color:#b9b29c}
 .room-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
 .keep{position:relative;display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;background:var(--paper);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:12px 12px 48px}
-.keep.k-title{background:color-mix(in srgb,var(--amber) 22%,var(--paper))}
+.keep.k-title{background:linear-gradient(rgba(242,181,58,.22),rgba(242,181,58,.22)),var(--paper)}
 .keep h3{font:800 22px/1.05 var(--display);text-transform:uppercase;margin:2px 0}
 .keep-title{font-size:10px;text-transform:uppercase;color:var(--seam)}
 .keep-line{font:13px var(--mono);margin:4px 0}
@@ -746,8 +755,8 @@ table.t thead tr.base td{position:sticky;top:31px;z-index:2;background:var(--pap
 table.t thead tr.base td.name{font:400 10px var(--pixel);text-transform:uppercase;color:var(--seam)}
 .stat-key{justify-content:space-between;margin:6px 0 4px;color:var(--ink2)}
 .sw-g{display:inline-block;width:12px;height:12px;border:1px solid var(--ink);vertical-align:-1px;margin:0 2px 0 8px}
-.sw-g.good{background:color-mix(in srgb,#d2472f 42%,var(--paper))}
-.sw-g.bad{background:color-mix(in srgb,#2f6fb0 42%,var(--paper))}
+.sw-g.good{background:linear-gradient(rgba(210,71,47,.42),rgba(210,71,47,.42)),var(--paper)}
+.sw-g.bad{background:linear-gradient(rgba(47,111,176,.42),rgba(47,111,176,.42)),var(--paper)}
 .colhelp dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:4px 16px;margin:8px 0}
 .colhelp dl div{display:grid;grid-template-columns:72px 1fr;gap:8px;font-size:13px}
 .colhelp dt{font:600 13px var(--mono)}
@@ -813,7 +822,7 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .clubcard h2 { font-size: clamp(30px, 6vw, 44px); margin: 0; line-height: 1; }
 .clubcard .cc-body { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .clubcard .cc-body dl { flex: 1 1 220px; margin: 0; }
-.press { margin: 12px 0 0; border: 2px solid var(--ink); background: light-dark(#f7f1e1, #20272a); padding: 10px 14px; box-shadow: 3px 3px 0 var(--shadow); color: var(--ink); }
+.press { margin: 12px 0 0; border: 2px solid var(--ink); background: var(--news); padding: 10px 14px; box-shadow: 3px 3px 0 var(--shadow); color: var(--ink); }
 .press .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px double var(--ink); padding-bottom: 4px; font: 700 18px Georgia, "Times New Roman", serif; letter-spacing: .02em; }
 .press .masthead small { font: 400 12px var(--read); text-transform: uppercase; letter-spacing: .08em; }
 .press blockquote { margin: 8px 0 4px; font: 800 clamp(20px, 3.6vw, 28px)/1.1 var(--display); text-transform: uppercase; }
@@ -825,7 +834,7 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 @media (pointer: fine) { .cswatch.sm { width: 28px; height: 28px; } }
 
 /* Playing time gauges (D-153) */
-.ptgs { --ptc: light-dark(#1E3B2F, #6fae7b); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-top: 10px; }
+.ptgs { --ptc: var(--bar); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-top: 10px; }
 .ptg { border: 2px solid var(--ink); background: var(--input); padding: 10px 12px; box-shadow: 3px 3px 0 var(--shadow); display: grid; gap: 6px; }
 .ptg-v { font: 400 12px var(--pixel); text-transform: uppercase; padding: 2px 6px; border: 2px solid var(--ink); }
 .ptg-v.ok { background: var(--good); color: var(--paper); }
@@ -851,7 +860,7 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .vm-bar{height:12px;border:2px solid var(--ink);background:var(--paper)}
 .vm-bar i{display:block;height:100%;transition:width .2s}
 .vm-bar.out i{background:var(--seam)}
-.vm-bar.in i{background:light-dark(#1E3B2F,#6fae7b)}
+.vm-bar.in i{background:var(--bar)}
 table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 /* Dynasty (D-163): rookie draft board and reserve rows; now and potential as scoreboard numerals. */
 .dyn-list{list-style:none;padding:0;margin:8px 0 0;border-top:2px solid var(--ink)}
@@ -863,7 +872,7 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .dyn-grades small{font:10px var(--pixel);color:var(--chalk);text-transform:uppercase}
 .dyn-grades .pot{box-shadow:2px 2px 0 var(--shadow)}
 /* The league paper (D-164): newsprint, a serif masthead, hard rules between sections. */
-.paper{max-width:900px;margin:0 auto;border:2px solid var(--ink);background:light-dark(#f7f1e1,#20272a);padding:14px 16px 20px;box-shadow:4px 4px 0 var(--shadow)}
+.paper{max-width:900px;margin:0 auto;border:2px solid var(--ink);background:var(--news);padding:14px 16px 20px;box-shadow:4px 4px 0 var(--shadow)}
 .paper-head{text-align:center;border-bottom:4px double var(--ink);margin-bottom:10px}
 .paper-head h1{font:700 clamp(28px,7vw,48px)/1 Georgia,"Times New Roman",serif;letter-spacing:.01em;margin:4px 0 8px;text-transform:none}
 .paper-date{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--ink);padding:4px 0;font:600 12px var(--read);text-transform:uppercase;letter-spacing:.06em}
@@ -1191,9 +1200,10 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .inv-step .n{flex:none;width:32px;height:32px;display:grid;place-items:center;font:400 20px var(--pixel);background:var(--amber);color:var(--ink);border:2px solid var(--ink)}
 .invited .clubpick{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}
 .invited .clubopt{background:var(--paper);color:var(--ink);border-color:var(--ink)}
+.invited .clubopt i{background:var(--board);color:var(--amber)}
 .invited .clubopt[aria-checked=true]{background:var(--amber);border-color:var(--ink);box-shadow:3px 3px 0 var(--ink)}
 .joinbar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;background:var(--paper);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
-.joinbar .note{flex:1 0 100%;margin:0}
+.noclub,.newver{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:0}
 @media(max-width:480px){.invited .clubpick{grid-template-columns:1fr 1fr;gap:6px}.invited .clubopt{padding:6px;gap:8px;font-size:14px}.invited .clubopt i{width:26px;height:26px;font-size:15px}.joinbar .btn,.invited .signin .btn.big{width:100%}}
 
 /* --- What's next, on top of the draft room (D-191) --- */

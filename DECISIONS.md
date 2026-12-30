@@ -724,3 +724,86 @@ playoffs, awards and season 2. After each step every device's copy equalled
 the server's (rosters, depth charts, results, moves, news). Changes reached
 the others in about 2 seconds. New tests cover the merge, seats, trades,
 alerts, replays, save-code copies and rookie picks.
+
+## D-192: The link looks like the game, and the database file is tested
+
+**Context.** The owner will text the link to friends. It showed up as a bare
+address: no picture, no icon in the browser tab or on a phone's home screen.
+And `supabase/schema.sql`, which guards everybody's leagues, was only ever
+checked by hand, which is how the lobby function could be broken since D-189
+without anybody noticing.
+
+**Decision.**
+- **A picture for the link** (`apps/web/public/share.png`, 1200 x 630): the
+  title screen's night park with seven little players from 1884 to 2025,
+  drawn by the game's own sprite code (`design/share/build.ts`). None is a
+  real person. Open Graph tags in `index.html`, without `og:url`, because
+  some apps would follow that address and drop the invite code.
+- **An icon:** a pixel pennant with a P, for the tab, the home screen and
+  Android's app list (`manifest.webmanifest`). The display mode is
+  `minimal-ui`, so an older iPhone keeps opening it in Safari, where the
+  leagues saved without an account are.
+- **The database file runs in the test suite** (`apps/web/test/schema.test.ts`):
+  on an in-process Postgres (PGlite) with Supabase's roles stubbed, twice in
+  a row, then every rule in docs/ONLINE.md from both sides: visitors,
+  strangers, members, the commissioner.
+
+**Checked.** 13 tests, 2 seconds. Breaking the file on purpose in 13 ways
+(the reserved word, each access rule opened up, the rate limit raised, row
+security off on a table) fails the suite every time.
+
+## D-193: Opening Day waits for nobody, and a bad moment never loses a league
+
+**Context.** Rehearsing a league with friends turned up the ordinary ways it
+goes wrong. One friend never finishes a roster and everybody waits. Two
+friends tap the same club at the same second. Somebody's seat is opened and
+their screen just changes. And the site itself had no net: a page that failed
+to draw left a blank screen, a tab left open across an update kept running the
+old code, and a signal that dropped for a second while the game opened
+switched online play off until a reload.
+
+**Decision.**
+- **A missing friend doesn't hold up the season.** Once the commissioner is
+  done, the "Next" card says who isn't and offers "Remind them" (the phone's
+  share sheet, or a message with the link copied), "Start without them" and
+  "Reopen my draft". Starting fills the open spots of every unfinished club in
+  its own style (`finishClub`, `readyClubs` in `game/league.ts`). If the rules
+  still refuse the roster it lets go of as few players as possible: over the
+  cap, the one player whose leaving makes enough room and whom the club misses
+  least. The paper says who came and who went, and that manager's phone opens
+  on "Play ball!" with the same news.
+- **You hear what happened to your club.** A seat opened, taken, given back or
+  handed to a new commissioner is said in a sentence (`seatNews` in
+  `game/inbox.ts`), and somebody without a club sees a bar that leads to the
+  open ones.
+- **The same club at the same second:** the server's first writer has it. The
+  other hears who got there first and picks again from what is open.
+- **A page that breaks** shows "Error on the play" with Reload and Main menu,
+  and the header keeps working (`ui/Safety.tsx`). Leagues are saved as they
+  go, so nothing is lost.
+- **A tab left open across an update** (`game/version.ts`): the page compares
+  its own script's name with the site's when it comes back to the front. Back
+  after 10 minutes or more, on a page with nothing half done and nothing
+  unsent, it loads the new version by itself; otherwise a note offers it. A
+  league saved by a newer version shows the same note.
+- **An old copy of the page** whose script is gone after an update fetches the
+  new page once, invite code kept, and says what to do if that doesn't help
+  (a small inline script in `index.html`, since the game itself can't run).
+- **A dropped signal while opening:** the league server's library is asked for
+  again, after 2 seconds and then less often.
+- **Phones that did the same thing don't write twice.** When three phones play
+  the same due day, the two that arrive late find their copy says the same as
+  the server's and leave it alone (`sameLeague` in `online/merge.ts`).
+- **Older phones:** the build writes `light-dark()` out for them, but it can't
+  do that for `color-mix()`, so tints are plain `rgba()`; `dvh` and
+  `overflow: clip` have fallbacks.
+- **Deploys and checks reuse the built dataset** when neither the ETL's code
+  nor its locked sources changed (`actions/cache`); the nightly run still
+  builds it from the sources.
+
+**Checked.** On a local copy of the league server with six people: seats
+opened and taken back, a season started without three of them, three phones
+opened at once owing three days (played once, copies equal). 18 kinds of
+unfinished roster all became legal with 0 to 6 players let go. An old page, a
+script that never comes, a slow phone, a dropped signal, a tab left open an
+hour and a page broken on purpose were each tried in a browser.

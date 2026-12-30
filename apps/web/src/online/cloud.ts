@@ -9,7 +9,7 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { LeagueSave } from "../game/model.js";
 import { migrate } from "../game/store.js";
-import { inviteCode, mergeLeague, releaseClub } from "./merge.js";
+import { inviteCode, mergeLeague, releaseClub, sameLeague } from "./merge.js";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 
 const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || "";
@@ -20,7 +20,9 @@ export const onlineEnabled = !!(URL_ && KEY);
 let client: Promise<SupabaseClient> | null = null;
 export function sb(): Promise<SupabaseClient> {
   if (!onlineEnabled) return Promise.reject(new Error("Online play isn't switched on for this site."));
-  client ??= import("@supabase/supabase-js").then(({ createClient }) => createClient(URL_!, KEY!, { auth: { flowType: "pkce", persistSession: true, detectSessionInUrl: true }, global: { fetch: plainFetch } }));
+  client ??= import("@supabase/supabase-js").then(({ createClient }) => createClient(URL_!, KEY!, { auth: { flowType: "pkce", persistSession: true, detectSessionInUrl: true }, global: { fetch: plainFetch } }))
+    // The library didn't arrive (no signal for a moment): the next call asks for it again, instead of online play being off until a reload (D-193).
+    .catch(() => { client = null; throw new Error(SERVER_DOWN); });
   return client;
 }
 
@@ -199,8 +201,9 @@ export async function pushLeague(s: LeagueSave, me: Account, edits: Iterable<str
     if (next) return next;
     // A friend was quicker. On a busy draft night, step out of each other's way.
     if (attempt) await new Promise((r) => setTimeout(r, 150 * attempt + Math.random() * 250));
-    const joined = mergeLeague(cur, await fetchLeague(cur.online!.id), me.id, mine);
+    const theirs = await fetchLeague(cur.online!.id), joined = mergeLeague(cur, theirs, me.id, mine);
     cur = after ? await after(joined, cur) : joined;
+    if (sameLeague(cur, theirs)) return cur;
   }
   throw new Error("The league kept changing while saving. Try again in a moment.");
 }

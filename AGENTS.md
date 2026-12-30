@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-191 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-193 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -61,6 +61,7 @@ in every way.
 | `packages/parks` | Ballpark builder model, SVG field, archetypes, "plays most like" |
 | `apps/web` | The playable game (D-097): Vite + React static app. New-league wizard, open draft room with the GM player browser, club, season with its calendar, live game, playoffs, stats and award races, park builder and park library, U.S. town picker; saves in IndexedDB. `pnpm --filter @prime/web data` exports the data, then `build` |
 | `design/canvas` | Design prototype boards (title screen, player card, draft board, box score and more) |
+| `design/share` | Draws the link picture and app icons into `apps/web/public` (D-192) |
 | `design/park-builder` | Interactive park builder page (`npx tsx design/park-builder/build.ts`) |
 | `docs/` | `DESIGN.md` (tokens, type, rules), `SEASON.md`, `PARK_BUILDER.md`, `PARK_FACTORS.md`, `RATINGS.md`, `REGULARIZATION.md`, `VALUE_METRIC.md`, `LEAGUES.md`, `DRAFT.md`, `BALANCE.md`, `VALIDATION.md`, `GAME_DESIGN.md`, `PRODUCT.md`, `PLAN.md`, `DYNASTY.md` |
 
@@ -234,6 +235,15 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   deleting a league. To rehearse again: `npx supabase start` with
   `supabase/schema.sql` loaded, and build with `VITE_SUPABASE_URL` and
   `VITE_SUPABASE_ANON_KEY` pointing at it.
+- **The link and the database file (D-192).** A preview picture, icons and a
+  manifest for shared links (`design/share/build.ts` draws them from the
+  game's sprites); `supabase/schema.sql` and its access rules run in the test
+  suite on an in-process Postgres (`apps/web/test/schema.test.ts`).
+- **Opening Day waits for nobody (D-193).** A commissioner can remind friends
+  who aren't done or start without them (`finishClub`, `readyClubs`); seat
+  news; a net under every page (`ui/Safety.tsx`), a note when a new version is
+  out (`game/version.ts`), and a page from before an update that recovers by
+  itself (`index.html`).
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

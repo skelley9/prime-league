@@ -45,4 +45,22 @@ describe("what's waiting for a manager (D-191)", () => {
     expect(say([trade("u", "b", "c", "offered")], [trade("u", "b", "c", "review")], "ann", "commissioner")).toEqual(["The Foghorns and the Dabbers agreed on a trade: it needs your OK on Moves."]);
     expect(say(review, review, "bo")).toEqual([]);
   });
+
+  it("says when a seat or the commissioner's job changes hands, and when everybody is ready (D-192)", () => {
+    const build = (over: (s: LeagueSave) => void = () => {}) => { const s = structuredClone(league([], "vote", "build")); over(s); return s; };
+    const was = build((s) => { s.clubs[2] = { ...s.clubs[2]!, uid: undefined, human: false }; });
+    // A friend comes in: the others hear it, the friend doesn't.
+    expect(arrivals(was, build((s) => { s.clubs[2]!.manager = "Cy"; }), "ann")).toEqual(["Cy runs the Dabbers now."]);
+    expect(arrivals(was, build((s) => { s.clubs[2]!.manager = "Cy"; }), "cy")).toEqual([]);
+    // The commissioner opened a seat: its manager hears it.
+    expect(arrivals(build(), was, "cy")).toEqual(["You don't run the Dabbers any more: the commissioner opened the seat."]);
+    expect(arrivals(build(), was, "bo")).toEqual([]);
+    // A new commissioner.
+    expect(arrivals(build(), build((s) => { s.online!.owner = "bo"; }), "bo")).toEqual(["You're the commissioner now: you start the season, play the days and open seats."]);
+    // The last friend is done: only the commissioner hears it.
+    const near = build((s) => { s.clubs[1]!.ready = true; }), all = build((s) => { s.clubs[1]!.ready = true; s.clubs[2]!.ready = true; });
+    expect(arrivals(near, all, "ann")).toEqual(["Everyone is done drafting: start the season whenever you like."]);
+    expect(arrivals(near, all, "bo")).toEqual([]);
+    expect(arrivals(all, all, "ann")).toEqual([]);
+  });
 });

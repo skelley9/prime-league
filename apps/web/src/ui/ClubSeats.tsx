@@ -4,7 +4,7 @@
  * started, drafting, set). Shown in the invite sheet and the draft room.
  */
 import { table } from "@prime/season";
-import { PENNANTS, type LeagueSave } from "../game/model.js";
+import { PENNANTS, whose, type LeagueSave } from "../game/model.js";
 import { slotsFor } from "../game/rules.js";
 import { useState } from "react";
 import { useGame } from "../App.js";
@@ -50,7 +50,7 @@ export function ClubSeats({ save, uid, compact, manage }: { save: LeagueSave; ui
     const id = save.clubs[x.idx]!.id;
     if (sure !== id) { setSure(id); return; }
     setSure(null);
-    try { await g.commit(releaseClub(save, id, uid!)); g.toast(x.kind === "you" ? `The ${x.name} are back with the CPU. Anyone with the code can take them.` : `The ${x.name}'s seat is open: the CPU runs them until somebody with the code takes over.`); }
+    try { await g.commit(releaseClub(save, id, uid!)); g.toast(x.kind === "you" ? `The ${x.name} are back with the CPU. Anyone with the code can take them.` : `The ${whose(x.name)} seat is open: the CPU runs them until somebody with the code takes over.`); }
     catch (e) { g.toast(e instanceof Error ? e.message : String(e)); }
   };
   /** The commissioner hands the job to another manager (D-191): a league doesn't end because one person got busy. */
