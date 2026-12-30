@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { APP_NAME, useGame } from "../App.js";
 import { loadProfile } from "../game/profile.js";
 import { drawPark, NIGHT } from "../ui/nightpark.js";
-import { SignIn } from "./Join.js";
+import { SignIn, waitingInvite } from "./Join.js";
 
 const FACTS = [
   "1927: Babe Ruth hits 60 home runs.",
@@ -32,7 +32,9 @@ export function Title() {
   let last: string | null = null;
   try { last = localStorage.getItem("pl-last-league"); } catch { /* storage off */ }
   const lastSummary = g.summaries.find((s) => s.id === last) ?? g.summaries[0];
+  const [invite] = useState(waitingInvite);
   const items: { label: string; sub?: string; act: () => void }[] = [
+    ...(g.online && invite ? [{ label: `Join ${invite}`, sub: "your invite is waiting", act: () => g.go("join") }] : []),
     ...(g.online && !g.account && later ? [{ label: "Sign in", sub: "or create a free account", act: () => { setLater(false); try { sessionStorage.removeItem("pl-auth-later"); } catch { /* ignore */ } } }] : []),
     ...(lastSummary ? [{ label: "Continue", sub: `${lastSummary.name}${lastSummary.next ? ` · ${lastSummary.next}` : lastSummary.day ? ` · day ${lastSummary.day}` : ""}`, act: () => g.open(lastSummary.id) }] : []),
     { label: "New league", sub: "Standard or any preset", act: () => g.go("new") },

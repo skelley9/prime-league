@@ -11,6 +11,7 @@ import type { StoredGame } from "./league.js";
 import { table } from "@prime/season";
 import { PRESETS } from "@prime/league";
 import { slotsFor } from "./rules.js";
+import { cpuManager } from "../online/merge.js";
 
 export interface LeagueSummary {
   id: string;
@@ -348,11 +349,15 @@ export async function exportCode(s: LeagueSave): Promise<string> {
  * A league brought in from a save code (D-191). It is a copy of its own: an
  * online league's code carries the league, not a seat in it, so the copy is
  * an offline league on this device and the online one goes on without it.
+ * For somebody who runs a club in it (`me`, D-196) the copy is their club
+ * against the CPU; anyone else gets every manager's club to run from here.
  */
-export function asCopy(s: LeagueSave, taken: (id: string) => boolean): LeagueSave {
+export function asCopy(s: LeagueSave, taken: (id: string) => boolean, me?: string | null): LeagueSave {
   const { online, seats: _seats, ...rest } = s;
   const id = online || taken(s.id) ? `${s.id}-${Date.now().toString(36).slice(-4)}` : s.id;
-  return { ...rest, id, clubs: online ? s.clubs.map(({ uid: _uid, ready: _ready, ...c }) => c) : s.clubs };
+  if (!online) return { ...rest, id };
+  const mine = !!me && s.clubs.some((c) => c.human && c.uid === me);
+  return { ...rest, id, clubs: s.clubs.map(({ uid, ready: _ready, ...c }) => (mine && c.human && uid !== me ? { ...c, human: false, manager: cpuManager(c) } : c)) };
 }
 
 export async function importCode(code: string): Promise<LeagueSave> {

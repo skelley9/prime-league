@@ -90,7 +90,7 @@ export function Saves() {
   async function bring(text: string) {
     setErr(null);
     try {
-      const from = await importCode(text.trim()), s = asCopy(from, (id) => g.summaries.some((x) => x.id === id));
+      const from = await importCode(text.trim()), s = asCopy(from, (id) => g.summaries.some((x) => x.id === id), g.account?.id);
       await g.store.save(s);
       await g.refresh();
       setPaste("");

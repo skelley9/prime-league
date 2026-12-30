@@ -22,6 +22,8 @@ import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { Reserve, RookieDraft } from "../ui/Dynasty.js";
 import { draftView, isCreatedWorld, isDynasty } from "../game/dynasty.js";
 import { Go } from "../ui/Go.js";
+import { homeless, townsForOpeningDay, whereabouts } from "../game/homes.js";
+import { loadCities } from "../data/places.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Slider, Stepper, money } from "../ui/kit.js";
 import { SCOUTING } from "@prime/league";
 import { RatingChips } from "../ui/Ratings.js";
@@ -163,8 +165,12 @@ export function Draft() {
     const now = await g.fresh();
     if (!now) { g.toast("The league server isn't answering, so the season didn't start. Check your connection and try again."); return; }
     if (now.phase !== "build") { g.go("season"); return; }
-    // Friends who aren't done get their rosters finished for them (D-193).
-    const ready = readyClubs(now, pool, data.teams, (c) => runs(now, c, g.account?.id));
+    // Friends who aren't done get their rosters finished for them (D-193), and CPU clubs without a town get one (D-196); no signal for the city list is no reason to wait.
+    let ready = readyClubs(now, pool, data.teams, (c) => runs(now, c, g.account?.id));
+    if (homeless(ready).length) {
+      const cities = await Promise.race([loadCities().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 6000))]);
+      if (cities) ready = townsForOpeningDay(ready, cities);
+    }
     const cs = canStart(ready, pool);
     if (!cs.ok) { g.toast(`Can't start yet: ${cs.problems[0]!.club} - ${cs.problems[0]!.issues[0]}`); return; }
     commit(startSeason(ready, pool, data));
@@ -473,6 +479,7 @@ export function Draft() {
       {ask === "start" && <Confirm title="Start the season?" body={<>
         {others.length > 0 && save.online && <p><b>{list(names(others))} {others.length === 1 ? "isn't" : "aren't"} done yet.</b> They keep the players they picked. The scouts fill any open spots and fix anything the rules refuse.</p>}
         <p>{s.season.games ? `${s.season.games} games, then the playoffs. ` : "Straight to the playoffs. "}{s.moves.trades || s.moves.freeAgency ? `After this, rosters change only by ${s.moves.trades && s.moves.freeAgency ? "trades and signings" : s.moves.trades ? "trades" : "signings"}.` : "Rosters lock until the season is over."}</p>
+        {homeless(save).length > 0 && <p className="muted small">{homeless(save).length === 1 ? "The CPU club without a home town moves into a real city" : `The ${homeless(save).length} CPU clubs without a home town move into real cities`} {whereabouts(save)}, so the league has a map and neighbors. Their names stay.</p>}
       </>} yes="Play ball" onYes={() => { setAsk(null); void start(); }} onNo={() => setAsk(null)} />}
     </div>
   );

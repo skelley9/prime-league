@@ -16,20 +16,30 @@ import { claimClub, openClubs } from "../online/merge.js";
 import { ClubSeats, markInvited } from "../ui/ClubSeats.js";
 import { Seg, Sheet } from "../ui/kit.js";
 
-const PENDING = "pl-pending-join";
+const PENDING = "pl-pending-join", PENDING_NAME = "pl-pending-name";
 const clean = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 
-/** A code in the address (?join=ABC123) or left over from before a sign-in. */
+/** The invite code in the address (?join=ABC123), if that's how somebody got here. */
+export const linkedCode = () => clean(new URLSearchParams(location.search).get("join") ?? "");
+/** A code in the address or left over from before a sign-in. */
 export function pendingCode(): string {
+  const q = linkedCode();
   try {
-    const q = new URLSearchParams(location.search).get("join");
-    if (q) { localStorage.setItem(PENDING, clean(q)); return clean(q); }
-    return localStorage.getItem(PENDING) ?? "";
-  } catch { return ""; }
+    if (q) localStorage.setItem(PENDING, q);
+    return q || (localStorage.getItem(PENDING) ?? "");
+  } catch { return q; }
 }
 /** Open the Join page on this league: for somebody already in it who has no club (D-192). */
-export const pickClubIn = (code: string) => { try { localStorage.setItem(PENDING, clean(code)); } catch { /* storage may be off */ } };
-const forget = () => { try { localStorage.removeItem(PENDING); } catch { /* ignore */ } };
+export const pickClubIn = (code: string) => { try { localStorage.setItem(PENDING, clean(code)); localStorage.removeItem(PENDING_NAME); } catch { /* storage may be off */ } };
+/** Done with this invite, address included: a `?join=` left there would bring it back (D-196). */
+const forget = () => {
+  try { localStorage.removeItem(PENDING); localStorage.removeItem(PENDING_NAME); } catch { /* ignore */ }
+  if (linkedCode()) history.replaceState(history.state, "", location.pathname + location.hash);
+};
+/** An invite this person has seen and not answered: the main menu keeps it in reach (D-196). */
+export function waitingInvite(): string {
+  try { return localStorage.getItem(PENDING) ? localStorage.getItem(PENDING_NAME) ?? "" : ""; } catch { return ""; }
+}
 
 /** Which league to welcome its newest manager to, and when they came: the draft room, or the Season page once it's on, shows a short "here's what's next" once (D-191). Somebody who drafted with the rest isn't new on Opening Day. */
 const WELCOME = "pl-welcome";
@@ -59,7 +69,7 @@ export function Join() {
     if (!peek || !member || !me) return;
     let on = true;
     setHere(undefined);
-    fetchLeague(peek.id).then((s) => s.clubs.find((c) => c.uid === me.id)?.name ?? null, () => null).then((n) => { if (on) setHere(n); });
+    fetchLeague(peek.id).then((s) => s.clubs.find((c) => c.uid === me.id)?.name ?? null, () => null).then((n) => { if (!on) return; setHere(n); if (n) forget(); });
     return () => { on = false; };
   }, [peek?.id, member, g.account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (g.account && goOn.current && peek) { goOn.current = false; void join(); } }, [g.account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,8 +87,8 @@ export function Join() {
     setLooking(true);
     try {
       const p = await peekLeague(k);
-      if (!p) { setErr(`No league has the code ${k}. Check it with whoever sent it.`); forget(); }
-      else { show(p); try { localStorage.setItem(PENDING, k); } catch { /* ignore */ } }
+      if (!p) { setErr(`No league has the code ${k}. Check it with whoever sent it: the league may have been deleted.`); forget(); }
+      else { show(p); try { localStorage.setItem(PENDING, k); localStorage.setItem(PENDING_NAME, p.name); } catch { /* ignore */ } }
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     setLooking(false);
   }
@@ -177,7 +187,7 @@ export function Join() {
           )}
           {open.length > 0 && g.account && <p className="small muted">Rather watch? <button className="linkish" disabled={busy} onClick={() => void join(true)}>{member ? "Open the league without a club" : "Join without a club"}</button></p>}
         </>}
-        <p className="small muted">Not the league you meant? <button className="linkish" onClick={() => { setPeek(null); setCode(""); setErr(null); forget(); history.replaceState(null, "", location.pathname + "#join"); }}>Enter another code</button></p>
+        <p className="small muted">Not the league you meant? <button className="linkish" onClick={() => { setPeek(null); setCode(""); setErr(null); forget(); }}>Enter another code</button></p>
       </div>
     );
   }

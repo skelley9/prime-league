@@ -155,7 +155,9 @@ settings, one tap ("Play in Boise City's air") builds a neutral-shaped park in
 the town's weather, saves it to your library and makes it the club's home.
 The data is built by `python3 -m etl.prime_etl.cli places` into
 `data/build/places/<version>/`, and the web export writes `places.json`, which
-loads only when the town picker opens.
+loads only when the town picker opens, and `cities.json`, the 670 places of
+60,000 people or more, which gives CPU clubs their towns on Opening Day
+(D-196).
 
 ## Seats and crowds (D-131)
 

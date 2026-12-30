@@ -1,13 +1,14 @@
 /**
  * Before Opening Day (D-183): give the CPU clubs real home towns, near the
  * people's clubs or across the country, and see the divisions the towns make.
+ * Any still without one on Opening Day get theirs then (D-196).
  */
 import { useState } from "react";
 import { useGame } from "../App.js";
 import type { LeagueSave } from "../game/model.js";
-import { homesFor, type Spread } from "../game/homes.js";
+import { homeless, homesFor, whereabouts, type Spread } from "../game/homes.js";
 import { geoDivisions } from "../game/rivals.js";
-import { loadPlaces, placeLabel } from "../data/places.js";
+import { loadCities, placeLabel } from "../data/places.js";
 import { Seg } from "./kit.js";
 
 export function HomeTowns({ save, boss }: { save: LeagueSave; boss: boolean }) {
@@ -15,17 +16,16 @@ export function HomeTowns({ save, boss }: { save: LeagueSave; boss: boolean }) {
   const [how, setHow] = useState<Spread>("near");
   const [rename, setRename] = useState(true);
   const [busy, setBusy] = useState(false);
-  const missing = save.clubs.filter((c) => !c.human && !c.home && !c.real);
+  const missing = homeless(save), n = missing.length;
   const d = save.settings.basics.divisions;
   const geo = d > 0 && save.settings.basics.divisionsBy === "geography" ? geoDivisions(save.clubs, d) : null;
   const go = async () => {
     setBusy(true);
     try {
-      const places = await loadPlaces();
-      const next = homesFor(save, places, how, rename);
+      const next = homesFor(save, await loadCities(), how, rename);
       await g.commit(next);
-      const n = next.clubs.filter((c, i) => c.home && !save.clubs[i]!.home).length;
-      g.toast(n ? `${n} CPU club${n === 1 ? "" : "s"} moved in. See the map and the rivalries below.` : "No towns found for the CPU clubs.");
+      const k = next.clubs.filter((c, i) => c.home && !save.clubs[i]!.home).length;
+      g.toast(k ? `${k} CPU club${k === 1 ? "" : "s"} moved in. See the map and the rivalries below.` : "No towns found for the CPU clubs.");
     } catch (e) { g.toast(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
   };
@@ -35,15 +35,15 @@ export function HomeTowns({ save, boss }: { save: LeagueSave; boss: boolean }) {
       <h2 style={{ fontSize: 22 }}>Home towns and divisions</h2>
       {missing.length > 0 && (boss ? (
         <>
-          <p className="help">{missing.length} CPU club{missing.length === 1 ? " has" : "s have"} no home town. Give them real cities: neighbors make rivals, divisions follow the map, and towns fill (or empty) the seats. Nothing about how games play changes.</p>
+          <p className="help">On Opening Day {n === 1 ? "the CPU club without a home town moves" : `the ${n} CPU clubs without a home town move`} into {n === 1 ? "a real city" : "real cities"} {whereabouts(save)} and keep{n === 1 ? "s its name" : " their names"}. Or place {n === 1 ? "it" : "them"} now, your way. Neighbors make rivals, divisions follow the map, and towns fill (or empty) the seats. Nothing about how games play changes.</p>
           <div className="row">
             <Seg label="Where" value={how} onChange={setHow} options={[{ value: "near", label: "Near us" }, { value: "country", label: "Across the country" }]} />
             <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={rename} onChange={(e) => setRename(e.target.checked)} /> Name them for their towns</label>
-            <button className="btn go" disabled={busy} onClick={go}>{busy ? "Finding towns…" : "Give them home towns"}</button>
+            <button className="btn go" disabled={busy} onClick={go}>{busy ? "Finding towns…" : n === 1 ? "Place it now" : "Place them now"}</button>
           </div>
           <p className="help">{how === "near" ? "A regional league around the people's clubs, with a crosstown neighbor when a city sits close by." : "Big cities, spread coast to coast."}{rename ? " Each keeps its nickname: the Northside Streetcars in Akron become the Akron Streetcars." : ""}</p>
         </>
-      ) : <p className="help">{missing.length} CPU club{missing.length === 1 ? " has" : "s have"} no home town yet; the commissioner can give them one here.</p>)}
+      ) : <p className="help">{n === 1 ? "One CPU club has" : `${n} CPU clubs have`} no home town yet. {n === 1 ? "It moves" : "They move"} into {n === 1 ? "a real city" : "real cities"} {whereabouts(save)} on Opening Day.</p>)}
       {geo && (
         <>
           <div className="groupname" style={{ marginTop: 8 }}>Divisions at Opening Day, by the map</div>

@@ -220,10 +220,12 @@ nicknames; a manager can rename it.
 Opening Day clubs are sorted west to east and cut into equal groups (West and
 East; West, Central and East; four quadrants). Before Opening Day the League
 page previews them. Clubs without a home town fill out groups last; with
-fewer than half the clubs homed, club order is used. **CPU home towns:** the
-commissioner can give CPU clubs real cities, near the people's clubs (one
-crosstown neighbor when a city sits within 30 miles) or across the country,
-renamed for the town if wanted.
+fewer than half the clubs homed, club order is used. **CPU home towns
+(D-183, D-196):** on Opening Day every CPU club without a home town moves into
+a real city, near the people's clubs (one crosstown neighbor when a city sits
+within 30 miles) or across the country, and keeps its name. Before that the
+commissioner can place them from the League page, renamed for the town if
+wanted.
 
 Heat is color, never a game effect: rivalry games draw up to 25% more fans
 (by the heat at Opening Day), carry a tag on the scoreboard and in the live

@@ -1,7 +1,8 @@
 /**
  * Every U.S. city, town, township and ZIP code with its elevation and
  * ballpark weather (D-099). Census Gazetteer 2024 places, NOAA 1991-2020
- * hourly climate normals. Loaded on first use of the town picker.
+ * hourly climate normals. Loaded on first use of the town picker; the bigger
+ * cities alone, a hundredth of it, are enough to place the CPU clubs (D-196).
  */
 import { fold } from "@prime/draft";
 import type { Place } from "../game/model.js";
@@ -36,17 +37,27 @@ export interface Places {
 
 interface Doc { version: string; stations: [string, string][]; rows: string }
 
-let cache: Promise<Places> | null = null;
+/** A city big enough for a CPU club: about 670 of them. */
+export const CITY_POP = 60000;
 
-export function loadPlaces(): Promise<Places> {
-  cache ??= (async () => {
-    const res = await fetch("./data/places.json");
-    if (!res.ok) throw new Error(`Couldn't load the town list (${res.status}).`);
-    return parsePlaces((await res.json()) as Doc);
-  })();
-  cache.catch(() => { cache = null; });
-  return cache;
+const cache = new Map<string, Promise<Places>>();
+function load(file: string, what: string): Promise<Places> {
+  let p = cache.get(file);
+  if (!p) {
+    p = (async () => {
+      const res = await fetch(`./data/${file}`);
+      if (!res.ok) throw new Error(`Couldn't load the ${what} (${res.status}).`);
+      return parsePlaces((await res.json()) as Doc);
+    })();
+    cache.set(file, p);
+    p.catch(() => cache.delete(file));
+  }
+  return p;
 }
+/** Every U.S. place and ZIP code (about 6.5 MB before compression). */
+export const loadPlaces = () => load("places.json", "town list");
+/** Only the cities of CITY_POP or more. */
+export const loadCities = () => load("cities.json", "list of cities");
 
 export function parsePlaces(doc: Doc): Places {
   const all: RealPlace[] = [];

@@ -12,6 +12,7 @@ import { buildAttrScale } from "@prime/draft";
 import { buildDir, loadSpread } from "@prime/draft/node";
 import { loadParkCatalog } from "@prime/parks/node";
 import { encodePool, type PackedPool, type WebCard } from "../src/data/compact.js";
+import { CITY_POP } from "../src/data/places.js";
 
 const here = resolve(fileURLToPath(import.meta.url), "..");
 const out = resolve(process.argv[2] ?? join(here, "../public/data"));
@@ -87,3 +88,7 @@ const placeLines = placesDoc.places.map((r) => {
   return row.join("\t");
 });
 write("places.json", { version: placesDoc.version, stations: placesDoc.stations.map((s) => [s[1], s[2]]), rows: placeLines.join("\n") });
+// The cities CPU clubs can call home (D-196): about 55 KB, so placing them never waits on the whole town list.
+const cityLines = placeLines.filter((l) => { const f = l.split("\t"); return f[0] === "p" && Number(f[6]) >= CITY_POP; });
+write("cities.json", { version: placesDoc.version, stations: placesDoc.stations.map((s) => [s[1], s[2]]), rows: cityLines.join("\n") });
+console.log(`cities: ${cityLines.length} of ${placeLines.length} places`);

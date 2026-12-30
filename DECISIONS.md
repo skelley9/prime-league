@@ -894,3 +894,53 @@ winning percentage, and claims you took back aren't news.
 
 **Checked.** Three tests, and in a browser after days played by friends and
 by hand, on a phone and a desktop.
+
+## D-196: Back, invites, a league that's gone, and a map on Opening Day
+
+**Context.** More of a friends' league played through on a local server, with
+phones. On an invite link, tapping Menu led straight back to the invite, so an
+invited friend could never see the main menu. An invite looked at and left for
+later pulled its owner back to it at every visit, and a dead one did so once
+more. The Back button with a player's card open left the page instead of
+closing the card. A friend whose league was deleted saw a small "Not in this
+league" by a green light, on a page that still welcomed them to it. And no
+CPU club had a home town unless the commissioner found a button before the
+season, so most leagues had no map, no neighbors and no geographic divisions.
+
+**Decision.**
+- **Back closes what's on top** (a card, a dialog, a ceremony) and stays on
+  the page. The first thing opened on a page adds one step to the browser's
+  history and the page keeps it: the next thing opened uses it, going to
+  another page takes its place, and Back with nothing open passes over it.
+  Taking the step out when something closes was tried first and thrown away:
+  browsers do that a moment later, and "Play ball" was pulled back to the
+  draft room.
+- **An invite waits on the main menu** ("Join ...: your invite is waiting").
+  Only signing in on the spot goes straight to it. Leaving the invite takes
+  its code out of the address; joining, a dead code, or asking for another
+  code forgets it.
+- **A league that's gone says so,** and what to do: keep playing on your own
+  from where the season stands, or take it off the device; for somebody who
+  left on another device, join again. A copy of a league you run a club in is
+  your club against the CPU; other people's clubs are no longer yours to run
+  by accident.
+- **CPU clubs move into real cities on Opening Day** by themselves, near the
+  people's clubs, and keep their names. The start dialog says so. The list is
+  the 670 places of 60,000 people or more (20 KB), and a season never waits
+  more than six seconds for it.
+- **The Season page on a phone** starts with your club: the latest day's
+  scores two to a row with your game first, then the wire, then rivalries
+  (7,200 pixels tall before, 5,300 after). The pennant race chart's scale
+  covers every club's high and low, not only where they stand today; lines
+  used to run off the top.
+- **The club builder ends somewhere:** the last step leads on to the draft
+  room (or back to the club, in season), and on phones messages show at the
+  top of pages that keep their Next button at the bottom.
+
+**Checked.** Tests for the Back button (with a browser's delay in going back),
+for the copy of a league and for the towns. In a browser on a local server:
+a public league listed, found in the lobby and joined; the club builder from
+end to end; the season started without a friend who wasn't done; a friend
+joining mid-season; the season and the playoffs played out with two others
+watching, to the title and season 2; a league deleted under a friend, who
+carried on alone with the box scores.

@@ -28,14 +28,15 @@ export function RaceChart({ games, clubs, mine }: { games: GameSummary[]; clubs:
   if (lastDay < 5) return null;
 
   const W = 360, H = 170, L = 26, R = 34, T = 8, B = 20;
-  const all = [...diff.values(), 0];
-  const span = Math.max(4, ...all.map(Math.abs));
-  const step = span > 40 ? 20 : span > 16 ? 10 : span > 8 ? 4 : 2;
-  const top = Math.ceil(span / step) * step;
+  // The scale holds every line at its highest and its lowest, not only where the clubs stand today.
+  let best = 2, worst = -2;
+  for (const line of pts.values()) for (const [, v] of line) { best = Math.max(best, v); worst = Math.min(worst, v); }
+  const span = best - worst, step = span > 80 ? 20 : span > 32 ? 10 : span > 16 ? 4 : 2;
+  const top = Math.ceil(best / step) * step, bottom = Math.floor(worst / step) * step;
   const x = (d: number) => L + ((W - L - R) * d) / lastDay;
-  const y = (v: number) => T + ((H - T - B) * (top - v)) / (2 * top);
+  const y = (v: number) => T + ((H - T - B) * (top - v)) / (top - bottom);
   const ticks: number[] = [];
-  for (let v = -top; v <= top; v += step) ticks.push(v);
+  for (let v = bottom; v <= top; v += step) ticks.push(v);
 
   // End labels, nudged apart so they never sit on top of each other.
   const ends = clubs.map((c) => ({ c, v: diff.get(c.id) ?? 0, y: y(diff.get(c.id) ?? 0) })).sort((a, b) => a.y - b.y);
@@ -72,7 +73,7 @@ export function RaceChart({ games, clubs, mine }: { games: GameSummary[]; clubs:
           <text key={e.c.id} x={W - R + 6} y={e.y + 4} className={`end${mine.has(e.c.id) ? " mine" : ""}${e.c.id === pick ? " pick" : ""}`} onClick={() => toggle(e.c.id)} style={{ cursor: "pointer" }}>{e.c.abbr.slice(0, 3)}</text>
         ))}
         {picked && pp.length > 1 && [hi, lo].map(([d, v], k) => (
-          <g key={k}><circle cx={x(d)} cy={y(v)} r={3.5} className="mark" /><text x={x(d)} y={y(v) + (k ? 14 : -7)} textAnchor="middle" className="tick">{sg(v)}</text></g>
+          <g key={k}><circle cx={x(d)} cy={y(v)} r={3.5} className="mark" /><text x={x(d)} y={y(v) + (k && y(v) < H - B - 12 ? 14 : -7)} textAnchor="middle" className="tick">{sg(v)}</text></g>
         ))}
       </svg>
       <div className="racechips" role="group" aria-label="Light a club's line">

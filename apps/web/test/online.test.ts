@@ -109,6 +109,12 @@ describe("save codes of online leagues (D-191)", () => {
     expect(c.seats).toBeUndefined();
     expect(c.clubs.every((x) => !("uid" in x))).toBe(true);
     expect(c.clubs.map((x) => [x.human, x.manager])).toEqual([[true, "Ann"], [true, "Bo"], [true, "Cy"]]);
+    // A manager in it goes on with their own club; the friends' clubs are the CPU's from here (D-196).
+    const bo = asCopy(s, () => false, "bo");
+    expect(bo.clubs.map((x) => x.human)).toEqual([false, true, false]);
+    expect(bo.clubs[1]!.manager).toBe("Bo");
+    expect(bo.clubs.filter((x) => !x.human).every((x) => x.manager.startsWith("CPU"))).toBe(true);
+    expect(asCopy(s, () => false, "nobody").clubs.every((x) => x.human)).toBe(true);
     // An offline league keeps its id unless it's already here.
     const off = { ...s, online: undefined } as LeagueSave;
     expect(asCopy(off, () => false).id).toBe("L");
