@@ -10,15 +10,18 @@ import { loadGame, loadPeak, type GameData } from "./data/load.js";
 import type { LeagueSave } from "./game/model.js";
 import { environment, leaguePool } from "./game/rules.js";
 import { dynCards } from "./game/dynasty.js";
-import { makeStore, persistent, type LeagueSummary, type SaveStore } from "./game/store.js";
+import { makeStore, persistent, rememberMe, type LeagueSummary, type SaveStore } from "./game/store.js";
 import type { StoredGame } from "./game/league.js";
 import { Loading } from "./ui/kit.js";
-import { fetchLeague, onlineEnabled, pushLeague, putBoxes, watchAccount, watchLeague, type Account } from "./online/cloud.js";
+import { fetchLeague, LeagueGone, leagueVersion, markSent, markUnsent, onlineEnabled, pushLeague, unsent, watchAccount, watchLeague, type Account } from "./online/cloud.js";
+import { oweGames, shareGames } from "./online/games.js";
 import { settle } from "./game/moves.js";
+import { arrivals, inbox, waiting } from "./game/inbox.js";
+import { useLeagueChat, type LeagueChat } from "./online/useChat.js";
 import { compactBox } from "./game/boxes.js";
 import { Moves } from "./screens/Moves.js";
 import { Chat } from "./screens/Chat.js";
-import { mergeLeague } from "./online/merge.js";
+import { editsOf, mergeLeague, reconcile, runs } from "./online/merge.js";
 import { InviteSheet, Join, pendingCode } from "./screens/Join.js";
 import { Help } from "./screens/Help.js";
 import { Title } from "./screens/Title.js";
@@ -35,7 +38,7 @@ import { Cards } from "./screens/Cards.js";
 import { Parks } from "./screens/Parks.js";
 import { Live } from "./screens/Live.js";
 import { Manager } from "./screens/Manager.js";
-import { backupBoxes, backupLeague, pushRoom, syncAccount, syncRoom } from "./online/backup.js";
+import { backupBoxes, backupLeague, freshenLeagues, pushRoom, syncAccount, syncRoom } from "./online/backup.js";
 import { Room } from "./screens/Room.js";
 
 export const APP_NAME = "Pennant Chase";
@@ -70,7 +73,25 @@ export interface Game {
   account: Account | null;
   /** Open a league from the league server (fetching the latest copy). */
   openCloud: (id: string) => Promise<void>;
+  /** Where an online league stands with the server (D-191): everything sent, sending, waiting for a connection, or no longer there for this account. */
+  sync: Sync;
+  /**
+   * The open league as it is now, checked against the server first when it is
+   * online (D-191): what to build on before playing days or starting a season.
+   * Null when the server can't be reached.
+   */
+  fresh: () => Promise<LeagueSave | null>;
+  /** The open league's chat, live on every page (D-191). */
+  chat: LeagueChat;
 }
+export type Sync = "live" | "sending" | "waiting" | "gone";
+
+/** What a league's priced pool depends on. A dynasty's own players (D-163) change every offseason: they are part of it. */
+function poolKey(s: LeagueSave): string {
+  const dyn = dynCards(s);
+  return `${s.id}|${JSON.stringify(s.settings.pool)}|${JSON.stringify(s.settings.economy)}|${s.settings.season.usageCap}|${s.settings.season.games}|${s.settings.rules.environment}|${s.settings.rules.environmentYear}|${s.settings.rules.dh}|${s.settings.basics.teams}|${s.seasonNo}|${dyn.length}|${dyn[0]?.id ?? ""}`;
+}
+const gamesIn = (s: LeagueSave) => (s.season?.games.length ?? 0) + (s.post?.state.games.length ?? 0);
 
 export const Ctx = createContext<Game | null>(null);
 export const useGame = () => useContext(Ctx)!;
@@ -96,25 +117,62 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const poolFor = useRef<string>("");
   const poolRef = useRef<Pool | null>(null);
+  // Priced for a copy of the league that is about to show.
+  const priced = useRef<{ key: string; pool: Pool } | null>(null);
+  const dataRef = useRef<GameData | null>(null);
+  dataRef.current = data;
   const browse = useRef<Promise<Pool> | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const accountRef = useRef<Account | null>(null);
   const leagueRef = useRef<LeagueSave | null>(null);
   leagueRef.current = league;
   const pushTimer = useRef<number | null>(null);
+  const pushing = useRef<Promise<void> | null>(null);
+  const pulling = useRef<Promise<void> | null>(null);
+  // What was changed while a push was on its way (it goes with the next one), and the newest version anybody mentioned.
+  const since = useRef<Set<string>>(new Set());
+  const heard = useRef(0);
+  const lastCheck = useRef<{ id: string; at: number }>({ id: "", at: 0 });
+  // Resolves once we know who is signed in (or that nobody is).
+  const ready = useRef<{ p: Promise<void>; done: () => void } | null>(null);
+  if (!ready.current) { let done = () => {}; const p = new Promise<void>((r) => { done = r; }); ready.current = { p, done }; }
+  const [sync, setSync] = useState<Sync>("live");
   const backupTimer = useRef<number | null>(null);
   const backupBox = useRef<{ id: string; rows: { key: string; box: ReturnType<typeof compactBox> }[] }[]>([]);
   useEffect(() => {
     let off = () => {};
     watchAccount((a) => {
       accountRef.current = a; setAccount(a);
+      if (a && rememberMe(a.id)) void reindex();
+      ready.current!.done();
       // One manager name (D-128): signed in, the account's name is the profile on this device too.
       if (a && a.name !== "Manager") { const me = loadProfile(); if (!me || me.name !== a.name) saveLocalProfile({ name: a.name, color: me?.color ?? a.color, created: me?.created ?? Date.now() }); }
       // Just signed in with an invite waiting: straight to it.
       if (a && pendingCode() && location.hash !== "#join") location.hash = "join";
-    }).then((f) => { off = f; }).catch(() => {});
+    }).then((f) => { off = f; }).catch(() => ready.current!.done());
     return () => off();
   }, []);
+
+  // The title screen and My leagues show where every online league stands now, not when this device last had it open (D-191).
+  useEffect(() => {
+    if (!store || !account || (view !== "title" && view !== "saves")) return;
+    let alive = true;
+    const look = () => {
+      if (document.visibilityState === "hidden") return;
+      void freshenLeagues(store, leagueRef.current?.id).then(async (any) => { if (any && alive) setSummaries(await store.list()); }).catch(() => { /* offline: the list stays as it was */ });
+    };
+    look();
+    const t = window.setInterval(look, 60_000);
+    document.addEventListener("visibilitychange", look);
+    return () => { alive = false; window.clearInterval(t); document.removeEventListener("visibilitychange", look); };
+  }, [store, account?.id, view]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A different person signed in on this device: "my club" in the league list is now theirs. */
+  const reindex = async () => {
+    const st = await makeStore();
+    for (const x of await st.list()) { const s = await st.load(x.id).catch(() => null); if (s?.online) await st.save(s); }
+    setSummaries(await st.list());
+  };
 
   useEffect(() => { makeStore().then(async (s) => { setStore(s); setSummaries(await s.list()); }); }, []);
 
@@ -123,10 +181,12 @@ export function App() {
   useEffect(() => {
     if (!store || !account) return;
     let alive = true;
+    // Following an invite, the league just joined isn't "brought back".
+    const joining = !!pendingCode();
     syncAccount(store, account).then(async (r) => {
       if (!alive) return;
       setSummaries(await store.list());
-      if (r.restored) toast(`Brought back ${r.restored} league${r.restored === 1 ? "" : "s"} from your account.`);
+      if (r.restored && !joining) toast(`Brought back ${r.restored} league${r.restored === 1 ? "" : "s"} from your account.`);
       else if (r.sent) toast(`Backed up ${r.sent} league${r.sent === 1 ? "" : "s"} to your account.`);
     }).catch(() => { /* offline: the next sign-in or change tries again */ });
     void syncRoom(account).catch(() => {});
@@ -142,7 +202,14 @@ export function App() {
     return () => window.removeEventListener("hashchange", on);
   }, []);
 
-  const toast = useCallback((m: string) => { setMsg(m); window.setTimeout(() => setMsg((x) => (x === m ? null : x)), 3200); }, []);
+  const toast = useCallback((m: string) => { setMsg(m); window.setTimeout(() => setMsg((x) => (x === m ? null : x)), Math.max(3200, m.length * 60)); }, []);
+  // A tap anywhere clears a message that has been up long enough to read at a glance: it never stays over a button (D-191).
+  useEffect(() => {
+    if (!msg) return;
+    const since = Date.now(), tap = () => { if (Date.now() - since > 700) setMsg((x) => (x === msg ? null : x)); };
+    window.addEventListener("pointerdown", tap, true);
+    return () => window.removeEventListener("pointerdown", tap, true);
+  }, [msg]);
   const go = useCallback((v: View) => {
     if (location.hash.slice(1) !== v) location.hash = v === "title" ? "" : v;
     setView(v);
@@ -163,48 +230,114 @@ export function App() {
     }
   }, [data]);
 
-  /** Price the league's pool (about a second) when the league or its settings change. */
-  const preparePool = useCallback(async (s: LeagueSave, d: GameData) => {
-    // A dynasty's own players (D-163) change every offseason: they are part of the key.
-    const dyn = dynCards(s);
-    const key = `${s.id}|${JSON.stringify(s.settings.pool)}|${JSON.stringify(s.settings.economy)}|${s.settings.season.usageCap}|${s.settings.season.games}|${s.settings.rules.environment}|${s.settings.rules.environmentYear}|${s.settings.rules.dh}|${s.settings.basics.teams}|${s.seasonNo}|${dyn.length}|${dyn[0]?.id ?? ""}`;
-    if (poolFor.current === key && poolRef.current) { setPool(poolRef.current); return poolRef.current; }
+  /** A league's priced pool (about a second when the league or its settings changed). */
+  const price = useCallback(async (s: LeagueSave, d: GameData): Promise<Pool> => {
+    const key = poolKey(s);
+    if (poolFor.current === key && poolRef.current) return poolRef.current;
+    if (priced.current?.key === key) return priced.current.pool;
     setBusy("Pricing every card for this league's sim");
-    await new Promise((r) => setTimeout(r, 30));
-    const base = s.settings.pool.mode === "prime" ? await loadPeak(d, (p) => setProgress(p)) : d.season;
-    const cards = dyn.length ? [...base, ...dyn] : base;
-    setProgress(null);
-    const p = leaguePool(cards, s.settings, environment(s.settings, d.envs), d.teams, d.spread);
-    poolFor.current = key;
-    poolRef.current = p;
-    setPool(p);
-    setBusy(null);
-    return p;
+    try {
+      await new Promise((r) => setTimeout(r, 30));
+      const dyn = dynCards(s);
+      const base = s.settings.pool.mode === "prime" ? await loadPeak(d, (p) => setProgress(p)) : d.season;
+      const p = leaguePool(dyn.length ? [...base, ...dyn] : base, s.settings, environment(s.settings, d.envs), d.teams, d.spread);
+      priced.current = { key, pool: p };
+      return p;
+    } finally { setProgress(null); setBusy(null); }
   }, []);
+  const showPool = useCallback((s: LeagueSave, p: Pool) => { poolFor.current = poolKey(s); poolRef.current = p; priced.current = null; setPool(p); }, []);
+  const preparePool = useCallback(async (s: LeagueSave, d: GameData) => { const p = await price(s, d); showPool(s, p); return p; }, [price, showPool]);
 
   const refresh = useCallback(async () => { if (store) setSummaries(await store.list()); }, [store]);
 
+  /** Say what a newer copy brought: Opening Day opens by itself, and new results are announced. */
+  const announce = useCallback((was: LeagueSave, now: LeagueSave) => {
+    const played = gamesIn(now) - gamesIn(was);
+    const mine = arrivals(was, now, accountRef.current?.id);
+    if (mine.length) toast(mine.slice(0, 2).join(" "));
+    else if (was.phase === "build" && now.phase !== "build") {
+      toast(`Play ball! The ${now.name} season has started.`);
+      if (["#draft", "#studio"].includes(location.hash)) go("season");
+    } else if ((now.seasonNo ?? 1) > (was.seasonNo ?? 1)) toast(`Season ${now.seasonNo} is open: build your club in the draft room.`);
+    else if (played > 0) toast(`${played} new result${played === 1 ? "" : "s"} just came in.`);
+  }, [toast, go]);
+
+  /** Take the server's copy into the open league, with what this device hasn't sent yet kept on top (D-191). */
+  const take = useCallback(async (theirs: LeagueSave, edits: () => Iterable<string>) => {
+    for (;;) {
+      const now = leagueRef.current, me = accountRef.current;
+      if (!me || !now?.online || now.id !== theirs.id) return;
+      const mine = [...edits()], joined = mergeLeague(now, theirs, me.id, mine);
+      // A new dynasty season has new players: price them first. Moves someone else made (D-114) are carried out here too.
+      const p = dataRef.current ? await price(joined, dataRef.current) : null;
+      if (leagueRef.current !== now) continue;
+      const next = p ? reconcile(joined, now, me.id, mine, p) : joined;
+      if (p && p !== poolRef.current) showPool(next, p);
+      setLeague(next);
+      leagueRef.current = next;
+      announce(now, next);
+      await store?.save(next);
+      if (store) setSummaries(await store.list());
+      return;
+    }
+  }, [store, price, showPool, announce]);
+
+  /** Bring the open league up to date with the server's copy. One at a time; if more came in meanwhile, once more. */
+  const pull = useCallback((id: string): Promise<void> => {
+    pulling.current ??= (async () => {
+      for (let i = 0; i < 4; i++) {
+        const theirs = await fetchLeague(id);
+        if (theirs.online!.version > (leagueRef.current?.online?.version ?? 0)) await take(theirs, () => unsent(id));
+        if (leagueRef.current?.id !== id || heard.current <= (leagueRef.current.online?.version ?? 0)) break;
+      }
+    })().finally(() => { pulling.current = null; });
+    return pulling.current;
+  }, [take]);
+
+  /**
+   * Send the open online league now (D-191). One push at a time; a change made
+   * while one is on its way goes with the next. What was changed is kept in
+   * the browser until the server has it, so a phone that closes too soon
+   * sends it later.
+   */
+  const pushNow = useCallback((): Promise<void> => {
+    if (pushTimer.current) { window.clearTimeout(pushTimer.current); pushTimer.current = null; }
+    if (pushing.current) return pushing.current;
+    const me = accountRef.current, cur = leagueRef.current;
+    if (!me || !cur?.online || !unsent(cur.id).size) return Promise.resolve();
+    const id = cur.id, mine = [...unsent(id)];
+    since.current = new Set();
+    setSync("sending");
+    pushing.current = (async () => {
+      let ok = false;
+      try {
+        const sent = await pushLeague(cur, me, mine, async (m, was) => (dataRef.current ? reconcile(m, was, me.id, mine, await price(m, dataRef.current)) : m));
+        markSent(id, since.current);
+        await take(sent, () => since.current);
+        setSync("live");
+        ok = true;
+        // The league has these days now: their box scores and replays follow.
+        if (store) void shareGames(store, sent).catch(() => {});
+      } catch (e) {
+        // Kept on this device: the next change, a return to the app or a new connection sends it.
+        setSync(e instanceof LeagueGone ? "gone" : "waiting");
+      }
+      pushing.current = null;
+      const after = leagueRef.current;
+      if (after?.online && unsent(after.id).size && (ok || after !== cur) && !pushTimer.current) pushTimer.current = window.setTimeout(() => void pushNow(), 1200);
+      if (ok && after?.id === id && heard.current > (after.online?.version ?? 0)) void pull(id).catch(() => {});
+    })();
+    return pushing.current;
+  }, [store, price, take, pull]);
+
   /** Send an online league to the server, a moment after the last change (D-106). */
   const schedulePush = useCallback((s: LeagueSave) => {
-    if (!s.online || !accountRef.current) return;
+    if (!s.online) return;
+    if (!accountRef.current) { setSync("waiting"); return; }
+    setSync("sending");
     if (pushTimer.current) window.clearTimeout(pushTimer.current);
-    pushTimer.current = window.setTimeout(async () => {
-      const me = accountRef.current, cur = leagueRef.current;
-      if (!me || !cur || cur.id !== s.id) return;
-      try {
-        const sent = await pushLeague(cur, me);
-        // Keep the version (and anything merged in from others) without undoing newer local changes.
-        if (leagueRef.current?.id === sent.id) {
-          const now = leagueRef.current!;
-          const next = now === cur ? sent : { ...now, online: sent.online };
-          setLeague(next);
-          await store?.save(next);
-        }
-      } catch (e) {
-        toast(`Couldn't reach the league server: ${e instanceof Error ? e.message : e}. Your changes are kept here and sent next time.`);
-      }
-    }, 1200);
-  }, [store, toast]);
+    pushTimer.current = window.setTimeout(() => void pushNow(), 1200);
+  }, [pushNow]);
 
   /** Back up an offline league to the account, a few seconds after the last change (D-140). */
   const scheduleBackup = useCallback((s: LeagueSave, games?: StoredGame[]) => {
@@ -218,23 +351,32 @@ export function App() {
         await backupLeague(cur, me);
         const queued = backupBox.current;
         backupBox.current = [];
-        for (const q of queued) if (q.id === cur.id) await backupBoxes(q.id, q.rows);
+        for (const q of queued) if (q.id === cur.id) await backupBoxes(q.id, q.rows, me);
       } catch { /* the next change or sign-in tries again */ }
     }, 2500);
   }, []);
 
   const commit = useCallback(async (s0: LeagueSave, games?: StoredGame[]) => {
-    const s = { ...s0, updated: Date.now() };
+    const was = leagueRef.current, me = accountRef.current?.id;
+    let s = { ...s0, updated: Date.now() };
+    if (s.online) {
+      const edits = editsOf(was, s);
+      // A long job (a month played through) can finish after someone else's change came in: it goes on top of that one.
+      if (me && was?.online && was.id === s.id && was.online.version > s.online.version) {
+        const joined = mergeLeague(s, was, me, edits);
+        s = poolRef.current && poolFor.current === poolKey(joined) ? reconcile(joined, s, me, edits, poolRef.current) : joined;
+      }
+      markUnsent(s.id, edits);
+      if (pushing.current) for (const e of edits) since.current.add(e);
+      // Everyone in the league gets the box scores (D-117) and can watch the recent games (D-191), once the server has the days.
+      if (games?.length) oweGames(s.id, games.map((x) => x.key));
+    }
     setLeague(s);
     leagueRef.current = s;
     if (!store) return;
     try {
       await store.save(s);
-      if (games?.length) {
-        await store.putGames(games);
-        // Online: everyone in the league gets the box scores for game logs (D-117).
-        if (s.online && accountRef.current) void putBoxes(s.online.id, games.map((x) => ({ key: x.key, box: compactBox(x) }))).catch(() => {});
-      }
+      if (games?.length) await store.putGames(games);
       localStorage.setItem(LAST, s.id);
     } catch (e) {
       toast(`Couldn't save: ${e instanceof Error ? e.message : e}`);
@@ -244,60 +386,103 @@ export function App() {
     setSummaries(await store.list());
   }, [store, toast, schedulePush, scheduleBackup]);
 
-  // An online league that is open follows the server: someone else's move or a new day shows up here.
+  /** Compare the open online league with the server: take what's newer, send what's waiting. False when the server can't be reached. */
+  const checkServer = useCallback(async (id: string): Promise<boolean> => {
+    const cur = leagueRef.current;
+    if (!cur?.online || cur.online.id !== id || !accountRef.current) return false;
+    try {
+      const v = await leagueVersion(id);
+      if (v === null) { setSync("gone"); return false; }
+      if (v > (leagueRef.current?.online?.version ?? 0)) await pull(id);
+      if (unsent(id).size) { await pushNow(); if (unsent(id).size && !pushTimer.current) return false; }
+      else { setSync("live"); if (store && leagueRef.current?.id === id) void shareGames(store, leagueRef.current).catch(() => {}); }
+      lastCheck.current = { id, at: Date.now() };
+      return true;
+    } catch (e) { setSync(e instanceof LeagueGone ? "gone" : "waiting"); return false; }
+  }, [store, pull, pushNow]);
+
+  const fresh = useCallback(async (): Promise<LeagueSave | null> => {
+    const cur = leagueRef.current;
+    if (!cur?.online) return cur;
+    await Promise.race([ready.current!.p, new Promise((r) => setTimeout(r, 5000))]);
+    if (!accountRef.current) return null;
+    const id = cur.online.id;
+    if (lastCheck.current.id === id && Date.now() - lastCheck.current.at < 5000) return leagueRef.current;
+    return (await checkServer(id)) ? leagueRef.current : null;
+  }, [checkServer]);
+
+  /**
+   * An online league that is open follows the server (D-106): someone else's
+   * move or a new day shows up here. A phone that slept misses live updates,
+   * so the league also checks (D-191) when it opens, when the app comes back
+   * to the front or gets a connection, and every half minute; and it sends
+   * any change that never got out.
+   */
   useEffect(() => {
     if (!league?.online || !account) return;
-    let off = () => {};
     const id = league.online.id;
-    watchLeague(id, async (v) => {
+    let off = () => {}, on = true;
+    const check = () => { if (on && document.visibilityState !== "hidden") void checkServer(id); };
+    check();
+    heard.current = 0;
+    watchLeague(id, (v) => {
+      heard.current = Math.max(heard.current, v);
+      // Our own push coming back, or somebody else's while ours is on its way: that push settles it.
       const cur = leagueRef.current;
-      if (!cur?.online || cur.id !== id || v <= cur.online.version) return;
-      try {
-        const remote = await fetchLeague(id);
-        const joined = mergeLeague(leagueRef.current!, remote, account.id);
-        // Moves someone else made (D-114) are carried out here too.
-        const merged = poolRef.current && poolFor.current.startsWith(`${id}|`) ? settle(joined, poolRef.current) : joined;
-        setLeague(merged);
-        leagueRef.current = merged;
-        await store?.save(merged);
-      } catch { /* the next change will try again */ }
-    }).then((f) => { off = f; }).catch(() => {});
-    return () => off();
-  }, [league?.online?.id, account?.id, store]);
+      if (!pushing.current && cur?.online?.id === id && v > cur.online.version) void pull(id).catch(() => {});
+    })
+      .then((f) => { if (on) off = f; else f(); }).catch(() => {});
+    // Leaving the app: send what's waiting right away instead of after the pause.
+    const seen = () => { if (document.visibilityState === "hidden") void pushNow(); else check(); };
+    document.addEventListener("visibilitychange", seen);
+    window.addEventListener("online", check);
+    const t = window.setInterval(check, 30_000);
+    return () => { on = false; off(); document.removeEventListener("visibilitychange", seen); window.removeEventListener("online", check); window.clearInterval(t); };
+  }, [league?.online?.id, account?.id, pull, pushNow, checkServer]);
 
-  const open = useCallback(async (id: string) => {
+  /** Open a league. `just`: the server's copy, when the caller has only now fetched it. `stay`: keep the page the address asks for (a reload). */
+  const openWith = useCallback(async (id: string, just?: LeagueSave | null, stay = false) => {
     if (!store) return;
+    // Leaving another league a second after a change to it: send that first.
+    void pushNow();
     const d = await ensureData();
-    let s = await store.load(id);
-    if (!s) { toast("That league is gone."); return; }
-    // An online league: catch up with the server first.
-    if (s.online && accountRef.current) {
-      try { s = mergeLeague(s, await fetchLeague(s.online.id), accountRef.current.id); await store.save(s); } catch { toast("Offline: showing this device's copy of the league."); }
+    const mine = await store.load(id);
+    if (!mine) { toast("That league is gone."); return; }
+    let s = mine, theirs = just ?? null;
+    // An online league: know who's signed in, then catch up with the server first.
+    if (s.online) await Promise.race([ready.current!.p, new Promise((r) => setTimeout(r, 5000))]);
+    const me = accountRef.current?.id, edits = [...unsent(id)];
+    if (s.online && me) {
+      try { theirs ??= await fetchLeague(s.online.id); } catch (e) { toast(e instanceof LeagueGone ? `${e.message} This is the last copy on this device.` : "Offline: showing this device's copy of the league."); }
+      if (theirs) { s = mergeLeague(mine, theirs, me, edits); lastCheck.current = { id: s.id, at: Date.now() }; }
     }
     const p = await preparePool(s, d);
-    if (s.tx?.length) s = settle(s, p);
+    if (theirs && me) { s = reconcile(s, mine, me, edits, p); await store.save(s); setSummaries(await store.list()); }
+    else if (s.tx?.length) s = settle(s, p);
     setLeague(s);
+    leagueRef.current = s;
     try { localStorage.setItem(LAST, id); } catch { /* storage may be off */ }
+    // Phones reload a page that sat in the background: come back to the same one. A live game doesn't pick up where it was, so that one goes to the league.
+    if (stay && LEAGUE_VIEWS.has(readHash()) && readHash() !== "live") return;
     go(s.phase === "build" ? "draft" : "season");
-  }, [store, ensureData, preparePool, go, toast]);
+  }, [store, ensureData, preparePool, go, toast, pushNow]);
+  const open = useCallback((id: string) => openWith(id), [openWith]);
 
   const openCloud = useCallback(async (id: string) => {
     if (!store) return;
     setBusy("Fetching the league");
     try {
-      const remote = await fetchLeague(id);
-      const local = await store.load(id);
-      const s = local && accountRef.current ? mergeLeague(local, remote, accountRef.current.id) : remote;
-      await store.save(s);
+      const theirs = await fetchLeague(id);
+      if (!(await store.load(id))) await store.save(theirs);
       setBusy(null);
-      await open(id);
+      await openWith(id, theirs);
     } catch (e) {
       setBusy(null);
       toast(`Couldn't open it: ${e instanceof Error ? e.message : e}`);
     }
-  }, [store, open, toast]);
+  }, [store, openWith, toast]);
 
-  const close = useCallback(() => { setLeague(null); setPool(null); poolRef.current = null; poolFor.current = ""; go("title"); }, [go]);
+  const close = useCallback(() => { void pushNow(); setLeague(null); leagueRef.current = null; setPool(null); poolRef.current = null; poolFor.current = ""; go("title"); }, [go, pushNow]);
 
   const browsePool = useCallback(async () => {
     browse.current ??= (async () => {
@@ -313,16 +498,20 @@ export function App() {
     if (!store || league || !LEAGUE_VIEWS.has(view)) return;
     let last: string | null = null;
     try { last = localStorage.getItem(LAST); } catch { /* ignore */ }
-    if (last) open(last).catch(() => go("title")); else go("title");
+    if (last) openWith(last, null, true).catch(() => go("title")); else go("title");
   }, [store, league, view]);
 
   // A league loaded but its pool not ready (after an import): price it.
   useEffect(() => { if (league && data && !pool) preparePool(league, data); }, [league, data, pool]);
 
+  // The league's chat follows along on every page: a new message says so unless the chat is on screen.
+  const chatId = onlineEnabled && account && league?.online && league.settings.social.chat ? league.online.id : undefined;
+  const chat = useLeagueChat(chatId, account?.id, (m) => { if (location.hash !== "#chat") toast(`${m.name}: ${m.body.length > 90 ? `${m.body.slice(0, 87).trimEnd()}...` : m.body}`); });
+
   const game = useMemo<Game | null>(() => store && {
     store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool, working: setBusy,
-    online: onlineEnabled, account, openCloud,
-  }, [store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool, account, openCloud]);
+    online: onlineEnabled, account, openCloud, sync, fresh, chat,
+  }, [store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool, account, openCloud, sync, fresh, chat]);
 
   if (!game) return <Loading label="Opening the clubhouse" />;
   const needsLeague = LEAGUE_VIEWS.has(view);
@@ -405,7 +594,13 @@ function TopBar() {
     return () => window.removeEventListener("pl-invite", open);
   }, []);
   // A club of your own to build: the builder is a tab until Opening Day, then a button on My club (D-182).
-  const builds = !!l?.clubs.some((c) => c.human && !c.real);
+  const builds = !!l?.clubs.some((c) => !c.real && runs(l, c, g.account?.id));
+  const box = useMemo(() => (l ? inbox(l, g.account?.id) : null), [l, g.account?.id]);
+  const calls = box ? waiting(box) : 0, unread = g.chat.unread;
+  const count: Partial<Record<View, number>> = { moves: calls, chat: unread };
+  const what = [box?.offers.length ? `${box.offers.length} trade offer${box.offers.length === 1 ? "" : "s"}` : "", box?.approve.length ? `${box.approve.length} trade${box.approve.length === 1 ? "" : "s"} to approve` : "", unread ? `${unread} new message${unread === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+  // A tab in the background says so in its title.
+  useEffect(() => { document.title = calls + unread ? `(${calls + unread}) ${APP_NAME}` : APP_NAME; return () => { document.title = APP_NAME; }; }, [calls, unread]);
   const tabs: [View, string][] = l
     ? [
         ["draft", l.phase === "build" ? "Draft room" : "Roster"], ["season", l.phase === "build" ? "League" : "Season"],
@@ -424,8 +619,10 @@ function TopBar() {
       <div className="wrap">
         <button className="brand" onClick={() => g.go("title")} aria-label={`${APP_NAME}: main menu`}><i />{APP_NAME}</button>
         {l && <span className="leaguebar">{l.name}</span>}
+        {what && <button className="mailsign" title={what} aria-label={`Waiting for you: ${what}`} onClick={() => g.go(calls ? "moves" : "chat")}><Envelope />{calls + unread > 9 ? "9+" : calls + unread}</button>}
+        {l?.online && <SyncSign />}
         <nav aria-label="Main" ref={navRef} onScroll={measure} data-more={more || undefined}>
-          {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v ? "page" : undefined} onClick={() => g.go(v)}>{label}</button>)}
+          {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v ? "page" : undefined} onClick={() => g.go(v)}>{label}{count[v] ? <span className="count" aria-label={`, ${count[v]} new`}>{count[v]! > 9 ? "9+" : count[v]}</span> : null}</button>)}
           {l && <button className="invite" onClick={() => { setAuto(false); setInvite(true); }}>{l.online ? "Invite" : "Invite friends"}</button>}
           {!l && g.online && <button className={`invite${g.account ? "" : " cta"}`} onClick={() => g.go("join")}>{g.account ? "Account" : "Sign in"}</button>}
           <button onClick={() => g.go("title")}>Menu</button>
@@ -434,6 +631,24 @@ function TopBar() {
       {invite && <InviteSheet auto={auto} onClose={() => { setInvite(false); setAuto(false); }} />}
     </header>
   );
+}
+
+/** A pixel envelope, drawn on a 12 by 9 grid. */
+const Envelope = () => (
+  <svg width="18" height="14" viewBox="0 0 12 9" shapeRendering="crispEdges" aria-hidden="true">
+    <path fill="currentColor" d="M0 0h12v9H0z" /><path fill="#1E3B2F" d="M1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3zM4 4h1v1H4zM5 5h2v1H5zM7 4h1v1H7zM8 3h1v1H8zM9 2h1v1H9zM10 1h1v1h-1z" />
+  </svg>
+);
+
+/** Where an online league stands with the server (D-191), in a word. Tap it for what that means. */
+function SyncSign() {
+  const g = useGame();
+  const [word, more] = !g.account ? ["Signed out", "Sign in (Join page) to send your changes and see everyone else's."]
+    : g.sync === "sending" ? ["Sending", "Your last change is on its way to the league."]
+    : g.sync === "gone" ? ["Not in this league", "This league isn't on the league server any more, or you're no longer in it. This device keeps its last copy."]
+    : g.sync === "waiting" ? ["Not sent yet", "The league server can't be reached. Your changes are safe on this device and go out as soon as it answers."]
+    : ["Live", "Everything here is up to date with the league. Friends' moves and new results show up by themselves."];
+  return <button className={`syncsign ${g.account ? g.sync : "waiting"}`} title={more} aria-label={`${word}: ${more}`} onClick={() => (g.account ? g.toast(more) : g.go("join"))}><i aria-hidden="true" /><span>{word}</span></button>;
 }
 
 export function Footer() {

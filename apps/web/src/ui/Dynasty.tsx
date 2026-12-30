@@ -7,7 +7,8 @@
 import { useState } from "react";
 import { eligible, overallOf, type Card, type Pool } from "@prime/draft";
 import { useGame } from "../App.js";
-import { bestAvailable, callUp, draftView, pickRookie, potentialOf, releaseReserve, reserveSize, runCpuPicks } from "../game/dynasty.js";
+import { callUp, draftView, pickRookie, potentialOf, releaseReserve, reserveSize, runCpuPicks, scoutPick } from "../game/dynasty.js";
+import { commissioner } from "../online/merge.js";
 import type { LeagueSave } from "../game/model.js";
 import { slotsFor } from "../game/rules.js";
 import { callUpMoment } from "../game/rookies.js";
@@ -61,6 +62,10 @@ export function RookieDraft({ save, pool, mine }: { save: LeagueSave; pool: Pool
   const act = (f: () => LeagueSave) => {
     try { setErr(null); const next = runCpuPicks(f(), pool); g.commit(next); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   };
+  // The scouts can take over (D-191): for the rest of my own picks, and, for the commissioner, one pick of a friend who is away.
+  const auto = !!save.clubs[mine]?.autoPick;
+  const setAuto = (on: boolean) => act(() => ({ ...save, updated: Date.now(), clubs: save.clubs.map((c, i) => (i === mine ? { ...c, autoPick: on || undefined } : c)) }));
+  const away = !done && !myTurn && !!onClock?.human && commissioner(save, g.account?.id);
   const recent = dr.picks.map((id, k) => ({ id, k, club: save.clubs.find((c) => c.id === dr.order[k]) })).slice(-6).reverse();
   return (
     <section className="card" style={{ marginTop: 12 }} aria-label="Rookie draft">
@@ -73,11 +78,15 @@ export function RookieDraft({ save, pool, mine }: { save: LeagueSave; pool: Pool
       {err && <div className="note err" role="alert">{err}</div>}
       {myTurn && (
         <div className="row" style={{ margin: "8px 0" }}>
-          <button className="btn" onClick={() => act(() => pickRookie(save, mine, bestAvailable(save, pool)))}>Let my scout pick</button>
-          <button className="btn" onClick={() => act(() => runCpuPicks(save, pool, true))}>Scout makes all my picks</button>
+          <button className="btn" onClick={() => act(() => scoutPick(save, pool))}>Let my scout pick</button>
+          <button className="btn" onClick={() => setAuto(true)}>Scout makes all my picks</button>
           <button className="btn small" onClick={() => act(() => pickRookie(save, mine, null))}>Pass</button>
         </div>
       )}
+      {!myTurn && myPicks.length > 0 && (auto
+        ? <div className="row" style={{ margin: "8px 0" }}><span>Your scout makes your picks this year.</span><button className="btn small" onClick={() => setAuto(false)}>I'll pick myself</button></div>
+        : <div className="row" style={{ margin: "8px 0" }}><button className="btn small" onClick={() => setAuto(true)}>Can't stay? Let my scout make my picks</button></div>)}
+      {away && <div className="row" style={{ margin: "8px 0" }}><span className="muted">Is {onClock!.manager} away?</span><button className="btn small" onClick={() => act(() => scoutPick(save, pool))}>Let their scout make this pick</button></div>}
       {!done && (
         <ol className="dyn-list" style={{ maxHeight: 420, overflow: "auto" }}>
           {board.slice(0, 40).map((c) => (

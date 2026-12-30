@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClubSave, LeagueSave } from "../src/game/model.js";
-import { claimClub, commissioner, inviteCode, mergeLeague, openClubs, releaseClub, runs } from "../src/online/merge.js";
+import { asCopy } from "../src/game/store.js";
+import { claimClub, commissioner, editsOf, inviteCode, mergeLeague, openClubs, releaseClub, runs } from "../src/online/merge.js";
 
 const club = (id: string, extra: Partial<ClubSave> = {}): ClubSave => ({ id, name: `Club ${id}`, abbr: id.toUpperCase(), human: false, manager: "CPU · Power", style: "power", color: 0, slots: {}, ...extra } as ClubSave);
 const league = (extra: Partial<LeagueSave> = {}): LeagueSave => ({
@@ -41,18 +42,42 @@ describe("online leagues (D-106)", () => {
     expect(m.clubs[0]!.tactics).toEqual({ steal: 2 });
   });
 
-  it("claiming a club: one per person, only open ones, only before the season", () => {
+  it("claiming a club: one per person, only open ones", () => {
     const s = league();
     expect(openClubs(s).map((c) => c.id)).toEqual(["c2"]);
     const c = claimClub(s, "c2", "cy", "Cy");
     expect(c.clubs[2]).toMatchObject({ uid: "cy", human: true, manager: "Cy" });
     expect(openClubs(c)).toEqual([]);
-    expect(() => claimClub(s, "c1", "cy", "Cy")).toThrow(/already runs/);
+    expect(() => claimClub(s, "c1", "cy", "Cy")).toThrow(/just took/);
     // Switching clubs gives the first one back to the CPU.
     const moved = claimClub(claimClub(league({ clubs: [...s.clubs, club("c3")] }), "c2", "cy", "Cy"), "c3", "cy", "Cy");
     expect(moved.clubs[2]).toMatchObject({ human: false, uid: undefined });
     expect(moved.clubs[3]).toMatchObject({ human: true, uid: "cy" });
-    expect(() => claimClub(league({ phase: "season" }), "c2", "cy", "Cy")).toThrow(/before the season/);
+  });
+
+  it("a late friend takes over a CPU club mid-season, as it stands; nobody hops clubs once it's on (D-191)", () => {
+    const on = league({ phase: "season", season: { next: 40, games: [{ day: 7 }], clubs: ["c0", "c1", "c2"], depth: [] } as unknown as LeagueSave["season"] });
+    const cy = claimClub(on, "c2", "cy", "Cy");
+    expect(cy.clubs[2]).toMatchObject({ uid: "cy", human: true, manager: "Cy" });
+    expect(cy.season).toBe(on.season);
+    expect(cy.news[0]).toMatchObject({ day: 7, text: "Cy takes over the Club c2." });
+    expect(() => claimClub(on, "c2", "bo", "Bo")).toThrow(/already run a club this season/);
+    // And it holds when the copies meet, with the league a week further along on the server.
+    const later = league({ phase: "season", season: { next: 90, games: [], clubs: ["c0", "c1", "c2"], depth: [] } as unknown as LeagueSave["season"] });
+    const m = mergeLeague(cy, later, "cy");
+    expect(m.season!.next).toBe(90);
+    expect(m.clubs[2]).toMatchObject({ uid: "cy", human: true, manager: "Cy" });
+  });
+
+  it("two people take the same seat at once: the one the server heard first keeps it (D-191)", () => {
+    const s = league();
+    const first = claimClub(s, "c2", "cy", "Cy");
+    // Dee's phone took it later, without seeing Cy.
+    const second = claimClub(s, "c2", "dee", "Dee");
+    second.seats!.c2!.at = first.seats!.c2!.at + 5000;
+    const m = mergeLeague(second, first, "dee");
+    expect(m.clubs[2]).toMatchObject({ uid: "cy", manager: "Cy" });
+    expect(m.clubs.some((c) => c.uid === "dee")).toBe(false);
   });
 
   it("who runs what, and who's the commissioner", () => {
@@ -75,6 +100,22 @@ describe("online leagues (D-106)", () => {
   });
 });
 
+describe("save codes of online leagues (D-191)", () => {
+  it("bring in a copy of your own, not a second seat in the league", () => {
+    const s = claimClub(claimClub(league({ clubs: [club("c0", { human: true, uid: "ann", manager: "Ann" }), club("c1"), club("c2")] }), "c1", "bo", "Bo"), "c2", "cy", "Cy");
+    const c = asCopy(s, () => false);
+    expect(c.id).not.toBe(s.id);
+    expect(c.online).toBeUndefined();
+    expect(c.seats).toBeUndefined();
+    expect(c.clubs.every((x) => !("uid" in x))).toBe(true);
+    expect(c.clubs.map((x) => [x.human, x.manager])).toEqual([[true, "Ann"], [true, "Bo"], [true, "Cy"]]);
+    // An offline league keeps its id unless it's already here.
+    const off = { ...s, online: undefined } as LeagueSave;
+    expect(asCopy(off, () => false).id).toBe("L");
+    expect(asCopy(off, (id) => id === "L").id).not.toBe("L");
+  });
+});
+
 describe("giving a club back (D-190)", () => {
   it("a freed seat stays free when the old manager's stale copy saves later", () => {
     const base = league();
@@ -82,7 +123,7 @@ describe("giving a club back (D-190)", () => {
     const bos = { ...base, clubs: base.clubs.map((c) => (c.id === "c1" ? { ...c, slots: { C: "late-pick" } } : c)) };
     const freed = releaseClub(base, "c1", "ann");
     expect(freed.clubs[1]!.uid).toBeUndefined();
-    expect(freed.clubs[1]!.manager).toBe("CPU · power");
+    expect(freed.clubs[1]!.manager).toBe("CPU · Power Bats");
     expect(openClubs(freed).map((c) => c.id)).toEqual(["c1", "c2"]);
     for (const m of [mergeLeague(bos, freed, "bo"), mergeLeague(freed, bos, "ann")]) {
       expect(m.clubs[1]!.uid).toBeUndefined();
@@ -99,7 +140,9 @@ describe("giving a club back (D-190)", () => {
     expect(releaseClub(base, "c1", "bo").clubs[1]!.uid).toBeUndefined();
     expect(() => releaseClub(base, "c0", "bo")).toThrow();
     expect(() => releaseClub(base, "c0", "ann")).toThrow(/keeps at least one/);
-    expect(() => releaseClub({ ...base, phase: "season" } as LeagueSave, "c1", "bo")).toThrow();
+    // During the season a manager can leave too: the CPU plays on with the club (D-191).
+    const left = releaseClub({ ...base, phase: "season" } as LeagueSave, "c1", "bo");
+    expect(left.clubs[1]).toMatchObject({ human: false, uid: undefined });
   });
 });
 
@@ -114,5 +157,125 @@ describe("done drafting (D-148)", () => {
     expect(setSlot(done, 0, "C", "x").clubs[0]!.ready).toBeUndefined();
     expect(updateClub(done, 0, { slots: { C: "y" } }).clubs[0]!.ready).toBeUndefined();
     expect(updateClub(done, 0, { name: "New name" }).clubs[0]!.ready).toBe(true);
+  });
+});
+
+describe("what each device changed (D-191)", () => {
+  const edit = (s: LeagueSave, id: string, patch: Partial<ClubSave>): LeagueSave => ({ ...s, clubs: s.clubs.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+  const sent = (s: LeagueSave): LeagueSave => ({ ...s, online: { ...s.online!, version: s.online!.version + 1 } });
+  /** Ann's league after Bo and Cy joined: every club that changed hands has a seat record. */
+  const joined = () => claimClub(claimClub(league({ clubs: [club("c0", { human: true, uid: "ann", manager: "Ann", slots: { C: "a1", SP1: "a2", SP2: "a3" } }), club("c1", { slots: { C: "b1", SP1: "b2", SP2: "b3" } }), club("c2", { slots: { C: "d1", SP1: "d2", SP2: "d3" } }), club("c3")] }), "c1", "bo", "Bo"), "c2", "cy", "Cy");
+
+  it("a friend's picks show up for everyone, and nobody's next save puts the old ones back", () => {
+    const base = joined();
+    const server = sent(edit(base, "c2", { slots: { C: "new-catcher", SP1: "d2", SP2: "d3" } }));
+    // Ann changed nothing: she sees Cy's new catcher.
+    expect(mergeLeague(base, server, "ann", []).clubs[2]!.slots.C).toBe("new-catcher");
+    // Ann changed her own club while Cy's pick was on its way: both stand.
+    const anns = edit(base, "c0", { slots: { C: "ann-pick", SP1: "a2", SP2: "a3" } });
+    const m = mergeLeague(anns, server, "ann", editsOf(base, anns));
+    expect(m.clubs[0]!.slots.C).toBe("ann-pick");
+    expect(m.clubs[2]!.slots.C).toBe("new-catcher");
+    // The same when it isn't known what this device changed.
+    expect(mergeLeague(anns, server, "ann").clubs.map((c) => c.slots.C)).toEqual(["ann-pick", "b1", "new-catcher", undefined]);
+  });
+
+  it("one person on a phone and a computer: the untouched copy takes the other's changes", () => {
+    const base = joined();
+    const phone = sent(edit(base, "c1", { slots: { C: "from-the-phone", SP1: "b2", SP2: "b3" }, tactics: { steal: 3 } as ClubSave["tactics"] }));
+    const laptop = edit(base, "c1", { name: "Bo's Bruisers" });
+    const m = mergeLeague(laptop, phone, "bo", editsOf(base, laptop));
+    expect(m.clubs[1]).toMatchObject({ name: "Bo's Bruisers", slots: { C: "from-the-phone" }, tactics: { steal: 3 } });
+  });
+
+  it("the commissioner's settings hold when a friend saves at the same moment, and a friend's stale copy never brings the old ones back", () => {
+    const base = { ...joined(), settings: { basics: { visibility: "link" }, season: { advance: "manual" } } } as unknown as LeagueSave;
+    const boss = { ...base, name: "New name", settings: { ...base.settings, basics: { ...base.settings.basics, visibility: "public" } } } as LeagueSave;
+    const friend = sent(edit(base, "c1", { ready: true }));
+    const m = mergeLeague(boss, friend, "ann", editsOf(base, boss));
+    expect(m.settings.basics.visibility).toBe("public");
+    expect(m.name).toBe("New name");
+    expect(m.clubs[1]!.ready).toBe(true);
+    const bos = edit(base, "c1", { name: "Bo's" });
+    const n = mergeLeague(bos, sent(boss), "bo", editsOf(base, bos));
+    expect(n.settings.basics.visibility).toBe("public");
+    expect(n.name).toBe("New name");
+    expect(n.clubs[1]!.name).toBe("Bo's");
+  });
+
+  it("a new lineup in season survives a day played at the same moment, from either side", () => {
+    const on = (next: number, depth: unknown[]) => ({ next, clubs: ["c0", "c1", "c2", "c3"], depth, games: [] }) as unknown as LeagueSave["season"];
+    const base = { ...joined(), phase: "season", season: on(10, ["ann-chart", "bo-chart", "cy-chart", "cpu"]) } as LeagueSave;
+    // Bo swaps his starters; Ann's device plays a day before she has heard of it.
+    const bos = { ...edit(base, "c1", { slots: { C: "b1", SP1: "b3", SP2: "b2" } }), season: on(10, ["ann-chart", "bo-new-chart", "cy-chart", "cpu"]) } as LeagueSave;
+    const anns = { ...base, season: on(16, ["ann-chart", "bo-chart", "cy-chart", "cpu"]) } as LeagueSave;
+    const a = mergeLeague(anns, sent(bos), "ann", editsOf(base, anns));
+    const b = mergeLeague(bos, sent(anns), "bo", editsOf(base, bos));
+    for (const m of [a, b]) {
+      expect(m.season!.next).toBe(16);
+      expect(m.clubs[1]!.slots).toEqual({ C: "b1", SP1: "b3", SP2: "b2" });
+      expect(m.season!.depth).toEqual(["ann-chart", "bo-new-chart", "cy-chart", "cpu"]);
+    }
+    // A roster itself only changes by the league's moves.
+    const cheat = edit(base, "c1", { slots: { C: "ringer", SP1: "b2", SP2: "b3" } });
+    expect(mergeLeague(cheat, sent(anns), "bo", editsOf(base, cheat)).clubs[1]!.slots.C).toBe("b1");
+  });
+
+  it("nobody else can change your club, whatever their copy says", () => {
+    const base = joined();
+    const meddled = edit(base, "c1", { slots: { C: "sabotage" }, name: "Losers" });
+    const m = mergeLeague(meddled, sent(base), "ann", editsOf(base, meddled));
+    expect(m.clubs[1]).toMatchObject({ name: "Club c1", slots: { C: "b1" } });
+    // The CPU's clubs are the commissioner's business.
+    const homes = edit(base, "c3", { name: "Moved Club" });
+    expect(mergeLeague(homes, sent(base), "ann", editsOf(base, homes)).clubs[3]!.name).toBe("Moved Club");
+  });
+
+  it("a rookie pick isn't lost when someone else saves at the same moment", () => {
+    const draft = (picks: (string | null)[]) => ({ cards: [], traits: {}, draft: { season: 2, class: ["r1", "r2"], order: ["c0", "c1"], picks } }) as unknown as LeagueSave["dyn"];
+    const base = { ...joined(), dyn: draft([]) };
+    const pick = { ...edit(base, "c0", { farm: ["r1"] }), dyn: draft(["r1"]) };
+    const friend = sent(edit(base, "c1", { name: "Bo's" }));
+    const m = mergeLeague(pick, friend, "ann", editsOf(base, pick));
+    expect(m.dyn!.draft!.picks).toEqual(["r1"]);
+    expect(m.clubs[0]!.farm).toEqual(["r1"]);
+    expect(m.clubs[1]!.name).toBe("Bo's");
+  });
+
+  it("a club's reserve and the draft board tell the same story, whichever copy each comes from", () => {
+    const draft = (picks: (string | null)[]) => ({ cards: [], traits: {}, draft: { season: 2, class: ["r1", "r2", "r3"], order: ["c0", "c1", "c2"], picks } }) as unknown as LeagueSave["dyn"];
+    const base = { ...joined(), dyn: draft([]) };
+    // The commissioner's phone lets Bo's scout pick r2 while Bo takes r1: the server heard the scout first.
+    const start = { ...edit(base, "c0", { farm: ["r3"] }), dyn: draft(["r3"]) };
+    const scout = sent({ ...edit(start, "c1", { farm: ["old", "r2"] }), dyn: draft(["r3", "r2"]) });
+    const bos = { ...edit(start, "c1", { farm: ["old", "r1"] }), dyn: draft(["r3", "r1"]) };
+    const m = mergeLeague(bos, scout, "bo", editsOf(start, bos));
+    expect(m.dyn!.draft!.picks).toEqual(["r3", "r2"]);
+    expect(m.clubs[1]!.farm).toEqual(["old", "r2"]);
+    // Ann's copy ran the scout for Bo's club too; Bo saved something else meanwhile. His pick still lands in his reserve.
+    const anns = { ...edit(edit(start, "c0", { farm: ["r3"] }), "c1", { farm: ["r1"], autoPick: true }), dyn: draft(["r3", "r1"]) };
+    const bo2 = sent(edit(start, "c1", { autoPick: true, name: "Bo's" }));
+    const n = mergeLeague(anns, bo2, "ann", editsOf(start, anns));
+    expect(n.dyn!.draft!.picks).toEqual(["r3", "r1"]);
+    expect(n.clubs[1]).toMatchObject({ name: "Bo's", autoPick: true, farm: ["r1"] });
+  });
+
+  it("a line in the news for a club that moves town comes along", () => {
+    const base = joined();
+    const moved = { ...edit(base, "c1", { name: "Moved" }), news: [{ day: 0, kind: "league" as const, clubs: ["c1"], text: "The Club c1 move to Dover." }, ...base.news] };
+    const m = mergeLeague(moved, sent(edit(base, "c2", { ready: true })), "bo", editsOf(base, moved));
+    expect(m.news.map((n) => n.text)).toContain("The Club c1 move to Dover.");
+    expect(m.news).toHaveLength(base.news.length + 1);
+    // Sent already: it isn't written twice.
+    expect(mergeLeague(moved, sent(moved), "bo", editsOf(base, moved)).news).toHaveLength(base.news.length + 1);
+  });
+
+  it("notes what a change touched, and nothing else", () => {
+    const base = joined();
+    expect(editsOf(base, { ...base, updated: 5 })).toEqual(["@"]);
+    expect(editsOf(base, edit(base, "c0", { slots: { C: "a1", SP1: "a2", SP2: "a3" } }))).toEqual(["@"]);
+    expect(editsOf(base, edit(base, "c0", { ready: true }))).toEqual(["@", "c0.ready"]);
+    expect(editsOf(null, base)).toEqual(["*"]);
+    expect(editsOf({ ...base, id: "other" }, base)).toEqual(["*"]);
   });
 });

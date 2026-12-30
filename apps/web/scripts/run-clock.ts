@@ -19,6 +19,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Pool } from "@prime/draft";
 import { loadGame, loadPeak, setDataBase, type GameData } from "../src/data/load.js";
 import { compactBox } from "../src/game/boxes.js";
+import { replayRows } from "../src/game/replay.js";
 import { due } from "../src/game/clock.js";
 import { dynCards } from "../src/game/dynasty.js";
 import type { LeagueSave } from "../src/game/model.js";
@@ -102,6 +103,12 @@ async function main(): Promise<void> {
         const { error: e3 } = await db.from("boxes").upsert(boxes.slice(i, i + 200));
         if (e3) { console.log(`${id}: box scores not stored (${e3.message})`); break; }
       }
+      // And the recent games whole, so anyone in the league can watch them (D-191).
+      const replays = await replayRows(id, r.save.clubs.length, r.games);
+      for (let i = 0; i < replays.length; i += 40) {
+        const { error: e4 } = await db.from("boxes").upsert(replays.slice(i, i + 40));
+        if (e4) { console.log(`${id}: replays not stored (${e4.message})`); break; }
+      }
       played += owed;
       leagues++;
       break;
@@ -110,5 +117,5 @@ async function main(): Promise<void> {
   console.log(`Played ${played} game day(s) in ${leagues} league(s) in ${Math.round((Date.now() - t0) / 1000)} s.`);
 }
 
-// A failed run is retried by the next one in half an hour: say so in the log, without failing the job (and mailing the owner).
+// A failed run is retried by the next one: say so in the log, without failing the job (and mailing the owner).
 main().catch((e) => { console.log(`::warning::The league clock didn't finish this run: ${e instanceof Error ? e.message : e}. The next run tries again.`); });

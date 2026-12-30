@@ -646,3 +646,81 @@ the note on the sign-in form and hides the lobby, with no page errors. The
 seat buttons need a signed-in online league, which the paused server didn't
 allow testing in a browser this time.
 
+
+## D-191: A league you can hand to friends: nobody's work is lost, and nobody is left guessing
+
+**Context.** The first full rehearsal of an online league with several people
+(four browsers against a local Supabase: phones and a computer, from invite
+link to season 2) turned up faults that would have ruined a friends' league:
+
+- Since D-190 a club with a seat record was always merged from *this device's*
+  copy, so friends' roster changes never showed on other devices and the next
+  save could put the old roster back.
+- Every change sent the whole save to everyone watching (up to 0.9 MB late in
+  a season), who then fetched it again.
+- Fair trades between friends were almost never legal: 1 of 853 one-for-one
+  swaps of players within $3M of each other. Clubs are built right up to the
+  cap, the draft-day playing-time minimums still applied in full, a shortfall
+  a club already had counted as new, and nobody shuffled to make room.
+- Nobody was told about a trade offer or a message, a friend's own club wasn't
+  first on their screens, an invite link opened on a form instead of the
+  league, and "Delete" on an online league only hid it on one device while a
+  gone friend's club stayed taken.
+
+**Decision.**
+- **Merge by what each device changed.** Each device notes what it changed and
+  hasn't sent (`editsOf`), kept in the browser until the server has it.
+  When copies meet (`mergeLeague`, `reconcile`), everything comes from the
+  server except those changes; the copy further along the schedule is the
+  base. Another person's club is always theirs. Rosters don't cross Opening
+  Day or a new season; in season a roster changes only through the moves log,
+  while its order (lineup, rotation) stays its manager's. When two people
+  take one open seat at once, the one the server heard first keeps it.
+- **Small live messages.** A change tells the others only its version number
+  (364 bytes measured); they fetch the league once, and look again every half
+  minute, on waking and on reconnecting. A sign in the header says live,
+  sending, waiting for a connection, or no longer in the league. Playing days
+  always starts from the server's latest copy, or not at all.
+- **Trades that fit.** Once the season is on, the real PA and IP minimums ease
+  to 90%; a trade is refused only for a problem it opens or makes worse; a
+  newcomer's spot is found by moving someone who can play elsewhere; and the
+  cash that fits both clubs under the cap is worked out for you (the club
+  sending the pricier player keeps paying part of his salary, at most a tenth
+  of the cap). The same test: 776 of 876 legal (88.6%); most of the rest leave
+  nobody to play a position. Offers nobody answers end at the deadline.
+- **Tell people.** Offers, trades to approve and new messages show in the
+  header, on the tabs, on the Season page and in the page title; what a newer
+  copy brings (an offer, an answer, a trade gone through, Opening Day, new
+  results) is said in a line on screen.
+- **The friend's side.** An invite link leads with the league: pick a club,
+  one short form, one button. Your own club comes first everywhere; the draft
+  room says what to do next. A friend can take over a CPU club in mid-season,
+  give one back, leave a league, or be made its commissioner. The commissioner
+  can delete a league for everybody. Renaming is the commissioner's. A save
+  code of an online league arrives as an offline copy of your own.
+- **Watch any game.** The device (or clock) that plays a day stores each
+  people's game and playoff game whole, about 3 KB gzipped, in a ring of rows
+  that is reused (at least 72 a league, twelve game days), so everyone can
+  watch the recent games. Box scores go up only once the server has the days.
+- **Rookie draft.** "Scout makes my picks" covers only that person's club, for
+  the rest of that draft, and the commissioner can let an absent friend's
+  scout make the pick on the clock.
+- **Own things stay own.** The trophy room and backups have one row per
+  account. The lobby function (D-189) used a reserved word, so it never loaded;
+  its column is `real_mode` now.
+
+**The clock, corrected.** D-189 says the clock runs every half hour. GitHub
+starts scheduled jobs when it has room: on this repository about every 4 to
+12 hours. That is enough to keep the project awake, but a league that should
+move while nobody looks can be that late; it still catches up the moment any
+member opens it.
+
+**Checked.** With four people on a local Supabase: sign up and take a club
+from a link before and during the season; three people drafting, changing
+lineups and playing days at once; one offline for two days with changes
+waiting; an app closed right after a change; a trade offered, accepted,
+reviewed and settled; chat; leaving; handing over the league; 972 games,
+playoffs, awards and season 2. After each step every device's copy equalled
+the server's (rosters, depth charts, results, moves, news). Changes reached
+the others in about 2 seconds. New tests cover the merge, seats, trades,
+alerts, replays, save-code copies and rookie picks.

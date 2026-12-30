@@ -8,11 +8,13 @@ const mem = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage ??= { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k), clear: () => mem.clear() };
 
 // A tiny stand-in for the league server: the `leagues` and `boxes` tables, queried the way backup.ts queries them.
+// Like the real one, it shows and changes only the signed-in account's rows, but an id is taken for everyone.
 type Row = Record<string, unknown>;
+let who = "u1";
 const tables: { leagues: Row[]; boxes: Row[]; [k: string]: Row[] } = { leagues: [], boxes: [] };
 function query(table: string) {
   let rows = () => tables[table]!;
-  const filters: ((r: Row) => boolean)[] = [];
+  const filters: ((r: Row) => boolean)[] = [(r) => r.owner === undefined || r.owner === who];
   let op: { kind: "select" | "update" | "insert" | "delete"; value?: Row } = { kind: "select" };
   let single = false;
   const pick = (r: Row) => (r.save && typeof r.save === "object" ? { ...r, updated: (r.save as Row).updated } : r);
@@ -30,6 +32,7 @@ function query(table: string) {
     select: () => b,
     eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return b; },
     like: (k: string, v: string) => { const p = v.replace(/%$/, ""); filters.push((r) => String(r[k]).startsWith(p)); return b; },
+    in: (k: string, v: unknown[]) => { filters.push((r) => v.includes(r[k])); return b; },
     single: () => { single = true; return b; },
     update: (v: Row) => { op = { kind: "update", value: v }; return b; },
     insert: (v: Row) => { op = { kind: "insert", value: v }; return b; },
@@ -46,7 +49,8 @@ vi.mock("../src/online/cloud.js", () => ({
   putBoxes: async (league: string, rows: { key: string }[]) => { for (const r of rows) boxes.push({ league, key: r.key }); },
   loadBoxes: async () => [],
 }));
-const { backupId, backupLeague, dropBackup, syncAccount } = await import("../src/online/backup.js");
+const { backupId, backupLeague, dropBackup, rowOf, syncAccount, syncRoom } = await import("../src/online/backup.js");
+const { keep, loadRoom } = await import("../src/game/room.js");
 
 const me = { id: "u1", email: "", name: "Ann", color: 0 };
 const save = (id: string, updated: number, name = "Test League"): LeagueSave => {
@@ -55,7 +59,7 @@ const save = (id: string, updated: number, name = "Test League"): LeagueSave => 
 };
 
 describe("account backup (D-140)", () => {
-  beforeEach(() => { tables.leagues = []; tables.boxes = []; boxes.length = 0; localStorage.clear(); });
+  beforeEach(() => { tables.leagues = []; tables.boxes = []; boxes.length = 0; localStorage.clear(); who = "u1"; });
 
   it("a signed-in sync sends every offline league, and a cleared browser gets them all back", async () => {
     const device = await makeStore();
@@ -103,7 +107,46 @@ describe("account backup (D-140)", () => {
     await device.putGames([{ key: "A:r:0", summary: { day: 1, away: "c0", home: "c1", awayRuns: 3, homeRuns: 2 }, box: { away: { batting: [], pitching: [] }, home: { batting: [], pitching: [] } } } as never]);
     await syncAccount(device, me);
     expect(boxes).toEqual([{ league: "bk:A", key: "A:r:0" }]);
-    await dropBackup("A");
+    await dropBackup("A", me);
     expect(tables.leagues).toHaveLength(0);
+  });
+
+  it("two people can back up the same league: a friend's save code doesn't leave the second one without a backup (D-191)", async () => {
+    const bo = { id: "b0b0b0b0-1111-2222-3333-444444444444", email: "", name: "Bo", color: 1 };
+    const device = await makeStore();
+    await device.save(save("A", 100));
+    await syncAccount(device, me);
+    // Bo imports Ann's save code on another device and plays on.
+    localStorage.clear(); who = bo.id;
+    const bos = await makeStore();
+    await bos.save(save("A", 250, "Bo's copy"));
+    await bos.putGames([{ key: "A:r:0", summary: { day: 1, away: "c0", home: "c1", awayRuns: 3, homeRuns: 2 }, box: { away: { batting: [], pitching: [] }, home: { batting: [], pitching: [] } } } as never]);
+    expect(await syncAccount(bos, bo)).toMatchObject({ sent: 1, failed: 0 });
+    expect(rowOf("A", bo)).toBe("bk:A~b0b0b0b0");
+    expect(boxes.at(-1)).toEqual({ league: "bk:A~b0b0b0b0", key: "A:r:0" });
+    // Ann's row is untouched, and each gets their own copy back on a fresh device.
+    expect(tables.leagues.map((r) => [r.id, r.owner, r.name])).toEqual([["bk:A", "u1", "Test League"], ["bk:A~b0b0b0b0", bo.id, "Bo's copy"]]);
+    localStorage.clear();
+    const fresh = await makeStore();
+    expect(await syncAccount(fresh, bo)).toMatchObject({ restored: 1, failed: 0 });
+    expect((await fresh.load("A"))!.name).toBe("Bo's copy");
+    expect(await syncAccount(fresh, bo)).toMatchObject({ sent: 0, restored: 0 });
+  });
+
+  it("everyone has a trophy room of their own; the first version's shared row is folded in once (D-191)", async () => {
+    const k = (id: string, at: number) => ({ id, at, kind: "title", title: "Champions", who: "Club", line: "", league: "L", season: 1 }) as never;
+    tables.leagues.push({ id: "bk:~room", name: "Trophy room", code: "bk-x", owner: "u1", save: [k("old", 1)], version: 1 });
+    keep(k("new", 2));
+    expect(await syncRoom(me)).toBe(2);
+    expect(tables.leagues.map((r) => r.id)).toEqual(["bk:~room:u1"]);
+    expect((tables.leagues[0]!.save as { id: string }[]).map((x) => x.id)).toEqual(["new", "old"]);
+    // Bo signs in elsewhere: a room of Bo's own, and none of Ann's trophies.
+    localStorage.clear(); who = "u2";
+    keep(k("bos", 3));
+    await syncRoom({ ...me, id: "u2", name: "Bo" });
+    expect(tables.leagues.map((r) => [r.id, r.owner])).toEqual([["bk:~room:u1", "u1"], ["bk:~room:u2", "u2"]]);
+    expect(loadRoom().map((x) => x.id)).toEqual(["bos"]);
+    // The rooms aren't leagues: a sync never tries to open them as one.
+    expect(await syncAccount(await makeStore(), { ...me, id: "u2" })).toMatchObject({ restored: 0, failed: 0 });
   });
 });

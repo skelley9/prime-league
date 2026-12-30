@@ -48,7 +48,7 @@ function notes(t: TeamBox, name: (id: string) => string): [string, string][] {
   return rows.filter(([, v]) => v);
 }
 
-export function BoxScore({ game, save, name }: { game: StoredGame; save: LeagueSave; name: (id: string) => string }) {
+export function BoxScore({ game, save, name, onWatch }: { game: StoredGame; save: LeagueSave; name: (id: string) => string; onWatch?: () => void }) {
   const { box } = game;
   const club = (id: string) => save.clubs.find((c) => c.id === id)!;
   // The crowd (D-131): from the season's games up to this one.
@@ -88,10 +88,11 @@ export function BoxScore({ game, save, name }: { game: StoredGame; save: LeagueS
         {box.losingPitcher && <span><b>L</b> {name(box.losingPitcher)}</span>}
         {box.savePitcher && <span><b>SV</b> {name(box.savePitcher)}</span>}
       </div>
+      {onWatch && !!game.pbp?.length && <button className="btn go" style={{ alignSelf: "flex-start" }} onClick={onWatch}>Watch this game</button>}
       {star && <div className="bx-star"><span className="px">Star of the game</span><b>{name(star.id)}</b><span>{star.line}</span></div>}
       {game.pbp && <WinProb pbp={game.pbp} away={away} home={home} />}
       {game.pbp && <BigPlays pbp={game.pbp} name={name} away={away} home={home} />}
-      {!game.pbp && <p className="help" style={{ margin: 0 }}>Play-by-play and the win-probability chart are kept for your own club's games and the playoffs.</p>}
+      {!game.pbp && <p className="help" style={{ margin: 0 }}>{save.online ? "Play-by-play and the win-probability chart are kept for the last two weeks or so of managers' games, and for the playoffs." : "Play-by-play and the win-probability chart are kept for your own club's games and the playoffs."}</p>}
       {[box.away, box.home].map((t) => {
         const ns = notes(t, name);
         return (

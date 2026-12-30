@@ -1,18 +1,25 @@
 /**
- * Watch your club's next game play by play: the day is simmed, then your game
- * is replayed from its play-by-play in the home club's park (D-107), with the
- * ball flying, bouncing and rolling, the runners on, and the scoreboard.
+ * Watch a game play by play, in the home club's park (D-107), with the ball
+ * flying, bouncing and rolling, the runners on, and the scoreboard.
+ *
+ * Two ways in (D-191). "Play a day and watch" plays the league's next day and
+ * shows your game; only the person who runs the league gets it. Everything
+ * else is a replay of a game already played: from a box score, or, when the
+ * page is opened with nothing asked (a reload, a friend), the last game your
+ * club played. So opening this page never moves the league by accident.
  */
 import { rivalryOf } from "../game/rivals.js";
 import { RivalTag } from "../ui/Rivals.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PbpEvent } from "@prime/engine";
 import { useGame } from "../App.js";
-import { nameOf, nextPostGames, roundLabel, simPostDay, simulate, type StoredGame } from "../game/league.js";
+import { nameOf, roundLabel, simPostDay, simulate, type StoredGame } from "../game/league.js";
+import { parseKey } from "../game/boxes.js";
+import { gameAt } from "../online/games.js";
 import { cardIdOf } from "@prime/season";
 import { PENNANTS } from "../game/model.js";
 import { parkSpecOf } from "../game/parks.js";
-import { commissioner, runs } from "../online/merge.js";
+import { commissioner, mineIds } from "../online/merge.js";
 import { LiveField } from "../ui/LiveField.js";
 import { windWords } from "@prime/parks";
 import { BoxScore } from "../ui/BoxScore.js";
@@ -25,7 +32,7 @@ import { kitFromUniform, lookOf, type Kit } from "../game/avatar.js";
 import { uniformOf } from "../game/identity.js";
 import { basesBefore, movesOn } from "../game/runners.js";
 import type { Cast, Member } from "../ui/LiveField.js";
-import type { ClubSave } from "../game/model.js";
+import type { ClubSave, LeagueSave } from "../game/model.js";
 
 const FIELD_POS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
 
@@ -47,8 +54,38 @@ function defense(club: ClubSave, starters: string[], cardOf: (id: string) => Car
   return out;
 }
 
-/** Ask the live screen to follow this club's game next (the bracket's "Watch" buttons). */
-export const watchClub = (id: string) => { try { sessionStorage.setItem("pc.watch", id); } catch { /* private mode */ } };
+/** What the live screen was asked for. Kept in memory only, so a reload never plays another day. */
+let asked: { play: true; club?: string } | { key: string } | null = null;
+/** Play the league's next day and watch this club's game (or your own). */
+export const playAndWatch = (club?: string) => { asked = { play: true, ...(club ? { club } : {}) }; };
+/** Watch a game that has been played. */
+export const watchReplay = (key: string) => { asked = { key }; };
+
+/** Every game played this season with its key, oldest first: the regular season, then the playoffs. */
+const playedKeys = (s: LeagueSave) => [
+  ...(s.season?.games ?? []).map((g, i) => ({ key: `${s.id}:r:${i}`, g })),
+  ...(s.post?.state.games ?? []).map((g, i) => ({ key: `${s.id}:p:${i}`, g })),
+];
+/** The game one of these clubs played after this one (or their last game, with no key). */
+export function clubGame(s: LeagueSave, clubs: Set<string>, after?: string): string | undefined {
+  const all = playedKeys(s).filter((x) => !clubs.size || clubs.has(x.g.away) || clubs.has(x.g.home));
+  if (!after) return all.at(-1)?.key;
+  const order = playedKeys(s).findIndex((x) => x.key === after);
+  return order < 0 ? undefined : playedKeys(s).slice(order + 1).find((x) => !clubs.size || clubs.has(x.g.away) || clubs.has(x.g.home))?.key;
+}
+
+interface SeriesNote { round: string; game: number; bestOf: number; a: number; b: number; winsA: number; winsB: number }
+/** Where a playoff game sat in its series, before it was played. */
+function seriesOf(s: LeagueSave, key: string): SeriesNote | null {
+  const k = parseKey(key);
+  if (k?.phase !== "p" || !s.post) return null;
+  const x = s.post.series.find((y) => y.games.includes(k.i));
+  if (!x) return null;
+  const n = x.games.indexOf(k.i);
+  let winsA = 0, winsB = 0;
+  for (const i of x.games.slice(0, n)) { const g = s.post.state.games[i]!; if ((g.homeRuns > g.awayRuns ? g.home : g.away) === s.clubs[x.a]!.id) winsA++; else winsB++; }
+  return { round: roundLabel(s.settings.playoffs.rounds.length, x.round), game: n + 1, bestOf: x.bestOf, a: x.a, b: x.b, winsA, winsB };
+}
 
 export function Live() {
   // Each "watch the next game" mounts a fresh game.
@@ -64,29 +101,37 @@ function LiveGame({ onNext }: { onNext: () => void }) {
   const [at, setAt] = useState(0);
   const [speed, setSpeed] = useState(900);
   const [paused, setPaused] = useState(false);
-  const [series, setSeries] = useState<{ round: string; game: number; bestOf: number; a: number; b: number; winsA: number; winsB: number } | null>(null);
+  const [series, setSeries] = useState<SeriesNote | null>(null);
+  const [none, setNone] = useState<string | null>(null);
   const started = useRef(false);
+  const human = mineIds(save, g.account?.id);
+  const boss = commissioner(save, g.account?.id);
+  const canPlay = boss && (save.phase === "season" || save.phase === "post");
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    let want = "";
-    try { want = sessionStorage.getItem("pc.watch") ?? ""; sessionStorage.removeItem("pc.watch"); } catch { /* private mode */ }
-    const human = new Set(save.clubs.filter((c) => runs(save, c, g.account?.id)).map((c) => c.id));
-    const post = save.phase === "post";
-    // The playoff series this game belongs to, before the day is played.
-    const before = post ? nextPostGames(save) : [];
-    const r = post ? simPostDay(save, pool, data) : simulate(save, pool, data, 1);
-    const has = (x: StoredGame, id: string) => x.summary.away === id || x.summary.home === id;
-    const mine = (want ? r.games.find((x) => has(x, want)) : undefined) ?? r.games.find((x) => [...human].some((id) => has(x, id))) ?? r.games[0];
-    g.commit(r.save, r.games);
-    if (mine) {
-      setGame(mine);
-      const ai = save.clubs.findIndex((c) => c.id === mine.summary.away), hi = save.clubs.findIndex((c) => c.id === mine.summary.home);
-      const x = before.find((b) => b.away === ai && b.home === hi);
-      if (x) setSeries({ round: roundLabel(save.settings.playoffs.rounds.length, x.series.round), game: x.game, bestOf: x.series.bestOf, a: x.series.a, b: x.series.b, winsA: x.series.winsA, winsB: x.series.winsB });
-    }
-  }, []);
+    const want = asked;
+    asked = null;
+    const show = (x: StoredGame, s: LeagueSave) => { setSeries(seriesOf(s, x.key)); setGame(x); };
+    (async () => {
+      if (want && "play" in want && canPlay) {
+        const cur = await g.fresh();
+        if (!cur) { setNone("The league server isn't answering, so nothing was played. Check your connection and try again."); return; }
+        if (cur.phase === "season" || cur.phase === "post") {
+          const r = cur.phase === "post" ? simPostDay(cur, pool, data) : simulate(cur, pool, data, 1);
+          const has = (x: StoredGame, id: string) => x.summary.away === id || x.summary.home === id;
+          const mine = (want.club ? r.games.find((x) => has(x, want.club!)) : undefined) ?? r.games.find((x) => [...human].some((id) => has(x, id))) ?? r.games[0];
+          void g.commit(r.save, r.games);
+          if (mine) { show(mine, r.save); return; }
+        }
+      }
+      const key = want && "key" in want ? want.key : clubGame(save, human);
+      const x = key ? await gameAt(g.store, save, g.account, key) : null;
+      if (x?.pbp?.length) show(x, save);
+      else setNone(!key ? "Your club hasn't played yet. Once it has, you can watch every game here." : "The play-by-play of that game isn't kept any more: the league keeps the last two weeks or so. Its box score is on the Scores page.");
+    })().catch((e) => setNone(e instanceof Error ? e.message : String(e)));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pbp = game?.pbp ?? [];
   // The little players (D-180).
@@ -113,11 +158,19 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     return () => clearTimeout(t);
   }, [game, at, paused, speed, pbp.length]);
 
-  if (save.phase !== "season" && save.phase !== "post") return <div className="wrap section"><h1>Live</h1><p className="muted">No games to watch right now.</p></div>;
-  if (!game) return <div className="wrap section"><h1>Live</h1><p className="muted">Playing today's games…</p></div>;
+  if (!game) return (
+    <div className="wrap section stack">
+      <h1>Live</h1>
+      <p className="muted" role="status">{none ?? "Warming up…"}</p>
+      {none && <div className="row"><button className="btn go" onClick={() => g.go("season")}>Back to the season</button></div>}
+    </div>
+  );
 
-  // Is there another game to watch (the season or the playoffs go on, and this device may play the day)?
-  const more = (save.phase === "season" || save.phase === "post") && (commissioner(save, g.account?.id) || save.phase === "season");
+  // The next game to watch: one already played (a friend catching up), else a new day, for the person who runs the league.
+  const follow = new Set([game.summary.away, game.summary.home].filter((id) => human.has(id)));
+  const later = clubGame(save, follow.size ? follow : human.size ? human : new Set([game.summary.home]), game.key);
+  const more = !!later || canPlay;
+  const watchNext = () => { if (later) watchReplay(later); else playAndWatch(); onNext(); };
   const shown = pbp.slice(0, at);
   const cur = pbp[Math.min(at, pbp.length - 1)];
   const done = at >= pbp.length;
@@ -180,7 +233,8 @@ function LiveGame({ onNext }: { onNext: () => void }) {
           <Seg label="Speed" value={speed} onChange={setSpeed} options={[{ value: 1600, label: "Slow" }, { value: 900, label: "Normal" }, { value: 300, label: "Fast" }]} />
           <button className="btn" onClick={() => setPaused(!paused)} disabled={done}>{paused ? "Resume" : "Pause"}</button>
           <button className="btn" onClick={() => setAt(pbp.length)} disabled={done}>Skip to the end</button>
-          {done && more && <button className="btn go" onClick={onNext}>{save.phase === "post" ? "Watch the next playoff game" : "Watch the next game"}</button>}
+          {done && more && <button className="btn go" onClick={watchNext}>{later || !save.online ? (save.phase === "post" ? "Watch the next playoff game" : "Watch the next game") : "Play the next day and watch"}</button>}
+          {done && !more && save.phase !== "done" && <span className="small muted">You're all caught up.</span>}
           <button className={`btn${done && more ? "" : " go"}`} onClick={() => g.go("season")}>{save.phase === "post" || series ? "Back to the playoffs" : "Back to the season"}</button>
         </div>
       </div>

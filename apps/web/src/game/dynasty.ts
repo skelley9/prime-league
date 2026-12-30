@@ -236,7 +236,7 @@ export function openDynastySeason(save: LeagueSave, pool: Pool, data: GameData):
     const farm = (club.farm ?? []).map(age).filter((x): x is string => !!x);
     // A real club's real record (D-165) was one season's: from the second season on there is none to measure against.
     const real = club.real ? { year: club.real.year, id: club.real.id, lg: club.real.lg } : undefined;
-    return { ...club, slots, ...(farm.length ? { farm } : { farm: undefined }), ...(real ? { real } : {}), ready: undefined };
+    return { ...club, slots, ...(farm.length ? { farm } : { farm: undefined }), ...(real ? { real } : {}), ready: undefined, autoPick: undefined };
   });
   // No generated player shares a name with another in the league.
   const names = new Set(prev.cards.filter((c) => c.dyn?.gen).map((c) => c.name.toLowerCase()));
@@ -476,26 +476,36 @@ export function bestAvailable(save: LeagueSave, pool: Pool): string | null {
 }
 
 /**
- * CPU clubs pick until a person's club is on the clock (or the draft ends).
- * A CPU club with a full reserve lets its weakest prospect go when the pick
- * is better, and passes otherwise. With `forHumans`, people's picks are made
- * the same way (the "let my scout pick" button).
+ * The scouts make the pick on the clock, whoever has it. A club with a full
+ * reserve lets its weakest prospect go when the pick is better, and passes
+ * otherwise.
  */
-export function runCpuPicks(save: LeagueSave, pool: Pool, forHumans = false): LeagueSave {
+export function scoutPick(save: LeagueSave, pool: Pool): LeagueSave {
+  const v = draftView(save);
+  if (!v || v.at === null || v.club === null || v.club < 0) return save;
+  const club = save.clubs[v.club]!, best = bestAvailable(save, pool);
+  if (best && (club.farm?.length ?? 0) >= reserveSize(save.settings)) {
+    const pot = (id: string) => potentialOf(save, id) ?? 40;
+    const worst = club.farm!.reduce((w, id) => (pot(id) < pot(w) ? id : w), club.farm![0]!);
+    return pot(worst) < pot(best) ? pickRookie(releaseReserve(save, v.club, worst), v.club, best) : pickRookie(save, v.club, null);
+  }
+  return pickRookie(save, v.club, best);
+}
+
+/**
+ * CPU clubs pick until a person's club is on the clock (or the draft ends).
+ * A person who left the draft to the scouts (`autoPick`, D-191) is picked for
+ * like a CPU club, and only that person: in a league with friends everyone
+ * else still makes their own picks. `everyone`: no one is waited for.
+ */
+export function runCpuPicks(save: LeagueSave, pool: Pool, everyone = false): LeagueSave {
   let cur = save;
   for (let guard = 0; guard < 2000; guard++) {
     const v = draftView(cur);
     if (!v || v.at === null || v.club === null || v.club < 0) break;
     const club = cur.clubs[v.club]!;
-    if (club.human && !forHumans) break;
-    const best = bestAvailable(cur, pool);
-    if (best && (club.farm?.length ?? 0) >= reserveSize(cur.settings)) {
-      const pot = (id: string) => potentialOf(cur, id) ?? 40;
-      const worst = club.farm!.reduce((w, id) => (pot(id) < pot(w) ? id : w), club.farm![0]!);
-      if (pot(worst) < pot(best)) cur = releaseReserve(cur, v.club, worst);
-      else { cur = pickRookie(cur, v.club, null); continue; }
-    }
-    cur = pickRookie(cur, v.club, best);
+    if (club.human && !club.autoPick && !everyone) break;
+    cur = scoutPick(cur, pool);
   }
   return cur;
 }

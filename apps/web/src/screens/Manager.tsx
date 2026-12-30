@@ -8,7 +8,7 @@ import { battingOrder, defRuns, fieldPositions, isHitter, ORDER_STYLES, type Car
 import { DEFAULT_MANAGER, type BullpenRole, type ManagerSettings } from "@prime/engine";
 import type { ManagerPlan } from "@prime/season";
 import { useGame } from "../App.js";
-import { runs } from "../online/merge.js";
+import { homeClub, runs } from "../online/merge.js";
 import { applyDepth, swapSlots, updateClub } from "../game/league.js";
 import type { ClubSave, LeagueSave } from "../game/model.js";
 import { slotsFor } from "../game/rules.js";
@@ -37,7 +37,7 @@ export function Manager() {
   const g = useGame();
   const save = g.league!, pool = g.pool!;
   const mine = save.clubs.map((c, i) => ({ c, i })).filter((x) => runs(save, x.c, g.account?.id));
-  const [idx, setIdx] = useState(save.clubs[save.active] && runs(save, save.clubs[save.active]!, g.account?.id) ? save.active : mine[0]?.i ?? 0);
+  const [idx, setIdx] = useState(() => homeClub(save, g.account?.id));
   const [tab, setTab] = useState<Tab>("strategy");
   const club = save.clubs[idx]!;
   const s = save.settings;

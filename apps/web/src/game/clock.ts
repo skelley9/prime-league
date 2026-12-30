@@ -70,6 +70,11 @@ export function nextSlot(after: number, hours: number[], tz?: number): Date | nu
   return null;
 }
 
+/** The league's sim hours as this device's clock reads them (half-hour time zones give half hours), earliest first. */
+export function localHours(hours: number[], tz?: number, here = new Date().getTimezoneOffset()): number[] {
+  return [...new Set(hours)].map((h) => (((h + ((tz ?? here) - here) / 60) % 24) + 24) % 24).sort((a, b) => a - b);
+}
+
 /** Sim times that have passed and not been played yet. */
 export function due(save: LeagueSave, now = Date.now()): number {
   const c = save.clock;

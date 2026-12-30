@@ -1,13 +1,14 @@
 /**
  * Online play (D-106): your account, joining a friend's league by code or
- * link, and inviting friends to yours. Built to take a minute: one email
- * field (no password), one code, one tap on a club.
+ * link, and inviting friends to yours. An invite link leads with the invite
+ * (D-191): what the game is, pick a club, one short form, and one button that
+ * makes the account, takes the club and opens the draft room.
  */
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "../App.js";
 import { loadProfile, saveProfile as saveLocalProfile } from "../game/profile.js";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
-import { fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publicLeagues, publishLeague, pushLeague, putBoxes, saveProfile, serverAwake, SERVER_DOWN, signIn, signOut, type LobbyLeague, type Peek } from "../online/cloud.js";
+import { changeOnServer, fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publicLeagues, publishLeague, putBoxes, saveProfile, serverAwake, SERVER_DOWN, signIn, signOut, type LobbyLeague, type Peek } from "../online/cloud.js";
 import { PRESETS } from "@prime/league";
 import { dropBackup, isBackup } from "../online/backup.js";
 import { compactBox } from "../game/boxes.js";
@@ -28,50 +29,69 @@ export function pendingCode(): string {
 }
 const forget = () => { try { localStorage.removeItem(PENDING); } catch { /* ignore */ } };
 
+/** Which league to welcome its newest manager to (the draft room, or the Season page once it's on, shows a short "here's what's next" once, D-191). */
+const WELCOME = "pl-welcome";
+export const welcomeFor = (id: string) => { try { return localStorage.getItem(WELCOME) === id; } catch { return false; } };
+export const welcomed = () => { try { localStorage.removeItem(WELCOME); } catch { /* storage may be off */ } };
+
 export function Join() {
   const g = useGame();
   const [code, setCode] = useState(pendingCode);
   const [peek, setPeek] = useState<Peek | null>(null);
+  const [looking, setLooking] = useState(() => g.online && clean(pendingCode()).length === 6);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
   const [mine, setMine] = useState<{ id: string; name: string; updated: string }[] | null>(null);
+  // Signing in on the invite itself goes straight on to joining.
+  const goOn = useRef(false);
 
-  useEffect(() => { if (g.online && clean(code).length === 6 && !peek) void look(code); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (looking) void look(code); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (g.account) myLeagues(g.account).then((m) => setMine(m.filter((l) => !isBackup(l.id)))).catch(() => setMine([])); }, [g.account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (g.account && goOn.current && peek) { goOn.current = false; void join(); } }, [g.account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Show a league's invite, with an open club already picked (the same one if it's still free). */
+  const show = (p: Peek) => {
+    setPeek(p);
+    setPick((was) => { const free = p.clubs.filter((c) => !c.taken); return free.find((c) => c.id === was)?.id ?? free[0]?.id ?? null; });
+  };
 
   async function look(c: string) {
-    setErr(null); setPeek(null); setPick(null);
+    setErr(null); setPeek(null);
     const k = clean(c);
-    if (k.length !== 6) { setErr("Invite codes are 6 letters and numbers, like K7PM2Q."); return; }
-    setBusy(true);
+    if (k.length !== 6) { setLooking(false); setErr("Invite codes are 6 letters and numbers, like K7PM2Q."); return; }
+    setLooking(true);
     try {
       const p = await peekLeague(k);
-      if (!p) setErr("No league has that code. Check it with whoever sent it.");
-      else { setPeek(p); try { localStorage.setItem(PENDING, k); } catch { /* ignore */ } }
+      if (!p) { setErr(`No league has the code ${k}. Check it with whoever sent it.`); forget(); }
+      else { show(p); try { localStorage.setItem(PENDING, k); } catch { /* ignore */ } }
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
-    setBusy(false);
+    setLooking(false);
   }
 
-  async function join() {
-    if (!peek || !g.account) return;
+  /** Join, and take the picked club (`follow`: just join). First come, first served: if someone was quicker, pick another. */
+  async function join(follow = false) {
+    const me = g.account;
+    if (!peek || !me) return;
     setBusy(true); setErr(null);
     try {
       const id = await joinLeague(clean(code));
       let s: LeagueSave = await fetchLeague(id);
-      const already = s.clubs.find((c) => c.uid === g.account!.id);
-      if (!already) {
-        if (!pick) { setErr("Pick a club to run."); setBusy(false); return; }
-        const p = loadProfile();
-        s = claimClub(s, pick, g.account.id, g.account.name || p?.name || "Manager");
-        s = await pushLeague(s, g.account);
+      const already = s.clubs.some((c) => c.uid === me.id);
+      if (!already && !follow && openClubs(s).length) {
+        s = await changeOnServer(id, (x) => claimClub(x, pick ?? openClubs(x)[0]!.id, me.id, me.name || loadProfile()?.name || "Manager"));
+        try { localStorage.setItem(WELCOME, s.id); } catch { /* storage may be off */ }
       }
       await g.store.save(s);
       forget();
-      history.replaceState(null, "", location.pathname + "#draft");
+      history.replaceState(null, "", location.pathname + (s.phase === "build" ? "#draft" : "#season"));
       await g.open(s.id);
-      g.toast(already ? `Welcome back to ${s.name}.` : `You're in. ${s.clubs.find((c) => c.uid === g.account!.id)?.name} is yours: build it in the draft room.`);
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+      const club = s.clubs.find((c) => c.uid === me.id);
+      g.toast(already ? `Welcome back to ${s.name}.` : club ? `You're in. The ${club.name} are yours.` : `You're in. Follow ${s.name} here.`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      await peekLeague(clean(code)).then((p) => { if (p) show(p); }, () => {});
+    }
     setBusy(false);
   }
 
@@ -81,55 +101,83 @@ export function Join() {
       <OfflineNote />
     </div>
   );
+  if (looking) return <div className="wrap section narrow"><div className="board" role="status"><div className="px">Opening your invite…</div></div></div>;
 
-  const open = peek?.clubs.filter((c) => !c.taken) ?? [];
+  if (peek) {
+    const open = peek.clubs.filter((c) => !c.taken), taken = peek.clubs.filter((c) => c.taken);
+    const building = peek.phase === "build";
+    const club = open.find((c) => c.id === pick);
+    const member = !!mine?.some((l) => l.id === peek.id);
+    const take = club ? `Take the ${club.name}` : "Join the league";
+    return (
+      <div className="wrap section narrow invited">
+        <div className="board inv-head">
+          <div className="px">You're invited</div>
+          <h1 className="invite-name">{peek.name}</h1>
+          <p className="inv-facts">{peek.commissioner}'s league · {peek.clubs.length} clubs, {open.length ? `${open.length} open` : "all taken"} · {building ? "building rosters now" : "season under way"}</p>
+          <p>Pennant Chase is a free baseball game in your browser. Run a club of real players from any season since 1871, build it at your own pace, then play the season out against your friends. Nothing to install.</p>
+        </div>
+
+        {member ? (
+          <div className="card stack">
+            <p style={{ margin: 0 }}>You're already in this league.</p>
+            <div className="row"><button className="btn go big" disabled={busy} onClick={() => void join(true)}>{busy ? "Opening…" : "Open the league"}</button></div>
+          </div>
+        ) : <>
+          {open.length > 0 ? (
+            <section className="card stack" aria-labelledby="inv-pick">
+              <h2 id="inv-pick" className="inv-step"><span className="n">1</span>Pick your club</h2>
+              <p className="help" style={{ margin: "6px 0 0" }}>{building
+                ? "Each comes with a full roster you can keep, change or tear up. The name, colors, logo, uniforms and ballpark are yours to change too, any time before the season."
+                : "The season is on, but you can take over a club the computer runs. Its roster and record come with it; the lineup, the pitching and the moves are yours from today."}</p>
+              <div className="clubpick" role="radiogroup" aria-label="Pick a club">
+                {peek.clubs.map((c, i) => {
+                  if (c.taken) return null;
+                  const [bg, fg] = PENNANTS[i % PENNANTS.length]!;
+                  return (
+                    <button key={c.id} type="button" role="radio" aria-checked={pick === c.id} className="clubopt" onClick={() => setPick(c.id)}>
+                      <i style={{ background: bg, color: fg }} aria-hidden="true">{c.name.slice(0, 1)}</i><span>{c.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {taken.length > 0 && <p className="help" style={{ margin: "14px 0 0" }}>Already taken: {taken.map((c) => c.name).join(", ")}.</p>}
+            </section>
+          ) : <div className="card"><p style={{ margin: 0 }}>Every club has a manager. You can still join to follow the league and chat, and take a club if one opens up.</p></div>}
+
+          {g.account ? (
+            <div className="joinbar">
+              {err && <div className="note err" role="alert">{err}</div>}
+              <button className="btn go big" disabled={busy} onClick={() => void join()}>{busy ? "Joining…" : take}</button>
+              <span className="small">as {g.account.name}</span>
+            </div>
+          ) : (
+            <section className="card stack" aria-labelledby="inv-acct">
+              <h2 id="inv-acct" className="inv-step"><span className="n">{open.length ? 2 : 1}</span>Make your free account</h2>
+              <p className="help" style={{ margin: "6px 0 0" }}>So your club is there on any phone or computer. Your email stays private.</p>
+              <SignIn cta={{ new: take, back: take }} before={() => { goOn.current = true; }} failed={() => { goOn.current = false; }} />
+            </section>
+          )}
+          {open.length > 0 && g.account && <p className="small muted">Rather watch? <button className="linkish" disabled={busy} onClick={() => void join(true)}>Join without a club</button></p>}
+        </>}
+        <p className="small muted">Not the league you meant? <button className="linkish" onClick={() => { setPeek(null); setCode(""); setErr(null); forget(); history.replaceState(null, "", location.pathname + "#join"); }}>Enter another code</button></p>
+      </div>
+    );
+  }
+
   return (
     <div className="wrap section narrow">
       <h1>Join a league</h1>
-      <p className="lead">Got a code or a link from a friend? Put the code in, sign in with your email, pick a club. That's it.</p>
+      <p className="lead">Got a link from a friend? Tap it and you're there. Got a code? Put it in here.</p>
 
       <form className="card stack" onSubmit={(e) => { e.preventDefault(); void look(code); }}>
         <label className="field"><span>Invite code</span>
           <input className="codein" inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={8} value={code} onChange={(e) => setCode(clean(e.target.value))} placeholder="K7PM2Q" aria-describedby="code-help" />
         </label>
-        <p id="code-help" className="help">Six letters and numbers. A link with <code>?join=</code> fills this in for you.</p>
-        <div className="row"><button className="btn go" disabled={busy || clean(code).length !== 6}>{busy && !peek ? "Looking…" : "Find the league"}</button></div>
+        <p id="code-help" className="help">Six letters and numbers.</p>
+        <div className="row"><button className="btn go" disabled={clean(code).length !== 6}>Find the league</button></div>
         {err && <div className="note err" role="alert">{err}</div>}
       </form>
-
-      {peek && (
-        <div className="board stack" style={{ marginTop: 16 }}>
-          <div className="px">You're invited</div>
-          <div className="invite-name">{peek.name}</div>
-          <div className="muted">Commissioner: {peek.commissioner} · {peek.clubs.length} clubs · {peek.phase === "build" ? "building rosters now" : "season under way"}</div>
-          {!g.account ? <SignIn why="Make a free account (ten seconds) or sign in to take a club." /> : (
-            <>
-              {peek.phase !== "build" && <p>The season has started, so the clubs are set. You can still join to follow along live.</p>}
-              {peek.phase === "build" && (open.length ? (
-                <>
-                  <p style={{ margin: 0 }}>Pick your club. CPU clubs come with a roster you can keep, tweak or tear up.</p>
-                  <div className="clubpick" role="radiogroup" aria-label="Pick a club">
-                    {peek.clubs.map((c, i) => {
-                      const [bg, fg] = PENNANTS[i % PENNANTS.length]!;
-                      return (
-                        <button key={c.id} type="button" role="radio" aria-checked={pick === c.id} disabled={c.taken} className="clubopt" onClick={() => setPick(c.id)}>
-                          <i style={{ background: bg, color: fg }} aria-hidden="true">{c.name.slice(0, 1)}</i>
-                          <span>{c.name}<small>{c.taken ? "taken" : "open"}</small></span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              ) : <p>Every club already has a manager. Ask the commissioner to add a club.</p>)}
-              <div className="row"><button className="btn go big" disabled={busy || (peek.phase === "build" && open.length > 0 && !pick)} onClick={join}>{busy ? "Joining…" : pick ? "Join and build my club" : "Join the league"}</button></div>
-            </>
-          )}
-        </div>
-      )}
-
-      <Lobby onPick={(c) => { setCode(c); void look(c); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
-
-      <div style={{ marginTop: 24 }}><AccountBox /></div>
 
       {g.account && mine && mine.length > 0 && (
         <section style={{ marginTop: 24 }}>
@@ -144,6 +192,10 @@ export function Join() {
           </div>
         </section>
       )}
+
+      <Lobby onPick={(c) => { setCode(c); void look(c); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+
+      <div style={{ marginTop: 24 }}><AccountBox /></div>
     </div>
   );
 }
@@ -158,8 +210,8 @@ function OfflineNote() {
   );
 }
 
-/** One small form: email, password, and a name the first time. */
-export function SignIn({ why }: { why?: string }) {
+/** One small form: email, password, and a name the first time. `cta` names what the button does next (taking a club). */
+export function SignIn({ why, cta, before, failed }: { why?: string; cta?: { new: string; back: string }; before?: () => void; failed?: () => void }) {
   const [mode, setMode] = useState<"new" | "back">(() => { try { return localStorage.getItem("pl-has-account") ? "back" : "new"; } catch { return "new"; } });
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
@@ -168,11 +220,15 @@ export function SignIn({ why }: { why?: string }) {
   const [busy, setBusy] = useState(false);
   const [down, setDown] = useState(false);
   useEffect(() => { let on = true; void serverAwake().then((a) => { if (on) setDown(!a); }); return () => { on = false; }; }, []);
-  const ok = email.includes("@") && pw.length >= 6 && (mode === "back" || name.trim().length > 0);
+  const [see, setSee] = useState(false);
+  const missing = mode === "new" && !name.trim() ? "Add a manager name: it's what your friends see." : !/^\S+@\S+\.\S+$/.test(email.trim()) ? "That email doesn't look right." : pw.length < 6 ? "The password needs 6 or more characters." : null;
   return (
-    <form className="stack signin" onSubmit={async (e) => {
-      e.preventDefault(); setErr(null); setBusy(true);
-      try { await signIn(email, pw, mode, name); try { localStorage.setItem("pl-has-account", "1"); } catch { /* ignore */ } } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
+    <form className="stack signin" noValidate onSubmit={async (e) => {
+      e.preventDefault();
+      if (missing) { setErr(missing); return; }
+      setErr(null); setBusy(true);
+      before?.();
+      try { await signIn(email, pw, mode, name); try { localStorage.setItem("pl-has-account", "1"); } catch { /* ignore */ } } catch (x) { failed?.(); setErr(x instanceof Error ? x.message : String(x)); }
       setBusy(false);
     }}>
       {down && <div className="note warn" role="status">{SERVER_DOWN}</div>}
@@ -180,10 +236,11 @@ export function SignIn({ why }: { why?: string }) {
       <Seg label="New or returning" value={mode} onChange={(m) => { setMode(m); setErr(null); }} options={[{ value: "new", label: "Create an account" }, { value: "back", label: "I have an account" }]} />
       {mode === "new" && <label className="field"><span>Manager name (friends see this)</span><input maxLength={40} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name or a nickname" /></label>}
       <label className="field"><span>Email</span><input type="email" required autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
-      <label className="field"><span>Password{mode === "new" ? " (6 or more characters)" : ""}</span><input type="password" required minLength={6} autoComplete={mode === "new" ? "new-password" : "current-password"} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
-      <div className="row"><button className="btn go big" disabled={busy || !ok}>{busy ? "One moment…" : mode === "new" ? "Create my account" : "Sign in"}</button></div>
-      <p className="help" style={{ margin: 0 }}>{mode === "new" ? "That's all: no email to confirm. Use the same email and password on any phone or computer." : "Same email and password you made your account with."} We never show your email to anyone.</p>
+      <label className="field"><span>Password{mode === "new" ? " (6 or more characters)" : ""}</span><input type={see ? "text" : "password"} required minLength={6} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete={mode === "new" ? "new-password" : "current-password"} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+      <label className="check small" style={{ marginTop: -6 }}><input type="checkbox" checked={see} onChange={(e) => setSee(e.target.checked)} />Show the password</label>
+      <div className="row"><button className="btn go big" disabled={busy}>{busy ? "One moment…" : cta ? cta[mode] : mode === "new" ? "Create my account" : "Sign in"}</button></div>
       {err && <div className="note err" role="alert">{err}</div>}
+      <p className="help" style={{ margin: "14px 0 0" }}>{mode === "new" ? "No email to confirm. Keep the password somewhere safe (let your phone save it): there's no reset by email yet. We never show your email to anyone." : "The email and password you made your account with. Forgot the password? There's no reset by email yet: make a new account, ask your commissioner to open your club's seat, and take it again with the invite code."}</p>
     </form>
   );
 }
@@ -230,7 +287,7 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
       await g.commit(next);
       // The online copy is the account's copy from now on: its box scores go with it, and the private backup goes (D-140).
       const games = [...(await g.store.games(`${s.id}:r:`)), ...(await g.store.games(`${s.id}:p:`))];
-      void putBoxes(next.online!.id, games.map((x) => ({ key: x.key, box: compactBox(x) }))).then(() => dropBackup(s.id)).catch(() => {});
+      void putBoxes(next.online!.id, games.map((x) => ({ key: x.key, box: compactBox(x) }))).then(() => dropBackup(s.id, g.account!)).catch(() => {});
     } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
     setBusy(false);
   };
@@ -252,7 +309,7 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
           <li>The league keeps working on this device, online or not.</li>
         </ul>
         <ClubSeats save={s} uid={g.account?.id} compact />
-        {s.phase !== "build" && <div className="note warn">This league's season has started, so friends can follow along but can't take a club until the next season.</div>}
+        {s.phase !== "build" && <div className="note">The season has started. A friend can still take over a CPU club: its roster and record come with it.</div>}
         {err && <div className="note err" role="alert">{err}</div>}
         <div className="row"><button className="btn go big" disabled={busy} onClick={() => void goOnline()}>{busy ? "Putting it online…" : "Put this league online"}</button></div>
       </div>
@@ -261,18 +318,19 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
   const code = s.online.code, link = inviteLink(code);
   const open = openClubs(s).length;
   const copy = async (t: string, what: string) => { try { await navigator.clipboard.writeText(t); markInvited(s.id); g.toast(`${what} copied. Send it to a friend.`); } catch { g.toast("Couldn't copy: press and hold to select it."); } };
-  const text = `Join my baseball league "${s.name}" on Pennant Chase. Draft any player-season since 1871 and play a full season. Code ${code}: ${link}`;
+  const text = `Join my baseball league "${s.name}" on Pennant Chase. Pick a club, draft real players from any season since 1871, and play the season out against me. Free, in your browser.`;
   return (
     <Sheet title="Invite friends" onClose={onClose}>
       <div className="stack">
         <div className="board" style={{ textAlign: "center" }}>
           <div className="px">Invite code</div>
           <div className="bigcode" aria-label={`Invite code ${code.split("").join(" ")}`}>{code}</div>
-          <div className="muted small">{open ? `${open} club${open === 1 ? "" : "s"} still open` : "Every club has a manager"}</div>
+          <div className="muted small">{!open ? "Every club has a manager" : s.phase === "build" ? `${open} club${open === 1 ? "" : "s"} still open` : `${open} CPU club${open === 1 ? "" : "s"} a friend can take over`}</div>
         </div>
         <div className="row">
-          {typeof navigator.share === "function" && <button className="btn go big" onClick={() => navigator.share({ title: s.name, text, url: link }).then(() => markInvited(s.id)).catch(() => {})}>Share the invite</button>}
-          <button className={`btn ${typeof navigator.share === "function" ? "" : "go big"}`} onClick={() => copy(link, "Link")}>Copy the link</button>
+          {typeof navigator.share === "function" && <button className="btn go big" onClick={() => navigator.share({ title: `${s.name} on Pennant Chase`, text, url: link }).then(() => markInvited(s.id)).catch(() => {})}>Share the invite</button>}
+          <button className={`btn ${typeof navigator.share === "function" ? "" : "go big"}`} onClick={() => copy(`${text} ${link}`, "Invite")}>Copy the invite</button>
+          <button className="btn" onClick={() => copy(link, "Link")}>Copy just the link</button>
           <button className="btn" onClick={() => copy(code, "Code")}>Copy the code</button>
         </div>
         <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" style={{ fontFamily: "var(--mono)", fontSize: 13 }} />
@@ -283,7 +341,7 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
           </label>
         )}
         <ClubSeats save={s} uid={g.account?.id} manage />
-        <p className="help">Friends open the link (or tap Join and type the code), sign in with their email, and pick a club. {s.phase === "build" ? "Start the season when everyone's ready; anyone still building gets their open spots auto-filled." : "Clubs open up again before the next season."}</p>
+        <p className="help">Friends open the link (or tap Join and type the code), pick a club and make an account, all on one page. {s.phase === "build" ? "Start the season when everyone's ready; anyone still building gets their open spots auto-filled." : "Mid-season they take over a CPU club as it stands."}</p>
       </div>
     </Sheet>
   );
@@ -291,8 +349,8 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
 
 /** What kind of league a lobby entry is, in a few words. */
 function formatOf(l: LobbyLeague): string {
-  if (l.real === "join") return "Real Season";
-  if (l.real === "manage") return "Manager";
+  if (l.real_mode === "join") return "Real Season";
+  if (l.real_mode === "manage") return "Manager";
   if (l.dynasty) return "Dynasty";
   return PRESETS.find((p) => p.id === l.preset)?.name ?? "Custom";
 }

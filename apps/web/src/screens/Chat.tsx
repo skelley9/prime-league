@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "../App.js";
-import { deleteChat, loadChat, sendChat, watchChat, type ChatMessage } from "../online/cloud.js";
+import { deleteChat, sendChat } from "../online/cloud.js";
 import { InviteSheet, SignIn } from "./Join.js";
 
 const when = (iso: string) => {
@@ -15,7 +15,8 @@ const when = (iso: string) => {
 export function Chat() {
   const g = useGame();
   const save = g.league!;
-  const [msgs, setMsgs] = useState<ChatMessage[] | null>(null);
+  // The conversation itself lives with the open league (D-191), so it is here at once and the header can count what's new.
+  const { msgs, read, add, drop, error } = g.chat;
   const [text, setText] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,19 +25,14 @@ export function Chat() {
   const id = save.online?.id;
   const me = g.account;
 
+  // On screen is read, once the page is actually being looked at.
   useEffect(() => {
-    if (!id || !me) return;
-    let off = () => {};
-    let alive = true;
-    loadChat(id).then((m) => alive && setMsgs(m)).catch((e) => alive && setErr(e instanceof Error ? e.message : String(e)));
-    watchChat(id, {
-      add: (m) => setMsgs((cur) => (cur && !cur.some((x) => x.id === m.id) ? [...cur, m] : cur)),
-      remove: (rid) => setMsgs((cur) => cur?.filter((x) => x.id !== rid) ?? cur),
-    }).then((f) => { if (alive) off = f; else f(); }).catch(() => {});
-    return () => { alive = false; off(); };
-  }, [id, me?.id]);
-
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs?.length]);
+    end.current?.scrollIntoView({ block: "end" });
+    const look = () => { if (document.visibilityState !== "hidden") read(); };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [msgs?.length, read]);
 
   if (!save.settings.social.chat) return <div className="wrap section narrow"><h1>Chat</h1><p className="lead">The commissioner turned chat off for this league.</p></div>;
   if (!g.online) return <div className="wrap section narrow"><h1>Chat</h1><p className="lead">Chat works in online leagues, and online play isn't on for this copy of the site.</p></div>;
@@ -53,7 +49,7 @@ export function Chat() {
   const send = async () => {
     if (!text.trim() || busy) return;
     setBusy(true); setErr(null);
-    try { await sendChat(id, me, text); setText(""); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    try { const m = await sendChat(id, me, text); if (m) add(m); setText(""); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
   };
   const boss = save.online?.owner === me.id;
@@ -63,7 +59,7 @@ export function Chat() {
       <h1>Clubhouse chat</h1>
       <p className="muted small" style={{ marginTop: -8 }}>Everyone in {save.name} sees this. Be a good sport.</p>
       <div className="chatlog" aria-live="polite">
-        {msgs === null && !err && <p className="muted">Loading…</p>}
+        {msgs === null && !err && !error && <p className="muted">Loading…</p>}
         {msgs?.length === 0 && <p className="muted">No messages yet. Talk some trash.</p>}
         {msgs?.map((m, i) => {
           const mine = m.user_id === me.id;
@@ -71,13 +67,13 @@ export function Chat() {
           return (
             <div key={m.id} className={`msg${mine ? " mine" : ""}`}>
               {head && <div className="who"><b>{m.name}</b> <span>{when(m.created_at)}</span></div>}
-              <div className="bubble">{m.body}{(mine || boss) && <button className="del" aria-label="Delete message" title="Delete" onClick={() => deleteChat(m.id).then(() => setMsgs((cur) => cur?.filter((x) => x.id !== m.id) ?? cur)).catch((e) => g.toast(String(e instanceof Error ? e.message : e)))}>×</button>}</div>
+              <div className="bubble">{m.body}{(mine || boss) && <button className="del" aria-label="Delete message" title="Delete" onClick={() => deleteChat(m.id).then(() => drop(m.id)).catch((e) => g.toast(String(e instanceof Error ? e.message : e)))}>×</button>}</div>
             </div>
           );
         })}
         <div ref={end} />
       </div>
-      {err && <div className="note err" role="alert">{err}</div>}
+      {(err ?? error) && <div className="note err" role="alert">{err ?? error}</div>}
       <form className="chatin" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <textarea aria-label="Message" rows={2} maxLength={1000} value={text} placeholder="Say something…" onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} />

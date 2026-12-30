@@ -10,12 +10,15 @@ import { RECORD_STATS, type SeasonRecord } from "../game/history.js";
 import type { LeagueSave } from "../game/model.js";
 import { Pennant } from "./kit.js";
 import { RecapButton } from "./Recap.js";
+import { mineIds } from "../online/merge.js";
+import { useGame } from "../App.js";
 
 const pct = (w: number, l: number) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, "") : "–");
 const fmtOf = (stat: string) => RECORD_STATS.find((s) => s.stat === stat)?.fmt ?? String;
 const ROUND = (r: number, of: number) => (r === of - 1 ? "Final" : of - r === 2 ? "Semifinals" : `Round ${r + 1}`);
 
 export function Almanac({ save, current }: { save: LeagueSave; current?: SeasonRecord }) {
+  const me = mineIds(save, useGame().account?.id);
   const seasons = useMemo(() => [...(save.history ?? []), ...(current ? [current] : [])], [save.history, current]);
   const [n, setN] = useState(seasons.at(-1)?.n ?? 1);
   const rec = seasons.find((r) => r.n === n) ?? seasons.at(-1);
@@ -76,7 +79,7 @@ export function Almanac({ save, current }: { save: LeagueSave; current?: SeasonR
                 <tbody>{grp.rows.map((s) => {
                   const top = grp.rows[0]!;
                   const gb = ((top.w - s.w) + (s.l - top.l)) / 2;
-                  return <tr key={s.club} className={s.human ? "me" : ""}><td className="name">{s.name}{s.club === rec.champion ? <span className="tag" style={{ marginLeft: 6 }}>Champions</span> : null}</td><td>{s.w}</td><td>{s.l}</td><td>{pct(s.w, s.l)}</td><td>{gb ? gb.toFixed(1).replace(/\.0$/, "") : "–"}</td><td>{s.rs}</td><td>{s.ra}</td><td>{s.seed ?? ""}</td></tr>;
+                  return <tr key={s.club} className={me.has(s.club) ? "me" : ""}><td className="name">{s.name}{s.club === rec.champion ? <span className="tag" style={{ marginLeft: 6 }}>Champions</span> : null}</td><td>{s.w}</td><td>{s.l}</td><td>{pct(s.w, s.l)}</td><td>{gb ? gb.toFixed(1).replace(/\.0$/, "") : "–"}</td><td>{s.rs}</td><td>{s.ra}</td><td>{s.seed ?? ""}</td></tr>;
                 })}</tbody>
               </table>
             </div>
@@ -127,7 +130,7 @@ export function Almanac({ save, current }: { save: LeagueSave; current?: SeasonR
         </details>
       )}
       {!days.length && <p className="muted small">Seasons played before the almanac (D-186) have no day-by-day log.</p>}
-      <div><RecapButton save={save} rec={rec} mine={save.clubs.find((c) => c.human)?.id} /></div>
+      <div><RecapButton save={save} rec={rec} mine={[...me][0]} /></div>
       {rec === current && <p className="muted small">* This season is finished but not yet archived; it goes in for good when the next season starts.</p>}
     </div>
   );

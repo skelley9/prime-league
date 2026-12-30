@@ -64,6 +64,16 @@ p{margin:0 0 .6em}
 .seg button{flex:1 0 auto;border:0;background:var(--paper);min-height:44px;padding:6px 12px;font:600 14px var(--read);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--board);color:var(--chalk)}
 /* Phones: a segmented control that wraps keeps whole cells, divided by its ink gaps. */
+.hubtools>.seg{flex:1 1 280px}
+.acts{display:flex;flex-direction:column;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shadow)}
+.act{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:56px;padding:10px 14px;border:0;border-bottom:2px solid var(--ink);background:var(--input);color:var(--ink);text-align:left;font:500 14px/1.35 var(--read);cursor:pointer}
+.act:last-child{border-bottom:0}
+.act b{font-size:16px}
+.act small{font-size:13px;color:var(--ink2)}
+.act.go{background:var(--board);color:var(--chalk)}
+.act.go small{color:var(--chalk)}
+.act.warn b{color:var(--seam)}
+@media(hover:hover){.act:hover{background:var(--paper2)}.act.go:hover{background:var(--board)}}
 @media(max-width:640px){.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5em),1fr));max-width:100%}}
 input:not([type]),input[type=text],input[type=search],input[type=number],input[type=email],input[type=password],input[type=url],input[type=tel],select,textarea{background:var(--input);border:2px solid var(--ink);min-height:44px;padding:8px 10px;font-size:16px;border-radius:0;width:100%}
 input[type=range]{width:100%;accent-color:var(--board);min-height:32px}
@@ -86,6 +96,10 @@ td.tick input{width:22px;height:22px;accent-color:var(--board)}
 .board{background:var(--board);color:var(--chalk);border:2px solid #000;box-shadow:5px 5px 0 var(--shadow);padding:14px 16px}
 .board .px{color:var(--amber)}
 .board .muted{color:#b9b29c}
+/* Forms and help on the green board: light text, and buttons that stay readable when they're off. */
+.board .field>span,.board .label,.board .help,.board .note{color:#d9d2bd}
+.board .note{border-color:#d9d2bd}
+.board .btn:disabled{opacity:1;background:#3d5c4e;color:#d9d2bd;border-color:#000}
 .vt{font-family:var(--vt);color:var(--amber);line-height:1}
 .section{padding-block:22px}
 .label{font-family:var(--pixel);font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink3);display:block;margin-bottom:4px}
@@ -126,7 +140,7 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 .sheet .x{position:absolute;right:10px;top:10px}
 @keyframes fade{from{opacity:0}}
 @keyframes rise{from{transform:translateY(24px);opacity:.4}}
-.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--board);color:var(--chalk);border:2px solid #000;box-shadow:4px 4px 0 #000;padding:10px 16px;z-index:60;max-width:92vw;animation:rise .2s}
+.toast{pointer-events:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--board);color:var(--chalk);border:2px solid #000;box-shadow:4px 4px 0 #000;padding:10px 16px;z-index:60;max-width:92vw;animation:rise .2s}
 
 /* --- Title screen --- */
 .title{flex:1;display:flex;flex-direction:column;background:#0d1714;color:var(--chalk);min-height:100vh}
@@ -193,6 +207,7 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 .bars .track b{position:absolute;top:-3px;bottom:-3px;left:50%;width:2px;background:var(--ink);opacity:.6}
 
 /* --- Season --- */
+.hub section>h2{margin-bottom:6px}
 .hub{display:grid;gap:18px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);padding:16px 0 30px;align-items:start}
 @media(max-width:900px){.hub{grid-template-columns:minmax(0,1fr)}}
 .scores{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
@@ -336,14 +351,15 @@ ol.race .sc{font:22px/1 var(--vt);color:var(--ink);white-space:nowrap}
 /* --- My leagues hub, manager profile, record book (D-101) --- */
 .field{display:block;margin:8px 0}
 .field>span{font-family:var(--pixel);font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink3);display:block;margin-bottom:4px}
-.hubtools{margin:14px 0 10px;align-items:center}
-.hubgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px}
+.hubtools{margin:14px 0 0;align-items:center}
+.hubgrid{margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px}
 .lcard{display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto;background:var(--paper);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);min-width:0}
 .lcard.ph-season,.lcard.ph-post{border-left-width:8px;border-left-color:var(--board)}
 .lc-flag{grid-row:1/3;width:52px;display:flex;align-items:flex-start;justify-content:center;padding-top:14px;font:900 15px/1 var(--display);letter-spacing:.02em;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 14px),0 100%);border-right:2px solid var(--ink)}
 .lc-body{padding:10px 12px 6px;min-width:0}
 .lc-body h3{font:800 24px/1.05 var(--display);text-transform:uppercase;margin:4px 0 2px;overflow-wrap:anywhere}
-.lc-top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.lc-top{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+@media(min-width:641px){.lc-top .small:last-child{margin-left:auto}}
 .lc-phase{font:12px var(--pixel);text-transform:uppercase;padding:2px 6px;border:2px solid var(--ink);background:var(--paper2)}
 .lc-phase.ph-season,.lc-phase.ph-post{background:var(--board);color:var(--amber);border-color:var(--board)}
 .lc-phase.ph-done{background:var(--amber);color:#1B1D1A}
@@ -355,6 +371,7 @@ ol.race .sc{font:22px/1 var(--vt);color:var(--ink);white-space:nowrap}
 .lc-act .btn.go{flex:1}
 .empty-hub{max-width:640px}
 .mgr{margin-top:12px;gap:14px;align-items:center}
+@media(max-width:640px){.mgr.spread>.row{flex:1}.mgr.spread>.btn{order:1}.mgr.spread>.career{order:2;flex:1 0 100%;justify-content:space-between}}
 .mgr-flag{width:48px;height:48px;display:flex;align-items:center;justify-content:center;font:900 26px var(--display);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shadow);margin-right:12px;flex:none}
 dl.career{display:flex;gap:6px 22px;flex-wrap:wrap;margin:0}
 dl.career div{display:flex;flex-direction:column}
@@ -558,10 +575,10 @@ table.t td.est{color:var(--ink3);font-style:italic}
 .seatlist{list-style:none;margin:0;padding:0;border:2px solid var(--ink);background:var(--input)}
 .seat{display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--rule);min-height:44px}
 .seat:last-child{border-bottom:0}
-.seat .seat-act{grid-column:2/-1;justify-self:start}
+.seat .seat-act{grid-column:2/-1;justify-self:start;display:flex;flex-wrap:wrap;gap:8px}
 .seat .sw{width:14px;height:22px;border:1.5px solid var(--ink);clip-path:polygon(0 0,100% 50%,0 100%)}
 .seat .who{display:flex;flex-direction:column;min-width:0}
-.seat .who b{font-family:var(--read);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .who b{font-family:var(--read);line-height:1.2;overflow-wrap:anywhere}
 .seat .who small{color:var(--ink3);font-size:12px}
 .seat .tag.k-you{background:var(--amber);color:#1B1D1A;border-color:#1B1D1A}
 .seat .tag.k-friend{background:var(--board);color:var(--chalk);border-color:var(--board)}
@@ -570,6 +587,7 @@ table.t td.est{color:var(--ink3);font-style:italic}
 .seat .stage{font:600 12px var(--read);text-align:right;min-width:92px;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
 .seat .stage.s-set{color:var(--good)}
 .seat .stage.s-open{color:var(--seam)}
+.seat .stage.rec{font:400 22px/1 var(--vt);min-width:52px;color:var(--ink)}
 .seat .bar{display:block;width:80px;height:6px;border:1.5px solid var(--ink);background:var(--paper2)}
 .seat .bar span{display:block;height:100%;background:var(--board)}
 .seat.open{border-left:4px dashed var(--seam)}
@@ -913,7 +931,7 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 
 /* The draft room (D-177): one scoreboard, a road strip, a roster and a player pane. */
 .dr-head{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;padding-top:16px}
-.dr-tools{gap:8px}
+.dr-tools{gap:8px;margin-bottom:12px}
 .dr-tools select{width:auto;max-width:240px;min-height:44px}
 .road{margin:12px 0 0;border:2px solid var(--ink);background:var(--paper);box-shadow:3px 3px 0 var(--shadow)}
 .road>summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;cursor:pointer;list-style:none;font-weight:600;font-size:15px}
@@ -1163,3 +1181,58 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .lobby-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .lobby-facts{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font:600 15px var(--mono)}
 .lobby-facts small{display:block;font:11px var(--pixel);text-transform:uppercase;color:var(--ink3)}
+
+/* --- The invite page (D-191): the invite leads, two numbered steps, one button --- */
+.invited{display:grid;gap:16px}
+.inv-head p{margin:8px 0 0;max-width:60ch}
+.inv-head .invite-name{margin:6px 0 0}
+.inv-facts{font-weight:600;color:#d9d2bd}
+.inv-step{display:flex;align-items:center;gap:10px;font-size:24px;margin:0}
+.inv-step .n{flex:none;width:32px;height:32px;display:grid;place-items:center;font:400 20px var(--pixel);background:var(--amber);color:var(--ink);border:2px solid var(--ink)}
+.invited .clubpick{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}
+.invited .clubopt{background:var(--paper);color:var(--ink);border-color:var(--ink)}
+.invited .clubopt[aria-checked=true]{background:var(--amber);border-color:var(--ink);box-shadow:3px 3px 0 var(--ink)}
+.joinbar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;background:var(--paper);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.joinbar .note{flex:1 0 100%;margin:0}
+@media(max-width:480px){.invited .clubpick{grid-template-columns:1fr 1fr;gap:6px}.invited .clubopt{padding:6px;gap:8px;font-size:14px}.invited .clubopt i{width:26px;height:26px;font-size:15px}.joinbar .btn,.invited .signin .btn.big{width:100%}}
+
+/* --- What's next, on top of the draft room (D-191) --- */
+.nextup{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:12px 0 0;border:2px solid var(--ink);border-left:10px solid var(--amber);background:var(--input);box-shadow:3px 3px 0 var(--shadow);padding:10px 14px}
+.nextup>div{flex:1 1 260px;min-width:0}
+.nextup .px{display:block;color:var(--ink3)}
+.nextup b{font:900 24px/1.05 var(--display);text-transform:uppercase}
+.nextup p{margin:3px 0 0;font-size:15px;line-height:1.35}
+.welcome{margin-top:12px}
+.welcome p{margin:8px 0 6px}
+.welcome ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.welcome .linkish{color:var(--amber);font-weight:600}
+/* Who runs a club, under its name in the standings of an online league. */
+.who-runs{display:block;font:600 12px/1.2 var(--read);color:var(--ink3)}
+tr.me .who-runs{color:inherit}
+/* The league server's sign in the header: live, sending, or waiting. */
+.syncsign{display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:#d9d2bd;font:400 12px var(--pixel);text-transform:uppercase;cursor:pointer;min-height:32px;padding:0 4px;white-space:nowrap}
+.syncsign i{width:9px;height:9px;background:#7fd08a;border:1px solid #000}
+.syncsign.sending i{background:var(--amber)}
+.syncsign.waiting{color:var(--amber)}
+.syncsign.waiting i{background:#e0623f}
+/* Phones: live is just the light beside the league's name; the word shows when something is waiting. */
+@media(max-width:720px){
+  /* Phones: the league's name on its own line under the brand; what's waiting and the live light on the right. */
+  .top .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 10px}
+  .top .brand{grid-area:1/1;justify-self:start}
+  .leaguebar{grid-area:2/1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:16px}
+  .mailsign{grid-area:1/2/span 2/3;align-self:center}
+  .syncsign{grid-area:1/3/span 2/4;align-self:center;min-width:24px;justify-content:flex-end}
+  .syncsign.live span{display:none}
+  .top nav{grid-column:1/-1;margin-top:4px}
+}
+/* What's waiting for this person (D-191): offers and unread messages, on every page. */
+.mailsign{display:inline-flex;align-items:center;gap:6px;background:var(--amber);color:#1B1D1A;border:2px solid #000;font:400 14px var(--pixel);min-height:32px;padding:0 8px;cursor:pointer;white-space:nowrap}
+.top nav .count{display:inline-block;margin-left:6px;background:var(--amber);color:#1B1D1A;font:400 12px/18px var(--pixel);min-width:18px;padding:0 4px;text-align:center;vertical-align:1px}
+.inbox{display:grid;gap:8px;margin:12px 0}
+.inbox .item{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border:2px solid var(--ink);border-left:10px solid var(--amber);background:var(--input);box-shadow:4px 4px 0 var(--shadow);padding:10px 14px}
+.inbox .item p{margin:0;flex:1 1 240px}
+.inbox .item .px{display:block;margin-bottom:2px}
+.evencash{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}
+.evencash p{flex:1 1 260px;margin:0}
+.evencash .field{margin:0}

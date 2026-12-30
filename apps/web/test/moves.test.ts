@@ -7,11 +7,11 @@ import { fromPreset, setPath, type LeagueSettings } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
-import { cpuBuild, newLeague, simPostAll, simulate, startSeason } from "../src/game/league.js";
-import { addDrop, answer, cpuView, freeAgents, propose, release, settle, sign, suggestDeal, tradeProblem } from "../src/game/moves.js";
-import { clubCards, environment, fits, isLegal, leaguePool, slotsFor } from "../src/game/rules.js";
+import { applyDepth, cpuBuild, newLeague, simPostAll, simulate, startSeason, swapSlots } from "../src/game/league.js";
+import { addDrop, answer, cpuView, deadlineDay, evenCash, freeAgents, propose, release, reslot, settle, sign, suggestDeal, tradeProblem } from "../src/game/moves.js";
+import { clubCards, environment, fits, isLegal, leaguePool, legality, slotsFor } from "../src/game/rules.js";
 import { books } from "../src/game/money.js";
-import { mergeLeague } from "../src/online/merge.js";
+import { editsOf, mergeLeague, reconcile } from "../src/online/merge.js";
 import type { LeagueSave } from "../src/game/model.js";
 
 const dir = buildDir();
@@ -248,6 +248,83 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     expect(Object.keys(played.clubs[0]!.slots)).toHaveLength(slotsFor(save.settings, me).length);
   });
 
+  it("fair trades between two friends built to the cap are nearly always possible (D-191)", () => {
+    const { save, pool } = setup();
+    const s: LeagueSave = { ...save, clubs: save.clubs.map((c, i) => (i === 1 ? { ...c, manager: "Friend" } : c)) };
+    const [a, b] = [s.clubs[0]!, s.clubs[1]!];
+    let tried = 0, legal = 0;
+    for (const x of clubCards(a, pool)) for (const y of clubCards(b, pool)) {
+      if ((x.pos === "P") !== (y.pos === "P") || Math.abs(x.salary - y.salary) > 3 || Math.max(x.salary, y.salary) < 3) continue;
+      const t = { from: a.id, to: b.id, give: [x.id], get: [y.id] }, cash = evenCash(s, pool, t);
+      tried++;
+      if (tradeProblem(s, pool, { ...t, cash })) continue;
+      legal++;
+      // Both clubs end under the cap, and a cent less wouldn't have done it.
+      const r = propose(s, pool, { ...t, cash }) as { save: LeagueSave; tx: { id: string } };
+      if (legal > 3) continue;
+      const done = answer(r.save, pool, r.tx.id, true) as { save: LeagueSave };
+      const after = settle({ ...done.save, tx: done.save.tx!.map((q) => (q.id === r.tx.id && q.kind === "trade" && q.status === "review" ? { ...q, status: "accepted" as const } : q)) }, pool);
+      for (const c of after.clubs.slice(0, 2)) expect(books(after.settings, c, clubCards(c, pool)).room).toBeGreaterThanOrEqual(-1e-6);
+      if (cash) expect(tradeProblem(s, pool, { ...t, cash: cash - Math.sign(cash) * 0.02 })).toMatch(/cap/i);
+    }
+    expect(tried).toBeGreaterThan(20);
+    expect(legal / tried).toBeGreaterThan(0.7);
+  });
+
+  it("room is made for a newcomer by moving someone who can play elsewhere, and says so when nobody can (D-191)", () => {
+    const { save, pool } = setup();
+    const club = save.clubs[0]!, spots = slotsFor(save.settings, club);
+    const at = (id: string) => pool.byId.get(club.slots[id]!)!;
+    // A regular leaves and a hitter who can't play his position comes: somebody else covers it, or it is refused by name.
+    let covered = 0, refused = 0;
+    const mine = clubCards(club, pool), others = clubCards(save.clubs[1]!, pool).filter((c) => c.pos !== "P" && !mine.some((m) => m.person === c.person));
+    for (const sl of spots.filter((x) => x.group === "lineup" && x.pos !== "DH")) for (const c of others) {
+      if (fits(c, sl)) continue;
+      const r = reslot(save, club, pool, [club.slots[sl.id]!], [c]);
+      if ("error" in r) { refused++; expect(r.error).toMatch(/would have nobody to (play|hit)|have no room for/); continue; }
+      covered++;
+      // Everyone but the man who left is still there, in a spot he can play.
+      expect(new Set(Object.values(r.slots))).toEqual(new Set([...Object.values(club.slots).filter((id) => id !== at(sl.id).id), c.id]));
+      for (const x of spots) expect(fits(pool.byId.get(r.slots[x.id]!)!, x), x.id).toBe(true);
+    }
+    expect(covered).toBeGreaterThan(0);
+    expect(covered + refused).toBeGreaterThan(20);
+    // Two for one: no spot for the second.
+    const two = reslot(save, club, pool, [club.slots[spots[0]!.id]!], others.slice(0, 2));
+    if ("error" in two) expect(two.error).toMatch(/no room|nobody to/);
+  });
+
+  it("in season the real playing-time minimums ease to 90%, and a shortfall a club already had only stops trades that make it worse (D-191)", () => {
+    const { save, pool } = setup();
+    const need = (s: LeagueSave) => legality(s, 0, pool).find((x) => x.key === "pa")!;
+    const min = save.settings.roster.minRealPa;
+    expect(need({ ...save, phase: "build" }).label).toContain(`/ ${min.toLocaleString("en-US")}`);
+    expect(need(save).label).toContain(`/ ${Math.round(min * 0.9).toLocaleString("en-US")}`);
+    // Set the bar above what both clubs carry: every trade starts from a shortfall.
+    const high: LeagueSave = { ...save, settings: setPath(save.settings, "roster.minRealPa", 9000), clubs: save.clubs.map((c, i) => (i === 1 ? { ...c, manager: "Friend" } : c)) };
+    expect(need(high).ok).toBe(false);
+    const swaps = (kind: "bats" | "arms") => {
+      const on = (i: number) => clubCards(high.clubs[i]!, pool).filter((c) => (c.pos === "P") === (kind === "arms"));
+      return on(0).flatMap((x) => on(1).map((y) => { const t = { from: high.clubs[0]!.id, to: high.clubs[1]!.id, give: [x.id], get: [y.id] }; return tradeProblem(high, pool, { ...t, cash: evenCash(high, pool, t) }); }));
+    };
+    // What one club gains in real playing time the other loses, so its shortfall grows and the trade is refused for that.
+    expect(swaps("bats").some((why) => why && /Real PA/.test(why))).toBe(true);
+    // Pitchers don't touch the hitters' shortfall: nobody is refused for a problem the trade has nothing to do with.
+    expect(swaps("arms").some((why) => why && /Real PA/.test(why))).toBe(false);
+    expect(swaps("arms").some((why) => !why)).toBe(true);
+  });
+
+  it("an offer nobody answered is off once the trade deadline has passed (D-191)", () => {
+    const { save, pool } = setup();
+    const s: LeagueSave = { ...save, clubs: save.clubs.map((c, i) => (i === 1 ? { ...c, manager: "Friend" } : c)) };
+    const [x, y] = [0, 1].map((i) => clubCards(s.clubs[i]!, pool).find((c) => c.pos === "P")!);
+    const open = { ...s, tx: [{ id: "o", kind: "trade" as const, at: 1, day: 3, from: s.clubs[0]!.id, to: s.clubs[1]!.id, give: [x!.id], get: [y!.id], cash: 0, status: "offered" as const, rev: 1, objections: [] }] };
+    expect(settle(open, pool).tx![0]).toMatchObject({ status: "offered" });
+    const late = open.season!.schedule.findIndex((g) => g.day > deadlineDay(open));
+    const after = settle({ ...open, season: { ...open.season!, next: late } }, pool).tx![0]!;
+    expect(after).toMatchObject({ status: "failed", note: "Nobody answered before the trade deadline." });
+  });
+
   it("an offer to a friend waits for their answer; two copies that meet keep the trade and carry it out once", () => {
     const { save, pool } = setup();
     // Club 1 belongs to a friend in this test.
@@ -275,6 +352,34 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     const traded = (t as { give: string[] }).give[0]!;
     expect(Object.values(merged.clubs[1]!.slots)).toContain(traded);
     expect(JSON.stringify(settle(merged, pool).clubs)).toBe(JSON.stringify(merged.clubs));
+  });
+
+  it("online: a signing and a new rotation made while someone else plays a day both hold (D-191)", () => {
+    const { save, pool } = setup();
+    const online: LeagueSave = { ...save, online: { id: save.id, code: "ABC234", owner: "ann", version: 7 }, clubs: save.clubs.map((c, i) => (i === 0 ? { ...c, uid: "ann" } : i === 1 ? { ...c, uid: "bo" } : c)) };
+    const bo = online.clubs[1]!, sl = slotsFor(online.settings, bo);
+    // Bo lets a bench bat go, signs another, and swaps his first two starters.
+    const spot = sl.find((x) => x.group === "bench" && pool.byId.get(bo.slots[x.id]!)?.pos !== "P")!;
+    const gone = release(online, pool, bo.id, bo.slots[spot.id]!) as { save: LeagueSave };
+    const fa = freeAgents(gone.save, pool, bo.id).filter((c) => c.pos !== "P" && c.salary <= 1 && c.pa && c.pa > 300)[0]!;
+    const signed = sign(gone.save, pool, bo.id, fa.id, spot.id) as { save: LeagueSave };
+    const [one, two] = sl.filter((x) => x.group === "rotation");
+    const bos = applyDepth(swapSlots(signed.save, 1, one!.id, two!.id), 1, pool);
+    // Meanwhile Ann's device plays a day and the server has it.
+    const anns = simulate(online, pool, data, 1).save;
+    const server: LeagueSave = { ...anns, online: { ...online.online!, version: 8 } };
+    const edits = editsOf(online, bos);
+    const m = reconcile(mergeLeague(bos, server, "bo", edits), bos, "bo", edits, pool);
+    expect(m.season!.next).toBe(server.season!.next);
+    expect(m.clubs[1]!.slots).toEqual(bos.clubs[1]!.slots);
+    expect(Object.values(m.clubs[1]!.slots)).toContain(fa.id);
+    expect(m.season!.depth[1]).toEqual(bos.season!.depth[1]);
+    expect(m.clubs[0]!.slots).toEqual(server.clubs[0]!.slots);
+    // Ann takes it in and carries out the same moves: both devices hold the same clubs.
+    const back = { ...m, online: { ...m.online!, version: 9 } };
+    const atAnn = reconcile(mergeLeague(server, back, "ann", []), server, "ann", [], pool);
+    expect(atAnn.clubs.map((c) => c.slots)).toEqual(m.clubs.map((c) => c.slots));
+    expect(atAnn.season!.depth).toEqual(m.season!.depth);
   });
 
   it("injuries on: players get hurt and it makes the news; the season still finishes", () => {

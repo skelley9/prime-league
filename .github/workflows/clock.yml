@@ -2,8 +2,8 @@ name: League clock
 
 # Plays the game days that are due in online leagues on a scheduled calendar,
 # when nobody has the league open (D-189, docs/ONLINE.md), and keeps the free
-# Supabase project from pausing (D-190). Every half hour;
-# GitHub may start a scheduled run some minutes late. Playing days needs the
+# Supabase project from pausing (D-190). Set for every half hour, but GitHub
+# starts scheduled runs when it has room: here about every 4 to 12 hours (D-191). Playing days needs the
 # repository secret SUPABASE_SERVICE_ROLE_KEY; the keep-awake step needs nothing.
 on:
   schedule:

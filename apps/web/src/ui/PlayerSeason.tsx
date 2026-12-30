@@ -14,13 +14,14 @@ import { gameLog, type BatLog, type PitLog } from "../game/boxes.js";
 import { analyze, type BatRow, type PitRow } from "../game/analytics.js";
 import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
 import type { CompactBox } from "../online/cloud.js";
-import { allBoxes } from "../online/backup.js";
+import { allBoxes } from "../online/games.js";
 import { KeepButton } from "./KeepButton.js";
 import { playerSeason } from "../game/room.js";
 import { Hand, Seg } from "./kit.js";
 import { PlayerCard } from "./PlayerCard.js";
 import { SplitsTable } from "./Splits.js";
 import { yearLong } from "../game/rules.js";
+import { runs } from "../online/merge.js";
 
 export function PlayerSeason({ card, who }: { card: Card; who: string }) {
   const g = useGame();
@@ -84,7 +85,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
         })()
       ) : (
         <>
-          {club?.human && (b?.PA || p?.outs) ? <div className="row" style={{ justifyContent: "flex-end" }}><KeepButton key={who} make={() => playerSeason(save, pool, who)} /></div> : null}
+          {club && runs(save, club, g.account?.id) && (b?.PA || p?.outs) ? <div className="row" style={{ justifyContent: "flex-end" }}><KeepButton key={who} make={() => playerSeason(save, pool, who)} /></div> : null}
           {vs && <VsReal card={card} {...vs} />}
           <div className="board seasonline">
             {pitcher || (p && !b?.PA) ? (
