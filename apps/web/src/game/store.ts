@@ -33,7 +33,13 @@ export interface LeagueSummary {
   teams?: number;
   cap?: number;
   pool?: string;
+  /** An online league (D-191): whether this person is its commissioner, how many people run clubs in it, and the server's version this device has. */
+  online?: { boss: boolean; people: number; version: number };
+  /** What this row holds (`ROW`): a row written before the list learned something new is made again. */
+  v?: number;
 }
+/** Raise it whenever `summarize` adds a field the list needs. */
+const ROW = 2;
 
 export interface SaveStore {
   list(): Promise<LeagueSummary[]>;
@@ -57,11 +63,27 @@ export interface SaveStore {
 /** A made-up town in the library: a place with an id and when it was last changed. */
 export type MyTown = Place & { id: string; updated: number };
 
-export function summarize(s: LeagueSave): LeagueSummary {
+/**
+ * Whose clubs "mine" means in an online league (D-191): the account last
+ * signed in on this device. Kept across visits, so the list is right before
+ * the sign-in is checked (and offline).
+ */
+const UID = "pl-uid";
+export function rememberMe(uid: string | null): boolean {
+  try {
+    if (!uid || localStorage.getItem(UID) === uid) return false;
+    localStorage.setItem(UID, uid);
+    return true;
+  } catch { return false; }
+}
+const whoAmI = (): string | null => { try { return localStorage.getItem(UID); } catch { return null; } };
+
+export function summarize(s: LeagueSave, uid: string | null = whoAmI()): LeagueSummary {
+  const own = (c: LeagueSave["clubs"][number]) => c.human && (!s.online || !uid || c.uid === uid);
   const st = s.season;
   const day = st?.games[st.games.length - 1]?.day ?? 0;
   const champion = s.post?.champion !== undefined ? s.clubs[s.post.champion]?.name : s.phase === "done" && st ? s.clubs.find((c) => c.id === table(st)[0]?.club)?.name : undefined;
-  const me = s.clubs.find((c) => c.human);
+  const me = s.clubs.find(own);
   let mine: LeagueSummary["mine"];
   let next = "";
   const need = me ? slotsFor(s.settings, me).length : slotsFor(s.settings).length;
@@ -79,16 +101,23 @@ export function summarize(s: LeagueSave): LeagueSummary {
   }
   const lastDay = st?.schedule.length ? st.schedule[st.schedule.length - 1]!.day : 0;
   if (s.phase === "build") {
-    const open = s.clubs.filter((c) => c.human).reduce((n, c) => n + Math.max(0, need - Object.keys(c.slots).length), 0);
-    next = open ? `Draft room: ${open} roster spot${open === 1 ? "" : "s"} to fill` : "Rosters full: ready for Opening Day";
+    const open = s.clubs.filter(own).reduce((n, c) => n + Math.max(0, need - Object.keys(c.slots).length), 0);
+    // Online (D-191): what the league is waiting for, the way this person needs to hear it.
+    const wait = s.clubs.filter((c) => c.uid && !c.ready && c !== me).map((c) => c.manager);
+    next = open ? `Draft room: ${open} roster spot${open === 1 ? "" : "s"} to fill`
+      : !s.online ? "Rosters full: ready for Opening Day"
+      : me && !me.ready ? "Roster full: say you're done drafting"
+      : wait.length ? `Waiting on ${wait.length > 2 ? `${wait.length} managers` : wait.join(" and ")}`
+      : s.online.owner === uid ? "Everyone's done: start the season" : "Everyone's done: the commissioner starts the season";
   } else if (s.phase === "season") next = `Day ${day + 1} of ${lastDay ? lastDay + 1 : "?"}${s.settings.season.advance === "scheduled" ? " · plays on its own" : ""}`;
   else if (s.phase === "post") next = "Playoffs under way";
   else next = champion ? `${champion} won it all. Start the next season` : "Season over";
   return {
-    id: s.id, name: s.name, phase: s.phase, updated: s.updated, clubs: s.clubs.length, you: s.clubs.filter((c) => c.human).map((c) => c.name),
+    id: s.id, name: s.name, phase: s.phase, updated: s.updated, clubs: s.clubs.length, you: s.clubs.filter(own).map((c) => c.name),
     day, games: s.settings.season.games, champion,
     preset: PRESETS.find((p) => p.id === s.presetId)?.name ?? "Custom", season: s.seasonNo ?? 1, seasons: (s.history ?? []).length,
-    mine, next, teams: s.settings.basics.teams, cap: s.settings.economy.cap, pool: s.settings.pool.mode,
+    ...(s.online ? { online: { boss: !!uid && s.online.owner === uid, people: new Set(s.clubs.map((c) => c.uid).filter(Boolean)).size, version: s.online.version } } : {}),
+    v: ROW, mine, next, teams: s.settings.basics.teams, cap: s.settings.economy.cap, pool: s.settings.pool.mode,
   };
 }
 
@@ -207,8 +236,8 @@ function tx<T>(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTransactio
 class IdbStore implements SaveStore {
   async list() {
     let rows = (await tx<LeagueSummary[]>(["index"], "readonly", (t) => t.objectStore("index").getAll())) ?? [];
-    // Rows written before the league hub (D-101) lack its fields: summarize those leagues again, once.
-    const stale = rows.filter((r) => r.preset === undefined);
+    // Rows an older version of the site wrote lack what the list shows now: summarize those leagues again, once.
+    const stale = rows.filter((r) => r.v !== ROW);
     if (stale.length) {
       const fresh = new Map<string, LeagueSummary>();
       for (const r of stale) {
@@ -263,7 +292,7 @@ class IdbStore implements SaveStore {
 class MemoryStore implements SaveStore {
   private leagues = new Map<string, LeagueSave>();
   private stored = new Map<string, StoredGame>();
-  async list() { return [...this.leagues.values()].map(summarize).sort((a, b) => b.updated - a.updated); }
+  async list() { return [...this.leagues.values()].map((s) => summarize(s)).sort((a, b) => b.updated - a.updated); }
   async load(id: string) { return this.leagues.get(id) ?? null; }
   async save(s: LeagueSave) { this.leagues.set(s.id, s); }
   async remove(id: string) { this.leagues.delete(id); for (const k of this.stored.keys()) if (k.startsWith(`${id}:`)) this.stored.delete(k); }
@@ -295,14 +324,25 @@ export async function makeStore(): Promise<SaveStore> {
 
 // --- Save codes ----------------------------------------------------------------
 
-const toB64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export const toB64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+export const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export async function exportCode(s: LeagueSave): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(s));
   if (typeof CompressionStream === "undefined") return `PL1J.${toB64(bytes)}`;
   const gz = new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
   return `PL1Z.${toB64(gz)}`;
+}
+
+/**
+ * A league brought in from a save code (D-191). It is a copy of its own: an
+ * online league's code carries the league, not a seat in it, so the copy is
+ * an offline league on this device and the online one goes on without it.
+ */
+export function asCopy(s: LeagueSave, taken: (id: string) => boolean): LeagueSave {
+  const { online, seats: _seats, ...rest } = s;
+  const id = online || taken(s.id) ? `${s.id}-${Date.now().toString(36).slice(-4)}` : s.id;
+  return { ...rest, id, clubs: online ? s.clubs.map(({ uid: _uid, ready: _ready, ...c }) => c) : s.clubs };
 }
 
 export async function importCode(code: string): Promise<LeagueSave> {

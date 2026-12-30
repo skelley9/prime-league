@@ -1,17 +1,18 @@
 /**
  * My leagues (D-101): every league on this device as a card that says where
  * it stands and what to do next, with search and sort, one-tap open, rename,
- * "new league like this", save codes and delete. The manager profile and
- * career sit on top; bringing a league in from another device sits below.
+ * "new league like this", save codes, and deleting or leaving. The manager
+ * profile and career, and bringing a league in from another device, sit below.
  */
 import { useMemo, useRef, useState } from "react";
 import { useGame } from "../App.js";
-import { PENNANTS } from "../game/model.js";
+import { PENNANTS, type LeagueSave } from "../game/model.js";
 import { ago, loadProfile, saveProfile, setTemplate, type Profile } from "../game/profile.js";
-import { exportCode, importCode, persistent, type LeagueSummary } from "../game/store.js";
+import { asCopy, exportCode, importCode, persistent, type LeagueSummary } from "../game/store.js";
 import { Confirm, Seg, Sheet } from "../ui/kit.js";
 import { AccountBox } from "./Join.js";
-import { dropBackup, forgetOnline } from "../online/backup.js";
+import { dropBackup } from "../online/backup.js";
+import { changeOnServer, deleteLeague, leaveLeague, markSent } from "../online/cloud.js";
 
 const PHASE: Record<string, string> = { build: "Building", season: "In season", post: "Playoffs", done: "Final" };
 const ORD = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
@@ -59,22 +60,41 @@ export function Saves() {
   async function doRename(id: string, name: string) {
     const clean = name.trim().slice(0, 60);
     if (!clean) return;
+    const named = (s: LeagueSave): LeagueSave => ({ ...s, name: clean, settings: { ...s.settings, basics: { ...s.settings.basics, name: clean } }, updated: Date.now() });
+    setRename(null);
+    if (g.league?.id === id) { await g.commit(named(g.league)); return; }
     const s = await g.store.load(id);
     if (!s) return;
-    const next = { ...s, name: clean, settings: { ...s.settings, basics: { ...s.settings.basics, name: clean } }, updated: Date.now() };
-    if (g.league?.id === id) await g.commit(next); else { await g.store.save(next); await g.refresh(); }
-    setRename(null);
+    // An online league that isn't open here: the new name goes straight to the server, or nobody else would see it (D-191).
+    if (s.online) {
+      try { await changeOnServer(s.online.id, named); } catch (e) { g.toast(e instanceof Error ? e.message : String(e)); return; }
+    }
+    await g.store.save(named(s));
+    await g.refresh();
+  }
+  /** Take a league away: an offline one is deleted, an online one is left, or deleted for everybody by its commissioner (D-191). */
+  async function drop(l: LeagueSummary) {
+    setDel(null);
+    const s = await g.store.load(l.id);
+    if (g.league?.id === l.id) { g.close(); g.go("saves"); }
+    if (s?.online && g.account) {
+      try { await (l.online?.boss ? deleteLeague(s.online.id, g.account) : leaveLeague(s.online.id, g.account)); }
+      catch (e) { g.toast(e instanceof Error ? e.message : String(e)); return; }
+      markSent(s.id);
+    }
+    await g.store.remove(l.id);
+    if (!s?.online && g.account) void dropBackup(l.id, g.account).catch(() => {});
+    await g.refresh();
+    g.toast(!s?.online ? `${l.name} is deleted.` : !g.account ? `${l.name} is off this device. Sign in to get it back.` : l.online?.boss ? `${l.name} is deleted for everyone.` : `You left ${l.name}. The CPU runs your club until somebody takes it.`);
   }
   async function bring(text: string) {
     setErr(null);
     try {
-      const s = await importCode(text.trim());
-      // A league brought in twice gets its own copy instead of overwriting.
-      if (g.summaries.some((x) => x.id === s.id)) s.id = `${s.id}-${Date.now().toString(36).slice(-4)}`;
+      const from = await importCode(text.trim()), s = asCopy(from, (id) => g.summaries.some((x) => x.id === id));
       await g.store.save(s);
       await g.refresh();
       setPaste("");
-      g.toast(`${s.name} loaded. Box scores stay on the device that played them.`);
+      g.toast(from.online ? `${s.name} loaded as a copy of your own. The online league goes on without it.` : `${s.name} loaded. Box scores stay on the device that played them.`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
@@ -87,15 +107,7 @@ export function Saves() {
         <button className="btn go" onClick={() => g.go("new")}>New league</button>
       </div>
       {!persistent && <div className="note warn">This browser isn't keeping saves (private browsing?). Leagues last until you close the tab; copy a save code to keep one.</div>}
-      <ManagerCard />
-      {g.online && (g.account
-        ? <div className="note ok" style={{ marginTop: 12 }}><b>Backed up.</b> Every league here is saved to your account a few seconds after each change, and comes back on any device, or after you clear this browser's history, when you sign in.</div>
-        : <>
-            <div className="note warn" style={{ marginTop: 12 }}><b>These leagues live only in this browser.</b> Clearing your history or site data deletes them. Sign in (free: an email and a password) and every league is backed up to your account and comes back on any device.</div>
-            <div style={{ marginTop: 12 }}><AccountBox /></div>
-          </>)}
-
-      {g.summaries.length > 0 && (
+      {g.summaries.length > 3 && (
         <div className="row hubtools">
           <input type="search" placeholder="Find a league, club or preset" aria-label="Find a league" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: "1 1 220px" }} />
           <Seg label="Sort leagues" value={sort} onChange={setSort} options={[{ value: "recent", label: "Recent" }, { value: "phase", label: "Live first" }, { value: "name", label: "A-Z" }]} />
@@ -121,6 +133,7 @@ export function Saves() {
               <div className="lc-body">
                 <div className="lc-top">
                   <span className={`lc-phase ph-${s.phase}`}>{PHASE[s.phase]}</span>
+                  {s.online && <span className="tag">Online · {s.online.people} manager{s.online.people === 1 ? "" : "s"}</span>}
                   <span className="muted small">Season {s.season ?? 1} · {ago(s.updated)}</span>
                 </div>
                 <h3>{s.name}</h3>
@@ -143,6 +156,16 @@ export function Saves() {
         })}
       </div>
 
+      <div style={{ marginTop: 24 }}>
+        <ManagerCard />
+        {g.online && (g.account
+          ? <div className="note ok" style={{ marginTop: 12 }}><b>Backed up.</b> Every league here is saved to your account a few seconds after each change, and comes back on any device, or after you clear this browser's history, when you sign in.</div>
+          : <>
+              <div className="note warn" style={{ marginTop: 12 }}><b>These leagues live only in this browser.</b> Clearing your history or site data deletes them. Sign in (free: an email and a password) and every league is backed up to your account and comes back on any device.</div>
+              <div style={{ marginTop: 12 }}><AccountBox /></div>
+            </>)}
+      </div>
+
       <details className="card import" style={{ marginTop: 24 }}>
         <summary><h2 style={{ fontSize: 22, display: "inline" }}>Bring a league in</h2> <span className="muted small">from a save code or file</span></summary>
         <p className="help">Every league has a save code (More, then Save code). Paste one from another device, or pick a saved .txt file. The league arrives as a copy; the original stays where it was.</p>
@@ -157,14 +180,15 @@ export function Saves() {
 
       {more && (
         <Sheet title={more.name} onClose={() => setMore(null)}>
-          <div className="stack">
-            <button className="btn go" onClick={() => { const id = more.id; setMore(null); go(id); }}>{OPEN_LABEL[more.phase]}</button>
-            <button className="btn" onClick={() => { setRename({ id: more.id, name: more.name }); setMore(null); }}>Rename</button>
-            <button className="btn" onClick={() => { const id = more.id; setMore(null); like(id); }}>New league like this one</button>
-            <p className="help" style={{ marginTop: -4 }}>Same settings, new clubs: handy for a rematch with friends or trying another strategy.</p>
-            <button className="btn" onClick={() => { const id = more.id; setMore(null); share(id); }}>Save code</button>
-            <p className="help" style={{ marginTop: -4 }}>The whole league as text, to move it to another device or keep a backup.</p>
-            <button className="btn warn" onClick={() => { setDel(more); setMore(null); }}>Delete</button>
+          <div className="acts">
+            <button className="act go" onClick={() => { const id = more.id; setMore(null); go(id); }}><b>{OPEN_LABEL[more.phase]}</b><small>{more.next}</small></button>
+            {(!more.online || more.online.boss) && <button className="act" onClick={() => { setRename({ id: more.id, name: more.name }); setMore(null); }}><b>Rename</b><small>{more.online ? "Everyone in the league sees the new name." : "The clubs and the season stay as they are."}</small></button>}
+            <button className="act" onClick={() => { const id = more.id; setMore(null); like(id); }}><b>New league like this one</b><small>Same settings, new clubs: a rematch with friends, or another strategy.</small></button>
+            <button className="act" onClick={() => { const id = more.id; setMore(null); share(id); }}><b>Save code</b><small>The whole league as text, to move it to another device or keep a backup.</small></button>
+            <button className="act warn" onClick={() => { setDel(more); setMore(null); }}>
+              <b>{!more.online ? "Delete" : !g.account ? "Take it off this device" : more.online.boss ? "Delete for everyone" : "Leave the league"}</b>
+              <small>{!more.online ? "Gone for good, with its seasons and records." : !g.account ? "The league itself goes on without this device." : more.online.boss ? (more.online.people > 1 ? "Rather step back? Open the league, tap Invite, and make another manager the commissioner." : "Nobody else has a club in it yet.") : "The CPU takes your club until somebody else does."}</small>
+            </button>
           </div>
         </Sheet>
       )}
@@ -176,7 +200,13 @@ export function Saves() {
           </form>
         </Sheet>
       )}
-      {del && <Confirm title={`Delete ${del.name}?`} body={g.account ? "The league, its seasons, its record book and its box scores leave this device and your account's backup for good. An online league stays on the server for its other members. Copy its save code first if you might want it." : "The league, its seasons, its record book and its box scores are gone for good. Copy its save code first if you might want it."} yes="Delete" danger onYes={async () => { const sv = await g.store.load(del.id); await g.store.remove(del.id); if (sv?.online) forgetOnline(sv.id); else if (g.account) void dropBackup(del.id).catch(() => {}); if (g.league?.id === del.id) g.close(); await g.refresh(); setDel(null); }} onNo={() => setDel(null)} />}
+      {del && <Confirm danger onYes={() => void drop(del)} onNo={() => setDel(null)}
+        title={!del.online || (del.online.boss && g.account) ? `Delete ${del.name}?` : g.account ? `Leave ${del.name}?` : `Take ${del.name} off this device?`}
+        yes={!del.online ? "Delete" : !g.account ? "Take it off" : del.online.boss ? "Delete for everyone" : "Leave"}
+        body={!del.online ? `The league, its seasons, its record book and its box scores ${g.account ? "leave this device and your account's backup" : "are gone"} for good. Copy its save code first if you might want it.`
+          : !g.account ? "It stays on the league server for everyone in it, and comes back when you sign in and open it from Join."
+          : del.online.boss ? `The league ends for all ${del.online.people} manager${del.online.people === 1 ? "" : "s"}: its seasons, chat and box scores are gone for good. Copy its save code first if you might want it.`
+          : "Your club goes back to the CPU and its seat opens up for somebody else. The league goes on without you; with the code you can join again."} />}
       {code && (
         <Sheet title={`Save code: ${code.name}`} onClose={() => setCode(null)}>
           <p className="help">This code is the whole league. Paste it into My leagues, Bring a league in, on any device to carry on there.</p>
@@ -230,7 +260,7 @@ function ManagerCard() {
       </div>
       <dl className="career">
         <div><dt>Leagues</dt><dd>{g.summaries.length}</dd></div>
-        <div><dt>Seasons done</dt><dd>{seasons}</dd></div>
+        <div><dt>Seasons</dt><dd>{seasons}</dd></div>
         <div><dt>Record</dt><dd>{w}-{l}</dd></div>
         <div><dt>Titles</dt><dd>{titles}</dd></div>
       </dl>

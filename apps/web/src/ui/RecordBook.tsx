@@ -8,10 +8,13 @@ import { recordBook, type SeasonRecord } from "../game/history.js";
 import type { LeagueSave } from "../game/model.js";
 import { Pennant } from "./kit.js";
 import { ballot, HALL_BAR } from "../game/hall.js";
+import { mineIds } from "../online/merge.js";
+import { useGame } from "../App.js";
 
 const pct = (w: number, l: number) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, "") : "–");
 
 export function RecordBook({ save, current, onAlmanac }: { save: LeagueSave; current?: SeasonRecord; onAlmanac?: () => void }) {
+  const me = mineIds(save, useGame().account?.id);
   const book = useMemo(() => recordBook(save, current), [save, current]);
   if (!book.seasons.length) {
     return (
@@ -66,7 +69,7 @@ export function RecordBook({ save, current, onAlmanac }: { save: LeagueSave; cur
               {[...book.seasons].reverse().map((rec) => {
                 const ch = club(rec.champion, rec), ru = club(rec.runnerUp, rec), pe = club(rec.pennant, rec);
                 return (
-                  <tr key={rec.n} className={ch?.human ? "me" : ""}>
+                  <tr key={rec.n} className={ch && me.has(ch.club) ? "me" : ""}>
                     <td>{rec.n}{rec === current ? "*" : ""}</td>
                     <td className="name">{ch ? <span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={ch.color} abbr={ch.abbr} logo={ch.logo} />{ch.name}</span> : "–"}</td>
                     <td>{ch ? `${ch.w}-${ch.l}` : ""}</td>
@@ -92,7 +95,7 @@ export function RecordBook({ save, current, onAlmanac }: { save: LeagueSave; cur
             <thead><tr><th className="l">Club</th><th>Seasons</th><th>W</th><th>L</th><th>Pct</th><th>Titles</th><th title="Best regular-season record">Best rec.</th><th>Playoffs</th><th>Most W</th></tr></thead>
             <tbody>
               {book.clubs.map((c) => (
-                <tr key={c.club} className={c.human ? "me" : ""}>
+                <tr key={c.club} className={me.has(c.club) ? "me" : ""}>
                   <td className="name"><span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={c.color} abbr={c.abbr} logo={c.logo} />{c.name}</span></td>
                   <td>{c.seasons}</td><td>{c.w}</td><td>{c.l}</td><td>{pct(c.w, c.l)}</td>
                   <td className={c.titles ? "srt" : ""}>{c.titles}</td><td>{c.pennants}</td><td>{c.playoffs}</td><td>{c.bestW}</td>

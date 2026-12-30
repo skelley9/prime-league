@@ -57,9 +57,11 @@ person.
 - **Password resets and confirmation emails** need your own mail sender:
   **Authentication > Emails > SMTP Settings** with any SMTP provider (Resend,
   Brevo and others have free tiers). Until then, a forgotten password means
-  making a new account.
-- **Free tier limits:** 500 MB of database (a league is about 0.2-1 MB),
-  50,000 monthly active users. A free project pauses after a week with no
+  making a new account: the commissioner opens the old club's seat, and it
+  can be taken again with the invite code.
+- **Free tier limits:** 500 MB of database (a 12-club league is about 13 KB
+  while it drafts and 0.9 MB at the end of a season, plus its box scores and
+  replays), 50,000 monthly active users. A free project pauses after a week with no
   visits; open the Supabase dashboard to wake it.
 
 ## Your leagues are backed up to your account (D-140)
@@ -77,6 +79,7 @@ account:
   goes up. Online leagues you belong to come back to My leagues the same way.
 - Putting a league online moves its box scores to the online row and removes
   the backup. Deleting a league removes its backup.
+- The trophy room is one private row per account, `bk:~room:<your id>`.
 
 Hosting has nothing to do with it: GitHub Pages only serves the game's files.
 
@@ -92,10 +95,17 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
   can see a league's name, commissioner and which clubs are open from the
   code (the `peek_league` function), nothing more. Joining (`join_league`)
   needs an account.
-- **Giving a club back (D-190):** before Opening Day a manager can give
-  their club back and the commissioner can open a friend's seat (Invite
-  friends or the draft room's club list); it becomes an open seat again. Seat
-  changes carry a time, and the latest wins when copies merge.
+- **Seats (D-190, D-191):** a manager can give their club back and the
+  commissioner can open a friend's seat (Invite friends or the draft room's
+  club list), before the season or during it; the CPU runs the club until
+  somebody with the code takes it, record and roster included. Seat changes
+  carry a time, and the latest wins when copies merge; when two people take
+  one seat at once, the one the server heard first keeps it.
+- **Leaving, handing over, deleting (D-191):** My leagues > More has "Leave
+  the league" for a member (their club goes back to the CPU) and "Delete for
+  everyone" for the commissioner. In Invite friends the commissioner can make
+  another manager the commissioner. Only the commissioner renames a league.
+  A league's save code brings in an offline copy of your own.
 - **Who does what:** each person runs one club (several, if the league turns
   on "One person, several clubs", D-112): roster, lineups, platoons, rest,
   bullpen and manager settings. The commissioner starts the season, can play
@@ -114,14 +124,26 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
   (20 messages a minute, 1,000 characters each), delete their own messages,
   and the commissioner can delete any. Live through Realtime.
 - **Box scores (D-117):** each game a device plays uploads a compact box to
-  `boxes` (members only), so every member can read any player's game log.
-- **Saving and syncing:** every move saves on the device first (IndexedDB,
-  works offline), then goes to the server about a second later. A save only
-  lands if the version hasn't moved; if someone else saved first, the two
-  copies merge (`apps/web/src/online/merge.ts`): the copy further along the
-  schedule is the base, and each person's club comes from their own copy, so
-  nobody's work is lost. Everyone in an open league gets changes live
-  (Supabase Realtime).
+  `boxes` (members only) once the server has that day, so every member can
+  read any player's game log.
+- **Replays (D-191):** games with a person's club in them, and every playoff
+  game, are also stored whole with their play-by-play, about 3 KB each,
+  under `replay:` keys that are reused (at least 72 rows a league, twelve
+  game days), so anyone in the league can watch the recent ones.
+- **Saving and syncing (D-191):** every move saves on the device first
+  (IndexedDB, works offline), then goes to the server about a second later. A
+  save only lands if the version hasn't moved. The device keeps a list of
+  what it changed and hasn't sent; if someone else saved first, the league is
+  taken from the server and only those changes go on top
+  (`apps/web/src/online/merge.ts`). The copy further along the schedule is
+  the base, and another person's club is always theirs, so nobody's work is
+  lost. Unsent changes survive closing the app and go out the next time.
+- **Staying up to date:** a change tells everyone watching the league its new
+  version number (a few hundred bytes, Supabase Realtime), and they fetch it.
+  Devices also look every half minute, when the app comes back to the front
+  and when a connection returns. The light in the header says live, sending,
+  waiting, or not in this league. My leagues and the title screen check for
+  newer copies too.
 - **Trust:** league members can write the league row, so the game's rules
   run in each browser. That is the right trade for friends' leagues; a
   public, competitive mode would move the sim to a server job (see
@@ -137,7 +159,7 @@ leagues on each device keep working. To wake it (only the project's owner can):
 2. Click the project **Pennant Chase**.
 3. Click **Restore project** and wait a few minutes until it says it is healthy.
 
-The League clock workflow sends one tiny public query every run so the
+The League clock workflow sends one tiny public query every run, so the
 project counts as in use and doesn't pause again (no secret needed).
 
 ## Public leagues and the clock server (D-189)
@@ -150,11 +172,13 @@ project counts as in use and doesn't pause again (no secret needed).
   changing `supabase/schema.sql`, run it again (SQL Editor > paste > Run): the
   lobby stays hidden until the function exists.
 - **The clock server:** `.github/workflows/clock.yml` runs
-  `apps/web/scripts/run-clock.ts` every half hour (GitHub may start it some
-  minutes late). It plays the due game days of every scheduled league in
+  `apps/web/scripts/run-clock.ts`. It is set for every half hour, but GitHub
+  starts scheduled jobs when it has room: on this repository about every 4 to
+  12 hours. A league also catches up the moment any member opens it. The job
+  plays the due game days of every scheduled league in
   season or the playoffs with the game's own code and the deployed site's
   data, saves with the same version check devices use, and stores the box
-  scores. To switch it on, add the project's service-role key (Supabase
+  scores and replays. To switch it on, add the project's service-role key (Supabase
   dashboard > Project Settings > API keys > service_role or a secret key) as
   the repository secret **`SUPABASE_SERVICE_ROLE_KEY`** (GitHub > Settings >
   Secrets and variables > Actions > New repository secret). Without it the

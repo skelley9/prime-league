@@ -99,7 +99,7 @@ end $$;
 
 -- The lobby (D-189): public leagues still building, with open clubs. Only what a stranger needs to decide to join.
 create or replace function public.public_leagues()
-returns table (id text, name text, code text, commissioner text, preset text, dynasty boolean, real text,
+returns table (id text, name text, code text, commissioner text, preset text, dynasty boolean, real_mode text,
   clubs int, open int, games int, cap numeric, advance text, per_day numeric, season int, updated_at timestamptz)
 language sql stable security definer set search_path = public as $$
   select l.id, l.name, l.code, coalesce(p.name, 'The commissioner'), l.save->>'presetId',

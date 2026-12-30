@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { isPitcher, outsBudget, paBudget, type Card } from "@prime/draft";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
-import { runs } from "../online/merge.js";
+import { homeClub, runs } from "../online/merge.js";
 import { applyDepth, swapSlots } from "../game/league.js";
 import { parkName } from "../game/parks.js";
 import { placeLabel } from "../data/places.js";
@@ -30,7 +30,7 @@ export function Club() {
   const g = useGame();
   const save = g.league!, pool = g.pool!, data = g.data!;
   const ratings = useRatings();
-  const [idx, setIdx] = useState(save.active);
+  const [idx, setIdx] = useState(() => homeClub(save, g.account?.id));
   const [move, setMove] = useState<string | null>(null);
   const [card, setCard] = useState<{ card: Card; who: string } | null>(null);
   const [splitSide, setSplitSide] = useState<"bat" | "pit">("bat");
@@ -71,10 +71,10 @@ export function Club() {
             <div className="muted small">{club.manager}{club.home ? ` · ${placeLabel(club.home)}` : ""} · {parkName(club.park)} · payroll {money(payroll(cards))}{rec ? ` · ${rec.w}-${rec.l}, ${rec.rs} RS ${rec.ra} RA` : ""}</div>
           </div>
         </div>
-        {save.phase !== "build" && save.season && club.human && <KeepButton key={club.id} make={() => clubSeason(save, pool, club.id)} />}
+        {save.phase !== "build" && save.season && runs(save, club, g.account?.id) && <KeepButton key={club.id} make={() => clubSeason(save, pool, club.id)} />}
         {runs(save, club, g.account?.id) && !club.real && <button className="btn small" onClick={() => g.go("studio")}>Club builder</button>}
         <select aria-label="Club" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setMove(null); }} style={{ width: "auto", maxWidth: 260 }}>
-          {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
+          {save.clubs.map((c, i) => <option key={c.id} value={i}>{runs(save, c, g.account?.id) ? "★ " : ""}{c.name}{save.online && c.uid && !runs(save, c, g.account?.id) ? ` (${c.manager})` : ""}</option>)}
         </select>
       </div>
       <Press save={save} club={club} />

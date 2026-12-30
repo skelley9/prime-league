@@ -9,9 +9,9 @@ import type { GameSummary } from "@prime/season";
 import { useGame } from "../App.js";
 import { nameOf, roundLabel, type StoredGame } from "../game/league.js";
 import type { LeagueSave } from "../game/model.js";
-import { allBoxes } from "../online/backup.js";
-import type { CompactBox } from "../online/cloud.js";
+import { allBoxes, gameAt } from "../online/games.js";
 import { BoxScore } from "../ui/BoxScore.js";
+import { watchReplay } from "./Live.js";
 import { Pennant, Seg, Sheet } from "../ui/kit.js";
 import { runs } from "../online/merge.js";
 
@@ -48,20 +48,6 @@ export function scoreRows(save: LeagueSave, phase: Phase): Row[] {
   });
 }
 
-/** A compact box (from the league server) as a box score: lines without the fielding and baserunning extras. */
-export function fromCompact(key: string, g: GameSummary, c: CompactBox): StoredGame {
-  const side = (club: string, runs: number, ls?: number[]) => {
-    const mine = (r: (string | number)[]) => String(r[0]).endsWith(`@${club}`);
-    const batting = c.bat.filter(mine).map((r) => ({ id: String(r[0]), PA: +r[1]!, AB: +r[2]!, R: +r[3]!, H: +r[4]!, "2B": +r[5]!, "3B": +r[6]!, HR: +r[7]!, RBI: +r[8]!, BB: +r[9]!, SO: +r[10]!, SB: +r[11]!, HBP: +r[12]!, CS: 0, SH: 0, SF: 0, GIDP: 0, ROE: 0, ...(r[13] !== undefined ? { wpa: +r[13] } : {}) }));
-    const pitching = c.pit.filter(mine).map((r) => ({ id: String(r[0]), outs: +r[1]!, H: +r[2]!, R: +r[3]!, ER: +r[4]!, BB: +r[5]!, SO: +r[6]!, HR: +r[7]!, pitches: +r[8]!, GS: +r[9]!, W: +r[10]!, L: +r[11]!, SV: +r[12]!, BF: 0, "2B": 0, "3B": 0, HBP: 0, ...(r[13] !== undefined ? { wpa: +r[13] } : {}) }));
-    return { id: club, runs, hits: batting.reduce((t, b) => t + b.H, 0), errors: Number.NaN, lineScore: ls ?? [], batting, pitching };
-  };
-  return {
-    key, summary: g,
-    box: { away: side(g.away, g.awayRuns, g.ls?.[0]), home: side(g.home, g.homeRuns, g.ls?.[1]), innings: g.innings, winner: g.homeRuns > g.awayRuns ? "home" : "away", winningPitcher: g.wp, losingPitcher: g.lp, savePitcher: g.sv },
-  };
-}
-
 export function Scores() {
   const g = useGame();
   const save = g.league!, pool = g.pool!;
@@ -77,36 +63,27 @@ export function Scores() {
   const shownDay = day !== null && days.includes(day) ? day : days.at(-1) ?? 0;
   const list = club ? rows.filter((r) => r.g.away === club || r.g.home === club) : rows.filter((r) => r.g.day === shownDay);
   const [open, setOpen] = useState<StoredGame | null>(null);
-  const [remote, setRemote] = useState<Map<string, CompactBox> | null>(null);
   const [hits, setHits] = useState<Map<string, [number, number, number, number]>>(new Map());
 
-  // Hits and errors for the games on screen, from this device's box scores.
+  // Hits and errors for the games on screen, from their box scores (this device's, or the league server's).
   useEffect(() => {
     let alive = true;
     (async () => {
       const next = new Map(hits);
-      for (const r of list) {
-        if (next.has(r.key)) continue;
-        const x = await g.store.game(r.key);
-        if (x) next.set(r.key, [x.box.away.hits, x.box.away.errors, x.box.home.hits, x.box.home.errors]);
+      const need = list.map((r) => r.key).filter((k) => !next.has(k));
+      for (const { key, box } of need.length ? await allBoxes(g.store, save, g.account, need) : []) {
+        const h = (club: string) => box.bat.reduce((n, l) => n + (String(l[0]).endsWith(`@${club}`) ? Number(l[4]) : 0), 0);
+        next.set(key, [h(box.away), box.e?.[0] ?? Number.NaN, h(box.home), box.e?.[1] ?? Number.NaN]);
       }
       if (alive && next.size !== hits.size) setHits(next);
-    })();
+    })().catch(() => {});
     return () => { alive = false; };
   }, [list.map((r) => r.key).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function show(r: Row) {
-    const local = await g.store.game(r.key);
-    if (local) { setOpen(local); return; }
-    let m = remote;
-    if (!m) {
-      const all = await allBoxes(g.store, save, g.account);
-      m = new Map(all.map((x) => [x.key, x.box]));
-      setRemote(m);
-    }
-    const c = m.get(r.key);
-    if (c) setOpen(fromCompact(r.key, r.g, c));
-    else g.toast(g.account ? "That box score isn't on this device or the league server." : "That box score was played on another device. Sign in to fetch it.");
+    const x = await gameAt(g.store, save, g.account, r.key);
+    if (x) setOpen(x);
+    else g.toast(g.account ? "That box score isn't on this device or the league server." : "That game was played on another device. Sign in to open it.");
   }
 
   const at = days.indexOf(shownDay);
@@ -178,7 +155,7 @@ export function Scores() {
           );
         })}
       </div>
-      {open && <Sheet title={`${club_(open.summary.away).name} at ${club_(open.summary.home).name}, day ${open.summary.day + 1}`} onClose={() => setOpen(null)} wide><BoxScore game={open} save={save} name={name} /></Sheet>}
+      {open && <Sheet title={`${club_(open.summary.away).name} at ${club_(open.summary.home).name}, day ${open.summary.day + 1}`} onClose={() => setOpen(null)} wide><BoxScore game={open} save={save} name={name} onWatch={() => { watchReplay(open.key); g.go("live"); }} /></Sheet>}
     </div>
   );
 }

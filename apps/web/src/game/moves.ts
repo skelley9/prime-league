@@ -10,8 +10,9 @@
  *
  * The rules, from the league settings:
  * - trades (moves.trades) while the season is on and before the deadline
- *   (moves.tradeDeadline, a share of the schedule); both clubs must stay
- *   legal (cap, roster, real-volume minimums, positions);
+ *   (moves.tradeDeadline, a share of the schedule); a trade can't open a hard
+ *   problem for either club or make one worse (cap, roster, positions, and
+ *   the real-volume minimums, eased to 90% once the season is on, D-191);
  * - review (moves.tradeReview): none, the commissioner, or a league vote
  *   (a third of the other managers objecting within a game day vetoes it);
  * - trades between two clubs one person runs only with moves.selfTrades;
@@ -22,11 +23,11 @@
  *   moves.waivers on, a released player is on waivers for two game days and
  *   the club with the worst record that claims him gets him.
  */
-import { fieldPositions, isHitter, isPitcher, isStarter, type Card, type Pool, type TeamIndex } from "@prime/draft";
+import { isPitcher, isStarter, winsAt, type Card, type Pool, type Slot, type TeamIndex } from "@prime/draft";
 import { table } from "@prime/season";
 import type { ClubSave, LeagueSave, Tx } from "./model.js";
 import { applyDepth, fillClub, touch, uid } from "./league.js";
-import { clubCards, fits, legality, slotsFor, cardLabel } from "./rules.js";
+import { clubCards, fits, legality, slotsFor, cardLabel, type Check } from "./rules.js";
 import { books, deadFor, signingProblem } from "./money.js";
 import { analyze } from "./analytics.js";
 
@@ -78,50 +79,76 @@ const cardsOf = (club: ClubSave) => new Set(Object.values(club.slots));
 
 // --- Putting players in spots ----------------------------------------------------
 
+/** What a spot is worth to a club when players shuffle: the everyday lineup and the rotation count in full, the bench hardly. */
+const SPOT_WEIGHT: Record<Slot["group"], number> = { lineup: 1, rotation: 1, closer: 1, bullpen: 0.8, bench: 0.2 };
+/** Wins a shuffle has to gain for each other player it moves: nobody's lineup is turned over for nothing. */
+const SHUFFLE_COST = 0.4;
+const spotName = (x: Slot) => (x.group === "rotation" ? "start" : x.group === "lineup" ? (x.pos === "DH" ? "hit as the DH" : `play ${x.pos}`) : "relieve");
+
 /**
- * Take `out` off a club and put `incoming` in its open spots: hitters in a
- * lineup spot they can play (a bench player moves up to fill a lineup hole
- * first), then the bench; starters in the rotation, other pitchers in the
- * pen. Returns the new slots, or why it can't be done.
+ * Take `out` off a club and put `incoming` on it, moving as few of the others
+ * as possible (D-191). A newcomer goes straight into an open spot he can
+ * play, or takes the spot of someone who can move to it: a bench bat who
+ * covers the hole in center, a long man who can start. Of the ways that work,
+ * the one that leaves the better lineup and staff wins, less a charge for
+ * every player it moves, so a star starts and a manager's lineup otherwise
+ * stands. Returns the new slots, or why it can't be done.
  */
 export function reslot(save: LeagueSave, club: ClubSave, pool: Pool, out: string[], incoming: Card[]): { slots: Record<string, string> } | { error: string } {
-  const s = save.settings;
   const slots = { ...club.slots };
   for (const [k, v] of Object.entries(slots)) if (out.includes(v)) delete slots[k];
-  const spots = slotsFor(s, club);
-  const open = (grp: string[]) => spots.filter((x) => grp.includes(x.group) && !slots[x.id]);
-  const card = (id: string) => pool.byId.get(id);
-  const left: Card[] = [];
-  // Hitters: a lineup hole they can play, else wait for the bench.
-  for (const c of incoming.filter((c) => isHitter(c) && !(isPitcher(c) && c.pos === "P"))) {
-    const at = open(["lineup"]).find((x) => fits(c, x));
-    if (at) slots[at.id] = c.id; else left.push(c);
+  const spots = slotsFor(save.settings, club);
+  const holder = (x: Slot) => (slots[x.id] ? pool.byId.get(slots[x.id]!) : undefined);
+  const worth = (c: Card, x: Slot) => (winsAt(c, x)?.wins ?? 0) * SPOT_WEIGHT[x.group];
+  /** Move each player of a chain one spot along: chain[0] takes the first spot, its holder the next, and so on to the open one. */
+  const walk = (first: Card, chain: Slot[]) => {
+    let c: Card | undefined = first;
+    for (const x of chain) { const was = holder(x); if (c) slots[x.id] = c.id; c = was; }
+  };
+  const place = (c: Card): boolean => {
+    let level = spots.filter((x) => fits(c, x)).map((x) => ({ chain: [x], gain: worth(c, x) }));
+    const seen = new Set<string>();
+    let best: { chain: Slot[]; gain: number } | null = null;
+    for (let depth = 0; level.length && depth < spots.length; depth++) {
+      for (const l of level) if (!slots[l.chain.at(-1)!.id] && (!best || l.gain > best.gain)) best = l;
+      // Straight in, or one move: past that, only when nothing shorter works.
+      if (best && depth >= 1) break;
+      const next: typeof level = [];
+      for (const l of level) {
+        const at = l.chain.at(-1)!, h = holder(at);
+        if (!h || seen.has(at.id)) continue;
+        seen.add(at.id);
+        for (const x of spots) if (!l.chain.includes(x) && fits(h, x)) next.push({ chain: [...l.chain, x], gain: l.gain + worth(h, x) - worth(h, at) - SHUFFLE_COST });
+      }
+      level = next;
+    }
+    if (!best) return false;
+    walk(c, best.chain);
+    return true;
+  };
+  for (const c of [...incoming].sort((a, b) => b.salary - a.salary)) {
+    if (place(c)) continue;
+    const open = spots.filter((x) => !slots[x.id]);
+    const kind = (x: Slot) => (x.group === "lineup" || x.group === "bench" ? "hitter" : "pitcher");
+    const his = isPitcher(c) && c.pos === "P" ? "pitcher" : "hitter";
+    const hole = open.find((x) => kind(x) === his);
+    // Someone has to play the spot the traded player leaves, or there's simply no room.
+    if (hole) return { error: `The ${club.name} would have nobody to ${spotName(hole)}: ${c.name} can't, and nor can anyone who could make room for him.` };
+    return { error: `The ${club.name} have no room for ${c.name}. Put a ${his} in the deal going the other way, or release one first.` };
   }
-  // Lineup holes nobody incoming can play: a bench player who can moves up.
-  for (const hole of open(["lineup"])) {
-    const bench = spots.filter((x) => x.group === "bench" && slots[x.id]).find((x) => { const c = card(slots[x.id]!); return c && fits(c, hole); });
-    if (bench) { slots[hole.id] = slots[bench.id]!; delete slots[bench.id]; }
-  }
-  for (const c of left.splice(0)) {
-    const at = open(["bench", "lineup"]).find((x) => fits(c, x));
-    if (at) slots[at.id] = c.id; else left.push(c);
-  }
-  // Pitchers: starters to the rotation, everyone else to the pen, then anywhere a pitcher fits.
-  for (const c of incoming.filter((c) => isPitcher(c) && c.pos === "P")) {
-    const order = isStarter(c) ? ["rotation", "bullpen", "closer"] : ["bullpen", "closer", "rotation"];
-    const at = order.map((g) => open([g]).find((x) => fits(c, x))).find(Boolean);
-    if (at) slots[at.id] = c.id; else left.push(c);
-  }
-  if (left.length) {
-    const c = left[0]!;
-    const pit = isPitcher(c) && c.pos === "P";
-    return { error: `The ${club.name} have no open ${pit ? "pitching" : "position-player"} spot for ${c.name}. Send a ${pit ? "pitcher" : "hitter"} back the other way, or change the roster split in the Manager's office first.` };
+  // More left than came: the best man on the bench or in the pen who can play an open everyday spot moves up.
+  for (const hole of spots.filter((x) => (x.group === "lineup" || x.group === "rotation" || x.group === "closer") && !slots[x.id])) {
+    const from = spots.filter((x) => { const h = holder(x); return (x.group === "bench" || x.group === "bullpen") && !!h && fits(h, hole); })
+      .sort((a, b) => worth(holder(b)!, hole) - worth(holder(a)!, hole))[0];
+    if (from) { slots[hole.id] = slots[from.id]!; delete slots[from.id]; }
   }
   return { slots };
 }
 
-/** Hard problems a club has, as labels (to compare before and after a move). */
-const problems = (save: LeagueSave, i: number, pool: Pool) => legality(save, i, pool).filter((x) => !x.ok && x.hard && !x.label.startsWith("Roster ")).map((x) => `${x.label}: ${x.detail}`);
+/** Hard problems a club has, to compare before and after a move (an open spot isn't one: it fills before the next game day). */
+const problems = (save: LeagueSave, i: number, pool: Pool) => legality(save, i, pool).filter((x) => !x.ok && x.hard && x.key !== "roster");
+/** The problem a move opens or makes worse, if any. One a club already had, no worse than before, doesn't stop a trade. */
+const worse = (was: Check[], now: Check[]) => now.find((x) => (x.by ?? 1) > (was.find((y) => y.key === x.key)?.by ?? 0) + 0.005);
 
 /** A player's plan entries (platoons, orders, backups, roles) for cards that left are dropped. */
 function prunePlan(club: ClubSave): ClubSave {
@@ -196,11 +223,32 @@ export function applyTrade(save: LeagueSave, pool: Pool, t: TradeOffer): { save:
     }
   }
   for (const [k, i] of [[0, ai], [1, bi]] as const) {
-    const fresh = problems(next, i, pool).filter((p) => !before[k]!.includes(p));
-    if (fresh.length) return { error: `It would leave the ${clubs[i]!.name} illegal: ${fresh[0]}` };
+    const bad = worse(before[k]!, problems(next, i, pool));
+    if (bad) return { error: `It would leave the ${clubs[i]!.name} short of the rules. ${bad.label}: ${bad.detail}` };
   }
   const moved = [...t.give.map((card) => ({ card, from: A.id, to: B.id })), ...t.get.map((card) => ({ card, from: B.id, to: A.id }))];
   return { save: afterRosterChange(next, pool, [A.id, B.id], moved) };
+}
+
+/**
+ * The cash that fits a trade under both caps (D-191), nearest to none: the
+ * club sending the pricier players keeps paying part of their salary, the way
+ * real clubs do. Positive when `from` sends it, 0 when none is needed or the
+ * league doesn't allow it. Most clubs are built right up to the cap, so
+ * without this hardly any trade between two of them would be legal.
+ */
+export function evenCash(save: LeagueSave, pool: Pool, t: Omit<TradeOffer, "cash">): number {
+  const s = save.settings;
+  const A = save.clubs.find((c) => c.id === t.from), B = save.clubs.find((c) => c.id === t.to);
+  if (!s.economy.cashInTrades || !A || !B) return 0;
+  const total = (ids: string[]) => ids.reduce((x, id) => x + (pool.byId.get(id)?.salary ?? 0), 0);
+  const takesOn = total(t.get) - total(t.give);
+  // A club may end at its cap, or where it already is when that is over.
+  const room = (c: ClubSave) => { const b = books(s, c, clubCards(c, pool)); return Math.max(b.cap, b.payroll) - b.payroll; };
+  const most = room(A) - takesOn, least = -(room(B) + takesOn);
+  if (least <= 1e-9 && most >= -1e-9) return 0;
+  const cash = least > 0 ? Math.ceil(least * 100 - 1e-6) / 100 : Math.floor(most * 100 + 1e-6) / 100;
+  return Math.abs(cash) > s.economy.cap * 0.1 + 1e-9 ? 0 : cash;
 }
 
 /** Why this offer can't be made now, or null. */
@@ -662,7 +710,8 @@ export function settle(save: LeagueSave, pool: Pool): LeagueSave {
       if (cur.status === "accepted") out = execute(out, pool, cur);
       else if (cur.status === "review" && out.settings.moves.tradeReview === "vote" && cur.reviewUntil !== undefined && day >= cur.reviewUntil) {
         out = cur.objections.length >= vetoNeeded(out, cur) ? put(out, { ...cur, status: "vetoed", rev: cur.rev + 1, note: `Vetoed: ${cur.objections.length} manager${cur.objections.length === 1 ? "" : "s"} objected.` }) : execute(out, pool, { ...cur, status: "accepted", rev: cur.rev + 1, note: undefined });
-      } else if ((cur.status === "offered" || cur.status === "review") && out.phase !== "season") out = put(out, { ...cur, status: "failed", rev: cur.rev + 1, note: "The trade window closed." });
+      } else if (cur.status === "offered" && out.phase === "season" && day > deadlineDay(out)) out = put(out, { ...cur, status: "failed", rev: cur.rev + 1, note: "Nobody answered before the trade deadline." });
+      else if ((cur.status === "offered" || cur.status === "review") && out.phase !== "season") out = put(out, { ...cur, status: "failed", rev: cur.rev + 1, note: "The trade window closed." });
     } else if (t.kind !== "claim") out = carryOut(out, pool, t);
   }
   return settleWaivers(out, pool);
@@ -717,14 +766,3 @@ export function freeAgents(save: LeagueSave, pool: Pool, club: string): Card[] {
   const dupOk = save.settings.pool.duplicates === "allowed";
   return pool.cards.filter((c) => (dupOk || !mine.has(c.person)) && !elsewhere.has(c.person));
 }
-
-/** Offers that need this club's answer, and trades under review it can weigh in on. */
-export function pendingFor(save: LeagueSave, club: string): { answer: Trade[]; review: Trade[] } {
-  const trades = (save.tx ?? []).filter((x): x is Trade => x.kind === "trade");
-  return {
-    answer: trades.filter((t) => t.status === "offered" && t.to === club),
-    review: trades.filter((t) => t.status === "review" && t.from !== club && t.to !== club),
-  };
-}
-
-export { fieldPositions };

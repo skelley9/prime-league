@@ -7,12 +7,13 @@ import { ScoutLadder } from "../ui/ScoutLadder.js";
 import { useMemo, useState } from "react";
 import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card, type Filters } from "@prime/draft";
 import { useGame } from "../App.js";
-import { runs, commissioner } from "../online/merge.js";
+import { runs, commissioner, homeClub } from "../online/merge.js";
 import { canStart, cpuBuild, fillClub, fillSplit, setSlot, startSeason, updateClub } from "../game/league.js";
 import type { ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
 import { clubCards, fits, legality, payroll, personOf, realPool, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, yearLong, yearTag } from "../game/rules.js";
+import { welcomed, welcomeFor } from "./Join.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayingTime } from "../ui/PlayingTime.js";
 import { ClubSeats, seats } from "../ui/ClubSeats.js";
@@ -55,7 +56,7 @@ const kfmt = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(1)}k` : String(Ma
 export function Draft() {
   const g = useGame();
   const save = g.league!, pool = g.pool!, data = g.data!;
-  const [idx, setIdx] = useState(save.active);
+  const [idx, setIdx] = useState(() => homeClub(save, g.account?.id));
   const club = save.clubs[idx]!;
   const s = save.settings;
   const build = save.phase === "build";
@@ -74,6 +75,7 @@ export function Draft() {
   const [eraPick, setEraPick] = useState("any");
   const [maxPrice, setMaxPrice] = useState(0);
   const [ask, setAsk] = useState<null | "clear" | "start">(null);
+  const [welcome, setWelcome] = useState(() => welcomeFor(save.id));
   const [notes, setNotes] = useState<string[]>([]);
   // On a phone the room shows one pane at a time (D-177): your roster, or the players for a spot.
   const [pane, setPane] = useState<"players" | "roster">("roster");
@@ -153,12 +155,16 @@ export function Draft() {
     const how = split ? `${styleById(batStyle).name} bats and ${styleById(pitStyle).name} arms` : `the ${styleById(style).name} style`;
     g.toast(ids.length ? `Filled ${ids.length} spot${ids.length === 1 ? "" : "s"} with ${how}.` : "Nothing open to fill there.");
   };
-  const start = () => {
+  const start = async () => {
     if (humanProblems.length || !boss) return;
-    // Online: the commissioner's start fills any open spots left on friends' clubs, in their club's style.
-    let base = save;
-    for (const p of startCheck.problems) {
-      const i = base.clubs.findIndex((c) => c.name === p.club);
+    // Online: a friend may have changed a roster a second ago, so start from what the server has (D-191).
+    const now = await g.fresh();
+    if (!now) { g.toast("The league server isn't answering, so the season didn't start. Check your connection and try again."); return; }
+    if (now.phase !== "build") { g.go("season"); return; }
+    // The commissioner's start fills any open spots left on friends' clubs, in their club's style.
+    let base = now;
+    for (const p of canStart(now, pool).problems) {
+      const i = base.clubs.findIndex((c) => c.id === p.id);
       const c = base.clubs[i];
       if (!c?.human || runs(base, c, g.account?.id)) continue;
       const openIds = slotsFor(base.settings, c).filter((x) => !c.slots[x.id]).map((x) => x.id);
@@ -171,9 +177,9 @@ export function Draft() {
     g.go("season");
   };
   const startCheck = canStart(save, pool);
-  const humanProblems = startCheck.problems.filter((p) => { const c = save.clubs.find((x) => x.name === p.club); return !!c && runs(save, c, g.account?.id); });
+  const humanProblems = startCheck.problems.filter((p) => { const c = save.clubs.find((x) => x.id === p.id); return !!c && runs(save, c, g.account?.id); });
   // The road to Opening Day (D-148): every club a person runs says it's done; offline, a legal roster is done.
-  const legalClub = (c: ClubSave) => !startCheck.problems.some((p) => p.club === c.name);
+  const legalClub = (c: ClubSave) => !startCheck.problems.some((p) => p.id === c.id);
   const seatList = seats(save, g.account?.id);
   const people = seatList.filter((x) => x.kind === "you" || x.kind === "friend" || x.kind === "device").length;
   const openSeats = seatList.filter((x) => x.kind === "open").length;
@@ -200,6 +206,44 @@ export function Draft() {
     if (tabs && tabs.offsetParent) requestAnimationFrame(() => tabs.scrollIntoView({ block: "start" }));
   };
   const step = allDone ? 4 : 3;
+  // What to do next, in one line, with its button (D-191): the first thing on the page for everyone.
+  const names = (l: typeof waiting) => l.map((w) => (w.kind === "you" ? "you" : save.online ? save.clubs[w.idx]!.manager : w.name));
+  const others = waiting.filter((w) => w.idx !== myIdx);
+  const list = (a: string[]) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
+  const bossName = save.clubs.find((c) => c.uid && c.uid === save.online?.owner)?.manager ?? "The commissioner";
+  const myOpen = myClub ? slotsFor(s, myClub).filter((x) => !myClub.slots[x.id] || !pool.byId.has(myClub.slots[x.id]!)).length : 0;
+  const myIssue = myClub ? startCheck.problems.find((p) => p.id === myClub.id)?.issues[0] : undefined;
+  const rookies = startCheck.problems.find((p) => !p.id);
+  const fillMine = () => {
+    const ids = slotsFor(s, myClub!).filter((x) => !myClub!.slots[x.id] || !pool.byId.has(myClub!.slots[x.id]!)).map((x) => x.id);
+    const r = fillClub(save, myIdx, pool, data.teams, { styles: [{ id: style }], fill: ids, seed: `${save.seed}:${myClub!.id}:${Date.now()}` });
+    commit(updateClub(save, myIdx, { slots: r.club.slots, style }));
+    setNotes(r.notes);
+    g.toast(`Filled ${ids.length} spot${ids.length === 1 ? "" : "s"} with the ${styleById(style).name} style. Your own picks stay.`);
+  };
+  const next: { say: string; more: string; act?: React.ReactNode } = !build ? { say: "", more: "" }
+    : rookies ? { say: "The rookie draft is on", more: rookies.issues[0]! }
+    : !myClub ? { say: "You're following this league", more: `Waiting on ${list(names(waiting)) || bossName}. Take a club any time with the invite code.` }
+    : myOpen ? {
+      say: `${myOpen} roster spot${myOpen === 1 ? "" : "s"} to fill`, more: "Tap a spot to find a player, or have the rest filled in and change what you like after. Take all the time you want.",
+      act: <button className="btn" onClick={fillMine}>Fill {myOpen === 1 ? "it" : "them"} for me</button>,
+    }
+    : myIssue ? { say: "Your roster needs a fix", more: myIssue }
+    : save.online && !myClub.ready ? {
+      say: "Your club is ready to play", more: `Keep tinkering, or tell the league you're done. You can still change it until ${boss ? "you start" : `${bossName} starts`} the season.`,
+      act: <button className="btn go" onClick={() => commit(updateClub(save, myIdx, { ready: true }))}>I'm done drafting</button>,
+    }
+    : others.length ? {
+      say: save.online ? "You're done drafting" : `Waiting on ${list(others.map((w) => w.name))}`,
+      more: save.online ? `Waiting on ${list(names(others))}.${boss ? " You can start without them at the bottom of this page: auto-fill finishes their open spots." : ""}` : "Every club on this device needs a full roster. Pick one from the list above.",
+      act: save.online ? <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button> : undefined,
+    }
+    : boss ? {
+      say: "Ready for Opening Day", more: openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} play${openSeats === 1 ? "s" : ""} as CPU clubs; a friend can still take one over later.` : "Every club is set. Rosters lock when you start.",
+      act: <button className="btn go" onClick={() => setAsk("start")}>Start the season</button>,
+    }
+    : { say: "Everyone's done", more: `${bossName} starts the season. It opens here by itself.`, act: <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button> };
+  const greet = build && !!myClub && welcome;
 
   return (
     <div className="wrap draftroom">
@@ -213,7 +257,7 @@ export function Draft() {
         </div>
         <div className="row dr-tools">
           <select id="clubpick" aria-label="Look at a club" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setSel(null); }}>
-            {save.clubs.map((c, i) => <option key={c.id} value={i}>{c.human ? "★ " : ""}{c.name}</option>)}
+            {save.clubs.map((c, i) => <option key={c.id} value={i}>{runs(save, c, g.account?.id) ? "★ " : ""}{c.name}{save.online && c.uid && !runs(save, c, g.account?.id) ? ` (${c.manager})` : ""}</option>)}
           </select>
           {mine && !club.real && <button className="btn small" onClick={() => g.go("studio")}>Club builder</button>}
         </div>
@@ -222,6 +266,18 @@ export function Draft() {
       {build && club.human && !mine && <div className="note">{club.manager} runs this club. You can look; only they can change it.</div>}
       {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). You're looking; you can't change it.</div>}
 
+      {greet && myClub && (
+        <div className="board welcome" role="region" aria-label="Welcome">
+          <span className="px">Welcome to {save.name}</span>
+          <p><b>The {myClub.name} are yours.</b> They come with a full roster, so you could play today. Or make them your own:</p>
+          <ul>
+            <li><b>Change players.</b> Tap a name for his card, ⇄ to replace him, ✕ to let him go. Or clear the roster and build from nothing.</li>
+            {!myClub.real && <li><b>Make it look like you.</b> <button className="linkish" onClick={() => g.go("studio")}>Club builder</button>: name, colors, logo, uniforms, town and ballpark.</li>}
+            <li><b>Say you're done.</b> {bossName} starts the season once everyone has. No clock.</li>
+          </ul>
+          <button className="btn small" style={{ marginTop: 10 }} onClick={() => { welcomed(); setWelcome(false); }}>Got it</button>
+        </div>
+      )}
       {build && boss && friendSeats > 0 && (
         <div className="invite-cta" role="region" aria-label="Invite friends">
           <div>
@@ -232,16 +288,22 @@ export function Draft() {
         </div>
       )}
       {build && (
-        <details className="road" open={!!save.online && !allDone && openSeats > 0}>
+        <div className="nextup" role="status">
+          <div><span className="px">Next</span><b>{next.say}</b><p>{next.more}</p></div>
+          {next.act}
+        </div>
+      )}
+      {build && (
+        <details className="road">
           <summary>
             <span className="road-n">Step {step} of 4</span>
-            <span>{allDone ? "Everyone's done: Opening Day is next" : `Draft${waiting.length ? `: waiting on ${waiting.map((w) => w.name).join(", ")}` : ""}`}</span>
+            <span>{save.online ? `${people} manager${people === 1 ? "" : "s"} in, ${people - waiting.length} done` : "The road to Opening Day"}</span>
             <span className="road-dots" aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} className={n < step ? "done" : n === step ? "now" : ""} />)}</span>
           </summary>
           <ol className="lsteps" aria-label="Getting to Opening Day">
             <li className="done"><span className="n">1</span><div><b>League created</b><small>{save.clubs.length} clubs · {s.season.games ? `${s.season.games} games` : "series"}. Build your club: town, name, colors, logo, uniforms, park.</small></div></li>
             <li className={openSeats > 0 ? "now" : "done"}><span className="n">2</span><div><b>Invite friends</b><small>{save.online ? (openSeats ? `${people} in · ${openSeats} open seat${openSeats === 1 ? "" : "s"}. Keep drafting while they join.` : `${people} people, every seat taken.`) : "Solo so far: CPU clubs run the rest. Invite any time before Opening Day."}</small></div></li>
-            <li className={allDone ? "done" : "now"}><span className="n">3</span><div><b>Draft</b><small>{waiting.length ? `Still drafting: ${waiting.map((w) => w.name).join(", ")}` : "Every club run by a person is done."}</small></div></li>
+            <li className={allDone ? "done" : "now"}><span className="n">3</span><div><b>Draft</b><small>{waiting.length ? `Still drafting: ${list(names(waiting))}` : "Every club run by a person is done."}</small></div></li>
             <li className={allDone ? "now" : ""}><span className="n">4</span><div><b>Opening Day</b><small>{allDone ? (boss ? (openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} become CPU clubs.` : "Everyone's done.") : "Everyone's done: the commissioner starts the season.") : "Unlocks when every club run by a person is done."}</small></div></li>
           </ol>
           <span className="label">League clubs: {people} run by people, {seatList.filter((x) => x.stage === "done").length} done</span>
@@ -254,8 +316,8 @@ export function Draft() {
         <div><div className="k">Payroll</div><div className={`v ${pay > bk.cap ? "bad" : ""}`}>{money(pay)}</div><div className="s">of a {money(bk.cap)} {s.economy.capType} cap{bk.bonus ? ` (${bk.bonus > 0 ? "+" : ""}${money(bk.bonus)} from last season)` : ""}</div></div>
         <div><div className="k">Left</div><div className={`v ${left < 0 ? "bad" : ""}`}>{money(Math.abs(left))}{left < 0 ? " over" : ""}</div><div className="s">{left < 0 && bk.tax > 0 ? `${money(bk.tax)} tax next season` : open.length ? `${money(Math.max(0, left) / open.length)} per open spot` : bk.floor > 0 && pay < bk.floor ? `${money(bk.floor - pay)} under the floor` : "Roster full"}</div></div></>}
         <div><div className="k">Roster</div><div className="v">{slots.length - open.length}/{slots.length}</div><div className="s">{open.length ? `${open.length} open` : "Every spot filled"}</div></div>
-        {s.roster.minRealPa > 0 && !real && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s tally"><span className="full">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</span><span className={`short ${pa < s.roster.minRealPa ? "bad" : ""}`}>{pa < s.roster.minRealPa ? `${kfmt(pa)}/${kfmt(s.roster.minRealPa)}` : `${kfmt(pa)} ✓`}</span></div></div>}
-        {s.roster.minRealIp > 0 && !real && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s tally"><span className="full">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</span><span className={`short ${ip < s.roster.minRealIp ? "bad" : ""}`}>{ip < s.roster.minRealIp ? `${kfmt(ip)}/${kfmt(s.roster.minRealIp)}` : `${kfmt(ip)} ✓`}</span></div></div>}
+        {s.roster.minRealPa > 0 && !real && <div><div className="k">Real PA</div><Meter value={pa} max={Math.max(pa, s.roster.minRealPa * 1.25)} min mark={s.roster.minRealPa} label={`${pa} of ${s.roster.minRealPa} real PA`} /><div className="s tally"><span className="full">{pa.toLocaleString("en-US")} / {s.roster.minRealPa.toLocaleString("en-US")}</span><span className={`short ${pa < s.roster.minRealPa ? "bad" : ""}`}>{pa < s.roster.minRealPa ? `${kfmt(pa)}/${kfmt(s.roster.minRealPa)}` : `${kfmt(pa)} ✓`}</span></div></div>}
+        {s.roster.minRealIp > 0 && !real && <div><div className="k">Real IP</div><Meter value={ip} max={Math.max(ip, s.roster.minRealIp * 1.25)} min mark={s.roster.minRealIp} label={`${ip} of ${s.roster.minRealIp} real IP`} /><div className="s tally"><span className="full">{ip.toLocaleString("en-US")} / {s.roster.minRealIp.toLocaleString("en-US")}</span><span className={`short ${ip < s.roster.minRealIp ? "bad" : ""}`}>{ip < s.roster.minRealIp ? `${kfmt(ip)}/${kfmt(s.roster.minRealIp)}` : `${kfmt(ip)} ✓`}</span></div></div>}
       </div>
 
       <div className="panes" role="tablist" aria-label="Draft room">
@@ -302,7 +364,7 @@ export function Draft() {
               {notes.length > 0 && <ul className="help" style={{ margin: 0, paddingLeft: 18 }}>{notes.slice(0, 4).map((n) => <li key={n}>{n}</li>)}</ul>}
             </div>
           )}
-          {mine && open.length === 0 && <div className="row" style={{ justifyContent: "space-between" }}><span className="muted small">Every spot is filled. Drop a player to open a spot, or start over.</span><button className="btn warn small" onClick={() => setAsk("clear")}>Clear roster</button></div>}
+          {mine && open.length === 0 && <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}><span className="muted small">Every spot is filled. Drop a player to open a spot, or start over.</span><button className="btn warn small" onClick={() => setAsk("clear")}>Clear roster</button></div>}
           {mine && <ShapeCard />}
           {(["lineup", "bench", "rotation", "closer", "bullpen"] as const).map((grp) => {
             const list = slots.filter((x) => x.group === grp);
@@ -350,11 +412,11 @@ export function Draft() {
               </ul>
             ) : <p style={{ margin: "6px 0" }}>✓ {club.name} is legal and ready.</p>}
             {build && <>
-              <p style={{ margin: "6px 0 10px" }}>{humanProblems.length ? `${humanProblems.map((p) => p.club).join(" and ")} ${humanProblems.length === 1 ? "isn't" : "aren't"} ready yet. Fix the ${humanProblems.length > 1 ? "lists" : "list"} above, or let auto-fill do it.` : allDone ? "Everyone's done. When you start, rosters lock for the season." : "Your club is legal."}</p>
+              <p style={{ margin: "6px 0 10px" }}>{!mine ? "" : humanProblems.length ? `${humanProblems.map((p) => p.club).join(" and ")} ${humanProblems.length === 1 ? "isn't" : "aren't"} ready yet. Fix the ${humanProblems.length > 1 ? "lists" : "list"} above, or let auto-fill do it.` : allDone ? "Everyone's done. When you start, rosters lock for the season." : "Your club is legal."}</p>
               {save.online && mine && myLegal && !club.ready && <p className="small" style={{ margin: "0 0 10px" }}>Happy with it? Tap <b>I'm done drafting</b> so the league knows. You can still change it until Opening Day (that reopens your draft).</p>}
               {myClub && !myClub.ready && myLegal && save.online && <button className="btn go" style={{ marginBottom: 10 }} onClick={() => commit(updateClub(save, myIdx, { ready: true }))}>I'm done drafting</button>}
               {myClub?.ready && save.online && <button className="btn small" style={{ marginBottom: 10 }} onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button>}
-              {waiting.length > 0 && <p className="small" style={{ margin: "0 0 10px", color: "#cfc8b2" }}>Waiting on: {waiting.map((w) => `${w.name} (${w.picked}/${w.total})`).join(", ")}.</p>}
+              {waiting.length > 0 && <p className="small" style={{ margin: "0 0 10px", color: "#cfc8b2" }}>Waiting on: {waiting.map((w) => `${w.kind === "you" ? "you" : w.name} (${w.picked}/${w.total})`).join(", ")}.</p>}
               {boss
                 ? allDone
                   ? <button className="btn big" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season</button>
@@ -394,7 +456,7 @@ export function Draft() {
         </Sheet>
       )}
       {ask === "clear" && <Confirm title="Clear the roster?" body="Every player leaves the club. You can rebuild or auto-fill right after." yes="Clear it" danger onYes={() => { commit(updateClub(save, idx, { slots: {} })); setAsk(null); }} onNo={() => setAsk(null)} />}
-      {ask === "start" && <Confirm title="Start the season?" body={<>Rosters lock for the whole season. {save.clubs.filter((c) => !c.human).length} CPU clubs will finish any open spots. {s.season.games} games, then the playoffs.</>} yes="Play ball" onYes={() => { setAsk(null); start(); }} onNo={() => setAsk(null)} />}
+      {ask === "start" && <Confirm title="Start the season?" body={<>Rosters lock for the whole season. {save.clubs.filter((c) => !c.human).length} CPU clubs will finish any open spots. {s.season.games} games, then the playoffs.</>} yes="Play ball" onYes={() => { setAsk(null); void start(); }} onNo={() => setAsk(null)} />}
     </div>
   );
 

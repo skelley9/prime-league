@@ -55,11 +55,12 @@ export function Grade({ g, title }: { g?: number | null; title?: string }) {
   return <span className="grade" style={{ background: gradeColor(s5) }} title={title ?? `${s5} on the scout's 20-80 scale, in fives (50 is average, 60 plus, 70 plus-plus)`}>{s5}</span>;
 }
 
-export function Meter({ value, max, mark, label }: { value: number; max: number; mark?: number; label: string }) {
+/** A bar with a mark on it. Red past the mark, unless the mark is a minimum (`min`): then red short of it. */
+export function Meter({ value, max, mark, label, min }: { value: number; max: number; mark?: number; label: string; min?: boolean }) {
   const pct = max > 0 ? Math.min(100, (100 * value) / max) : 0;
   return (
     <div className="meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(value)}>
-      <i className={mark !== undefined && value > mark ? "over" : ""} style={{ width: `${pct}%` }} />
+      <i className={mark !== undefined && (min ? value < mark : value > mark) ? "over" : ""} style={{ width: `${pct}%` }} />
       {mark !== undefined && max > 0 && <b style={{ left: `${Math.min(100, (100 * mark) / max)}%` }} />}
     </div>
   );

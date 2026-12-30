@@ -196,6 +196,8 @@ export interface ClubSave {
   farm?: string[];
   /** Its manager says the roster is done (D-148). Any roster change clears it. */
   ready?: boolean;
+  /** Its manager left the rookie draft to the scouts (D-191): they make every pick the club has this offseason. */
+  autoPick?: boolean;
   /** Online (D-106): the account that runs this club. */
   uid?: string;
   /** Cash sent or received in trades this season ($M): added to payroll against the cap (D-114). */

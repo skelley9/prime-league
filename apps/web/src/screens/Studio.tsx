@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { nicknameOf, suggestClubNames, validateClubName } from "@prime/league";
 import { fieldSvg, NEUTRAL } from "@prime/parks";
 import { useGame } from "../App.js";
-import { runs } from "../online/merge.js";
+import { homeClub, runs } from "../online/merge.js";
 import { abbr as makeAbbr, uid, updateClub } from "../game/league.js";
 import { PENNANTS, type ClubIdentity, type ClubLogo, type ClubSave, type MyPark, type Place, type Uniform } from "../game/model.js";
 import { KITS, PALETTES, PERSONAS, personaOf, SCENES, sceneOf, UNI_COLORS, uniformOf } from "../game/identity.js";
@@ -38,9 +38,9 @@ export function Studio() {
   const g = useGame();
   const save = g.league!;
   const mine = save.clubs.map((c, i) => ({ c, i })).filter((x) => runs(save, x.c, g.account?.id) && !x.c.real);
-  const [idx, setIdx] = useState(mine.some((x) => x.i === save.active) ? save.active : mine[0]?.i ?? -1);
+  const [idx, setIdx] = useState(() => { const h = homeClub(save, g.account?.id); return mine.some((x) => x.i === h) ? h : mine[0]?.i ?? -1; });
   const club = save.clubs[idx];
-  if (!club) return <div className="wrap"><h1 style={{ paddingTop: 16 }}>Club builder</h1><p className="note">You don't run a club of your own in this league{save.clubs.some((c) => c.human && c.real) ? ": a real club keeps its real name, colors and park" : ""}.</p></div>;
+  if (!club) return <div className="wrap"><h1 style={{ paddingTop: 16 }}>Club builder</h1><p className="note">You don't run a club of your own in this league{save.clubs.some((c) => c.real && runs(save, c, g.account?.id)) ? ": a real club keeps its real name, colors and park" : ""}.</p></div>;
   return (
     <div className="wrap">
       <div className="spread" style={{ paddingTop: 16 }}>

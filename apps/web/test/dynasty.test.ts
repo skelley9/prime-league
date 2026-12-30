@@ -7,7 +7,7 @@ import { fromPreset, setPath, validate, withDefaults } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
-import { bestAvailable, callUp, cpuOffseason, createWorld, draftDone, draftView, dynCards, FREE_AGENTS_PER_CLUB, openDynastySeason, pickRookie, runCpuPicks, WORLD_PER_CLUB } from "../src/game/dynasty.js";
+import { bestAvailable, callUp, cpuOffseason, createWorld, draftDone, draftView, dynCards, FREE_AGENTS_PER_CLUB, openDynastySeason, pickRookie, runCpuPicks, scoutPick, WORLD_PER_CLUB } from "../src/game/dynasty.js";
 import { canStart, cpuBuild, fillClub, newLeague, simPostAll, simulate, startSeason } from "../src/game/league.js";
 import type { LeagueSave } from "../src/game/model.js";
 import { environment, inRookieDraft, leaguePool, personOf } from "../src/game/rules.js";
@@ -126,6 +126,17 @@ describe.skipIf(!dir)("a dynasty league across two seasons (D-163)", () => {
     // The new season's pool holds the grown and generated players, priced for this league.
     pool = leaguePool([...data.season, ...dynCards(next)], settings, environment(settings, data.envs), data.teams, data.spread);
     for (const id of dr.class) expect(pool.byId.get(id)?.salary).toBeGreaterThan(0);
+    // With a friend in the league, leaving my picks to the scouts makes mine and nobody else's (D-191).
+    const pal = (me + 1) % next.clubs.length;
+    const two = { ...next, clubs: next.clubs.map((c, i) => (i === pal ? { ...c, human: true } : i === me ? { ...c, autoPick: true } : c)) };
+    const waits = runCpuPicks(two, pool);
+    expect(draftView(waits)!.club).toBe(pal);
+    const all = runCpuPicks({ ...waits, clubs: waits.clubs.map((c, i) => (i === pal ? { ...c, autoPick: true } : c)) }, pool);
+    expect(draftDone(all)).toBe(true);
+    expect(all.clubs[me]!.farm!.length).toBeGreaterThan(0);
+    // The scout can make one pick for a friend who is away.
+    const once = scoutPick(waits, pool);
+    expect(once.dyn!.draft!.picks.length).toBe(waits.dyn!.draft!.picks.length + 1);
     next = runCpuPicks(next, pool);
     const v = draftView(next)!;
     if (v.at !== null) {

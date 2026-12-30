@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-190 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-191 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -215,7 +215,8 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   `ui/Offseason.tsx`).
 - **Public leagues and the clock server (D-189).** A lobby of public leagues
   with open clubs on the Join page (`public_leagues()` in
-  `supabase/schema.sql`); a half-hourly GitHub Actions job
+  `supabase/schema.sql`); a scheduled GitHub Actions job (GitHub starts it
+  about every 4 to 12 hours, D-191)
   (`.github/workflows/clock.yml`, `apps/web/scripts/run-clock.ts`) plays
   scheduled leagues' due days when nobody has them open. It needs the
   repository secret `SUPABASE_SERVICE_ROLE_KEY` and is off without it.
@@ -224,6 +225,15 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   sign-in says plainly when the server isn't answering; a manager can give a
   club back and the commissioner can open a quiet friend's seat, with seat
   changes merged by time (`LeagueSave.seats`).
+- **A league with friends, end to end (D-191).** Copies merge by what each
+  device changed and hasn't sent (`apps/web/src/online/merge.ts`), rehearsed
+  with four people on a local Supabase from invite to season 2; small live
+  messages; trades between friends that fit under the cap (cash worked out,
+  minimums eased to 90% in season); alerts for offers and chat; replays of
+  recent games for everyone; mid-season takeovers, leaving, handing over and
+  deleting a league. To rehearse again: `npx supabase start` with
+  `supabase/schema.sql` loaded, and build with `VITE_SUPABASE_URL` and
+  `VITE_SUPABASE_ANON_KEY` pointing at it.
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

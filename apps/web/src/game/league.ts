@@ -426,8 +426,8 @@ export function seasonSettings(s: LeagueSettings) {
   return { games: s.season.games, seriesLength: s.season.seriesLength, dh: s.rules.dh, usageCap: s.season.usageCap, fatigue: s.rules.fatigue, platoon: s.rules.platoon, rotation: s.roster.rotation, offDayEvery: 6, extraInningsRunner: s.rules.extraInningsRunner, threeBatterMin: !!s.rules.threeBatterMin, injuries: !!s.rules.injuries };
 }
 
-export function canStart(save: LeagueSave, pool: Pool): { ok: boolean; problems: { club: string; issues: string[] }[] } {
-  const problems = save.clubs.map((c, i) => ({ club: c.name, issues: legality(save, i, pool).filter((x) => !x.ok && x.hard).map((x) => `${x.label}: ${x.detail}`) })).filter((p) => p.issues.length);
+export function canStart(save: LeagueSave, pool: Pool): { ok: boolean; problems: { club: string; id?: string; issues: string[] }[] } {
+  const problems: { club: string; id?: string; issues: string[] }[] = save.clubs.map((c, i) => ({ club: c.name, id: c.id, issues: legality(save, i, pool).filter((x) => !x.ok && x.hard).map((x) => `${x.label}: ${x.detail}`) })).filter((p) => p.issues.length);
   // A dynasty's rookie draft (D-163) finishes before Opening Day.
   const dr = save.dyn?.draft;
   if (dr && dr.picks.length < dr.order.length) problems.unshift({ club: "Rookie draft", issues: [`Pick ${dr.picks.length + 1} of ${dr.order.length} is on the clock: finish the rookie draft first.`] });
@@ -446,11 +446,11 @@ export function startSeason(save: LeagueSave, pool: Pool, data: GameData): Leagu
   // No regular season (a series, D-112): straight to the playoffs.
   if (save.settings.season.games === 0) {
     const two = save.clubs.length === 2;
-    return touch(startPostseason({ ...started, news: [{ day: 1, kind: "league", clubs: [], text: two ? `Play ball! The ${save.clubs[0]!.name} and the ${save.clubs[1]!.name} meet in a best-of-${save.settings.playoffs.rounds[0] ?? 7}.` : `Play ball! ${save.name} goes straight to the playoffs.` }, ...save.news] }, pool, data));
+    return touch(startPostseason({ ...started, news: [{ day: 0, kind: "league", clubs: [], text: two ? `Play ball! The ${save.clubs[0]!.name} and the ${save.clubs[1]!.name} meet in a best-of-${save.settings.playoffs.rounds[0] ?? 7}.` : `Play ball! ${save.name} goes straight to the playoffs.` }, ...save.news] }, pool, data));
   }
   const moves = save.settings.moves;
   const note = moves.trades || moves.freeAgency ? " Trades and signings are open." : " Rosters are locked.";
-  return touch({ ...started, news: [{ day: 1, kind: "league", clubs: [], text: `Play ball! Opening Day for ${save.name}.${note}` }, ...save.news] });
+  return touch({ ...started, news: [{ day: 0, kind: "league", clubs: [], text: `Play ball! Opening Day for ${save.name}.${note}` }, ...save.news] });
 }
 
 export interface StoredGame {
