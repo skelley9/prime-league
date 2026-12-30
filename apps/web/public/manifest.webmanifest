@@ -1,0 +1,15 @@
+{
+  "name": "Pennant Chase",
+  "short_name": "Pennant Chase",
+  "description": "Draft any player-season since 1871 and play full baseball seasons against your friends.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "minimal-ui",
+  "background_color": "#F3EEE2",
+  "theme_color": "#1E3B2F",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

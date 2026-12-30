@@ -193,6 +193,7 @@ project counts as in use and doesn't pause again (no secret needed).
 - You can read only leagues you belong to, change only leagues you belong
   to, and delete only leagues you made. You can add only yourself to a
   league, and only with its code.
-- Tested against Postgres 16 with Supabase's roles stubbed: the owner sees
-  their league; an outsider sees and changes nothing; a member can update
-  but not delete; anon reads nothing; join needs a sign-in.
+- Tested on every run of `pnpm test` (`apps/web/test/schema.test.ts`, D-192):
+  the file runs twice on an in-process Postgres with Supabase's roles
+  stubbed, and each rule above is tried from both sides. Change the file and
+  the test together.

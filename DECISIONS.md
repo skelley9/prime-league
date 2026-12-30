@@ -724,3 +724,30 @@ playoffs, awards and season 2. After each step every device's copy equalled
 the server's (rosters, depth charts, results, moves, news). Changes reached
 the others in about 2 seconds. New tests cover the merge, seats, trades,
 alerts, replays, save-code copies and rookie picks.
+
+## D-192: The link looks like the game, and the database file is tested
+
+**Context.** The owner will text the link to friends. It showed up as a bare
+address: no picture, no icon in the browser tab or on a phone's home screen.
+And `supabase/schema.sql`, which guards everybody's leagues, was only ever
+checked by hand, which is how the lobby function could be broken since D-189
+without anybody noticing.
+
+**Decision.**
+- **A picture for the link** (`apps/web/public/share.png`, 1200 x 630): the
+  title screen's night park with seven little players from 1884 to 2025,
+  drawn by the game's own sprite code (`design/share/build.ts`). None is a
+  real person. Open Graph tags in `index.html`, without `og:url`, because
+  some apps would follow that address and drop the invite code.
+- **An icon:** a pixel pennant with a P, for the tab, the home screen and
+  Android's app list (`manifest.webmanifest`). The display mode is
+  `minimal-ui`, so an older iPhone keeps opening it in Safari, where the
+  leagues saved without an account are.
+- **The database file runs in the test suite** (`apps/web/test/schema.test.ts`):
+  on an in-process Postgres (PGlite) with Supabase's roles stubbed, twice in
+  a row, then every rule in docs/ONLINE.md from both sides: visitors,
+  strangers, members, the commissioner.
+
+**Checked.** 13 tests, 2 seconds. Breaking the file on purpose in 13 ways
+(the reserved word, each access rule opened up, the rate limit raised, row
+security off on a table) fails the suite every time.
