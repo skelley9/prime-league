@@ -46,7 +46,7 @@ export function Studio() {
       <div className="spread" style={{ paddingTop: 16 }}>
         <div>
           <h1>Club builder</h1>
-          <p className="muted" style={{ margin: 0 }}>Make the club, start to finish: its town, name, colors, logo, uniforms and ballpark. Players are picked in the draft room.</p>
+          <p className="muted" style={{ margin: 0 }}>Make the club, start to finish: its town, name, colors, logo, uniforms and ballpark.{save.phase === "build" ? " Players are picked in the draft room." : ""}</p>
         </div>
         {mine.length > 1 && (
           <select aria-label="Club" value={idx} onChange={(e) => setIdx(Number(e.target.value))} style={{ width: "auto", maxWidth: 260 }}>
@@ -385,10 +385,10 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
         {dirty && <button className="btn" onClick={() => setD(pick(club))}>Undo</button>}
         {step < STEPS.length - 1
           ? <button className="btn go" onClick={() => setStep((s) => s + 1)}>Next: {STEPS[step + 1]}</button>
-          : <button className="btn go" disabled={!dirty || !!err} onClick={saveNow}>Save the club</button>}
+          : dirty ? <button className="btn go" disabled={!!err} onClick={saveNow}>Save the club</button>
+          : <button className="btn go" onClick={() => g.go(build ? "draft" : "club")}>{build ? "On to the draft room" : "Back to my club"}</button>}
         {step < STEPS.length - 1 && dirty && <button className="btn" disabled={!!err} onClick={saveNow}>Save</button>}
       </div>
-      {step === STEPS.length - 1 && !dirty && build && <p className="help" style={{ textAlign: "center" }}>Done here? <button className="linkish" onClick={() => g.go("draft")}>Go pick your players in the draft room.</button></p>}
     </>
   );
 }

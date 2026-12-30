@@ -9,7 +9,7 @@ import { HomeTowns } from "../ui/HomeTowns.js";
 import { divName, divOf } from "../game/rivals.js";
 import { RaceChart } from "../ui/RaceChart.js";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { spreadHours } from "@prime/league";
+import { nicknameOf, spreadHours } from "@prime/league";
 import { due, finishAt, localHours, nextSlot, PACES } from "../game/clock.js";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
@@ -328,7 +328,7 @@ export function Season() {
       {champ && <div className="board" style={{ marginTop: 12, textAlign: "center" }}><Trophy kind="cup" size={72} /><div className="px">{pennantOnly ? "Pennant winners" : "World champions"}</div><div style={{ font: "900 clamp(32px,6vw,56px)/1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "8px 0" }}>{champ.name}</div><div className="muted">{champ.manager}</div><div className="row" style={{ justifyContent: "center", marginTop: 8 }}>{!pennantOnly && <button className="btn small" onClick={() => setShow("title")}>Relive the title</button>}{save.settings.season.games > 0 && <button className="btn small" onClick={() => setShow("awards")}>Awards night</button>}</div>{save.phase === "done" && g.pool && <div style={{ marginTop: 10 }}><RecapButton save={save} rec={() => seasonRecord(save, g.pool!)} mine={save.clubs.find((c) => runs(save, c, g.account?.id))?.id} /></div>}</div>}
       {save.phase === "done" && (boss ? <NextSeason save={save} /> : <p className="muted" style={{ marginTop: 14 }}>The commissioner starts the next season. It opens here by itself.</p>)}
 
-      <div className="hub">
+      <div className="hub feuds">
         <div className="stack">
           {save.post && <Bracket save={save} boss={boss && !busy} onBox={openBox} onWatch={(id) => { playAndWatch(id); g.go("live"); }} />}
           {!seriesOnly && groups.map((gr) => (
@@ -360,7 +360,6 @@ export function Season() {
             </section>
           ))}
           {save.phase === "done" || save.phase === "post" ? <Awards save={save} /> : null}
-          <RivalryBoard save={save} />
         </div>
         <div className="stack">
           <section>
@@ -370,10 +369,10 @@ export function Season() {
               {recent.map(({ x, i }) => {
                 const A = save.clubs[idxOf(x.away)]!, H = save.clubs[idxOf(x.home)]!;
                 return (
-                  <button key={i} className="score" onClick={() => openBox(`${save.id}:${seriesOnly ? "p" : "r"}:${i}`)} aria-label={`${A.name} ${x.awayRuns}, ${H.name} ${x.homeRuns}: box score`}>
+                  <button key={i} className={`score${x.day < recent[0]!.x.day ? " old" : ""}${human.has(x.away) || human.has(x.home) ? " mine" : ""}`} onClick={() => openBox(`${save.id}:${seriesOnly ? "p" : "r"}:${i}`)} aria-label={`${A.name} ${x.awayRuns}, ${H.name} ${x.homeRuns}: box score`}>
                     <small>Day {x.day + 1}{x.innings !== 9 ? ` · ${x.innings} inn` : ""} <RivalTag save={save} away={x.away} home={x.home} /></small>
-                    <div className={`ln ${x.awayRuns < x.homeRuns ? "lose" : ""}`}><b>{A.name}</b><span>{x.awayRuns}</span></div>
-                    <div className={`ln ${x.homeRuns < x.awayRuns ? "lose" : ""}`}><b>{H.name}</b><span>{x.homeRuns}</span></div>
+                    <div className={`ln ${x.awayRuns < x.homeRuns ? "lose" : ""}`}><b><span className="full">{A.name}</span><span className="nick">{nicknameOf(A.name)}</span></b><span>{x.awayRuns}</span></div>
+                    <div className={`ln ${x.homeRuns < x.awayRuns ? "lose" : ""}`}><b><span className="full">{H.name}</span><span className="nick">{nicknameOf(H.name)}</span></b><span>{x.homeRuns}</span></div>
                   </button>
                 );
               })}
@@ -384,8 +383,10 @@ export function Season() {
             <ul className="news">
               {save.news.slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day + 1}</small>{n.text}</li>)}
             </ul>
+            {save.settings.social.newspaper !== false && <button className="btn small" style={{ marginTop: 10 }} onClick={() => g.go("news")}>Read the paper</button>}
           </section>
         </div>
+        <RivalryBoard save={save} />
       </div>
       {box && <Sheet title="Box score" onClose={() => setBox(null)} wide><BoxScore game={box} save={save} name={name} onWatch={() => { watchReplay(box.key); g.go("live"); }} /></Sheet>}
       {show === "awards" && <AwardsNight save={save} pool={pool} onClose={() => setShow(nextShow())} />}

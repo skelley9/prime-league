@@ -10,6 +10,7 @@ import type { LeagueSave } from "../game/model.js";
 import { analyze, races } from "../game/analytics.js";
 import { awards, playoffMvp, type Award } from "../game/stats.js";
 import { Pennant } from "./kit.js";
+import { useBack } from "./back.js";
 import { Trophy, trophyFor } from "./Trophy.js";
 import { cardLabel } from "../game/rules.js";
 
@@ -20,6 +21,7 @@ export function seen(save: LeagueSave, what: string): boolean {
 function markSeen(save: LeagueSave, what: string) { try { localStorage.setItem(seenKey(save, what), "1"); } catch { /* ignore */ } }
 
 function Stage({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
+  useBack(onClose);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", key);

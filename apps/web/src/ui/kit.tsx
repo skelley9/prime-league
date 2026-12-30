@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PENNANTS, type ClubLogo } from "../game/model.js";
 import { LogoMark } from "./Logo.js";
+import { useBack } from "./back.js";
 
 /** A modal sheet. `bare` keeps the title for screen readers only, for content with its own heading (the player card). */
 export function Sheet(p: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; bare?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  useBack(p.onClose);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.focus();

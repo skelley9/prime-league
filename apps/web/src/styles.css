@@ -146,6 +146,8 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 @keyframes toast{from{transform:translate(-50%,24px);opacity:.4}}
 /* With a sheet open, its buttons sit where a toast would: it shows at the top instead. */
 body:has(.sheet) .toast{bottom:auto;top:14px}
+/* The same where a page keeps its Next button at the bottom of a phone. */
+@media(max-width:700px){body:has(.studio-bar,.wizbar,.joinbar) .toast{bottom:auto;top:14px}}
 
 /* --- Title screen --- */
 .title{flex:1;display:flex;flex-direction:column;background:#0d1714;color:var(--chalk);min-height:100vh}
@@ -215,13 +217,19 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .hub section>h2{margin-bottom:6px}
 .hub{display:grid;gap:18px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);padding:16px 0 30px;align-items:start}
 @media(max-width:900px){.hub{grid-template-columns:minmax(0,1fr)}}
+/* The season: rivalries sit under the race on a wide screen, and after the scores and the wire on a phone. */
+@media(min-width:901px){.hub.feuds{grid-template-rows:auto 1fr}.hub.feuds>:nth-child(2){grid-column:2;grid-row:1/span 2}}
+@media(max-width:700px){.hub.feuds .news li:nth-child(n+13){display:none}}
 .scores{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
 .score{background:var(--board);color:var(--chalk);border:2px solid #000;padding:8px 10px;cursor:pointer;text-align:left;font:inherit;box-shadow:3px 3px 0 var(--shadow)}
 .score:hover{background:#26493a}
 .score .ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:baseline}
 .score .ln b{font-weight:600}
-.score .ln span{font:28px/1 var(--vt);color:var(--amber)}
-.score .ln.lose span,.score .ln.lose b{opacity:.65}
+.score .ln>span{font:28px/1 var(--vt);color:var(--amber)}
+.score .ln.lose>span,.score .ln.lose b{opacity:.65}
+.score .nick{display:none}
+/* On a phone the season page shows the latest game day, two to a row by nickname, your game first; the Scores page has them all. */
+@media(max-width:700px){.hub.feuds .scores{grid-template-columns:repeat(2,minmax(0,1fr))}.hub.feuds .score.old,.hub.feuds .score .full{display:none}.hub.feuds .score .nick{display:inline}.hub.feuds .score.mine{order:-1;box-shadow:3px 3px 0 var(--amber)}}
 .score small{font:400 11px var(--pixel);color:#b9b29c;text-transform:uppercase}
 .linescore{width:100%;border-collapse:collapse;font-family:var(--vt);font-size:26px;color:var(--amber)}
 .linescore th{font:400 11px var(--pixel);color:var(--chalk);padding:2px 4px;text-transform:uppercase}
@@ -1272,8 +1280,8 @@ tr.me .who-runs{color:inherit}
 .syncsign{display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:#d9d2bd;font:400 12px var(--pixel);text-transform:uppercase;cursor:pointer;min-height:32px;padding:0 4px;white-space:nowrap}
 .syncsign i{width:9px;height:9px;background:#7fd08a;border:1px solid #000}
 .syncsign.sending i{background:var(--amber)}
-.syncsign.waiting{color:var(--amber)}
-.syncsign.waiting i{background:#e0623f}
+.syncsign.waiting,.syncsign.gone{color:var(--amber)}
+.syncsign.waiting i,.syncsign.gone i{background:#e0623f}
 /* Phones: live is just the light beside the league's name; the word shows when something is waiting. */
 @media(max-width:720px){
   /* Phones: the league's name on its own line under the brand; what's waiting and the live light on the right. */
@@ -1295,3 +1303,4 @@ tr.me .who-runs{color:inherit}
 .evencash{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}
 .evencash p{flex:1 1 260px;margin:0}
 .evencash .field{margin:0}
+.note.gone p{margin:0}.note.gone .row{margin:10px 0 14px}

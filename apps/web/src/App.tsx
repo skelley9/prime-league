@@ -16,6 +16,8 @@ import { newVersionOut, reloadQuietly } from "./game/version.js";
 import { met } from "./game/since.js";
 import { Loading } from "./ui/kit.js";
 import { Safety } from "./ui/Safety.js";
+import { covered } from "./ui/back.js";
+import { GoneLeague } from "./ui/Gone.js";
 import { fetchLeague, LeagueGone, leagueVersion, markSent, markUnsent, onlineEnabled, pushLeague, unsent, watchAccount, watchLeague, type Account } from "./online/cloud.js";
 import { oweGames, shareGames } from "./online/games.js";
 import { settle } from "./game/moves.js";
@@ -25,7 +27,7 @@ import { compactBox } from "./game/boxes.js";
 import { Moves } from "./screens/Moves.js";
 import { Chat } from "./screens/Chat.js";
 import { editsOf, mergeLeague, mineIds, openClubs, reconcile, runs } from "./online/merge.js";
-import { InviteSheet, Join, pendingCode, pickClubIn } from "./screens/Join.js";
+import { InviteSheet, Join, linkedCode, pendingCode, pickClubIn } from "./screens/Join.js";
 import { Help } from "./screens/Help.js";
 import { Title } from "./screens/Title.js";
 import { NewLeague } from "./screens/NewLeague.js";
@@ -145,15 +147,17 @@ export function App() {
   const backupTimer = useRef<number | null>(null);
   const backupBox = useRef<{ id: string; rows: { key: string; box: ReturnType<typeof compactBox> }[] }[]>([]);
   useEffect(() => {
-    let off = () => {}, on = true, again = 0, wait = 2000;
+    let off = () => {}, on = true, again = 0, wait = 2000, known = false;
     const start = (): Promise<void> => watchAccount((a) => {
+      const signedIn = known && !accountRef.current;
+      known = true;
       accountRef.current = a; setAccount(a);
       if (a && rememberMe(a.id)) void reindex();
       ready.current!.done();
       // One manager name (D-128): signed in, the account's name is the profile on this device too.
       if (a && a.name !== "Manager") { const me = loadProfile(); if (!me || me.name !== a.name) saveLocalProfile({ name: a.name, color: me?.color ?? a.color, created: me?.created ?? Date.now() }); }
-      // Just signed in with an invite waiting: straight to it.
-      if (a && pendingCode() && location.hash !== "#join") location.hash = "join";
+      // Just signed in with an invite waiting: straight to it. Coming back another day, the main menu has it instead (D-196).
+      if (a && signedIn && pendingCode() && location.hash !== "#join") location.hash = "join";
     }).then((f) => { if (on) off = f; else f(); }).catch(() => {
       // No signal as the page opened: go on without the account, and keep asking for it (D-193).
       ready.current!.done();
@@ -208,8 +212,9 @@ export function App() {
   }, [store, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = () => setView(readHash());
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
+    // popstate too: Back to an invite's address (?join=CODE) is no change of hash to a browser.
+    for (const e of ["hashchange", "popstate"]) window.addEventListener(e, on);
+    return () => { for (const e of ["hashchange", "popstate"]) window.removeEventListener(e, on); };
   }, []);
 
   const toast = useCallback((m: string) => { setMsg(m); window.setTimeout(() => setMsg((x) => (x === m ? null : x)), Math.max(3200, m.length * 60)); }, []);
@@ -221,7 +226,11 @@ export function App() {
     return () => window.removeEventListener("pointerdown", tap, true);
   }, [msg]);
   const go = useCallback((v: View) => {
-    if (location.hash.slice(1) !== v) location.hash = v === "title" ? "" : v;
+    const to = v === "title" ? "" : v;
+    // From a card or a dialog, the next page takes the place of the step Back would have closed it with (D-196).
+    // Leaving an invite takes its code out of the address too, or the main menu would count as following the link again; the menu keeps the invite.
+    if (linkedCode() && v !== "join") history[covered() ? "replaceState" : "pushState"](null, "", location.pathname + (to && `#${to}`));
+    else if (location.hash.slice(1) !== v) { if (covered()) location.replace(`#${to}`); else location.hash = to; }
     setView(v);
     window.scrollTo(0, 0);
   }, []);
@@ -582,7 +591,7 @@ export function App() {
       {view !== "title" && <TopBar />}
       <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
         {newer && <div className="wrap" style={{ paddingTop: 14 }}><div className="note newver" role="status"><span><b>A new version of the game is out.</b> Your leagues carry on where they are.</span><button className="btn go small" onClick={() => location.reload()}>Load it</button></div></div>}
-        <Safety at={`${view}|${league?.id ?? ""}`} onMenu={view === "title" ? undefined : () => go("title")}><NoClub />{body}</Safety>
+        <Safety at={`${view}|${league?.id ?? ""}`} onMenu={view === "title" ? undefined : () => go("title")}>{league?.online && account && sync === "gone" && LEAGUE_VIEWS.has(view) && <GoneLeague key={league.id} />}<NoClub />{body}</Safety>
       </main>
       {view !== "title" && <Footer />}
       {!persistent && view !== "title" && <div className="toast" role="status">This browser isn't keeping saves (private mode?). Copy a save code from My leagues before you leave.</div>}

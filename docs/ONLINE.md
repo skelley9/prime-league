@@ -94,7 +94,8 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
 - **Invites:** a link `.../prime-league/?join=CODE` or the code alone. Anyone
   can see a league's name, commissioner and which clubs are open from the
   code (the `peek_league` function), nothing more. Joining (`join_league`)
-  needs an account.
+  needs an account. An invite somebody looks at and leaves waits on their main
+  menu ("Join ..."); signing in from the menu goes straight to it (D-196).
 - **Seats (D-190, D-191):** a manager can give their club back and the
   commissioner can open a friend's seat (Invite friends or the draft room's
   club list), before the season or during it; the CPU runs the club until
@@ -105,7 +106,14 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
   the league" for a member (their club goes back to the CPU) and "Delete for
   everyone" for the commissioner. In Invite friends the commissioner can make
   another manager the commissioner. Only the commissioner renames a league.
-  A league's save code brings in an offline copy of your own.
+  A league's save code brings in an offline copy of your own: your club
+  against the CPU if you run one in it, every manager's club if you don't.
+- **When a league is gone (D-196):** somebody who has it open when it's
+  deleted hears about it within half a minute. The page says so and offers to
+  keep playing alone from where the season stands (their club stays theirs,
+  the CPU runs the rest, box scores come along) or to take it off the device.
+  The same note, with "Join it again", shows on a device whose owner left the
+  league on another one.
 - **Who does what:** each person runs one club (several, if the league turns
   on "One person, several clubs", D-112): roster, lineups, platoons, rest,
   bullpen and manager settings. The commissioner starts the season, can play

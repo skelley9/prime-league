@@ -11,6 +11,9 @@ import { placeLabel } from "../data/places.js";
 import { MAP_H, MAP_W, project } from "./usmap.js";
 import { DOT, DOTS } from "./usdots.js";
 import { Pennant, Seg } from "./kit.js";
+import { Go } from "./Go.js";
+import { useGame } from "../App.js";
+import { runs } from "../online/merge.js";
 
 const TIER_COLOR: Record<Tier, string> = { Simmering: "#B08A2E", Heated: "#D0743A", "Bad blood": "#B3362B", "Blood feud": "#7A1E26" };
 
@@ -34,7 +37,7 @@ const rec = (x: { w: number; l: number }) => `${x.w}-${x.l}`;
 
 /** The league map: every club at its town, rivalries drawn between them. */
 export function LeagueMap({ save, focus }: { save: LeagueSave; focus?: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const g = useGame(), ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
@@ -49,6 +52,7 @@ export function LeagueMap({ save, focus }: { save: LeagueSave; focus?: number })
   const homeless = save.clubs.filter((c) => !c.home);
   // Nobody has a town: an empty map says nothing.
   if (homeless.length === save.clubs.length) return null;
+  const mine = homeless.find((c) => !c.real && runs(save, c, g.account?.id)), rest = homeless.filter((c) => c !== mine);
   return (
     <figure className="lmap">
       <div className="lmap-box">
@@ -76,7 +80,7 @@ export function LeagueMap({ save, focus }: { save: LeagueSave; focus?: number })
           })}
         </svg>
       </div>
-      {homeless.length > 0 && <figcaption className="help">No home town yet: {homeless.map((c) => c.name).join(", ")}.</figcaption>}
+      {homeless.length > 0 && <figcaption className="help">{mine && <>The {mine.name} have no home town yet. <Go to="studio">Pick one</Go> to get on the map and find your neighbors. </>}{rest.length > 0 && `No home town yet: ${rest.map((c) => c.name).join(", ")}.`}</figcaption>}
     </figure>
   );
 }
@@ -97,7 +101,7 @@ function RivalRow({ save, r, side }: { save: LeagueSave; r: Rivalry; side?: bool
       </div>
       <Heat heat={r.heat} tier={r.tier} />
       <div className="rv-rec">
-        <span><small>All time</small> {rec(r.all)}{side ? "" : ` ${A.abbr}`}</span>
+        {r.all.w + r.all.l > 0 ? <span><small>All time</small> {rec(r.all)}{side ? "" : ` ${A.abbr}`}</span> : <span><small>All time</small> yet to meet</span>}
         {r.now.w + r.now.l > 0 && <span><small>This season</small> {rec(r.now)}</span>}
         {r.all.close > 0 && <span><small>Close games</small> {r.all.close}</span>}
         {r.series.length > 0 && <span><small>October</small> {r.series.map((s) => `S${s.season} ${save.clubs[s.winner]?.abbr ?? "?"} ${s.wins}`).join(", ")}</span>}

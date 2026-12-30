@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-195 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-196 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -254,6 +254,12 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
 - **What you missed (D-195).** A "Since your last look" card on the Season
   page after games were played without you (`apps/web/src/game/since.ts`,
   `ui/Since.tsx`).
+- **Back, invites and a league that's gone (D-196).** The phone's Back button
+  closes what's open on top (`ui/back.ts`: never call `history.back()` when
+  something closes); an invite left for later waits on the main menu; a
+  deleted league says so and can be kept as a league of one's own
+  (`ui/Gone.tsx`); CPU clubs get home towns by themselves on Opening Day
+  (`game/homes.ts`, `cities.json`).
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

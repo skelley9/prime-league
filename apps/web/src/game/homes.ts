@@ -3,12 +3,12 @@
  * people's clubs (a regional league, with one crosstown neighbor when a city
  * sits close by) or spread across the country. Optionally renamed for the
  * town, keeping the nickname: "Northside Streetcars" in Akron becomes the
- * "Akron Streetcars". Seeded: the same league picks the same towns.
+ * "Akron Streetcars". Seeded: the same league picks the same towns. A club
+ * nobody placed before Opening Day gets its town then (D-196).
  */
 import { Rng } from "@prime/engine";
 import { isRealClubName, nicknameOf } from "@prime/league";
-import type { Places, RealPlace } from "../data/places.js";
-import { toPlace } from "../data/places.js";
+import { CITY_POP, placeLabel, toPlace, type Places, type RealPlace } from "../data/places.js";
 import type { ClubSave, LeagueSave } from "./model.js";
 import { miles } from "./rivals.js";
 import { abbr } from "./league.js";
@@ -17,7 +17,7 @@ export type Spread = "near" | "country";
 
 export function homesFor(save: LeagueSave, places: Places, how: Spread, rename: boolean): LeagueSave {
   const rng = new Rng(`${save.seed}|homes|${how}`);
-  const cities = places.all.filter((p) => p.kind === "p" && p.pop >= 60000);
+  const cities = places.all.filter((p) => p.kind === "p" && p.pop >= CITY_POP);
   const homed = save.clubs.filter((c) => c.home).map((c) => c.home!);
   const people = save.clubs.filter((c) => c.human && c.home).map((c) => c.home!);
   const center = (people.length ? people : homed);
@@ -65,4 +65,21 @@ export function homesFor(save: LeagueSave, places: Places, how: Spread, rename: 
     return out;
   });
   return { ...save, clubs };
+}
+
+/** CPU clubs that would still be without a town. */
+export const homeless = (save: LeagueSave) => save.clubs.filter((c) => !c.human && !c.home && !c.real);
+/** Where Opening Day would put them, in words: with nobody's town to go by, the whole country. */
+export const whereabouts = (save: LeagueSave) => (save.clubs.some((c) => c.home) ? "near yours" : "across the country");
+
+/**
+ * Opening Day (D-196): a CPU club without a home town gets one near the
+ * people's clubs, so every league has a map, neighbors and divisions that
+ * follow it. It keeps the name everybody has known it by.
+ */
+export function townsForOpeningDay(save: LeagueSave, places: Places): LeagueSave {
+  const out = homesFor(save, places, "near", false);
+  const moved = out.clubs.filter((c, i) => c.home && !save.clubs[i]!.home);
+  if (!moved.length) return save;
+  return { ...out, news: [{ day: 0, kind: "league", clubs: [], text: `The league map is set: ${moved.map((c) => `the ${nicknameOf(c.name)} in ${placeLabel(c.home)}`).join("; ")}.` }, ...out.news] };
 }

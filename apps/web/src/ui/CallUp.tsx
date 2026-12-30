@@ -4,10 +4,12 @@ import type { LeagueSave } from "../game/model.js";
 import { potentialOf } from "../game/dynasty.js";
 import { Avatar, kitFor } from "./Avatar.js";
 import { ScoutNote } from "./Scout.js";
+import { useBack } from "./back.js";
 
 export function CallUpCard({ save, card, club, onClose }: { save: LeagueSave; card: Card; club: string; onClose: () => void }) {
   const c = save.clubs.find((x) => x.id === club);
   const pot = potentialOf(save, card.id);
+  useBack(onClose);
   return (
     <div className="scrim callup-scrim" role="dialog" aria-modal="true" aria-label={`${card.name} is called up`} onClick={onClose}>
       <div className="callup" onClick={(e) => e.stopPropagation()}>

@@ -4,7 +4,7 @@ import type { GameSummary } from "@prime/season";
 import type { ClubSave, LeagueSave, Place } from "../src/game/model.js";
 import type { SeasonRecord } from "../src/game/history.js";
 import { divOf, geoDivisions, headToHead, miles, pairKey, rivalries, rivalryOf, rivalsOf, seasonDivisions, setRivalry, walkOff } from "../src/game/rivals.js";
-import { homesFor } from "../src/game/homes.js";
+import { homeless, homesFor, townsForOpeningDay, whereabouts } from "../src/game/homes.js";
 import type { Places, RealPlace } from "../src/data/places.js";
 
 const town = (name: string, state: string, lat: number, lon: number, pop = 200000): Place => ({ kind: "town", name, state, lat, lon, elev: 500, temp: 72, humidity: 60, windMph: 5, windFrom: 180, pop });
@@ -126,5 +126,23 @@ describe("rivalries (D-183)", () => {
     expect(out.clubs[1]!.name).toBe(`${out.clubs[1]!.home!.name} Nick1`);
     expect(out.clubs[0]).toBe(save.clubs[0]);
     expect(rivalryOf(out, "c0", out.clubs.find((c) => c.home?.name === "Evanston")!.id)?.name).toBe("The Chicago-Evanston Series");
+  });
+
+  it("a CPU club nobody placed gets a town on Opening Day and keeps its name (D-196)", () => {
+    const real = (name: string, state: string, lat: number, lon: number, pop: number): RealPlace => ({ kind: "p", name, state, lat, lon, elev: 600, pop, temp: 72, humidity: 60, dayTemp: 78, windMph: 5, windFrom: 200, windAvg: 8, station: "x", stationKm: 5, key: `${name}:${state}` });
+    const all = [real("Milwaukee", "WI", 43.04, -87.91, 570000), real("Indianapolis", "IN", 39.77, -86.16, 880000), real("Detroit", "MI", 42.33, -83.05, 630000), real("Phoenix", "AZ", 33.45, -112.07, 1600000), real("Boston", "MA", 42.36, -71.06, 650000)];
+    const places: Places = { version: "t", all, byKey: new Map(all.map((p) => [p.key, p])) };
+    const save = league(4, [TOWNS[3]]);
+    expect([homeless(save).length, whereabouts(save)]).toEqual([3, "near yours"]);
+    const out = townsForOpeningDay(save, places);
+    expect(homeless(out)).toEqual([]);
+    expect(out.clubs.map((c) => c.name)).toEqual(save.clubs.map((c) => c.name));
+    expect(out.clubs.slice(1).map((c) => c.home!.name).sort()).toEqual(["Detroit", "Indianapolis", "Milwaukee"]);
+    expect(out.news[0]!.text).toMatch(/^The league map is set: the Nick1 in \w+, [A-Z]{2}; the Nick2 in /);
+    // Everyone's placed: nothing to do, and nothing to say.
+    expect(townsForOpeningDay(out, places)).toBe(out);
+    // Nobody has a town to go by: big cities, all over.
+    expect(whereabouts(league(4, []))).toBe("across the country");
+    expect(homeless(townsForOpeningDay(league(4, []), places))).toEqual([]);
   });
 });
