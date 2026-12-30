@@ -47,14 +47,25 @@ jobs:
           cache: pip
           cache-dependency-path: etl/requirements.txt
       - run: pip install -r etl/requirements.txt
+      - name: ETL unit tests
+        run: python3 -m unittest discover etl/tests
+      # The dataset is a fixed product of the ETL's code and its locked sources: when neither changed, the last checked build of it is used (D-193).
+      # The nightly run always builds it from the sources again.
+      - name: Built dataset (keyed by the ETL's code and its locked sources)
+        id: built
+        if: github.event_name != 'schedule'
+        uses: actions/cache@v4
+        with:
+          path: data/build
+          key: dataset-${{ hashFiles('etl/**/*.py', 'etl/requirements.txt', 'etl/sources.lock.json') }}
       - name: Cache raw sources (keyed by the checksum lock)
+        if: steps.built.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: data/raw
           key: raw-${{ hashFiles('etl/sources.lock.json') }}
-      - name: ETL unit tests
-        run: python3 -m unittest discover etl/tests
       - name: Fetch, build and check dataset
+        if: steps.built.outputs.cache-hit != 'true'
         run: python3 -m etl.prime_etl.cli all
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -62,8 +73,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Draft tools on the real pool (search, auto-fill)
-        run: pnpm --filter @prime/draft test
+      # These skip themselves in the job above, which has no dataset.
+      - name: Draft tools and the game on the real pool
+        run: pnpm --filter @prime/draft --filter @prime/web test
       - name: Validation (regression gate vs committed baseline)
         run: |
           SUITE="${{ github.event.inputs.suite }}"

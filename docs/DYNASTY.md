@@ -258,6 +258,7 @@ season:
 **The rookie draft** is in the draft room: worst record first, one pick a club
 a round, into the drafting club's reserve, outside the cap. A person picks,
 lets the scout pick, or passes; the season can't start until the draft ends.
+In a league with friends the draft moves on every phone as each pick lands.
 Undrafted prospects stay in the pool as free agents.
 
 **The reserve**: call a player up into any slot he can play (the man he
@@ -296,7 +297,8 @@ From season 2 a real league goes on as its own history:
 - A CPU club calls up a prospect only if the roster still meets the real PA
   and IP minimums: prospects' flat innings in place of real arms left one
   full roster 95 innings short, which no fill could fix.
-- A club run by a person waits for its person in the rookie draft.
+- A club run by a person waits for its person in the rookie draft. If they
+  stay away, the commissioner can let their scout make that pick (D-191).
 
 In every dynasty a retired player is gone for good (`dyn.gone`): no season of
 his can be signed again.

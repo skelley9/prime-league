@@ -8,7 +8,7 @@ import { NEUTRAL, type ParkLimit } from "@prime/parks";
 import { useGame } from "../App.js";
 import { runs } from "../online/merge.js";
 import { uid, updateClub } from "../game/league.js";
-import type { MyPark } from "../game/model.js";
+import { whose, type MyPark } from "../game/model.js";
 import { Confirm } from "../ui/kit.js";
 import { DEFAULT_ORIENT, siteIn } from "../game/place.js";
 import { ParkEditor } from "../ui/ParkEditor.js";
@@ -46,7 +46,7 @@ export function Parks() {
     const club = g.league!.clubs[i]!;
     const spec = !p.place && club.home ? siteIn(p.spec, club.home) : p.spec;
     g.commit(updateClub(g.league!, i, { park: { kind: "custom", name: p.name, spec, libId: p.id }, ...(p.place ? { home: p.place } : {}) }));
-    g.toast(`${p.name} is now the ${club.name}' home park${p.place ? `, in ${p.place.name}` : club.home ? `, in ${club.home.name}'s air` : ""}.`);
+    g.toast(`${p.name} is now the ${whose(club.name)} home park${p.place ? `, in ${p.place.name}` : club.home ? `, in ${club.home.name}'s air` : ""}.`);
   }
 
   return (

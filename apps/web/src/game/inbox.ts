@@ -34,10 +34,30 @@ export function inbox(s: LeagueSave, uid: string | null | undefined): Inbox {
 /** How many things need an answer (a league vote is there to look at, not a chore). */
 export const waiting = (b: Inbox) => b.offers.length + b.approve.length;
 
-/** What a newer copy of a league brings this person, most personal first: offers, and how their own trades went. */
+/** Seats and jobs that changed hands (D-192): their own first, then friends coming in, then everybody being ready. */
+function seatNews(was: LeagueSave, now: LeagueSave, uid: string): string[] {
+  const out: string[] = [];
+  if (was.online!.owner !== uid && now.online!.owner === uid) out.push("You're the commissioner now: you start the season, play the days and open seats.");
+  const had = mineIds(was, uid), have = mineIds(now, uid);
+  for (const c of now.clubs) if (had.has(c.id) && !have.has(c.id)) out.push(`You don't run the ${c.name} any more: the commissioner opened the seat.`);
+  const before = new Map(was.clubs.map((c) => [c.id, c.uid]));
+  const came = now.clubs.filter((c) => c.uid && c.uid !== uid && !before.get(c.id));
+  if (came.length > 2) out.push(`${came.length} managers just joined.`);
+  else for (const c of came) out.push(`${c.manager} runs the ${c.name} now.`);
+  const set = (s: LeagueSave) => { const people = s.clubs.filter((c) => c.uid); return s.phase === "build" && people.length > 1 && people.every((c) => c.ready || c.uid === uid); };
+  if (now.online!.owner === uid && set(now) && !set(was)) out.push("Everyone is done drafting: start the season whenever you like.");
+  // The season opened (D-193): what the scouts did to their own roster comes with it.
+  if (was.phase === "build" && now.phase !== "build") {
+    const did = now.news.filter((n) => n.day === 0 && n.kind === "league" && n.clubs.length === 1 && have.has(n.clubs[0]!)).map((n) => n.text);
+    out.push([`Play ball! The ${now.name} season has started.`, ...did].join(" "));
+  }
+  return out;
+}
+
+/** What a newer copy of a league brings this person, most personal first: offers, how their own trades went, and who came and went. */
 export function arrivals(was: LeagueSave, now: LeagueSave, uid: string | null | undefined): string[] {
   const mine = mineIds(now, uid), before = new Map(trades(was).map((t) => [t.id, t.status]));
-  const out: string[] = [];
+  const out: string[] = uid && was.online && now.online ? seatNews(was, now, uid) : [];
   for (const t of trades(now)) {
     if (before.get(t.id) === t.status) continue;
     const from = nameOf(now, t.from), to = nameOf(now, t.to);

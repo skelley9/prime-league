@@ -214,6 +214,11 @@ Between seasons clubs can move to a new town and the league can grow by 1 to
 4 clubs with an expansion draft (protected lists, a loss limit per club),
 from the Offseason card on the League page (D-188).
 
+Trades between friends (D-191): if one side wouldn't fit under the cap, the
+game works out the cash that makes it fit (when `economy.cashInTrades` is on),
+and once the season is on, moves only have to keep 90% of the real PA and IP
+minimums, so two clubs built right at the line can still deal.
+
 No preset runs a timed draft. A pick clock, a draft deadline or a lock date
 are options a commissioner can set (D-096).
 

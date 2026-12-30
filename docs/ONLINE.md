@@ -110,7 +110,9 @@ Hosting has nothing to do with it: GitHub Pages only serves the game's files.
   on "One person, several clubs", D-112): roster, lineups, platoons, rest,
   bullpen and manager settings. The commissioner starts the season, can play
   days by hand and starts the next season. When the commissioner starts the
-  season, auto-fill finishes any open spots on friends' clubs.
+  season, auto-fill finishes any open spots on friends' clubs and the league
+  paper says who came; before that, "Remind them" sends the ones who aren't
+  done a message with the link (D-193).
 - **Scheduled play (D-118):** on a league calendar, any member's device plays
   the game days that are due when they open the league, read on the
   league's own clock so time zones agree. Days are played from their seeds,

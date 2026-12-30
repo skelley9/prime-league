@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClubSave, LeagueSave } from "../src/game/model.js";
 import { asCopy } from "../src/game/store.js";
-import { claimClub, commissioner, editsOf, inviteCode, mergeLeague, openClubs, releaseClub, runs } from "../src/online/merge.js";
+import { claimClub, commissioner, editsOf, inviteCode, mergeLeague, openClubs, releaseClub, runs, sameLeague } from "../src/online/merge.js";
 
 const club = (id: string, extra: Partial<ClubSave> = {}): ClubSave => ({ id, name: `Club ${id}`, abbr: id.toUpperCase(), human: false, manager: "CPU · Power", style: "power", color: 0, slots: {}, ...extra } as ClubSave);
 const league = (extra: Partial<LeagueSave> = {}): LeagueSave => ({
@@ -219,6 +219,20 @@ describe("what each device changed (D-191)", () => {
     // A roster itself only changes by the league's moves.
     const cheat = edit(base, "c1", { slots: { C: "ringer", SP1: "b2", SP2: "b3" } });
     expect(mergeLeague(cheat, sent(anns), "bo", editsOf(base, cheat)).clubs[1]!.slots.C).toBe("b1");
+  });
+
+  it("phones that played the same due day have nothing left to send once one of them has (D-193)", () => {
+    const before = league({ phase: "season", season: { next: 6, clubs: ["c0", "c1", "c2"], depth: [], games: [{ day: 1, home: "c0" }] } as unknown as LeagueSave["season"], clock: { start: 5, done: 0, tz: 0 } });
+    const play = (s: LeagueSave, updated: number): LeagueSave => ({ ...s, updated, season: { ...s.season!, next: 12, games: [...s.season!.games, { day: 2, home: "c1" }] } as unknown as LeagueSave["season"], clock: { ...s.clock!, done: 1 } });
+    const ann = play(before, 20), bo = { ...play(before, 30), active: 1 };
+    // The database hands objects back with their fields in another order.
+    const flip = (x: unknown): unknown => (Array.isArray(x) ? x.map(flip) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).reverse().map(([k, v]) => [k, flip(v)])) : x);
+    const server = { ...(flip(ann) as LeagueSave), online: { ...ann.online!, version: 4 } };
+    const merged = mergeLeague(bo, server, "bo", editsOf(before, bo));
+    expect(sameLeague(merged, server)).toBe(true);
+    // A lineup changed in the same moment still has to go.
+    const own = { ...bo, clubs: bo.clubs.map((c) => (c.id === "c1" ? { ...c, orderStyle: "speed" } : c)) } as LeagueSave;
+    expect(sameLeague(mergeLeague(own, server, "bo", editsOf(before, own)), server)).toBe(false);
   });
 
   it("nobody else can change your club, whatever their copy says", () => {

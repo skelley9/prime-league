@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "../App.js";
 import { loadProfile, saveProfile as saveLocalProfile } from "../game/profile.js";
-import { PENNANTS, type LeagueSave } from "../game/model.js";
+import type { LeagueSave } from "../game/model.js";
 import { changeOnServer, fetchLeague, inviteLink, joinLeague, myLeagues, peekLeague, publicLeagues, publishLeague, putBoxes, saveProfile, serverAwake, SERVER_DOWN, signIn, signOut, type LobbyLeague, type Peek } from "../online/cloud.js";
 import { PRESETS } from "@prime/league";
 import { dropBackup, isBackup } from "../online/backup.js";
@@ -27,6 +27,8 @@ export function pendingCode(): string {
     return localStorage.getItem(PENDING) ?? "";
   } catch { return ""; }
 }
+/** Open the Join page on this league: for somebody already in it who has no club (D-192). */
+export const pickClubIn = (code: string) => { try { localStorage.setItem(PENDING, clean(code)); } catch { /* storage may be off */ } };
 const forget = () => { try { localStorage.removeItem(PENDING); } catch { /* ignore */ } };
 
 /** Which league to welcome its newest manager to (the draft room, or the Season page once it's on, shows a short "here's what's next" once, D-191). */
@@ -43,11 +45,23 @@ export function Join() {
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
   const [mine, setMine] = useState<{ id: string; name: string; updated: string }[] | null>(null);
+  /** The club this person already runs in the league on show: null for none, undefined while finding out. */
+  const [here, setHere] = useState<string | null | undefined>(undefined);
   // Signing in on the invite itself goes straight on to joining.
   const goOn = useRef(false);
+  const picker = useRef<HTMLElement>(null);
+  const member = !!peek && !!mine?.some((l) => l.id === peek.id);
 
   useEffect(() => { if (looking) void look(code); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (g.account) myLeagues(g.account).then((m) => setMine(m.filter((l) => !isBackup(l.id)))).catch(() => setMine([])); }, [g.account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const me = g.account;
+    if (!peek || !member || !me) return;
+    let on = true;
+    setHere(undefined);
+    fetchLeague(peek.id).then((s) => s.clubs.find((c) => c.uid === me.id)?.name ?? null, () => null).then((n) => { if (on) setHere(n); });
+    return () => { on = false; };
+  }, [peek?.id, member, g.account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (g.account && goOn.current && peek) { goOn.current = false; void join(); } }, [g.account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Show a league's invite, with an open club already picked (the same one if it's still free). */
@@ -89,8 +103,14 @@ export function Join() {
       const club = s.clubs.find((c) => c.uid === me.id);
       g.toast(already ? `Welcome back to ${s.name}.` : club ? `You're in. The ${club.name} are yours.` : `You're in. Follow ${s.name} here.`);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-      await peekLeague(clean(code)).then((p) => { if (p) show(p); }, () => {});
+      // Two people, one club (D-192): the first one has it, so say so and show what's left.
+      const lost = follow ? undefined : peek.clubs.find((c) => c.id === pick);
+      const now = await peekLeague(clean(code)).catch(() => null);
+      const late = !!lost && !!now?.clubs.find((c) => c.id === lost.id)?.taken;
+      if (now) show(now);
+      setErr(!late ? (e instanceof Error ? e.message : String(e)) : `Somebody took the ${lost.name} a moment before you. ${now!.clubs.some((c) => !c.taken) ? "Pick another club and you're in." : "Every club has a manager now, but you can still follow the league."}`);
+      myLeagues(me).then((m) => setMine(m.filter((l) => !isBackup(l.id)))).catch(() => {});
+      window.setTimeout(() => picker.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
     }
     setBusy(false);
   }
@@ -107,8 +127,9 @@ export function Join() {
     const open = peek.clubs.filter((c) => !c.taken), taken = peek.clubs.filter((c) => c.taken);
     const building = peek.phase === "build";
     const club = open.find((c) => c.id === pick);
-    const member = !!mine?.some((l) => l.id === peek.id);
     const take = club ? `Take the ${club.name}` : "Join the league";
+    // Signed in: find out first whether they already run a club here, so the page doesn't change under a thumb.
+    if (g.account && !busy && !err && (mine === null || (member && here === undefined))) return <div className="wrap section narrow"><div className="board" role="status"><div className="px">Opening your invite…</div></div></div>;
     return (
       <div className="wrap section narrow invited">
         <div className="board inv-head">
@@ -118,36 +139,32 @@ export function Join() {
           <p>Pennant Chase is a free baseball game in your browser. Run a club of real players from any season since 1871, build it at your own pace, then play the season out against your friends. Nothing to install.</p>
         </div>
 
-        {member ? (
+        {member && here ? (
           <div className="card stack">
-            <p style={{ margin: 0 }}>You're already in this league.</p>
+            <p style={{ margin: 0 }}>You're already in this league: you run the <b>{here}</b>.</p>
             <div className="row"><button className="btn go big" disabled={busy} onClick={() => void join(true)}>{busy ? "Opening…" : "Open the league"}</button></div>
           </div>
         ) : <>
           {open.length > 0 ? (
-            <section className="card stack" aria-labelledby="inv-pick">
+            <section className="card stack" aria-labelledby="inv-pick" ref={picker} style={{ scrollMarginTop: 130 }}>
+              {err && g.account && <div className="note err" role="alert" style={{ marginBottom: 12 }}>{err}</div>}
               <h2 id="inv-pick" className="inv-step"><span className="n">1</span>Pick your club</h2>
               <p className="help" style={{ margin: "6px 0 0" }}>{building
                 ? "Each comes with a full roster you can keep, change or tear up. The name, colors, logo, uniforms and ballpark are yours to change too, any time before the season."
                 : "The season is on, but you can take over a club the computer runs. Its roster and record come with it; the lineup, the pitching and the moves are yours from today."}</p>
               <div className="clubpick" role="radiogroup" aria-label="Pick a club">
-                {peek.clubs.map((c, i) => {
-                  if (c.taken) return null;
-                  const [bg, fg] = PENNANTS[i % PENNANTS.length]!;
-                  return (
-                    <button key={c.id} type="button" role="radio" aria-checked={pick === c.id} className="clubopt" onClick={() => setPick(c.id)}>
-                      <i style={{ background: bg, color: fg }} aria-hidden="true">{c.name.slice(0, 1)}</i><span>{c.name}</span>
-                    </button>
-                  );
-                })}
+                {open.map((c) => (
+                  <button key={c.id} type="button" role="radio" aria-checked={pick === c.id} className="clubopt" onClick={() => setPick(c.id)}>
+                    <i aria-hidden="true">{c.name.slice(0, 1)}</i><span>{c.name}</span>
+                  </button>
+                ))}
               </div>
               {taken.length > 0 && <p className="help" style={{ margin: "14px 0 0" }}>Already taken: {taken.map((c) => c.name).join(", ")}.</p>}
             </section>
-          ) : <div className="card"><p style={{ margin: 0 }}>Every club has a manager. You can still join to follow the league and chat, and take a club if one opens up.</p></div>}
+          ) : <div className="card">{err && g.account && <div className="note err" role="alert" style={{ marginBottom: 12 }}>{err}</div>}<p style={{ margin: 0 }}>Every club has a manager. You can still {member ? "follow the league" : "join to follow the league"} and chat, and take a club if one opens up.</p></div>}
 
           {g.account ? (
             <div className="joinbar">
-              {err && <div className="note err" role="alert">{err}</div>}
               <button className="btn go big" disabled={busy} onClick={() => void join()}>{busy ? "Joining…" : take}</button>
               <span className="small">as {g.account.name}</span>
             </div>
@@ -158,7 +175,7 @@ export function Join() {
               <SignIn cta={{ new: take, back: take }} before={() => { goOn.current = true; }} failed={() => { goOn.current = false; }} />
             </section>
           )}
-          {open.length > 0 && g.account && <p className="small muted">Rather watch? <button className="linkish" disabled={busy} onClick={() => void join(true)}>Join without a club</button></p>}
+          {open.length > 0 && g.account && <p className="small muted">Rather watch? <button className="linkish" disabled={busy} onClick={() => void join(true)}>{member ? "Open the league without a club" : "Join without a club"}</button></p>}
         </>}
         <p className="small muted">Not the league you meant? <button className="linkish" onClick={() => { setPeek(null); setCode(""); setErr(null); forget(); history.replaceState(null, "", location.pathname + "#join"); }}>Enter another code</button></p>
       </div>

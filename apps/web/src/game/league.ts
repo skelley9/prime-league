@@ -7,12 +7,12 @@
 import { featsOf } from "./almanac.js";
 import { firstsOfDay } from "./rookies.js";
 import { divOf, seasonDivisions } from "./rivals.js";
-import { autoFill, isHitter, isPitcher, leagueFamily, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
+import { autoFill, isHitter, isPitcher, leagueFamily, pacePa, paceOuts, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
 import { Rng, type GameResult } from "@prime/engine";
 import { suggestClubNames, type LeagueSettings } from "@prime/league";
 import type { RealPark } from "@prime/parks";
 import { calibrate, cardIdOf, clubCards as scope, cpuDepth, createSeason, injuryWords, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState } from "@prime/season";
-import { PENNANTS, SAVE_VERSION, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
+import { PENNANTS, SAVE_VERSION, whose, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
 import { enginePark } from "./parks.js";
 import { clubCards, defaultShape, environment, legality, personOf, rosterRules, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, inRookieDraft, REAL_CAP } from "./rules.js";
 import { books } from "./money.js";
@@ -329,6 +329,81 @@ export async function cpuBuildAsync(save: LeagueSave, pool: Pool, teams: TeamInd
 }
 
 const cpuWildness = (s: LeagueSave) => (s.settings.basics.cpuDifficulty === "rookie" ? 0.8 : s.settings.basics.cpuDifficulty === "hof" ? 0.15 : 0.35);
+
+/**
+ * A club whose manager isn't there to finish it when the season starts (D-193).
+ * Open spots are filled in the club's own style. If the rules still refuse the
+ * roster (priced again over the cap after a winter, trade cash that counted
+ * for one season, too few real innings), it lets go of as few of the manager's
+ * players as it takes, the ones it loses least by, and signs others.
+ * One absent friend never holds up the league, and keeps every pick that fits.
+ */
+export function finishClub(save: LeagueSave, i: number, pool: Pool, teams: TeamIndex): { save: LeagueSave; added: string[]; gone: string[] } {
+  const club = save.clubs[i]!, s = save.settings;
+  const card = (id: string) => pool.byId.get(id)!;
+  let shape = club.shape;
+  const withSlots = (slots: Record<string, string>): LeagueSave => ({ ...save, clubs: save.clubs.map((c, j) => (j === i ? { ...club, shape, slots } : c)) });
+  const problems = (x: LeagueSave) => legality(x, i, pool).filter((c) => !c.ok && c.hard).map((c) => c.key);
+  const spots = new Set(slotsFor(s, club).map((x) => x.id));
+  const had = Object.fromEntries(Object.entries(club.slots).filter(([slot, id]) => spots.has(slot) && pool.byId.has(id)));
+  const elsewhere = takenElsewhere(save, i);
+  let keep = had, out = withSlots(keep), bad = problems(out);
+  for (let k = Object.keys(had).length + 1; bad.length && k > 0; k--) {
+    const open = slotsFor(s, { shape }).filter((x) => !keep[x.id]).map((x) => x.id);
+    const b = books(s, club, Object.values(keep).map(card));
+    // Trying a fill is slow, so first make sure the money left could pay for the open spots at all.
+    const afford = !!club.real || b.payroll + open.length * s.economy.minSalary <= b.ceiling + 1e-9;
+    if (afford && open.length) {
+      const filled = fillClub(withSlots(keep), i, pool, teams, { fill: open }).club;
+      shape = filled.shape;
+      out = withSlots(filled.slots);
+      bad = problems(out);
+      if (!bad.length) break;
+    }
+    const kept = Object.entries(keep).map(([slot, id]) => ({ slot, c: card(id) }));
+    const least = (l: typeof kept, by: (x: Card) => number) => [...l].sort((x, y) => by(x.c) - by(y.c))[0];
+    // Over the cap: of the players whose leaving makes enough room by itself, the one it loses least by. If nobody's is enough, the dearest.
+    const short = b.payroll + (open.length + 1) * s.economy.minSalary - b.ceiling;
+    const roomy = () => least(kept.filter((x) => x.c.salary >= short - 1e-9), (x) => x.war) ?? least(kept, (x) => -x.salary);
+    const people = kept.map((x) => x.c.person);
+    const cut = bad.includes("clash") ? kept.find((x) => elsewhere.has(x.c.person))
+      : bad.includes("twice") ? least(kept.filter((x) => people.indexOf(x.c.person) !== people.lastIndexOf(x.c.person)), (x) => x.war)
+      : !afford || bad.includes("payroll") ? roomy()
+      : bad.includes("roster") ? least(kept.filter((x) => x.c.salary > 2 * s.economy.minSalary), (x) => x.war)
+      : bad.includes("pa") ? least(kept.filter((x) => isHitter(x.c)), pacePa)
+      : bad.includes("ip") ? least(kept.filter((x) => isPitcher(x.c)), paceOuts)
+      : bad.includes("floor") ? least(kept, (x) => x.salary)
+      : least(kept, (x) => x.war);
+    if (!cut) { if (!kept.length) break; keep = {}; continue; }
+    const { [cut.slot]: _gone, ...rest } = keep;
+    keep = rest;
+  }
+  const before = new Set(Object.values(club.slots).filter(Boolean)), after = new Set(Object.values(out.clubs[i]!.slots));
+  return { save: out, added: [...after].filter((id) => !before.has(id)), gone: [...before].filter((id) => !after.has(id)) };
+}
+
+/**
+ * The league as it stands on Opening Day (D-193): CPU clubs finish their
+ * rosters, and so do the clubs of friends who aren't done, each with a line of
+ * news saying what the scouts did. `mine` are the clubs of the person starting
+ * the season, who fixes those by hand first.
+ */
+export function readyClubs(save: LeagueSave, pool: Pool, teams: TeamIndex, mine: (c: ClubSave) => boolean): LeagueSave {
+  let out = save;
+  const list = (ids: string[]) => { const n = ids.map((id) => pool.byId.get(id)?.name ?? "a player"); return n.length > 6 ? `${n.slice(0, 5).join(", ")} and ${n.length - 5} more` : n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n[0]!; };
+  for (const p of canStart(save, pool).problems) {
+    const i = save.clubs.findIndex((c) => c.id === p.id), c = save.clubs[i];
+    if (!c?.human || mine(c)) continue;
+    const r = finishClub(out, i, pool, teams);
+    if (!r.added.length && !r.gone.length) continue;
+    const signs = r.added.length ? `${list(r.added)} ${r.added.length === 1 ? "signs" : "sign"}.` : "";
+    const text = r.gone.length
+      ? `The scouts finish the ${whose(c.name)} roster for Opening Day. To fit the rules, ${list(r.gone)} ${r.gone.length === 1 ? "is" : "are"} let go. ${signs}`.trim()
+      : `The scouts fill ${r.added.length === 1 ? "an open spot" : `${r.added.length} open spots`} on the ${whose(c.name)} roster for Opening Day: ${list(r.added)}.`;
+    out = { ...r.save, news: [{ day: 0, kind: "league", clubs: [c.id], text }, ...r.save.news] };
+  }
+  return cpuBuild(out, pool, teams);
+}
 
 export const touch = (s: LeagueSave): LeagueSave => ({ ...s, updated: Date.now() });
 

@@ -33,6 +33,7 @@ export function Moves() {
   const me = save.clubs[ci]!;
   const myBooks = books(save.settings, me, clubCards(me, pool));
   const [card, setCard] = useState<Card | null>(null);
+  const [yes, setYes] = useState<Trade | null>(null);
   const boss = commissioner(save, uid);
   const tw = tradeWindow(save), sw = signingWindow(save);
   const s = save.settings;
@@ -44,7 +45,7 @@ export function Moves() {
   };
 
   if (!mine.length) return (
-    <div className="wrap section narrow"><h1>Moves</h1><p className="lead">You don't run a club in this league, so there are no moves to make. The transaction log is below.</p><Log save={save} /></div>
+    <div className="wrap section narrow"><h1>Moves</h1><p className="lead">There are no moves to make without a club. The transaction log is below.</p><Log save={save} /></div>
   );
 
   const trades = (save.tx ?? []).filter((x): x is Trade => x.kind === "trade");
@@ -52,7 +53,6 @@ export function Moves() {
   const mineOut = trades.filter((t) => (t.status === "offered" || t.status === "review") && t.from === me.id);
   // Agreed and under review: mine too, since the commissioner's own trades also wait for the commissioner (D-191).
   const underReview = trades.filter((t) => t.status === "review" && t.from !== me.id);
-  const [yes, setYes] = useState<Trade | null>(null);
   /** The commissioner's say on a trade under review, their own trades included. */
   const rule = (t: Trade) => boss && s.moves.tradeReview === "commissioner" && <>
     <button className="btn go" onClick={() => {
@@ -476,7 +476,7 @@ function Log({ save }: { save: LeagueSave }) {
   const tx = [...(save.tx ?? [])].reverse();
   if (!tx.length) return <p className="muted">No moves yet this season.</p>;
   return (
-    <div className="scroll"><table className="t">
+    <div className="scroll"><table className="t txlog">
       <thead><tr><th>Day</th><th className="l">Move</th><th className="l">Status</th></tr></thead>
       <tbody>
         {tx.slice(0, 120).map((t) => {

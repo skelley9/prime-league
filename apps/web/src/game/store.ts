@@ -184,11 +184,16 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
   },
 };
 
+/** A league written by a newer version of the game than this page runs. */
+export class NewerSave extends Error {
+  constructor() { super("This league was saved by a newer version of the game. Reload the page to get it."); }
+}
+
 export function migrate(raw: unknown): LeagueSave {
   let s = raw as Record<string, unknown>;
   if (!s || typeof s !== "object" || !("clubs" in s) || !("settings" in s)) throw new Error("That isn't a league save.");
   let v = typeof s.v === "number" ? s.v : 0;
-  if (v > SAVE_VERSION) throw new Error("This save comes from a newer version of the game. Update the app to open it.");
+  if (v > SAVE_VERSION) throw new NewerSave();
   while (v < SAVE_VERSION) {
     const step = STEPS[v];
     if (!step) throw new Error(`No way to update a version ${v} save.`);

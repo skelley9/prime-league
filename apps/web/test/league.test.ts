@@ -1,18 +1,19 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { hitterProfile, TeamIndex } from "@prime/draft";
+import { hitterProfile, isPitcher, paceOuts, TeamIndex } from "@prime/draft";
 import { buildDir, loadSpread } from "@prime/draft/node";
 import { fromPreset } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { table } from "@prime/season";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
-import { canStart, cpuBuild, fillClub, fillSplit, newLeague, nextPostGames, setSlot, simPostAll, simPostDay, simPostRound, simulate, startSeason } from "../src/game/league.js";
+import { canStart, cpuBuild, fillClub, fillSplit, newLeague, nextPostGames, readyClubs, setSlot, simPostAll, simPostDay, simPostRound, simulate, startSeason } from "../src/game/league.js";
 import { basesBefore, movesOn } from "../src/game/runners.js";
 import { analyze, races } from "../src/game/analytics.js";
 import { awards } from "../src/game/stats.js";
 import { nextSeason, recordBook } from "../src/game/history.js";
+import type { LeagueSave } from "../src/game/model.js";
 import { summarize } from "../src/game/store.js";
 import { environment, isLegal, leaguePool, legality, reshape, rosterShape, slotsFor } from "../src/game/rules.js";
 
@@ -219,6 +220,50 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(s2c.phase).toBe("season");
     expect(summarize(s2c).seasons).toBe(1);
     expect(JSON.parse(JSON.stringify(s2c))).toEqual(s2c);
+  });
+
+  it("one missing friend never holds up Opening Day: the scouts finish the roster and keep every pick that fits (D-193)", () => {
+    const settings = fromPreset("standard", "Test League");
+    const pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams, data.spread);
+    const built = cpuBuild(newLeague({ settings, presetId: "standard", people: [], data, seed: "t3" }), pool, data.teams);
+    const friend = (slots: Record<string, string>) => ({ ...built, clubs: built.clubs.map((c, i) => (i === 1 ? { ...c, human: true, uid: "bo", manager: "Bo", slots } : c)) });
+    const full = built.clubs[1]!.slots, card = (id: string) => pool.byId.get(id)!;
+    const legal = (s: LeagueSave) => legality(s, 1, pool).filter((c) => !c.ok && c.hard).map((c) => c.label);
+    const nobodyMine = () => false;
+
+    // Half a roster: only the open spots change.
+    const half = Object.fromEntries(Object.entries(full).filter((_, k) => k % 2 === 0));
+    const a = readyClubs(friend(half), pool, data.teams, nobodyMine);
+    expect(legal(a)).toEqual([]);
+    expect(a.clubs[1]!.slots).toMatchObject(half);
+    expect(canStart(a, pool).ok).toBe(true);
+    expect(a.news[0]!.clubs).toEqual([built.clubs[1]!.id]);
+    expect(a.news[0]!.text).toMatch(/scouts fill 13 open spots/);
+
+    // Nobody at all: a whole roster.
+    expect(legal(readyClubs(friend({}), pool, data.teams, nobodyMine))).toEqual([]);
+
+    // Over the cap (a star traded for with last season's cash): one player makes the room, the rest stay.
+    const cheap = Object.entries(full).filter(([k]) => k.startsWith("SP")).sort((x, y) => card(x[1]).salary - card(y[1]).salary)[0]!;
+    const on = new Set(Object.values(full).map((id) => card(id).person));
+    const star = pool.search({ role: "pitcher", positions: ["SP"] }, "salary", 200).cards.find((c) => !on.has(c.person) && c.salary < 40)!;
+    const over = friend({ ...full, [cheap[0]]: star.id });
+    expect(legal(over).some((x) => x.startsWith("Payroll"))).toBe(true);
+    const b = readyClubs(over, pool, data.teams, nobodyMine);
+    expect(legal(b)).toEqual([]);
+    const kept = Object.values(over.clubs[1]!.slots).filter((id) => Object.values(b.clubs[1]!.slots).includes(id));
+    expect(kept.length).toBeGreaterThanOrEqual(24);
+    expect(b.news[0]!.text).toMatch(/To fit the rules, .+ (is|are) let go\. .+ signs?\./);
+
+    // Too few real innings: relievers' arms out of the rotation until the staff covers a season.
+    const relievers = pool.cards.filter((c) => isPitcher(c) && c.pos === "P" && paceOuts(c) / 3 < 45 && c.salary < 1.5 && !on.has(c.person));
+    const thin = friend(Object.fromEntries(Object.entries(full).map(([k, id]) => (/^(SP|RP|CL)/.test(k) ? [k, relievers.splice(0, 1)[0]!.id] : [k, id]))));
+    expect(legal(thin).some((x) => x.startsWith("Real IP"))).toBe(true);
+    const d = readyClubs(thin, pool, data.teams, nobodyMine);
+    expect(legal(d)).toEqual([]);
+
+    // The commissioner's own club is theirs to fix.
+    expect(readyClubs(over, pool, data.teams, (c) => c.uid === "bo").clubs[1]!.slots).toEqual(over.clubs[1]!.slots);
   });
 
   it("one club per player: the CPU never takes a player who is already on a club", () => {

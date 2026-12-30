@@ -8,8 +8,9 @@ import { useMemo, useState } from "react";
 import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card, type Filters } from "@prime/draft";
 import { useGame } from "../App.js";
 import { runs, commissioner, homeClub } from "../online/merge.js";
-import { canStart, cpuBuild, fillClub, fillSplit, setSlot, startSeason, updateClub } from "../game/league.js";
-import type { ClubSave } from "../game/model.js";
+import { inviteLink } from "../online/cloud.js";
+import { canStart, fillClub, fillSplit, readyClubs, setSlot, startSeason, updateClub } from "../game/league.js";
+import { whose, type ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
 import { clubCards, fits, legality, payroll, personOf, realPool, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, yearLong, yearTag } from "../game/rules.js";
@@ -111,7 +112,7 @@ export function Draft() {
       test: (c: Card) => (!mine || mine(c)) && (!selSlot || fits(c, selSlot)),
       positions: !selSlot || selSlot.pos === "BN" ? undefined : [selSlot.pos],
       role: selSlot?.pos === "BN" ? "hitter" as const : undefined,
-      note: <>{real && <span className="tag">{dynasty && (save.seasonNo ?? 1) > 1 ? `The ${real.year} ${real.lg}'s free agents and prospects` : `The ${real.year} ${club.name}'s players`}</span>}{selSlot && <><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></>}</>,
+      note: <>{real && <span className="tag">{dynasty && (save.seasonNo ?? 1) > 1 ? `The ${real.year} ${real.lg}'s free agents and prospects` : `The ${real.year} ${whose(club.name)} players`}</span>}{selSlot && <><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></>}</>,
     };
   }, [selSlot, real?.year, real?.id, club.name, dynasty, save.seasonNo, save.settings]);
   const room = real ? Infinity : Math.max(s.economy.minSalary, left + (selSlot && club.slots[selSlot.id] ? pool.byId.get(club.slots[selSlot.id]!)?.salary ?? 0 : 0));
@@ -161,16 +162,8 @@ export function Draft() {
     const now = await g.fresh();
     if (!now) { g.toast("The league server isn't answering, so the season didn't start. Check your connection and try again."); return; }
     if (now.phase !== "build") { g.go("season"); return; }
-    // The commissioner's start fills any open spots left on friends' clubs, in their club's style.
-    let base = now;
-    for (const p of canStart(now, pool).problems) {
-      const i = base.clubs.findIndex((c) => c.id === p.id);
-      const c = base.clubs[i];
-      if (!c?.human || runs(base, c, g.account?.id)) continue;
-      const openIds = slotsFor(base.settings, c).filter((x) => !c.slots[x.id]).map((x) => x.id);
-      if (openIds.length) base = updateClub(base, i, { slots: fillClub(base, i, pool, data.teams, { fill: openIds }).club.slots });
-    }
-    const ready = cpuBuild(base, pool, data.teams);
+    // Friends who aren't done get their rosters finished for them (D-193).
+    const ready = readyClubs(now, pool, data.teams, (c) => runs(now, c, g.account?.id));
     const cs = canStart(ready, pool);
     if (!cs.ok) { g.toast(`Can't start yet: ${cs.problems[0]!.club} - ${cs.problems[0]!.issues[0]}`); return; }
     commit(startSeason(ready, pool, data));
@@ -221,9 +214,17 @@ export function Draft() {
     setNotes(r.notes);
     g.toast(`Filled ${ids.length} spot${ids.length === 1 ? "" : "s"} with the ${styleById(style).name} style. Your own picks stay.`);
   };
+  // A nudge for the friends the league is waiting on, to send however they talk to each other.
+  const remind = async (who: string) => {
+    const text = `${save.name} on Pennant Chase is waiting on ${who} to finish drafting. Your club is right where you left it:`, url = inviteLink(save.online!.code);
+    try {
+      if (typeof navigator.share === "function") await navigator.share({ title: save.name, text, url });
+      else { await navigator.clipboard.writeText(`${text} ${url}`); g.toast("Reminder copied. Paste it to your friends."); }
+    } catch (e) { if (!(e instanceof DOMException && e.name === "AbortError")) g.toast("Couldn't copy the reminder. The invite link is under Invite."); }
+  };
   const next: { say: string; more: string; act?: React.ReactNode } = !build ? { say: "", more: "" }
     : rookies ? { say: "The rookie draft is on", more: rookies.issues[0]! }
-    : !myClub ? { say: "You're following this league", more: `Waiting on ${list(names(waiting)) || bossName}. Take a club any time with the invite code.` }
+    : !myClub ? { say: "You're following this league", more: `Waiting on ${list(names(waiting)) || bossName}.` }
     : myOpen ? {
       say: `${myOpen} roster spot${myOpen === 1 ? "" : "s"} to fill`, more: "Tap a spot to find a player, or have the rest filled in and change what you like after. Take all the time you want.",
       act: <button className="btn" onClick={fillMine}>Fill {myOpen === 1 ? "it" : "them"} for me</button>,
@@ -235,8 +236,12 @@ export function Draft() {
     }
     : others.length ? {
       say: save.online ? "You're done drafting" : `Waiting on ${list(others.map((w) => w.name))}`,
-      more: save.online ? `Waiting on ${list(names(others))}.${boss ? " You can start without them at the bottom of this page: auto-fill finishes their open spots." : ""}` : "Every club on this device needs a full roster. Pick one from the list above.",
-      act: save.online ? <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button> : undefined,
+      more: save.online ? `Waiting on ${list(names(others))}.${boss ? " Send them a reminder, or start without them: the scouts finish their rosters and keep the players they picked." : ""}` : "Every club on this device needs a full roster. Pick one from the list above.",
+      act: save.online ? <div className="row">
+        <button className="btn small" onClick={() => void remind(list(names(others)))}>Remind them</button>
+        {boss && <button className="btn small" onClick={() => setAsk("start")}>Start without them</button>}
+        <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button>
+      </div> : undefined,
     }
     : boss ? {
       say: "Ready for Opening Day", more: openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} play${openSeats === 1 ? "s" : ""} as CPU clubs; a friend can still take one over later.` : "Every club is set. Rosters lock when you start.",
@@ -420,7 +425,7 @@ export function Draft() {
               {boss
                 ? allDone
                   ? <button className="btn big" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season</button>
-                  : <details className="explain" style={{ marginTop: 0 }}><summary>Start without waiting</summary><p className="help">The commissioner can start now: auto-fill finishes any open spots on friends' clubs, in their club's style, and open seats become CPU clubs.</p><button className="btn" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season now</button></details>
+                  : <details className="explain" style={{ marginTop: 0 }}><summary>Start without waiting</summary><p className="help">The commissioner can start now. The scouts finish friends' rosters in their club's style, keeping the players they picked, and open seats play as CPU clubs.</p><button className="btn" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season now</button></details>
                 : <p className="small" style={{ margin: 0 }}>The commissioner starts the season once everyone is done. Your club saves as you go.</p>}
             </>}
           </div>
@@ -456,7 +461,10 @@ export function Draft() {
         </Sheet>
       )}
       {ask === "clear" && <Confirm title="Clear the roster?" body="Every player leaves the club. You can rebuild or auto-fill right after." yes="Clear it" danger onYes={() => { commit(updateClub(save, idx, { slots: {} })); setAsk(null); }} onNo={() => setAsk(null)} />}
-      {ask === "start" && <Confirm title="Start the season?" body={<>Rosters lock for the whole season. {save.clubs.filter((c) => !c.human).length} CPU clubs will finish any open spots. {s.season.games} games, then the playoffs.</>} yes="Play ball" onYes={() => { setAsk(null); void start(); }} onNo={() => setAsk(null)} />}
+      {ask === "start" && <Confirm title="Start the season?" body={<>
+        {others.length > 0 && save.online && <p><b>{list(names(others))} {others.length === 1 ? "isn't" : "aren't"} done yet.</b> They keep the players they picked. The scouts fill any open spots and fix anything the rules refuse.</p>}
+        <p>{s.season.games ? `${s.season.games} games, then the playoffs. ` : "Straight to the playoffs. "}{s.moves.trades || s.moves.freeAgency ? `After this, rosters change only by ${s.moves.trades && s.moves.freeAgency ? "trades and signings" : s.moves.trades ? "trades" : "signings"}.` : "Rosters lock until the season is over."}</p>
+      </>} yes="Play ball" onYes={() => { setAsk(null); void start(); }} onNo={() => setAsk(null)} />}
     </div>
   );
 

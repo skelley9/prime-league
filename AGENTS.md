@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-192 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-193 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -239,6 +239,11 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   manifest for shared links (`design/share/build.ts` draws them from the
   game's sprites); `supabase/schema.sql` and its access rules run in the test
   suite on an in-process Postgres (`apps/web/test/schema.test.ts`).
+- **Opening Day waits for nobody (D-193).** A commissioner can remind friends
+  who aren't done or start without them (`finishClub`, `readyClubs`); seat
+  news; a net under every page (`ui/Safety.tsx`), a note when a new version is
+  out (`game/version.ts`), and a page from before an update that recovers by
+  itself (`index.html`).
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

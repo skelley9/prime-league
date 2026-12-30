@@ -153,7 +153,7 @@ export const FIELDS: Field[] = [
   { path: "economy.curveA", label: "Price floor term", help: "$M every card costs before its value.", kind: "number", min: 0, max: 5, step: 0.1, more: true },
   { path: "economy.curveB", label: "Price per win", help: "$M per win of value.", kind: "number", min: 0.5, max: 10, step: 0.1, more: true },
   { path: "economy.curveC", label: "Star premium", help: "Extra $M per win squared. Higher makes stars dearer and depth cheaper.", kind: "number", min: 0, max: 1, step: 0.01, more: true },
-  bool("economy.cashInTrades", "Cash in trades", "Clubs may add cash to a trade to stay under the cap. Cash counts on this season's payroll only: it is gone when the next season opens.", true),
+  bool("economy.cashInTrades", "Cash in trades", "Clubs may add cash to a trade to stay under the cap. If one side wouldn't fit, the game works out the cash that makes it fit. Cash counts on this season's payroll only: it is gone when the next season opens.", true),
 
   // Roster
   { path: "roster.active", label: "Active roster", help: "Players on the club. MLB carries 26: 13 position players and 13 pitchers. 25 was the rule from 1968 to 2019.", kind: "int", min: 15, max: 40 },
@@ -161,8 +161,8 @@ export const FIELDS: Field[] = [
   { path: "roster.minPitchers", label: "Pitchers at least", help: "Pitchers a club must carry.", kind: "int", min: 5, max: 20, more: true },
   { path: "roster.maxPitchers", label: "Pitchers at most", help: "MLB allows 13 pitchers on a 26-man roster, so the other 13 are position players. 0 = no limit.", kind: "int", min: 0, max: 30, more: true },
   bool("roster.coverPositions", "Cover every position", "At least one player who can play each of C, 1B, 2B, 3B, SS, LF, CF and RF: real games there, or a shortstop at second or third, a center fielder in a corner."),
-  { path: "roster.minRealPa", label: "Real plate appearances at least", help: "The hitters' real plate appearances, at a 162-game pace, must add up to this. Stops a club of 60-PA flukes.", kind: "int", min: 0, max: 8000, step: 100, more: true },
-  { path: "roster.minRealIp", label: "Real innings at least", help: "The pitchers' real innings, at a 162-game pace, must add up to this.", kind: "int", min: 0, max: 2000, step: 50, more: true },
+  { path: "roster.minRealPa", label: "Real plate appearances at least", help: "The hitters' real plate appearances, at a 162-game pace, must add up to this. Stops a club of 60-PA flukes. Once the season is on, moves only have to keep 90% of it.", kind: "int", min: 0, max: 8000, step: 100, more: true },
+  { path: "roster.minRealIp", label: "Real innings at least", help: "The pitchers' real innings, at a 162-game pace, must add up to this. Once the season is on, moves only have to keep 90% of it.", kind: "int", min: 0, max: 2000, step: 50, more: true },
   { path: "roster.rotation", label: "Starting rotation", help: "Starters who take turns. Four-man rotations tire arms faster.", kind: "int", min: 3, max: 6, more: true },
   { path: "roster.reserve", label: "Reserve (AAA) slots", help: "Extra players outside the cap who can be called up. 0 is off.", kind: "int", min: 0, max: 15, more: true },
 
