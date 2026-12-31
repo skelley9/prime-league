@@ -7,6 +7,7 @@ import type { Pool } from "@prime/draft";
 import { analyze, batLine, pitLine, playerWar, races, silverSluggers } from "./analytics.js";
 import { cardIdOf, table, type BatTotals, type PitTotals } from "@prime/season";
 import type { LeagueSave } from "./model.js";
+import { fmtIp, rate3 } from "./format.js";
 import { cardLabel } from "./rules.js";
 
 export const avg = (b: BatTotals) => (b.AB ? b.H / b.AB : 0);
@@ -18,13 +19,19 @@ export const era = (p: PitTotals) => (p.outs ? (27 * p.ER) / p.outs : 0);
 export const whip = (p: PitTotals) => (p.outs ? (3 * (p.H + p.BB)) / p.outs : 0);
 export const k9 = (p: PitTotals) => (p.outs ? (27 * p.SO) / p.outs : 0);
 export { fmtIp, rate3 } from "./format.js";
+/** A player's season here in one short line, or nothing before he has played. */
+export function seasonLine(save: LeagueSave, who: string): string | null {
+  const b = save.season?.bat[who], p = save.season?.pit[who];
+  if (p?.outs && p.outs * 3 > (b?.PA ?? 0)) return `${p.W}-${p.L}${p.SV ? `, ${p.SV} SV` : ""}, ${era(p).toFixed(2)} ERA, ${p.SO} K in ${fmtIp(p.outs)} IP`;
+  return b?.PA ? `${rate3(avg(b))}/${rate3(obp(b))}/${rate3(slg(b))}, ${b.HR} HR in ${b.G} game${b.G === 1 ? "" : "s"}` : null;
+}
 
-/** "87-75, playoff spot" as words: "on an 87-75 club in a playoff spot". */
+/** "87-75, playoff spot" as words: "on an 87-75 club in a playoff spot", "on a 73-89 club that missed the playoffs". */
 export function clubWords(team: string): string {
   const [rec, tag] = team.split(", ");
   const an = /^(8|11|18)/.test(rec ?? "") ? "an" : "a";
-  const where = tag === "best record" ? "with the best record" : tag === "playoff spot" ? "in a playoff spot" : tag === "out of it" ? "out of the race" : "in the hunt";
-  return `on ${an} ${rec} club ${where}`;
+  const where = tag === "best record" ? "with the best record" : tag === "playoff spot" ? "in a playoff spot" : tag && /^(made|missed)/.test(tag) ? `that ${tag}` : tag ?? "";
+  return `on ${an} ${rec} club ${where}`.trim();
 }
 
 export interface Award { title: string; who: string; club: string; line: string; why: string }
@@ -42,7 +49,8 @@ export function awards(save: LeagueSave, pool: Pool): Award[] {
     if (!w) continue;
     // With team context (D-142), say what decided it: "7.1 WAR for a 96-66 club with the best record".
     const said = (x: typeof w) => x.parts ? `${x.parts[0]!.value.toFixed(1)} WAR${x.team ? ` ${clubWords(x.team)}` : ""}` : x.scoreLabel;
-    out.push({ title: r.title, who: name(w.id), club: club(w.club).name, line: w.line, why: `${said(w)}${second ? `, ahead of ${name(second.id)} of the ${club(second.club).name} (${said(second)})` : ""}.` });
+    const next = !second ? "" : second.club === w.club ? `, ahead of teammate ${name(second.id)} (${second.parts ? `${second.parts[0]!.value.toFixed(1)} WAR` : second.scoreLabel})` : `, ahead of ${name(second.id)} of the ${club(second.club).name} (${said(second)})`;
+    out.push({ title: r.title, who: name(w.id), club: club(w.club).name, line: w.line, why: `${said(w)}${next}.` });
   }
   // The Triple Crown: first in average (qualified), homers and RBI.
   const q = a.bat.filter((b) => b.t.PA >= a.lg.qPa);

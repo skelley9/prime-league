@@ -331,6 +331,9 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
     tried.current = true;
     void goOnline();
   }, [auto, g.online, g.account, s.online]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The lobby is offered only where the server has one (D-200).
+  const [lobby, setLobby] = useState(false), mayList = !!s.online && s.online.owner === g.account?.id && s.phase === "build";
+  useEffect(() => { if (mayList) publicLeagues().then((l) => setLobby(!!l), () => {}); }, [mayList]);
   if (!g.online) return <Sheet title="Invite friends" onClose={onClose}><OfflineNote /></Sheet>;
   if (!g.account) return <Sheet title="Invite friends" onClose={onClose}>{auto && <div className="note" style={{ marginBottom: 10 }}><b>{s.name}</b> is made. One step before the invite: sign in (or make an account) so the league is yours online. Then the link and code appear here.</div>}<SignIn why="Sign in first: your league goes online under your account, and you stay its commissioner." /></Sheet>;
   if (!s.online) return (
@@ -368,7 +371,7 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
           <button className="btn" onClick={() => copy(code, "Code")}>Copy the code</button>
         </div>
         <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" style={{ fontFamily: "var(--mono)", fontSize: 13 }} />
-        {s.online.owner === g.account.id && s.phase === "build" && (
+        {mayList && (lobby || s.settings.basics.visibility === "public") && (
           <label className="check">
             <input type="checkbox" checked={s.settings.basics.visibility === "public"} onChange={(e) => void g.commit({ ...s, settings: { ...s.settings, basics: { ...s.settings.basics, visibility: e.target.checked ? "public" : "link" } } })} />
             <span><b>List it in the public lobby</b><br /><small className="muted">Anyone signed in finds it on the Join page and can take an open club until the season starts. Off: only people with the code or link.</small></span>

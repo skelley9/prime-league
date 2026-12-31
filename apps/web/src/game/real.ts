@@ -81,35 +81,47 @@ export function nextRealClub(l: RealLeague, mode: RealMode, taken: TeamSeason[])
 export const realDh = (year: number, lg: string) => (lg === "AL" && year >= 1973) || (lg === "NL" && year >= 2022);
 
 /** Playoffs as close to that season's as one league allows: none before 1969, then a pennant series, then wild cards. */
-function realPlayoffs(year: number): LeagueSettings["playoffs"] {
-  const base = { reseed: true, tiebreak: "game163" as const };
-  if (year < 1969) return { ...base, teams: 0, rounds: [], byes: 0 };
-  if (year < 1985) return { ...base, teams: 2, rounds: [5], byes: 0 };
-  if (year < 1995) return { ...base, teams: 2, rounds: [7], byes: 0 };
-  if (year < 2012) return { ...base, teams: 4, rounds: [5, 7], byes: 0 };
-  return { ...base, teams: 6, rounds: [3, 5, 7], byes: 2 };
+function realPlayoffs(year: number): Pick<LeagueSettings["playoffs"], "teams" | "rounds" | "byes"> {
+  if (year < 1969) return { teams: 0, rounds: [], byes: 0 };
+  if (year < 1985) return { teams: 2, rounds: [5], byes: 0 };
+  if (year < 1995) return { teams: 2, rounds: [7], byes: 0 };
+  if (year < 2012) return { teams: 4, rounds: [5, 7], byes: 0 };
+  return { teams: 6, rounds: [3, 5, 7], byes: 2 };
 }
 
 /**
- * A real league's settings: its clubs, its schedule, its year's game (the
- * environment and the DH), its playoff format. Everything else stays the
- * preset's, and the person can still change it on the review step.
+ * What a real league can't do without, whatever its settings say: the clubs of
+ * that league-season, in one table, and a real club for every person.
  */
-export function applyReal(s: LeagueSettings, index: TeamIndex): LeagueSettings {
+export function seatReal(s: LeagueSettings, index: TeamIndex): LeagueSettings {
   const mode = realMode(s);
   if (mode === "off" || !s.real) return s;
   const l = findLeague(index, s.real.year, s.real.lg) ?? realLeagues(index)[0];
   if (!l) return s;
-  const n = l.teams.length;
   const targets = realTargets(l, mode, s.real);
-  const po = realPlayoffs(l.year);
   return {
     ...s,
     real: { ...s.real, year: l.year, lg: l.lg, team: targets[0]!.id, more: targets.slice(1).map((t) => t.id) },
-    basics: { ...s.basics, teams: n, humanSeats: targets.length, divisions: 0 },
-    season: { ...s.season, games: l.games },
-    playoffs: po.teams > n ? { ...po, teams: 0, rounds: [], byes: 0 } : po,
-    rules: { ...s.rules, environment: "season", environmentYear: l.year, dh: realDh(l.year, l.lg) },
+    basics: { ...s.basics, teams: l.teams.length, divisions: 0 },
+  };
+}
+
+/**
+ * A real league sized to the season just picked: its clubs, its schedule, its
+ * year's game (the environment and the DH) and its playoff format. A person
+ * may still change the schedule, the DH and the playoffs on the review step,
+ * and the league keeps what they set (D-200).
+ */
+export function applyReal(s: LeagueSettings, index: TeamIndex): LeagueSettings {
+  const out = seatReal(s, index);
+  const l = out.real && realMode(out) !== "off" ? findLeague(index, out.real.year, out.real.lg) : undefined;
+  if (!l) return out;
+  const po = realPlayoffs(l.year);
+  return {
+    ...out,
+    season: { ...out.season, games: l.games },
+    playoffs: { ...out.playoffs, ...(po.teams > l.teams.length ? { teams: 0, rounds: [], byes: 0 } : po) },
+    rules: { ...out.rules, environment: "season", environmentYear: l.year, dh: realDh(l.year, l.lg) },
   };
 }
 

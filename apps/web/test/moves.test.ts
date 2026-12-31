@@ -354,6 +354,11 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     expect(missed(r.save, null, { n: 1, g: 0, p: 0 }, name)!.games.length).toBeGreaterThan(x.games.length);
     // The playoffs speak of the series.
     const end = simulate(r.save, pool, data, 999).save, p0 = markOf(end), post = simPostAll(end, pool, data).save;
+    // The season over: where each club finished, and who's next for the ones still in it (D-200).
+    end.clubs.forEach((_c, k) => {
+      const seen = missed({ ...end, active: k, clubs: end.clubs.map((c, j) => ({ ...c, human: j === k })) }, null, mark, name)!, seed = end.post!.seeds.indexOf(k) + 1;
+      expect(seen.stand).toMatch(seed ? new RegExp(`^\\d+-\\d+, the No\\. ${seed} seed\\. The (Semifinal|Championship Series) is next: the .+, first to \\d\\.$`) : /^Finished \d+-\d+, .*\d+(\.5)? back/);
+    });
     for (let i = 0; i < 2; i++) {
       const club = post.clubs.findIndex((c, k) => post.post!.series.some((z) => z.a === k || z.b === k) && (i === 0) === (k === post.post!.champion));
       const seen = missed({ ...post, active: club, clubs: post.clubs.map((c, k) => ({ ...c, human: k === club })) }, null, p0, name)!;

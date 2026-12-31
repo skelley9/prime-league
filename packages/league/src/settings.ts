@@ -7,9 +7,8 @@
  * so a setting cannot exist without help text.
  */
 
-export type CardMode = "prime" | "season" | "career";
-export type DraftType = "open" | "snake" | "auction" | "auto";
-export type Visibility = "private" | "link" | "public";
+export type CardMode = "prime" | "season";
+export type Visibility = "link" | "public";
 /**
  * What a card's price is made from. value: its worth in this league's sim, an
  * arm at the better of his two jobs (D-197), the default. sim: the first
@@ -20,7 +19,7 @@ export type SalaryScale = "value" | "sim" | "card";
 export type CapType = "hard" | "soft";
 export type DeadMoney = "none" | "prorated" | "full";
 export type TradeReview = "none" | "commissioner" | "vote";
-export type TiebreakRule = "game163" | "headToHead" | "runDiff";
+export type TiebreakRule = "headToHead" | "runDiff";
 /**
  * The world a league plays in. average: the average AL and NL season since
  * 1947 (D-197), the default. neutral: today's game (the 2019 American League),
@@ -43,16 +42,9 @@ export interface LeagueSettings {
   basics: {
     name: string;
     teams: number;
-    /** Seats held for people; the rest are CPU clubs. */
-    humanSeats: number;
+    /** link: people with the link or the code. public: also listed in the lobby (D-189). */
     visibility: Visibility;
-    /** Join without the commissioner's approval. */
-    autoApprove: boolean;
-    /** Fill empty seats with CPU clubs when the draft starts. */
-    cpuFill: boolean;
     cpuDifficulty: "rookie" | "pro" | "hof";
-    /** Two people may share one club. */
-    coManagers: boolean;
     /** One person may run more than one club (D-112). */
     multiClub: boolean;
     /** Divisions: 0 = one table. */
@@ -119,23 +111,8 @@ export interface LeagueSettings {
     /** Reserve (AAA) slots outside the cap: 0 = off. */
     reserve: number;
   };
-  /** The draft. */
+  /** The draft: open, with no clock and no deadline (D-096). Rosters lock when the season starts. */
   draft: {
-    type: DraftType;
-    /** Seconds per pick (snake and auction); 0 = no clock. */
-    pickClock: number;
-    /** Pause the clock overnight in the commissioner's time zone. */
-    overnightPause: boolean;
-    /** When the clock runs out, pick from the queue, then auto-fill in the club's style. */
-    autoPickOnTimeout: boolean;
-    /** Snake: order of the first round. */
-    order: "random" | "commissioner" | "reverseStandings";
-    /** Auction: starting budget is the cap; minimum raise in $M. */
-    minRaise: number;
-    /** Open draft: hours until the deadline after it opens; 0 = no deadline, rosters lock when the season starts (D-096). */
-    openHours: number;
-    /** Open draft: a commissioner's lock date (ISO, league time zone); "" = the season start. */
-    lockDate: string;
     /**
      * What managers see when they pick (D-100, D-129), a ladder (`SCOUTING`):
      * "box" real lines only; "stats" plus league-adjusted stats (Standard);
@@ -157,7 +134,6 @@ export interface LeagueSettings {
     /** Hours of the day the sims run (league time zone). */
     simHours: number[];
     seriesLength: number;
-    allStarBreak: boolean;
     /**
      * Playing-time cap (D-094): a card can play this share of its real PA or IP,
      * at a 162-game pace and scaled to the schedule. 0 = no cap. Standard's 1.25
@@ -172,6 +148,7 @@ export interface LeagueSettings {
     rounds: number[];
     byes: number;
     reseed: boolean;
+    /** Clubs with the same record: who goes first (D-200). */
     tiebreak: TiebreakRule;
   };
   /** How the game is played. */
@@ -183,14 +160,11 @@ export interface LeagueSettings {
     /** League environment: the all-time average, today's game or one real season's. */
     environment: Environment;
     environmentYear: number;
-    /** 0 = raw stat lines, 1 = fully era-adjusted. */
-    eraBlend: number;
     /** Park effects strength, 0-1.5. */
     parkStrength: number;
-    /** Game-to-game randomness, 0.5-1.5 (1 = calibrated to real seasons). */
-    chaos: number;
     injuries: boolean;
     fatigue: boolean;
+    /** Hitters do better against the other hand, and managers play to it. */
     platoon: boolean;
     /** Score like the environment (D-158): at Opening Day the league is measured and every outcome scaled so its scoring meets the environment's. Older saves without it count as on. */
     calibrate: boolean;
@@ -258,16 +232,7 @@ export interface LeagueSettings {
   social: {
     chat: boolean;
     newspaper: boolean;
-    awards: boolean;
     hallOfFame: boolean;
-    publicBoxScores: boolean;
-  };
-  /** When a manager goes quiet. */
-  activity: {
-    /** Days without a visit before the CPU runs the club's lineup and moves. */
-    autopilotAfterDays: number;
-    /** The commissioner may hand an inactive club to a new person. */
-    replaceInactive: boolean;
   };
 }
 
@@ -278,23 +243,22 @@ export interface LeagueSettings {
  * 6 pitchers, real seasons adding up to 4,800 PA and 1,200 IP).
  */
 export const DEFAULTS: LeagueSettings = {
-  basics: { name: "", teams: 12, humanSeats: 12, visibility: "link", autoApprove: true, cpuFill: true, cpuDifficulty: "pro", coManagers: true, multiClub: false, divisions: 2, divisionsBy: "geography" },
+  basics: { name: "", teams: 12, visibility: "link", cpuDifficulty: "pro", multiClub: false, divisions: 2, divisionsBy: "geography" },
   pool: {
     mode: "season", yearFrom: 1871, yearTo: 2025, includeMlb: true, include19th: true, includeFederal: true, includeNegroLeagues: true,
     minCareerGames: 0, minSeasonAb: 50, minSeasonIp: 25, duplicates: "perClub", excluded: [],
   },
   economy: { cap: 200, capType: "hard", luxuryTax: 1.5, apron: 0.15, floor: 0, deadMoney: "none", rollover: 0, minSalary: 0.5, scale: "value", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true },
   roster: { active: 26, minPositionPlayers: 13, minPitchers: 6, maxPitchers: 13, coverPositions: true, minRealPa: 4800, minRealIp: 1200, rotation: 5, reserve: 0 },
-  draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "", scouting: "stats", ratings: false },
-  season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },
-  playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "game163" },
-  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "average", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true, calibrate: true },
+  draft: { scouting: "stats", ratings: false },
+  season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, usageCap: 1.25 },
+  playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "headToHead" },
+  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "average", environmentYear: 2019, parkStrength: 1, injuries: false, fatigue: true, platoon: true, calibrate: true },
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
   real: { mode: "off", year: 1927, lg: "AL", team: "" },
   dynasty: { on: false, carry: "all", keepers: 5, agingCards: false, inSeason: true, rookieRounds: 3, prospects: "blend", devRandom: 1, world: "history" },
-  social: { chat: true, newspaper: true, awards: true, hallOfFame: true, publicBoxScores: true },
-  activity: { autopilotAfterDays: 3, replaceInactive: true },
+  social: { chat: true, newspaper: true, hallOfFame: true },
 };
 
 export type Scouting = "box" | "stats" | "grades" | "full";
@@ -342,11 +306,21 @@ export function getPath(s: LeagueSettings, path: string): unknown {
 /**
  * A league's settings for a new league like it. One made before D-197 moves to
  * today's price list, and from the 2019 season every league played in then to
- * the all-time average; everything its people chose stays.
+ * the all-time average; one from before D-200 leaves behind the settings that
+ * never did anything. Everything its people chose stays.
  */
 export function forNewLeague(s: LeagueSettings): LeagueSettings {
-  if (s.economy.scale !== "sim") return s;
-  return { ...s, economy: { ...s.economy, scale: "value" }, rules: { ...s.rules, environment: s.rules.environment === "neutral" ? "average" : s.rules.environment } };
+  const out = withDefaults(s);
+  // Two settings mean something when an old league lacks them.
+  if (s.rules.threeBatterMin === undefined) out.rules.threeBatterMin = false;
+  if (s.basics.divisionsBy === undefined) out.basics.divisionsBy = "order";
+  if (s.real?.more) out.real.more = [...s.real.more];
+  if (out.basics.visibility !== "public") out.basics.visibility = "link";
+  if (s.economy.scale === "sim") {
+    out.economy.scale = "value";
+    if (s.rules.environment === "neutral") out.rules.environment = "average";
+  }
+  return out;
 }
 
 export function setPath(s: LeagueSettings, path: string, value: unknown): LeagueSettings {

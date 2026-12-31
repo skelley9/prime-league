@@ -452,7 +452,7 @@ function afterYes(save: LeagueSave, pool: Pool, t: Trade): LeagueSave {
   const review = save.online ? save.settings.moves.tradeReview : "none";
   if (review === "none") return execute(save, pool, { ...t, status: "accepted", rev: t.rev + 1 });
   if (review === "commissioner") return put(save, { ...t, status: "review", rev: t.rev + 1, note: "Waiting for the commissioner's OK." });
-  return put(save, { ...t, status: "review", rev: t.rev + 1, reviewUntil: gameDay(save) + 1, note: `Goes through after the next game day unless ${vetoNeeded(save, t)} other manager${vetoNeeded(save, t) === 1 ? "" : "s"} object.` });
+  return put(save, { ...t, status: "review", rev: t.rev + 1, reviewUntil: gameDay(save) + 1, note: `Goes through after the next game day unless ${vetoNeeded(save, t) === 1 ? "another manager objects" : `${vetoNeeded(save, t)} other managers object`}.` });
 }
 
 const put = (save: LeagueSave, t: Tx): LeagueSave => {

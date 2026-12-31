@@ -17,9 +17,10 @@
  */
 import { defRuns, type Card, type Pool, type Pos } from "@prime/draft";
 import { seeds } from "./league.js";
-import { cardIdOf, table, type BatTotals, type PitTotals, type SeasonState } from "@prime/season";
+import { cardIdOf, table, type BatTotals, type PitTotals, type SeasonState, type TableRow } from "@prime/season";
 import { fmtIp, rate3 } from "./format.js";
 import type { LeagueSave } from "./model.js";
+import { divOf } from "./rivals.js";
 
 /** Absolute run values of each event; the out's value is fit to the league. */
 const LW = { BB: 0.33, HBP: 0.34, B1: 0.47, B2: 0.78, B3: 1.09, HR: 1.4 };
@@ -87,8 +88,12 @@ export interface TeamRow {
 export interface RaceCtx {
   /** Clubs in a playoff spot today (or that made the playoffs). */
   playoff: Set<string>;
-  /** The club with the best record. */
+  /** The club with the best record, ties settled the league's way. */
   best?: string;
+  /** Games out of a playoff spot, or of first place where there are no playoffs, for every club that isn't in one (D-200). */
+  out: Map<string, number>;
+  /** The regular season is over. */
+  over: boolean;
   /** Share of the regular season played, 0 to 1: team context counts for more as the season goes. */
   progress: number;
 }
@@ -253,9 +258,35 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
   let playoff = new Set<string>();
   try { if (save.season === st && save.settings.season.games > 0) playoff = new Set(seeds(save).slice(0, save.settings.playoffs.teams).map((i) => save.clubs[i]!.id)); } catch { /* no seeding yet */ }
   if (save.post) playoff = new Set(save.post.seeds.map((i) => save.clubs[i]!.id));
-  const best = [...teams].sort((x, y) => y.pct - x.pct)[0]?.club;
+  const board = table(st), best = board[0]?.club;
   const progress = Math.min(1, lg.teamGames / Math.max(1, save.settings.season.games || lg.teamGames));
-  return { lg, bat, pit, teams, race: { playoff, best, progress } };
+  return { lg, bat, pit, teams, race: { playoff, best, progress, out: gamesOut(save, board, playoff), over: save.phase === "post" || save.phase === "done" } };
+}
+
+/** How far each club without a playoff spot is from one: its division's lead, or the last spot that goes by record. */
+function gamesOut(save: LeagueSave, board: TableRow[], playoff: Set<string>): Map<string, number> {
+  const out = new Map<string, number>(), d = save.settings.basics.divisions;
+  const behind = (top: TableRow | undefined, r: TableRow) => (top ? Math.max(0, ((top.w - r.w) + (r.l - top.l)) / 2) : Infinity);
+  const div = (r: TableRow) => divOf(save, save.clubs.findIndex((c) => c.id === r.club));
+  const firsts = d > 0 ? Array.from({ length: d }, (_, k) => board.find((r) => div(r) === k)) : [board[0]];
+  // The last club in on its record alone, when there are spots left after the division winners.
+  const last = board.filter((r) => playoff.has(r.club) && (d === 0 || !firsts.includes(r))).at(-1);
+  for (const r of board) {
+    if (playoff.has(r.club)) continue;
+    const gb = playoff.size ? Math.min(d > 0 ? behind(firsts[div(r)], r) : Infinity, behind(last, r)) : behind(board[0], r);
+    if (Number.isFinite(gb)) out.set(r.club, gb);
+  }
+  return out;
+}
+
+/** "Best record", "playoff spot", "4.5 games out", "missed the playoffs": where a club stands in a word or two. */
+export function standing(race: RaceCtx, club: string, left: number): string {
+  if (race.best === club) return "best record";
+  if (race.playoff.has(club)) return race.over ? "made the playoffs" : "playoff spot";
+  const gb = race.out.get(club), games = gb === undefined ? "" : gb === 1 ? "1 game" : `${Number.isInteger(gb) ? gb : gb.toFixed(1)} games`;
+  if (!race.playoff.size) return games ? `${games} back` : "";
+  if (race.over) return "missed the playoffs";
+  return gb !== undefined && gb <= Math.max(3, left * 0.1) ? "in the hunt" : `${games} out`;
 }
 
 /** Everything a player did: hitting and pitching WAR together (two-way cards count both). */
@@ -332,8 +363,10 @@ export function races(a: Analytics, n = 5): Race[] {
   const teamLine = (club: string) => {
     const t = a.teams.find((x) => x.club === club);
     if (!t) return undefined;
-    const tag = a.race.best === club ? "best record" : a.race.playoff.has(club) ? "playoff spot" : t.pct < 0.45 ? "out of it" : "in the hunt";
-    return `${t.w}-${t.l}, ${tag}`;
+    // Games left, from how much of the season is played.
+    const left = a.race.progress > 0 ? a.lg.teamGames / a.race.progress - a.lg.teamGames : 0;
+    const tag = standing(a.race, club, left);
+    return `${t.w}-${t.l}${tag ? `, ${tag}` : ""}`;
   };
   // MVP (D-142): WAR plus what it meant to a winner (mvpParts).
   const mvp = all.map((x) => {

@@ -1,8 +1,9 @@
 /**
  * Every setting, described for the settings screen. The app renders the
- * whole "Customize everything" sheet from this list: a control per field,
- * its one-line help under it, limits enforced, and the advanced ones folded
- * under "More options". Nothing on the screen is hand-written twice.
+ * whole "Every setting" list from here: each one's name, what it is, its
+ * control, and what the league's own value comes to; the advanced ones are
+ * folded under "More options", and one that means nothing for a league (a
+ * luxury tax without a soft cap) isn't shown at all. Nothing is written twice.
  */
 import type { LeagueSettings } from "./settings.js";
 
@@ -19,7 +20,7 @@ export interface Choice {
 export interface Field {
   path: string;
   label: string;
-  /** One line, plain English, shown under the control. */
+  /** What the setting is, in plain English, shown between its name and its control. */
   help: string;
   kind: FieldKind;
   min?: number;
@@ -31,11 +32,43 @@ export interface Field {
   more?: boolean;
   /** What it changes on the field, in a line ("In games: ..."). Only for settings that change play. */
   plays?: string;
+  /** What the league's own value comes to, worked out ("$7.7M a player on average."), shown under the control. */
+  now?: (s: LeagueSettings) => string | undefined;
   /** Shown only when this holds (a setting that means nothing otherwise stays out of the way). */
   shownIf?: (s: LeagueSettings) => boolean;
 }
 
-const softCap = (s: LeagueSettings) => s.economy.capType === "soft";
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const money = (x: number) => `$${Number(x.toFixed(1))}M`;
+
+/** A setting's value as people read it: "125%", "$200M", "162". */
+export function say(f: Pick<Field, "kind" | "choices">, v: unknown): string {
+  if (typeof v === "number") return f.kind === "share" ? pct(v) : f.kind === "money" ? `$${v}M` : v.toLocaleString("en-US");
+  if (typeof v === "boolean") return v ? "on" : "off";
+  if (Array.isArray(v)) return v.join(", ");
+  return f.choices?.find((c) => c.value === v)?.label ?? String(v ?? "");
+}
+
+/** Conditions a setting needs before it means anything (D-200): the others stay off the screen. */
+const on = {
+  softCap: (s: LeagueSettings) => s.real.mode !== "manage" && s.economy.capType === "soft",
+  dynasty: (s: LeagueSettings) => s.dynasty.on,
+  develops: (s: LeagueSettings) => s.dynasty.on && s.dynasty.agingCards,
+  /** The clubs are the league's own, not a real season's (D-161). */
+  ownClubs: (s: LeagueSettings) => s.real.mode === "off",
+  /** Somebody drafts a club under the cap. When people only run real clubs there's no draft, no cap and no pool. */
+  drafted: (s: LeagueSettings) => s.real.mode !== "manage",
+  /** Real players are drafted (not a made-up league, D-166). */
+  realPlayers: (s: LeagueSettings) => s.real.mode !== "manage" && !(s.dynasty.on && s.dynasty.world === "created"),
+  simPrices: (s: LeagueSettings) => s.real.mode !== "manage" && s.economy.scale !== "card",
+  playoffs: (s: LeagueSettings) => s.playoffs.teams > 1,
+  regularSeason: (s: LeagueSettings) => s.season.games > 0,
+  schedule: (s: LeagueSettings) => s.season.advance === "scheduled",
+  trades: (s: LeagueSettings) => s.moves.trades,
+  signings: (s: LeagueSettings) => s.moves.freeAgency,
+  /** Set somewhere else in the app, never on the settings sheet. */
+  elsewhere: () => false,
+};
 
 export interface Section {
   key: keyof LeagueSettings;
@@ -44,156 +77,174 @@ export interface Section {
 }
 
 export const SECTIONS: Section[] = [
-  { key: "basics", title: "League", blurb: "Name, size, who can join, and CPU clubs." },
-  { key: "pool", title: "Player pool", blurb: "Which real players and seasons can be drafted." },
-  { key: "economy", title: "Money", blurb: "Salary cap, prices and the payroll rules." },
-  { key: "roster", title: "Roster", blurb: "How many players and what a legal club needs." },
-  { key: "draft", title: "Draft", blurb: "How clubs are built on draft day." },
-  { key: "season", title: "Season", blurb: "Length, sim times and playing-time caps." },
+  { key: "basics", title: "League", blurb: "The clubs, and who runs them." },
+  { key: "pool", title: "Player pool", blurb: "Which players and seasons can be drafted." },
+  { key: "economy", title: "Money", blurb: "The salary cap and what players cost." },
+  { key: "roster", title: "Roster", blurb: "How many players, and what a legal club needs." },
+  { key: "draft", title: "Draft room", blurb: "What managers see when they pick." },
+  { key: "season", title: "Season", blurb: "How long it is and how fast it's played." },
   { key: "playoffs", title: "Playoffs", blurb: "Who gets in and how long the series are." },
-  { key: "rules", title: "Rules of play", blurb: "DH, eras, parks and how much luck." },
+  { key: "rules", title: "Rules of play", blurb: "The DH, the era you play in, injuries and fatigue." },
   { key: "parks", title: "Ballparks", blurb: "Where each club plays its home games." },
   { key: "moves", title: "Trades and moves", blurb: "What managers can change during the season." },
-  { key: "dynasty", title: "Dynasty", blurb: "Keep players from one season to the next." },
-  { key: "social", title: "League life", blurb: "Chat, the newspaper, awards and history." },
-  { key: "activity", title: "Inactive managers", blurb: "What happens when someone stops showing up." },
+  { key: "dynasty", title: "Dynasty", blurb: "The same clubs, season after season." },
+  { key: "social", title: "League life", blurb: "Chat, the newspaper and the Hall of Fame." },
 ];
 
-const bool = (path: string, label: string, help: string, more = false): Field => ({ path, label, help, kind: "bool", more });
+const bool = (path: string, label: string, help: string, over: Partial<Field> = {}): Field => ({ path, label, help, kind: "bool", ...over });
+
+/** What a player worth this many wins costs, on the sim's price lists. */
+export const priceOf = (s: LeagueSettings, wins: number) => Math.max(s.economy.minSalary, s.economy.curveA + s.economy.curveB * wins + s.economy.curveC * wins * wins);
+
+/**
+ * How long a scheduled league takes, in real days. The regular season has a
+ * day off after every six series, and with an odd number of clubs somebody
+ * sits out each one; a playoff series is counted at its longest.
+ */
+export function seasonDays(s: LeagueSettings, perDay = s.season.simsPerDay): { season: number; playoffs: number } {
+  const n = s.basics.teams, games = n % 2 ? Math.ceil((s.season.games * n) / (n - 1)) : s.season.games;
+  const off = games ? Math.floor((Math.ceil(games / Math.max(1, s.season.seriesLength)) - 1) / 6) : 0;
+  const post = s.playoffs.teams > 1 ? s.playoffs.rounds.reduce((a, g) => a + g, 0) : 0;
+  return { season: Math.ceil((games + off) / Math.max(1, perDay)), playoffs: Math.ceil(post / Math.max(1, perDay)) };
+}
+
+/** "5 days", "about 9 weeks", "about 6 months". */
+export const howLong = (days: number) => (days <= 10 ? `${days} day${days === 1 ? "" : "s"}` : days < 100 ? `about ${Math.round(days / 7)} weeks` : `about ${Math.round(days / 30.4)} months`);
+
+/** From Opening Day to a champion, for a format's card: "About 9 weeks", "As fast as you like". */
+export function lengthLine(s: LeagueSettings): string {
+  if (s.season.advance === "manual") return s.season.games ? "As fast as you like" : "One evening";
+  const d = seasonDays(s), all = howLong(d.season + d.playoffs);
+  return `${all[0]!.toUpperCase()}${all.slice(1)}${s.dynasty.on ? " a season" : ""}`;
+}
+
+/** What the pace comes to: "162 games take about 8 weeks, and the playoffs up to 5 days more." */
+export function paceLine(s: LeagueSettings, perDay = s.season.simsPerDay): string {
+  const d = seasonDays(s, perDay), post = howLong(d.playoffs).replace("about ", "");
+  if (!s.season.games) return `The playoffs take up to ${post}.`;
+  return `${s.season.games} games take ${howLong(d.season)}${d.playoffs ? `, and the playoffs up to ${post} more` : ""}.`;
+}
 
 export const FIELDS: Field[] = [
   // League
   { path: "basics.name", label: "League name", help: "Shown on invites, standings and the record book. Your own name, not a real league's.", kind: "text" },
-  { path: "basics.teams", label: "Clubs", help: "2 to 32. More clubs means a thinner talent pool per club and a harder pennant; 2 is a head-to-head series.", kind: "int", min: 2, max: 32 },
-  { path: "basics.humanSeats", label: "Seats for people", help: "How many clubs real people run. The rest are CPU clubs you can hand to a friend later.", kind: "int", min: 1, max: 32 },
   {
-    path: "basics.visibility", label: "Who can join", help: "Private needs an invite; Link lets anyone with the link ask to join; Public lists the league in the lobby.", kind: "choice",
+    path: "basics.teams", label: "Clubs", help: "People and CPU clubs together, 2 to 32.", kind: "int", min: 2, max: 32, shownIf: on.ownClubs,
+    now: (s) => `${s.basics.divisions > 1 ? `${s.basics.divisions} divisions` : "No divisions"}, and ${s.playoffs.teams > 1 ? `the top ${s.playoffs.teams} make the playoffs` : "the best record takes the pennant"}.`,
+  },
+  {
+    path: "basics.visibility", label: "Who can join", help: "Set on the Invite friends sheet, once the league is online.", kind: "choice", shownIf: on.elsewhere,
     choices: [
-      { value: "private", label: "Invite only", help: "Only people you invite by name or code." },
-      { value: "link", label: "Anyone with the link", help: "Share one link in a group chat." },
-      { value: "public", label: "Public lobby", help: "Strangers can find and join it." },
+      { value: "link", label: "By invite", help: "People with the league's link or code." },
+      { value: "public", label: "Public lobby", help: "Listed on the Join page too: anyone signed in can take an open club until the season starts." },
     ],
   },
-  bool("basics.autoApprove", "Join instantly", "Off: you approve each person before they get a seat."),
-  bool("basics.cpuFill", "Fill empty seats with CPU clubs", "At draft time, any open seat becomes a CPU club so the draft never waits."),
   {
-    path: "basics.cpuDifficulty", label: "CPU skill", help: "How well CPU clubs read price and fit. Never luckier, only smarter.", kind: "choice",
+    path: "basics.cpuDifficulty", label: "CPU clubs", help: "How well they build and trade. The games themselves are never tilted.", kind: "choice",
     choices: [
-      { value: "rookie", label: "Rookie", help: "Drafts by name value; leaves bargains on the table." },
-      { value: "pro", label: "Pro", help: "Reads value per dollar and roster holes." },
-      { value: "hof", label: "Hall of Fame", help: "Plays the whole draft: parks, platoons and price." },
+      { value: "rookie", label: "Rookie", help: "Drafts by name value and leaves bargains on the table." },
+      { value: "pro", label: "Pro", help: "Reads value for money and fills its holes." },
+      { value: "hof", label: "Hall of Fame", help: "Plays every angle: parks, platoons and price." },
     ],
   },
-  bool("basics.coManagers", "Co-managers", "Two people can run one club together.", true),
-  bool("basics.multiClub", "One person, several clubs", "A person may run more than one club in this league: two friends splitting twelve clubs, or one manager running a rival on the side. Off: one club per person."),
-  { path: "basics.divisions", label: "Divisions", help: "0 puts everyone in one table. Divisions need at least 3 clubs each.", kind: "int", min: 0, max: 8, more: true },
+  bool("basics.multiClub", "One person, several clubs", "Two friends can split twelve clubs, or one can run a rival on the side. Off: one club per person."),
+  { path: "basics.divisions", label: "Divisions", help: "0 puts everyone in one table. A division needs at least 3 clubs.", kind: "int", min: 0, max: 8, more: true, shownIf: on.ownClubs },
   {
-    path: "basics.divisionsBy", label: "Divisions by", help: "How clubs are split into divisions when the season starts.", kind: "choice", more: true,
+    path: "basics.divisionsBy", label: "Divisions by", help: "How clubs are split when the season starts.", kind: "choice", more: true, shownIf: (s) => on.ownClubs(s) && s.basics.divisions > 0,
     choices: [
-      { value: "geography", label: "Geography", help: "Clubs near each other share a division (West, East, Central...), from their home towns. Neighbors become rivals." },
-      { value: "order", label: "Club order", help: "Clubs are dealt into divisions in the order they were made." },
+      { value: "geography", label: "Geography", help: "By home town: neighbors share a division (West, East, Central...) and become rivals." },
+      { value: "order", label: "Club order", help: "In the order the clubs were made." },
     ],
   },
 
   // Player pool
   {
-    path: "pool.mode", label: "Card type", help: "What a drafted player is.", kind: "choice",
+    path: "pool.mode", label: "What you draft", help: "Single seasons, or whole players.", kind: "choice", shownIf: on.realPlayers,
     choices: [
       { value: "season", label: "Any season", help: "Every season of every player is its own card: 1927 Ruth and 1935 Ruth are different cards." },
-      { value: "prime", label: "Peak season", help: "Each player once, as his most valuable season." },
-      { value: "career", label: "Career average", help: "Each player's whole career, averaged into one card." },
+      { value: "prime", label: "Peak season", help: "Each player once, at his most valuable season." },
     ],
   },
-  { path: "pool.yearFrom", label: "First year", help: "Earliest season in the pool. 1871 is the National Association.", kind: "int", min: 1871, max: 2025 },
-  { path: "pool.yearTo", label: "Last year", help: "Latest season in the pool.", kind: "int", min: 1871, max: 2025 },
-  bool("pool.includeMlb", "American and National Leagues", "The AL and NL from 1876 (NL) and 1901 (AL) to today."),
-  bool("pool.include19th", "19th-century majors", "National Association, American Association, Union Association and Players' League."),
-  bool("pool.includeFederal", "Federal League", "The 1914-15 third major league."),
-  bool("pool.includeNegroLeagues", "Negro Leagues", "The seven major Negro Leagues, 1920-1948, recognized as major leagues."),
-  { path: "pool.minCareerGames", label: "Career games at least", help: "Counted at a 162-game pace so short schedules count fully. 0 is everyone (23,882 people).", kind: "int", min: 0, max: 3000, unit: "games" },
-  { path: "pool.minSeasonAb", label: "Season at-bats at least", help: "A hitter's season qualifies with this many at-bats (or the innings below).", kind: "int", min: 0, max: 600, more: true },
-  { path: "pool.minSeasonIp", label: "Season innings at least", help: "A pitcher's season qualifies with this many innings.", kind: "int", min: 0, max: 300, more: true },
+  { path: "pool.yearFrom", label: "First year", help: "The earliest season in the pool. The first major league played in 1871.", kind: "int", min: 1871, max: 2025, shownIf: on.realPlayers },
+  { path: "pool.yearTo", label: "Last year", help: "The latest season in the pool.", kind: "int", min: 1871, max: 2025, shownIf: on.realPlayers },
+  bool("pool.includeMlb", "American and National Leagues", "The NL since 1876 and the AL since 1901.", { shownIf: on.realPlayers }),
+  bool("pool.include19th", "19th-century majors", "National Association, American Association, Union Association and Players' League.", { shownIf: on.realPlayers }),
+  bool("pool.includeFederal", "Federal League", "The third major league of 1914 and 1915.", { shownIf: on.realPlayers }),
+  bool("pool.includeNegroLeagues", "Negro Leagues", "The seven major Negro Leagues, 1920 to 1948.", { shownIf: on.realPlayers }),
+  { path: "pool.minCareerGames", label: "Career games at least", help: "Leaves out short careers. Counted at a 162-game pace, so short schedules count in full. 0 is everyone: 23,882 people.", kind: "int", min: 0, max: 3000, unit: "games", shownIf: on.realPlayers },
+  { path: "pool.minSeasonAb", label: "At-bats at least", help: "What a hitter's season needs to be in the pool.", kind: "int", min: 0, max: 600, more: true, shownIf: (s) => on.realPlayers(s) && s.pool.mode === "season" },
+  { path: "pool.minSeasonIp", label: "Innings at least", help: "What a pitcher's season needs to be in the pool.", kind: "int", min: 0, max: 300, more: true, shownIf: (s) => on.realPlayers(s) && s.pool.mode === "season" },
   {
-    path: "pool.duplicates", label: "Same player on two clubs", help: "Whether rival clubs can draft the same real player.", kind: "choice",
+    path: "pool.duplicates", label: "Same player on two clubs", help: "Whether you and a rival can both have him.", kind: "choice", shownIf: on.drafted,
     choices: [
-      { value: "perClub", label: "Yes, once per club", help: "You and a rival can both take 1927 Ruth; you can't carry two Ruths." },
-      { value: "perLeague", label: "No, one club each", help: "Once a player is drafted, in any season, he's gone for everyone." },
+      { value: "perClub", label: "Yes, once per club", help: "You and a rival can both take 1927 Ruth. Nobody can carry two Ruths." },
+      { value: "perLeague", label: "No, one club each", help: "Once a player is drafted, in any season, he's gone for everyone else." },
       { value: "allowed", label: "Anything goes", help: "A club may even carry two seasons of one player." },
     ],
   },
-  { path: "pool.excluded", label: "Removed players", help: "People taken out of this league's pool.", kind: "list", more: true },
+  { path: "pool.excluded", label: "Players left out", help: "House rules: nobody can draft them, in any season.", kind: "list", more: true, shownIf: on.realPlayers },
 
   // Money
-  { path: "economy.cap", label: "Salary cap", help: "What a club may spend on its active roster. About $7.7M a player at the default 26.", kind: "money", min: 20, max: 1000, step: 5, unit: "$M" },
+  { path: "economy.cap", label: "Salary cap", help: "What a club may spend on its roster.", kind: "money", min: 20, max: 1000, step: 5, shownIf: on.drafted, now: (s) => `${money(s.economy.cap / s.roster.active)} a player on average.` },
   {
-    path: "economy.capType", label: "Cap type", help: "Hard: no payroll may pass the cap, and that's the whole rule. Soft (for leagues that last several seasons): a club may go over, and pays for it next season.", kind: "choice", more: true,
+    path: "economy.capType", label: "At the cap", help: "What happens to a club that wants to spend more.", kind: "choice", more: true, shownIf: on.drafted,
     choices: [
-      { value: "hard", label: "Hard cap", help: "Every payroll stays at or under the cap. Release a player and his salary is off the books. Simple and even: the Standard game." },
-      { value: "soft", label: "Soft cap", help: "For leagues that run several seasons. Go over to keep a star and pay for it: luxury tax off next season's cap, and while over you sign only minimum-salary players. Opens the tax, apron, dead money and rollover settings." },
+      { value: "hard", label: "Hard cap", help: "No payroll may pass it. Release a player and his salary is off the books. Simple and even: Standard's rule." },
+      { value: "soft", label: "Soft cap", help: "For leagues that last several seasons: a club may go over to keep a star, and pays. A luxury tax comes off next season's cap, and while it's over it signs only minimum-salary players." },
     ],
   },
-  { path: "economy.luxuryTax", label: "Luxury tax", help: "$M taken off next season's cap for every $1M a payroll ends the season over the cap. 1.5 means $10M over costs $15M of next year's budget (at most a quarter of the cap).", kind: "number", min: 0, max: 3, step: 0.25, more: true, shownIf: softCap },
-  { path: "economy.apron", label: "Apron", help: "The furthest over the cap a payroll may go, as a share of the cap. 0.15 on a $200M cap stops at $230M. 0 = no limit.", kind: "share", min: 0, max: 1, step: 0.05, more: true, shownIf: softCap },
-  { path: "economy.floor", label: "Payroll floor", help: "Every club must spend at least this share of the cap by Opening Day, and no trade may drop it below. Stops a club from tanking on the cheap. 0 is off.", kind: "share", min: 0, max: 1, step: 0.05, more: true },
   {
-    path: "economy.deadMoney", label: "Dead money", help: "What a player released during the season still costs against the cap. Before Opening Day, a release always costs nothing.", kind: "choice", more: true, shownIf: softCap,
+    path: "economy.luxuryTax", label: "Luxury tax", help: "What comes off next season's cap for every $1M a club ends the season over it, never more than a quarter of the cap.", kind: "money", min: 0, max: 3, step: 0.25, more: true, shownIf: on.softCap,
+    now: (s) => (s.economy.luxuryTax ? `$10M over costs ${money(Math.min(10 * s.economy.luxuryTax, s.economy.cap / 4))} of next season's cap.` : "No tax."),
+  },
+  {
+    path: "economy.apron", label: "Furthest over the cap", help: "How far past the cap a payroll may go. 0% is no limit.", kind: "share", min: 0, max: 1, step: 0.05, more: true, shownIf: on.softCap,
+    now: (s) => (s.economy.apron ? `No payroll passes ${money(s.economy.cap * (1 + s.economy.apron))}.` : "No limit."),
+  },
+  {
+    path: "economy.floor", label: "Payroll floor", help: "The share of the cap every club must spend by Opening Day, so nobody tanks on the cheap. No trade may drop a payroll below it. 0% is off.", kind: "share", min: 0, max: 1, step: 0.05, more: true, shownIf: on.drafted,
+    now: (s) => (s.economy.floor ? `At least ${money(s.economy.cap * s.economy.floor)}.` : undefined),
+  },
+  {
+    path: "economy.deadMoney", label: "Released players", help: "What a player let go during the season still costs against the cap. Before Opening Day a release costs nothing.", kind: "choice", more: true, shownIf: on.softCap,
     choices: [
-      { value: "prorated", label: "Rest of his salary", help: "His salary for the games left stays on the cap: cut a $20M star at the halfway mark and $10M stays. Like real contracts." },
-      { value: "full", label: "All of it", help: "His whole salary stays on the cap for the season. In-season moves become big decisions." },
+      { value: "prorated", label: "Rest of his salary", help: "Cut a $20M star at the halfway mark and $10M stays. Like real contracts." },
+      { value: "full", label: "All of it", help: "His whole salary stays on the cap for the season, so every move is a big decision." },
       { value: "none", label: "Nothing", help: "His salary comes off the books at once. Free swaps all year." },
     ],
   },
-  { path: "economy.rollover", label: "Rollover", help: "The share of a club's unspent cap room that carries into next season's cap, up to 10% of the cap. Spend now or bank it for a bigger build next year. 0 is off.", kind: "share", min: 0, max: 1, step: 0.25, more: true, shownIf: softCap },
-  { path: "economy.minSalary", label: "Minimum salary", help: "The cheapest any card can cost.", kind: "money", min: 0, max: 5, step: 0.1, unit: "$M", more: true },
+  { path: "economy.rollover", label: "Unspent cap room", help: "How much of it a club carries into next season, up to 10% of the cap: spend now, or bank it for a bigger build next year. 0% is none.", kind: "share", min: 0, max: 1, step: 0.25, more: true, shownIf: on.softCap },
+  { path: "economy.minSalary", label: "Minimum salary", help: "The least any player costs.", kind: "money", min: 0, max: 5, step: 0.1, more: true, shownIf: on.drafted },
   {
-    path: "economy.scale", label: "Price list", help: "How cards are priced.", kind: "choice",
+    path: "economy.scale", label: "Prices", help: "What a player's price is based on.", kind: "choice", shownIf: on.drafted,
     choices: [
-      { value: "value", label: "Sim value", help: "What the card is worth in this league's sim, at the job he does best (recommended: no style of club comes out a bargain)." },
+      { value: "value", label: "Sim value", help: "What he's worth in this league's games, at the job he does best. Recommended: no style of club comes out a bargain." },
       { value: "sim", label: "Sim value, first version", help: "The price list this league was made with. A starter with a short season is cheap, even if he could pitch relief all year.", old: true },
-      { value: "card", label: "Real-season value", help: "What the season was worth in its own era." },
+      { value: "card", label: "Real-season value", help: "What his season was worth in its own time. Some styles of club come out as bargains." },
     ],
   },
-  { path: "economy.curveA", label: "Price floor term", help: "$M every card costs before its value.", kind: "number", min: 0, max: 5, step: 0.1, more: true },
-  { path: "economy.curveB", label: "Price per win", help: "$M per win of value.", kind: "number", min: 0.5, max: 10, step: 0.1, more: true },
-  { path: "economy.curveC", label: "Star premium", help: "Extra $M per win squared. Higher makes stars dearer and depth cheaper.", kind: "number", min: 0, max: 1, step: 0.01, more: true },
-  bool("economy.cashInTrades", "Cash in trades", "Clubs may add cash to a trade to stay under the cap. If one side wouldn't fit, the game works out the cash that makes it fit. Cash counts on this season's payroll only: it is gone when the next season opens.", true),
+  { path: "economy.curveA", label: "Base price", help: "What every player costs before his value is added.", kind: "money", min: 0, max: 5, step: 0.1, more: true, shownIf: on.simPrices },
+  { path: "economy.curveB", label: "Price per win", help: "What each win of value adds.", kind: "money", min: 0.5, max: 10, step: 0.1, more: true, shownIf: on.simPrices },
+  {
+    path: "economy.curveC", label: "Star premium", help: "Extra on top, per win squared: higher makes stars dearer and depth cheaper.", kind: "money", min: 0, max: 1, step: 0.01, more: true, shownIf: on.simPrices,
+    now: (s) => `A 2-win regular costs about ${money(priceOf(s, 2))}, a 5-win star ${money(priceOf(s, 5))}.`,
+  },
+  bool("economy.cashInTrades", "Cash in trades", "When a trade would put one side over the cap, the game works out the cash that makes it fit. Cash counts on this season's payroll only.", { more: true, shownIf: (s) => on.drafted(s) && s.moves.trades }),
 
   // Roster
-  { path: "roster.active", label: "Active roster", help: "Players on the club. MLB carries 26: 13 position players and 13 pitchers. 25 was the rule from 1968 to 2019.", kind: "int", min: 15, max: 40 },
-  { path: "roster.minPositionPlayers", label: "Position players at least", help: "Hitters a club must carry.", kind: "int", min: 9, max: 30, more: true },
-  { path: "roster.minPitchers", label: "Pitchers at least", help: "Pitchers a club must carry.", kind: "int", min: 5, max: 20, more: true },
-  { path: "roster.maxPitchers", label: "Pitchers at most", help: "MLB allows 13 pitchers on a 26-man roster, so the other 13 are position players. 0 = no limit.", kind: "int", min: 0, max: 30, more: true },
-  bool("roster.coverPositions", "Cover every position", "At least one player who can play each of C, 1B, 2B, 3B, SS, LF, CF and RF: real games there, or a shortstop at second or third, a center fielder in a corner."),
-  { path: "roster.minRealPa", label: "Real plate appearances at least", help: "The hitters' real plate appearances, at a 162-game pace, must add up to this. Stops a club of 60-PA flukes. Once the season is on, moves only have to keep 90% of it.", kind: "int", min: 0, max: 8000, step: 100, more: true },
-  { path: "roster.minRealIp", label: "Real innings at least", help: "The pitchers' real innings, at a 162-game pace, must add up to this. Once the season is on, moves only have to keep 90% of it.", kind: "int", min: 0, max: 2000, step: 50, more: true },
-  { path: "roster.rotation", label: "Starting rotation", help: "Starters who take turns. Four-man rotations tire arms faster.", kind: "int", min: 3, max: 6, more: true },
-  { path: "roster.reserve", label: "Reserve (AAA) slots", help: "Extra players outside the cap who can be called up. 0 is off.", kind: "int", min: 0, max: 15, more: true },
+  { path: "roster.active", label: "Roster size", help: "The majors carry 26 players: at least 13 hitters, at most 13 pitchers.", kind: "int", min: 15, max: 40 },
+  { path: "roster.minPositionPlayers", label: "Hitters at least", help: "The fewest a club may carry.", kind: "int", min: 9, max: 30, more: true },
+  { path: "roster.minPitchers", label: "Pitchers at least", help: "The fewest a club may carry.", kind: "int", min: 5, max: 20, more: true },
+  { path: "roster.maxPitchers", label: "Pitchers at most", help: "The majors allow 13 on a 26-man roster. 0 is no limit.", kind: "int", min: 0, max: 30, more: true },
+  bool("roster.coverPositions", "Cover every position", "Every club needs someone who can play each spot: real games there, or a shortstop at second or third, or a center fielder in a corner.", { shownIf: on.drafted }),
+  { path: "roster.minRealPa", label: "Real plate appearances at least", help: "What your hitters' real seasons must add up to, at a 162-game pace, so nobody fields a club of 60-PA flukes. Once the season is on, moves only have to keep 90% of it.", kind: "int", min: 0, max: 8000, step: 100, more: true, shownIf: on.drafted },
+  { path: "roster.minRealIp", label: "Real innings at least", help: "What your pitchers' real seasons must add up to, at a 162-game pace. Once the season is on, moves only have to keep 90% of it.", kind: "int", min: 0, max: 2000, step: 50, more: true, shownIf: on.drafted },
+  { path: "roster.rotation", label: "Starting rotation", help: "How many starters take turns.", kind: "int", min: 3, max: 6, more: true },
+  { path: "roster.reserve", label: "Reserve (AAA) spots", help: "Where drafted rookies wait, outside the cap, until they're called up.", kind: "int", min: 0, max: 15, more: true, shownIf: on.dynasty },
 
-  // Draft
+  // Draft room
   {
-    path: "draft.type", label: "Draft type", help: "How clubs are built.", kind: "choice",
-    choices: [
-      { value: "open", label: "Open draft", help: "Build at your own pace: add, drop and swap players as often as you like until rosters lock. Standard's draft." },
-      { value: "snake", label: "Snake (beta)", help: "Take turns; the order reverses each round. Still being tuned." },
-      { value: "auction", label: "Auction (beta)", help: "Bid on players with your cap as your budget. Still being tuned." },
-      { value: "auto", label: "Instant", help: "Every club auto-drafts in its chosen style. Play today." },
-    ],
-  },
-  { path: "draft.pickClock", label: "Pick clock", help: "Snake and auction: seconds per pick. 0 = no clock; the next manager is notified and picks when ready.", kind: "int", min: 0, max: 86400, unit: "s" },
-  bool("draft.overnightPause", "Pause overnight", "The clock stops from 11 pm to 8 am in the league's time zone.", true),
-  bool("draft.autoPickOnTimeout", "Auto-pick when time runs out", "Takes the top of your queue, then fills in your club's style. Nobody holds up the room."),
-  {
-    path: "draft.order", label: "Draft order", help: "Who picks first.", kind: "choice", more: true,
-    choices: [
-      { value: "random", label: "Random", help: "Drawn when the draft opens, shown to everyone." },
-      { value: "commissioner", label: "Set by commissioner", help: "You arrange it." },
-      { value: "reverseStandings", label: "Worst picks first", help: "Dynasty leagues: last season's standings, reversed." },
-    ],
-  },
-  { path: "draft.minRaise", label: "Minimum raise", help: "Auction: the smallest bid increase.", kind: "money", min: 0.1, max: 5, step: 0.1, unit: "$M", more: true },
-  { path: "draft.openHours", label: "Open draft deadline", help: "Open draft: hours until rosters lock. 0 = no deadline; you keep changing your club until the season starts.", kind: "int", min: 0, max: 336, unit: "h", more: true },
-  {
-    path: "draft.scouting", label: "Scouting report", help: "How much managers see when they pick, as a ladder: each level adds one layer. Prices always come from the sim.", kind: "choice",
+    path: "draft.scouting", label: "Scouting report", help: "How much managers see when they pick. Each level adds to the one before.", kind: "choice",
     choices: [
       { value: "box", label: "Box scores", help: "Real season lines only: hits, homers, AVG, ERA, wins. The old-school GM." },
       { value: "stats", label: "Stat sheet", help: "Adds OPS+, ERA+, FIP, K% and other league-adjusted stats. Standard's setting." },
@@ -201,96 +252,94 @@ export const FIELDS: Field[] = [
       { value: "full", label: "Front office", help: "Adds the sim's own numbers: translated stats and projected wins. Easiest; good for a first league." },
     ],
   },
-  bool("draft.ratings", "0-100 ratings", "Video-game ratings for every skill: contact, power, eye, speed, stealing, glove, range, arm, durability, stuff, control, stamina and more. Each is a percentile against regulars in history, measured against his own league (99 is the top 1%). Off keeps the GM game about real stats; on makes the pool quicker to read."),
-  { path: "draft.lockDate", label: "Roster lock date", help: "Open draft: the commissioner's lock date. Blank locks rosters when the season starts.", kind: "text", more: true },
+  bool("draft.ratings", "0-100 ratings", "Video-game ratings for every skill, from contact and power to stuff and stamina: 99 is the top 1% of regulars, each measured against his own league. Off keeps the screen to real stats."),
 
   // Season
-  { path: "season.games", label: "Games", help: "Per club. 162 is a full season; 40 finishes in two weeks. 0 skips the regular season and goes straight to the playoffs: with two clubs, a single series.", kind: "int", min: 0, max: 162 },
+  { path: "season.games", label: "Games", help: "For each club. 162 is a full season; 0 goes straight to the playoffs.", kind: "int", min: 0, max: 162 },
   {
-    path: "season.advance", label: "Season advance", help: "Who moves the calendar.", kind: "choice",
+    path: "season.advance", label: "Who plays the games", help: "Whether days are played by hand or by the calendar. You can change it any time during the season.", kind: "choice",
     choices: [
-      { value: "scheduled", label: "On a schedule", help: "The league plays itself at its sim times, so the season unfolds over days or weeks. Opening the league catches up on any days that are due." },
-      { value: "manual", label: "Commissioner presses play", help: "Nothing happens until the commissioner sims a day, a week, a month or the rest of the season." },
+      { value: "manual", label: "I press play", help: "Nothing happens until the commissioner plays a day, a week, a month or the rest of the season." },
+      { value: "scheduled", label: "On a schedule", help: "The league plays its game days by itself at set times. Opening the league catches up on anything due." },
     ],
   },
-  { path: "season.simsPerDay", label: "Sim days per real day", help: "How fast a scheduled season moves. 1 is a real season, one game day a day; 7 plays a week a day (162 games in about 4 weeks); 24 plays a day every hour.", kind: "int", min: 1, max: 24 },
-  { path: "season.simHours", label: "Sim times", help: "Hours (league time zone) when each day's games are played.", kind: "hours", more: true },
-  { path: "season.seriesLength", label: "Series length", help: "Games in a row against the same club.", kind: "int", min: 1, max: 5, more: true },
-  bool("season.allStarBreak", "All-Star Game", "A midseason game between the league's best, voted by managers.", true),
-  { path: "season.usageCap", label: "Playing-time cap", help: "A card can play this share of its real season (at a 162-game pace), scaled to the schedule. 1.25 = 25% over; past it he plays tired. 0 = no cap.", kind: "share", min: 0, max: 2, step: 0.05, more: true },
+  { path: "season.simsPerDay", label: "Pace", help: "How many of the season's days are played each real day.", kind: "int", min: 1, max: 24, unit: "a day", shownIf: on.schedule, now: (s) => paceLine(s) },
+  { path: "season.simHours", label: "Game times", help: "When each of them is played, by the commissioner's clock.", kind: "hours", more: true, shownIf: on.schedule },
+  { path: "season.seriesLength", label: "Series length", help: "Games in a row against the same club.", kind: "int", min: 1, max: 5, more: true, shownIf: on.regularSeason },
+  { path: "season.usageCap", label: "Playing-time cap", help: "How much of his real season a player can play here. 125% is a quarter more than he really did, at a 162-game pace; past it he plays tired. 0% is no cap.", kind: "share", min: 0, max: 2, step: 0.05, more: true, shownIf: on.regularSeason },
 
   // Playoffs
-  { path: "playoffs.teams", label: "Playoff clubs", help: "How many clubs get in. 0 crowns the best record.", kind: "int", min: 0, max: 16 },
-  { path: "playoffs.rounds", label: "Series lengths", help: "Games per round, first round first: best of 3, 5, 7.", kind: "rounds", more: true },
-  { path: "playoffs.byes", label: "First-round byes", help: "Top seeds that skip the first round.", kind: "int", min: 0, max: 8, more: true },
-  bool("playoffs.reseed", "Reseed each round", "The best remaining seed always plays the worst.", true),
   {
-    path: "playoffs.tiebreak", label: "Ties for a spot", help: "How a tie for the last spot is settled.", kind: "choice", more: true,
+    path: "playoffs.teams", label: "Playoff clubs", help: "How many get in. 0 gives the pennant to the best record.", kind: "int", min: 0, max: 16,
+    now: (s) => (s.playoffs.teams > 1 && s.playoffs.byes > 0 ? `The top ${s.playoffs.byes === 1 ? "seed skips" : `${s.playoffs.byes} seeds skip`} the first round.` : undefined),
+  },
+  { path: "playoffs.rounds", label: "Series lengths", help: "Best of how many, round by round.", kind: "rounds", shownIf: on.playoffs },
+  // Worked out from how many clubs get in: only one number of byes ever makes a bracket (`bracketFor`).
+  { path: "playoffs.byes", label: "First-round byes", help: "Top seeds that skip the first round.", kind: "int", min: 0, max: 8, shownIf: on.elsewhere },
+  bool("playoffs.reseed", "Reseed each round", "The best seed left always plays the worst one left. Off: a fixed bracket.", { more: true, shownIf: on.playoffs }),
+  {
+    path: "playoffs.tiebreak", label: "Clubs with the same record", help: "Who finishes ahead, in the standings and for a playoff spot.", kind: "choice", more: true, shownIf: on.regularSeason,
     choices: [
-      { value: "game163", label: "Play a tiebreaker game", help: "Game 163, sudden death." },
-      { value: "headToHead", label: "Head-to-head record", help: "Then run differential." },
-      { value: "runDiff", label: "Run differential", help: "Simple and instant." },
+      { value: "headToHead", label: "Their own games", help: "The better record in the games between them, then run difference. How the majors do it now." },
+      { value: "runDiff", label: "Run difference", help: "Runs scored less runs allowed, over the season." },
     ],
   },
 
   // Rules
-  bool("rules.dh", "Designated hitter", "Pitchers don't bat. Off plays the pre-1973 (NL pre-2022) game."),
-  bool("rules.extraInningsRunner", "Runner on second in extras", "The 2020s rule that ends extra innings sooner.", true),
-  bool("rules.threeBatterMin", "Three-batter minimum", "A reliever faces three batters or finishes the inning (MLB since 2020). Off brings back the one-batter lefty specialist.", true),
+  bool("rules.dh", "Designated hitter", "A ninth hitter bats for the pitcher. Off: pitchers bat, as they did in the NL until 2022."),
   {
-    path: "rules.environment", label: "League environment", help: "The run-scoring world your league plays in.", kind: "choice",
+    path: "rules.environment", label: "The era you play in", help: "How much scoring there is. Every player is translated into it, so 1908 pitchers and 2000 sluggers meet on even terms.", kind: "choice",
     choices: [
       { value: "average", label: "All-time average", help: "The average big-league season since 1947: about 4.4 runs, 6 strikeouts and a home run a game for each club. Every era meets in the middle." },
       { value: "neutral", label: "Today's game", help: "The 2019 American League, from the year with more strikeouts and more home runs than any other." },
       { value: "season", label: "A real season", help: "Play in 1968's pitching world or 2000's slugging one." },
     ],
   },
-  { path: "rules.environmentYear", label: "Environment season", help: "Used when the environment is a real season.", kind: "int", min: 1871, max: 2025, more: true },
-  { path: "rules.eraBlend", label: "Era adjustment", help: "1 compares players to their own league; 0 plays raw stat lines (dead-ball hitters suffer, 1930 hitters soar).", kind: "share", min: 0, max: 1, step: 0.05, more: true },
-  { path: "rules.parkStrength", label: "Park effects", help: "1 is the real effect. 0 makes every park neutral; 1.5 exaggerates them.", kind: "share", min: 0, max: 1.5, step: 0.05, more: true },
-  { path: "rules.chaos", label: "Luck", help: "Game-to-game randomness. 1 matches real seasons; lower favors the better club.", kind: "share", min: 0.5, max: 1.5, step: 0.05, more: true },
-  bool("rules.injuries", "Injuries", "Players miss games at real-life rates, more for heavy workloads.", true),
-  bool("rules.fatigue", "Fatigue", "Tired pitchers lose stuff; catchers and everyday players need days off.", true),
-  bool("rules.platoon", "Platoon splits", "Lefties hit righties better and the other way round.", true),
-  bool("rules.calibrate", "Score like the era", "A league of drafted stars hits far better than an average league. On: at Opening Day the sim measures your league and scales every outcome so it scores like the environment (about 4.5 runs a game for each club in the all-time average). Who's better than whom doesn't change. Off: the talent decides, and every club scores about a run a game more.", true),
+  { path: "rules.environmentYear", label: "Which season", help: "The real season whose scoring your league plays in.", kind: "int", min: 1871, max: 2025, shownIf: (s) => s.rules.environment === "season" },
+  bool("rules.injuries", "Injuries", "Players get hurt and miss games, more often under heavy workloads: about 9 injuries a club over a season, so depth matters.", { more: true }),
+  bool("rules.fatigue", "Fatigue", "Tired pitchers lose stuff, and catchers and everyday players need days off, so rest, the rotation and the bullpen matter.", { more: true }),
+  bool("rules.platoon", "Platoon splits", "Hitters do better against pitchers who throw with the other hand, and managers play to it. Off: hands make no difference.", { more: true }),
+  bool("rules.extraInningsRunner", "Runner on second in extra innings", "Every extra inning starts with one, as in the majors since 2020, so long games end sooner.", { more: true }),
+  bool("rules.threeBatterMin", "Three-batter minimum", "A reliever faces three batters or finishes the inning, as in the majors since 2020. Off brings back the one-batter lefty specialist.", { more: true }),
+  { path: "rules.parkStrength", label: "Park effects", help: "How much parks matter. 100% is real life, 0% makes every park neutral, 150% exaggerates them.", kind: "share", min: 0, max: 1.5, step: 0.05, more: true },
+  bool("rules.calibrate", "Score like the era", "A league of stars hits about a run a game better than a real one. On: Opening Day measures your league and sets its scoring to the era you picked. Who's better than whom doesn't change.", { more: true }),
 
   // Parks
   {
-    path: "parks.home", label: "Home parks", help: "Where each club plays.", kind: "choice",
+    path: "parks.home", label: "Home parks", help: "Who picks the park a club plays in.", kind: "choice", shownIf: on.drafted,
     choices: [
-      { value: "choose", label: "Each club chooses", help: "Any real park-season from 1871 on, or a custom park." },
-      { value: "random", label: "Drawn at random", help: "Assigned before the draft, so you build for it." },
-      { value: "neutral", label: "All neutral", help: "Parks don't matter in this league." },
+      { value: "choose", label: "Each club chooses", help: "Any real park since 1871, or one of its own." },
+      { value: "random", label: "Drawn at random", help: "Every club is dealt a real park when the league is made, and builds for it." },
+      { value: "neutral", label: "All neutral", help: "Parks make no difference in this league." },
     ],
   },
-  bool("parks.customParks", "Custom parks", "Clubs may build their own park in the park builder."),
+  bool("parks.customParks", "Parks of your own", "Clubs may build their own ballpark.", { shownIf: (s) => on.drafted(s) && s.parks.home === "choose" }),
   {
-    path: "parks.customParkLimit", label: "Custom park limits", help: "How extreme a custom park may play.", kind: "choice", more: true,
+    path: "parks.customParkLimit", label: "How wild a built park may be", help: "How far it may push scoring.", kind: "choice", more: true, shownIf: (s) => on.drafted(s) && s.parks.home === "choose" && s.parks.customParks,
     choices: [
-      { value: "realRange", label: "Within real history", help: "No factor beyond the most extreme real park." },
+      { value: "realRange", label: "Within real history", help: "Nothing beyond the most extreme real park." },
       { value: "mild", label: "Mild", help: "Inside real history, and every effect at half strength." },
       { value: "off", label: "No limits", help: "Truly anything: 150-foot fences or a 900-foot canyon, a 200-foot wall, the top of Everest, a 100-mph gale. The sim plays it exactly as the physics says." },
     ],
   },
 
   // Moves
-  bool("moves.trades", "Trades", "Clubs may trade players (and cash, if allowed)."),
+  bool("moves.trades", "Trades", "Clubs may trade players during the season."),
   {
-    path: "moves.tradeReview", label: "Trade review", help: "Who can stop a lopsided trade.", kind: "choice",
+    path: "moves.tradeReview", label: "Trade review", help: "Who can stop a lopsided trade.", kind: "choice", shownIf: on.trades,
     choices: [
-      { value: "vote", label: "League vote", help: "Goes through unless a third of the league objects within 24 hours." },
+      { value: "vote", label: "League vote", help: "Goes through on the next game day unless a third of the other managers object." },
       { value: "commissioner", label: "Commissioner", help: "You approve every trade." },
       { value: "none", label: "None", help: "Trades go through at once." },
     ],
   },
-  { path: "moves.tradeDeadline", label: "Trade deadline", help: "Share of the season after which trades stop. 0.67 is about August 1.", kind: "share", min: 0, max: 1, step: 0.05, more: true },
-  bool("moves.waivers", "Waivers", "A released player waits two game days, and the club with the worst record gets first claim. After that anyone can sign him.", true),
-  bool("moves.freeAgency", "Free agents", "Sign undrafted players during the season.", true),
-  bool("moves.selfTrades", "Trades between your own clubs", "When one person runs two clubs, they may trade between them. Off: your clubs trade only with other people's clubs and CPU clubs."),
-  { path: "moves.movesPerWeek", label: "Moves per week", help: "Signings, claims and releases a club can make in any 7 game days. Adding one player for another is one move. 0 = unlimited.", kind: "int", min: 0, max: 50, more: true },
+  { path: "moves.tradeDeadline", label: "Trade deadline", help: "How far into the season trades stay open. 67% is about August 1.", kind: "share", min: 0, max: 1, step: 0.05, more: true, shownIf: on.trades },
+  bool("moves.selfTrades", "Trades between your own clubs", "A person who runs two clubs may trade between them.", { more: true, shownIf: (s) => s.moves.trades && s.basics.multiClub }),
+  bool("moves.freeAgency", "Free agents", "Clubs may sign players during the season, and let players go."),
+  bool("moves.waivers", "Waivers", "A released player waits two game days, and the club with the worst record gets first claim. After that anyone can sign him.", { more: true, shownIf: (s) => s.moves.freeAgency && s.pool.duplicates === "perLeague" }),
+  { path: "moves.movesPerWeek", label: "Moves per week", help: "Signings, claims and releases a club may make in any 7 game days. Swapping one player for another is one move. 0 is no limit.", kind: "int", min: 0, max: 50, more: true, shownIf: on.signings },
 
-  // Dynasty
-  // A real league (D-161) is picked on its own card in the new-league wizard (year, league, club); no section lists these.
+  // A real league (D-161) is picked on its own card in the new-league wizard (year, league, club), so no section lists these.
   {
     path: "real.mode", label: "Real league", help: "Off: every club is drafted. Join: your drafted club takes one real club's place in a real league-season. Manage: you run one of the real clubs with its real roster.", kind: "choice",
     choices: [
@@ -302,77 +351,64 @@ export const FIELDS: Field[] = [
   { path: "real.year", label: "Real season", help: "The year of the real league-season the clubs come from.", kind: "int", min: 1871, max: 2025 },
   { path: "real.lg", label: "Real league", help: "Which league that year, as the record book codes it (AL, NL, NNL...).", kind: "text" },
   { path: "real.team", label: "Real club", help: "The club you replace or run, by its record-book id; blank picks the last-place club (join) or the champion (manage).", kind: "text" },
+
+  // Dynasty
   bool("dynasty.on", "Dynasty league", "The league goes on season after season with the same clubs: rosters carry over, players age, and a rookie draft brings new ones."),
   {
-    path: "dynasty.carry", label: "What carries over", help: "What each club keeps when a season ends. Anyone not kept goes back to the pool.", kind: "choice",
-    choices: [
-      { value: "all", label: "The whole roster", help: "A franchise: every player and prospect stays, a year older." },
-      { value: "keepers", label: "Keepers only", help: "Each club keeps its best players (by WAR) up to the keeper count; the rest are let go." },
-    ],
-  },
-  { path: "dynasty.keepers", label: "Keepers", help: "With keepers only: how many players each club keeps into next season.", kind: "int", min: 1, max: 40, more: true },
-  bool("dynasty.agingCards", "Players develop", "Each offseason every player grows or ages a year: half by his real career's next season (while it lasts), half by history's average at his age, with a little luck. Off: cards stay as they are."),
-  bool("dynasty.inSeason", "Develop during the season", "With players developing: half of each player's year shows during the season, in four steps (about every six weeks), so a rookie can break out by August and a veteran can fade down the stretch; the winter finishes the change. Salaries stay as signed until the offseason. Off: all of it happens in the offseason."),
-  { path: "dynasty.rookieRounds", label: "Rookie draft rounds", help: "Each offseason, generated prospects are drafted worst record first, one per club a round, into the reserve. 0 = no rookie draft.", kind: "int", min: 0, max: 10 },
-  {
-    path: "dynasty.prospects", label: "Prospects", help: "What the made-up rookies are built from.", kind: "choice", more: true,
-    choices: [
-      { value: "blend", label: "A blend", help: "A third of each kind below." },
-      { value: "real", label: "Built on real players", help: "Each is modeled attribute by attribute on a real player's career (his own name; the scouting report says who)." },
-      { value: "random", label: "Random", help: "Every attribute drawn from the modern game's spread." },
-      { value: "mix", label: "Half and half", help: "Each prospect is half a real player's career, half random." },
-    ],
-  },
-  {
-    path: "dynasty.world", label: "Players", help: "Who plays in the league. Made up: no real players at all. Every player is generated, built on real careers, at random or a mix (as Prospects says), at every age from rookies to veterans, and the rookie draft brings new ones each year.", kind: "choice",
+    path: "dynasty.world", label: "Players", help: "Who plays in the league.", kind: "choice", shownIf: (s) => s.dynasty.on && on.ownClubs(s),
     choices: [
       { value: "history", label: "Real players", help: "Real player-seasons, and made-up prospects from the rookie draft." },
-      { value: "created", label: "All made up", help: "A league of generated players only, with their own names, ages and careers." },
+      { value: "created", label: "All made up", help: "Every player is generated, at every age from rookies to veterans, with his own name and career. The rookie draft brings new ones each year." },
     ],
   },
-  { path: "dynasty.devRandom", label: "Development luck", help: "How far a season can swing a player's growth or decline. 0% is by the book, 100% is history's spread, 200% is wild.", kind: "share", min: 0, max: 2, step: 0.25, more: true },
+  {
+    path: "dynasty.carry", label: "What carries over", help: "What each club keeps when a season ends. Everyone else goes back to the pool.", kind: "choice", shownIf: on.dynasty,
+    choices: [
+      { value: "all", label: "The whole roster", help: "A franchise: every player and prospect stays, a year older." },
+      { value: "keepers", label: "Keepers only", help: "Each club keeps its best few players, by WAR, and lets the rest go." },
+    ],
+  },
+  { path: "dynasty.keepers", label: "Keepers", help: "How many players each club keeps into next season.", kind: "int", min: 1, max: 40, shownIf: (s) => s.dynasty.on && s.dynasty.carry === "keepers" },
+  { path: "dynasty.rookieRounds", label: "Rookie draft rounds", help: "Each offseason clubs draft made-up prospects into the reserve, worst record first, one a round. 0 is no rookie draft.", kind: "int", min: 0, max: 10, shownIf: on.dynasty },
+  bool("dynasty.agingCards", "Players develop", "Every offseason a player grows or ages a year: half by his real career's next season (while it lasts), half by history's average at his age, with a little luck. Off: players stay as they are.", { shownIf: on.dynasty }),
+  bool("dynasty.inSeason", "Develop during the season", "Half of each year's change shows during the season, in four steps, so a rookie can break out by August and a veteran can fade down the stretch. Salaries stay as signed until the winter. Off: it all happens in the offseason.", { more: true, shownIf: on.develops }),
+  { path: "dynasty.devRandom", label: "Development luck", help: "How far a season can swing a player's growth or decline. 0% goes by the book, 100% is history's spread, 200% is wild.", kind: "share", min: 0, max: 2, step: 0.25, more: true, shownIf: on.develops },
+  {
+    path: "dynasty.prospects", label: "Made-up players", help: "What they're built from.", kind: "choice", more: true, shownIf: (s) => s.dynasty.on && (s.dynasty.rookieRounds > 0 || s.dynasty.world === "created"),
+    choices: [
+      { value: "blend", label: "A blend", help: "A third of each of the other kinds." },
+      { value: "real", label: "Real careers", help: "Each is modeled skill by skill on a real player's career, under his own name; the scouting report says whose." },
+      { value: "random", label: "Random", help: "Every skill drawn from the modern game's spread." },
+      { value: "mix", label: "Half and half", help: "Half a real player's career, half random." },
+    ],
+  },
 
   // League life
-  bool("social.chat", "League chat", "A message board and draft-room chat."),
-  bool("social.newspaper", "The newspaper", "A News page: the pennant race, streaks, award races, leaders, trades and signings, the offseason, and every club's local paper, written from this league's games. Off hides it. Never changes a game."),
-  bool("social.awards", "Awards", "MVP, Ace of the Year, Gold Gloves, Skipper and Executive of the Year."),
-  bool("social.hallOfFame", "Hall of Fame", "Great league careers go in when a season ends: players by WAR and awards with one club, managers by titles.", true),
-  bool("social.publicBoxScores", "Public box scores", "Anyone with the link can read box scores and standings.", true),
-
-  // Activity
-  { path: "activity.autopilotAfterDays", label: "Autopilot after", help: "Days without a visit before the CPU sets the club's lineup and moves. 0 is never.", kind: "int", min: 0, max: 30, unit: "days" },
-  bool("activity.replaceInactive", "Replace inactive managers", "You may hand a club that has gone quiet to a new person.", true),
+  bool("social.chat", "League chat", "A message board for the league."),
+  bool("social.newspaper", "The newspaper", "A News page written from this league's games: the pennant race, streaks, awards, trades and every club's local paper."),
+  bool("social.hallOfFame", "Hall of Fame", "Great league careers go in when a season ends: players by WAR and awards with one club, managers by titles."),
 ];
 
 export const FIELD_BY_PATH = new Map(FIELDS.map((f) => [f.path, f]));
 
-/** What a setting changes on the field (D-125), for the settings that change play. */
+/** Is this setting worth showing for these settings? */
+export const shown = (f: Field, s: LeagueSettings) => !f.shownIf || f.shownIf(s);
+
+/** What a setting changes on the field (D-125), for settings that change play in a way their own help doesn't say. */
 const PLAYS: Record<string, string> = {
-  "basics.teams": "More clubs spread the stars thinner (when each player goes to one club) and make a pennant harder to win.",
-  "basics.cpuDifficulty": "Smarter CPU clubs build better rosters for the same money and drive harder trade bargains. The games themselves are never tilted.",
-  "pool.duplicates": "Shared players let every club chase the same great seasons; one club each turns the draft into a race for the few best cards.",
-  "economy.cap": "More money buys more stars per club: deeper lineups and staffs. A tight cap rewards bargains, platoons and smart parks.",
-  "roster.minRealPa": "Makes sure your hitters have real seasons behind them. Without enough, regulars run out of playing time and the bench plays more.",
-  "roster.minRealIp": "Makes sure your staff has real innings behind it. Without enough, starters run out of innings and the bullpen covers more.",
-  "roster.rotation": "Fewer starters means your best arms start more often, but with fatigue on they tire sooner.",
-  "draft.scouting": "Only changes what you see while building. Players play exactly the same.",
-  "draft.ratings": "Only changes what you see. The sim plays the real rates the ratings come from, so they never disagree with games.",
+  "basics.teams": "More clubs make a pennant harder to win, and spread the stars thinner when each player goes to one club only.",
+  "pool.duplicates": "Shared players let every club chase the same great seasons; one club each turns the draft into a race for the few best.",
+  "economy.cap": "More money buys more stars. A tight cap rewards bargains, platoons and smart parks.",
+  "roster.minRealPa": "Without enough, regulars run out of playing time and the bench plays more.",
+  "roster.minRealIp": "Without enough, starters run out of innings and the bullpen covers more.",
+  "roster.rotation": "With fewer, your best arms start more often, but with fatigue on they tire sooner.",
+  "draft.scouting": "Only what you see. Players play exactly the same.",
+  "draft.ratings": "Only what you see. The sim plays the real rates the ratings come from.",
   "season.games": "Short seasons are closer to a coin flip; over 162 games the better club usually wins out.",
-  "season.usageCap": "Lower makes a deep bench and rotation matter; 0 lets your stars play every day no matter how little they played for real.",
+  "season.usageCap": "A low cap makes a deep bench and rotation matter. With no cap your stars play every day, however little they really played.",
   "playoffs.teams": "More playoff clubs keep more races alive into September; fewer make every regular-season game count.",
   "playoffs.rounds": "A short series is close to a coin flip; a best-of-seven favors the better club.",
-  "rules.dh": "With the DH a ninth real hitter bats instead of the pitcher: more runs, and pitchers are never pinch-hit for.",
-  "rules.extraInningsRunner": "A runner starts on second base in every extra inning, so extra-inning games end sooner.",
-  "rules.threeBatterMin": "Relievers must face three batters (or finish the inning), so one-batter matchup lefties lose value.",
-  "rules.environment": "Sets how many runs the whole league scores. Every card is translated into it, so a pitcher's world shrinks every lineup and a slugger's world lifts them.",
-  "rules.eraBlend": "Lower lets raw era numbers through: 1930 hitters and dead-ball pitchers play bigger than their peers would allow.",
-  "rules.parkStrength": "Scales every park's effect on runs, homers and hits. 0 makes your choice of park irrelevant.",
-  "rules.chaos": "Lower makes the better club win more often; higher gives underdogs more days.",
-  "rules.injuries": "Players miss games (about 9 injuries a club a season in our tests), so depth matters.",
-  "rules.fatigue": "Tired hitters and pitchers play a little worse: rest days, rotation size and bullpen use start to matter.",
-  "rules.platoon": "Batters hit better against opposite-hand pitchers, as in real life, so lefty-righty balance and platoons pay off.",
-  "rules.calibrate": "Scoring stays at the environment's level, so stat lines look like real ones and a run is worth what prices assume. Off, a league of stars scores about a run a game more for each club.",
-  "parks.home": "Each club's park changes runs, homers, doubles and triples in its home games, which favors some kinds of rosters.",
-  "parks.customParkLimit": "How far a built park can push scoring. Held to history keeps it inside the most extreme real park.",
+  "rules.dh": "With it, more runs, and pitchers are never pinch-hit for.",
+  "parks.home": "A club's park changes the runs, homers, doubles and triples in its home games, so it suits some rosters better than others.",
 };
 for (const f of FIELDS) if (PLAYS[f.path]) f.plays = PLAYS[f.path];

@@ -382,7 +382,7 @@ function Pitching({ rotation, pen, plan, setPlan, swap }: {
   const defRole = (i: number): BullpenRole => (i === 0 ? "CL" : i <= 2 ? "SU" : i === pen.length - 1 ? "LR" : "MR");
   return (
     <>
-      <Section title="Rotation" help="Starters take turns in this order. The ace goes first.">
+      <Section title="Rotation" help="Starters take turns in this order. The ace goes first. In the playoffs the first man on the list who's rested starts.">
         <ol className="order">
           {rotation.map((r, i) => (
             <li key={r.slot}>
@@ -406,7 +406,7 @@ function Pitching({ rotation, pen, plan, setPlan, swap }: {
             <span><b>Skip the fifth starter</b><br /><span className="help" style={{ margin: 0 }}>After an off day, the ace takes the fifth man's turn if he's rested.</span></span>
           </label>
         </div>
-        <p className="help">{(plan.starterRest ?? 4) === 3 ? "Three days' rest: more starts for your best arms, but they burn through their real innings sooner." : (plan.starterRest ?? 4) === 5 ? "Five days' rest: fresher starters, more turns for the back of the rotation." : "Four days of rest is the modern norm."}</p>
+        <p className="help">{(plan.starterRest ?? 4) === 3 ? "Three days' rest: more starts for your best arms, but they burn through their real innings sooner. In the playoffs they come back a day early too, for shorter starts at less than their best." : (plan.starterRest ?? 4) === 5 ? "Five days' rest: your best arms' real innings last longer, and the back of the rotation gets more turns." : "Four days of rest is the modern norm."}</p>
       </Section>
       <Section title="Bullpen roles" auto={!plan.roles} onReset={() => setPlan({ roles: undefined })} help="Closer: the ninth with a lead. Setup: the late innings of close games. Middle: the sixth and seventh. Long: early relief and blowouts.">
         <div className="scroll">

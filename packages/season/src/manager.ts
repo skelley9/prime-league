@@ -106,6 +106,8 @@ export interface DayRules extends UsageRules {
   dh: boolean;
   fatigue: boolean;
   platoon: boolean;
+  /** Playoff games (D-200): the best rested starter pitches, and no regular is given a day off. */
+  playoffs?: boolean;
 }
 
 /**
@@ -114,6 +116,8 @@ export interface DayRules extends UsageRules {
  * cap is soft in this way only when a club has no one else for the job.
  */
 const TIRED = [1.1, 0.9, 1, 0.93, 0.9, 0.9, 0.88];
+/** How tired a starter is for each day he comes back early in the playoffs, where no innings budget pays for it (D-200). */
+const SHORT_REST = 0.5;
 /** `k` = how tired, 1 = the full 10% (a player past his budget). */
 function tire(rates: number[], hitter: boolean, k = 1): number[] {
   const r = rates.map((x, i) => (i < 7 ? x * Math.pow(hitter ? TIRED[i]! : 1 / TIRED[i]!, k) : x));
@@ -233,12 +237,17 @@ export interface ClubDay {
  * has innings left; then one on short rest, a long man out of the bullpen, or
  * the most rested arm there is. Its own function since D-199, so a preview
  * names the pitcher the games will use. `use` is only read.
+ *
+ * In the playoffs nobody waits his turn (D-200): the first man on the list who
+ * is rested starts, so a club's best pitch as often as they can. A manager who
+ * starts men on three days' rest gets shorter, less sharp starts for it.
+ * (In a league without fatigue everyone is always rested, so turns are kept.)
  */
 export function pickStarter(args: {
   depth: DepthChart; cards: Map<string, Card>; use: Record<string, PlayerUse>; rotIdx: number;
   day: number; rules: DayRules; plan?: ManagerPlan; out?: Set<string>;
-}): { id: string; /** Outs he's good for, when it isn't his usual start. */ outs?: number; rotIdx: number; notes: string[] } {
-  const { depth, day, rules, rotIdx } = args;
+}): { id: string; /** Outs he's good for, when it isn't his usual start. */ outs?: number; /** How tired he starts, 0 to 1. */ tired?: number; rotIdx: number; notes: string[] } {
+  const { depth, day, rules } = args, rotIdx = rules.playoffs && rules.fatigue ? 0 : args.rotIdx;
   const rot = depth.rotation, plan = args.plan ?? {};
   const fresh = newUse();
   const u = (id: string) => args.use[id] ?? fresh;
@@ -259,17 +268,21 @@ export function pickStarter(args: {
     }
     return null;
   };
+  const early = (id: string, days: number) => ({
+    outs: (card(id).pit?.startOuts ?? 15) * 0.85, tired: rules.playoffs ? Math.max(0, 4 - days) * SHORT_REST : undefined, notes: [`${card(id).name} starts on ${days} days' rest`],
+  });
   const normal = turn(full);
+  if (normal && rules.playoffs && !rested(normal.id, 4)) return { ...normal, ...early(normal.id, full) };
   if (normal) return { ...normal, notes: [] };
   const short = rules.fatigue ? turn(full - 1) : null;
-  if (short) return { ...short, outs: (card(short.id).pit?.startOuts ?? 15) * 0.85, notes: [`${card(short.id).name} starts on ${full - 1} days' rest`] };
+  if (short) return { ...short, ...early(short.id, full - 1) };
   const spot = depth.bullpen.map((b) => b.id).filter((id) => !hurt(id) && !u(id).recent.some(([d]) => d === day - 1) && outsLeft(id) >= 6)
     .sort((a, b) => (card(b).pit?.reliefOuts ?? 0) - (card(a).pit?.reliefOuts ?? 0))[0];
   if (spot) return { id: spot, rotIdx, outs: Math.min(Math.max((card(spot).pit?.reliefOuts ?? 4) * 2, 9), 15), notes: [`${card(spot).name} makes a spot start`] };
   // Nobody is fresh or within budget: the most rested starter goes anyway.
   const healthy = rot.filter((id) => !hurt(id));
   const id = [...(healthy.length ? healthy : rot)].sort((a, b) => u(a).lastGs - u(b).lastGs)[0]!;
-  return { id, rotIdx: (rot.indexOf(id) + 1) % rot.length, outs: (card(id).pit?.startOuts ?? 15) * 0.7, notes: [`${card(id).name} starts tired: no rested arm left`] };
+  return { id, rotIdx: (rot.indexOf(id) + 1) % rot.length, outs: (card(id).pit?.startOuts ?? 15) * 0.7, tired: rules.playoffs ? 1 : undefined, notes: [`${card(id).name} starts tired: no rested arm left`] };
 }
 
 /** The day's decisions for one club. `teamGames` = games the club has played so far. */
@@ -289,7 +302,7 @@ export function planDay(args: {
 
   // --- Starting pitcher -----------------------------------------------------
   const outsLeft = (id: string) => outsBudget(card(id), rules) - u(id).outs;
-  const { id: sp, outs: spOuts, rotIdx, notes: why } = pickStarter(args);
+  const { id: sp, outs: spOuts, tired: spTired, rotIdx, notes: why } = pickStarter(args);
   notes.push(...why);
 
   // --- Bullpen ----------------------------------------------------------------
@@ -330,7 +343,7 @@ export function planDay(args: {
     return Number.isFinite(b) ? b / (rules.games * PA_PER_GAME) : Infinity;
   };
   const restAt = (id: string, pos: Pos) => plan.restAfter?.[id] ?? (pos === "C" ? WEAR.C : WEAR.other);
-  const restDue = (id: string, pos: Pos) => { const n = restAt(id, pos); return rules.fatigue && n > 0 && u(id).streak >= n; };
+  const restDue = (id: string, pos: Pos) => { const n = restAt(id, pos); return rules.fatigue && !rules.playoffs && n > 0 && u(id).streak >= n; };
   const withinBudget = (id: string) => {
     const s = share(id);
     if (!Number.isFinite(s)) return true;
@@ -377,7 +390,7 @@ export function planDay(args: {
     used.add(pick);
     chosen.push({ id: pick, pos: slot.pos });
   }
-  let order = battingOrder({ hitters: chosen.map((c) => card(c.id)), style: args.orderStyle ?? "modern", vsHand: args.vsHand, wildness: 0, seed: args.seed }).map((o) => o.card);
+  let order = battingOrder({ hitters: chosen.map((c) => card(c.id)), style: args.orderStyle ?? "modern", vsHand: rules.platoon ? args.vsHand : undefined, wildness: 0, seed: args.seed }).map((o) => o.card);
   const manual = vsL ? plan.orderL ?? plan.orderR : plan.orderR ?? plan.orderL;
   if (manual?.length) {
     // A hand-set order: each starter in his spot; a fill-in bats where the man he replaced would.
@@ -393,7 +406,7 @@ export function planDay(args: {
     if (worn >= 0.5) notes.push(`${c.name} is worn down (${u(c.id).streak + 1} starts in a row)`);
     return { player: toPlayer(c, undefined, over ? 1 : worn), pos: POS_CODE[pos]!, def: pos === "DH" ? 0 : defRuns(c, pos) ?? OUT_OF_POSITION[pos] ?? -10 };
   });
-  const starter = toPlayer(card(sp), spOuts, outsLeft(sp) < 9);
+  const starter = toPlayer(card(sp), spOuts, outsLeft(sp) < 9 ? 1 : spTired);
   if (!rules.dh) lineup.push({ player: starter, pos: 1 });
   // Today's bench: every hitter on the depth chart not starting (resting regulars can pinch-hit).
   const inLineup = new Set(chosen.map((c) => c.id));

@@ -190,6 +190,12 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
   7: (s) => ({ ...s, v: 8 }),
   // v8 -> v9 (D-197): a league can play in the all-time average season, and earned runs are charged by the book. An older page knows neither, so it mustn't play the league's games. An existing league keeps the world it was made in ("neutral", the 2019 American League).
   8: (s) => ({ ...s, v: 9 }),
+  // v9 -> v10 (D-200): clubs with the same record are ranked by the league's rule, and the playoffs have days off and their own rotations; every
+  // device in a league has to agree on both. The "game 163" older leagues carry was never built: their ties went by run difference, and still do.
+  9: (s) => {
+    const st = s.settings as Record<string, Record<string, unknown>>;
+    return { ...s, v: 10, settings: { ...st, playoffs: { ...st.playoffs, tiebreak: st.playoffs?.tiebreak === "headToHead" ? "headToHead" : "runDiff" } } };
+  },
 };
 
 /** A league written by a newer version of the game than this page runs. */

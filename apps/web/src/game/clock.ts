@@ -97,10 +97,10 @@ export function finishAt(remainingDays: number, s: LeagueSettings, now = Date.no
   return new Date(now + (remainingDays / perDay) * 24 * HOUR);
 }
 
-/** Paces a commissioner can pick in one tap. */
-export const PACES: { label: string; help: string; perDay: number }[] = [
-  { label: "Real season", help: "One game day a day, like the real thing: 162 games take about six months.", perDay: 1 },
-  { label: "Three a day", help: "Morning, afternoon and night: a 162-game season in about eight weeks.", perDay: 3 },
-  { label: "A week a day", help: "Seven game days every day: 162 games in about four weeks.", perDay: 7 },
-  { label: "Every hour", help: "A game day every hour: a season in about a week.", perDay: 24 },
+/** Paces a commissioner can pick in one tap: how many of the season's days are played each real day. */
+export const PACES: { label: string; perDay: number }[] = [
+  { label: "Real season", perDay: 1 },
+  { label: "Three a day", perDay: 3 },
+  { label: "A week a day", perDay: 7 },
+  { label: "Every hour", perDay: 24 },
 ];

@@ -61,7 +61,8 @@ export function Scores() {
   const days = useMemo(() => [...new Set(rows.map((r) => r.g.day))].sort((a, b) => a - b), [rows]);
   const [day, setDay] = useState<number | null>(null);
   const shownDay = day !== null && days.includes(day) ? day : days.at(-1) ?? 0;
-  const list = club ? rows.filter((r) => r.g.away === club || r.g.home === club) : rows.filter((r) => r.g.day === shownDay);
+  // One club's games run newest first: a 162-game list from Opening Day buries last night's.
+  const list = club ? rows.filter((r) => r.g.away === club || r.g.home === club).reverse() : rows.filter((r) => r.g.day === shownDay);
   const [open, setOpen] = useState<StoredGame | null>(null);
   const [hits, setHits] = useState<Map<string, [number, number, number, number]>>(new Map());
 
@@ -94,6 +95,11 @@ export function Scores() {
     if (box && el) box.scrollLeft = el.offsetLeft - box.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2;
   }, [shownDay, club, phase]);
   const club_ = (id: string) => save.clubs.find((c) => c.id === id)!;
+  /** One club's games. A club that missed the playoffs opens on its season, not an empty page (D-200). */
+  function only(id: string) {
+    setClub(id);
+    if (id && phase === "p" && !seriesOnly && !rows.some((r) => r.g.away === id || r.g.home === id)) setPhase("r");
+  }
   return (
     <div className="wrap section">
       <div className="spread">
@@ -101,7 +107,7 @@ export function Scores() {
         <div className="row">
           {hasPost && !seriesOnly && <Seg label="Season or playoffs" value={phase} onChange={(v) => { setPhase(v); setDay(null); }} options={[{ value: "r", label: "Regular season" }, { value: "p", label: "Playoffs" }]} />}
           <label className="sg-club"><span className="sr-only">Club</span>
-            <select value={club} onChange={(e) => setClub(e.target.value)} aria-label="Show one club's games">
+            <select value={club} onChange={(e) => only(e.target.value)} aria-label="Show one club's games">
               <option value="">Every club, by day</option>
               {mine && <option value={mine.id}>My club: {mine.name}</option>}
               {save.clubs.filter((c) => c.id !== mine?.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -124,18 +130,21 @@ export function Scores() {
           <button className="btn small" disabled={at >= days.length - 1} onClick={() => setDay(days[at + 1]!)} aria-label="Next day">›</button>
         </div>
       )}
-      {club && <h2 style={{ fontSize: 22 }}>{club_(club).name}: every {phase === "r" ? "game" : "playoff game"}</h2>}
+      {club && <h2 style={{ fontSize: 22 }}>{club_(club).name}: every {phase === "r" ? "game" : "playoff game"}, newest first</h2>}
+      {club && phase === "p" && !list.length && <p className="muted">{save.post?.seeds.some((i) => save.clubs[i]!.id === club) ? "They haven't played a playoff game yet." : "They didn't make the playoffs."}</p>}
 
       <div className="sboard">
         {list.map((r) => {
           const A = club_(r.g.away), H = club_(r.g.home);
           const he = hits.get(r.key);
-          const n = Math.max(9, r.g.innings);
+          // A long game's extra innings share the last column (D-200): a 14-inning game was wider than a phone and pushed the page out.
+          const n = Math.min(10, Math.max(9, r.g.innings)), more = r.g.innings > 10;
+          const runsIn = (ls: number[], k: number) => (more && k === 9 ? ls.slice(9).reduce((t, x) => t + x, 0) : ls[k] ?? (k < r.g.innings ? "x" : ""));
           const awayWon = r.g.awayRuns > r.g.homeRuns;
           const line = (side: 0 | 1, c: typeof A, runs: number, won: boolean, rec: string) => (
             <tr className={won ? "win" : "lose"}>
               <th className="team"><Pennant color={c.color} abbr={c.abbr} logo={c.logo} /><span>{c.abbr}</span>{rec && <small>{rec}</small>}</th>
-              {r.g.ls ? Array.from({ length: n }, (_, k) => <td key={k}>{r.g.ls![side][k] ?? (k < r.g.innings ? "x" : "")}</td>) : <td colSpan={n} className="muted small">line score not kept</td>}
+              {r.g.ls ? Array.from({ length: n }, (_, k) => <td key={k}>{runsIn(r.g.ls![side], k)}</td>) : <td colSpan={n} className="muted small">line score not kept</td>}
               <td className="r">{runs}</td><td>{he ? he[side * 2] : "–"}</td><td>{he && Number.isFinite(he[side * 2 + 1]) ? he[side * 2 + 1] : "–"}</td>
             </tr>
           );
@@ -143,7 +152,7 @@ export function Scores() {
             <button key={r.key} className={`sgame${club && (r.g.home === club ? r.g.homeRuns > r.g.awayRuns : awayWon) ? " won" : club ? " lost" : ""}`} onClick={() => show(r)} aria-label={`${A.name} ${r.g.awayRuns}, ${H.name} ${r.g.homeRuns}. Open the box score`}>
               <div className="sg-top"><span>{club || phase === "p" ? `Day ${r.g.day + 1}` : "Final"}{r.g.innings !== 9 ? ` · ${r.g.innings} inn` : ""}</span>{r.tag && <span className="sg-tag">{r.tag}</span>}<RivalTag save={save} away={r.g.away} home={r.g.home} /></div>
               <table className="linescore mini">
-                <thead><tr><th />{Array.from({ length: n }, (_, k) => <th key={k}>{k + 1}</th>)}<th>R</th><th>H</th><th>E</th></tr></thead>
+                <thead><tr><th />{Array.from({ length: n }, (_, k) => <th key={k}>{more && k === 9 ? `10-${r.g.innings}` : k + 1}</th>)}<th>R</th><th>H</th><th>E</th></tr></thead>
                 <tbody>{line(0, A, r.g.awayRuns, awayWon, r.rec[0])}{line(1, H, r.g.homeRuns, !awayWon, r.rec[1])}</tbody>
               </table>
               <div className="sg-dec">

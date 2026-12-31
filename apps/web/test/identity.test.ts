@@ -30,6 +30,20 @@ describe("club identity (D-150)", () => {
     expect(headline(c, { ...s, champion: true, phase: "done" }, "x").head).toMatch(/CURSE BROKEN/);
   });
 
+  it("the local paper knows when the season is over, in every persona's voice (D-200)", () => {
+    const s = { w: 73, l: 89, gb: 13, place: 6, clubs: 6 };
+    for (const persona of [undefined, ...PERSONAS.map((p) => p.id)]) for (let k = 0; k < 6; k++) {
+      const c = club({ home: town, identity: persona ? { persona } : undefined });
+      const seen = (x: Partial<Parameters<typeof headline>[1]>) => headline(c, { ...s, phase: "post", ...x }, `1|${k}`);
+      expect(seen({}).mood).toBe("missed");
+      expect(seen({ october: "alive" }).mood).toBe("alive");
+      expect(seen({ october: "beaten" }).mood).toBe("beaten");
+      expect(seen({ phase: "done" }).mood).toBe("missed");
+      expect(seen({ phase: "done", october: "alive", champion: true }).mood).toBe("champ");
+      for (const x of [seen({}), seen({ october: "alive" }), seen({ october: "beaten" })]) expect(`${x.head} ${x.fans}`).not.toMatch(/\{|undefined|still in it/);
+    }
+  });
+
   it("a uniform from someone else's save can't carry anything but colors", () => {
     const u = uniformOf(club({ identity: { uniform: { home: "url(javascript:alert(1))", road: "#123456" } as never } }));
     expect(u.home).toMatch(/^#[0-9a-f]{6}$/i);

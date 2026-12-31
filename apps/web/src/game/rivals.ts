@@ -49,6 +49,8 @@ export function divOf(save: DivSave, ci: number): number {
   return divsOf(save)?.of[ci] ?? ci % d;
 }
 export const divName = (save: DivSave, k: number) => divsOf(save)?.names[k] ?? LETTER(k);
+/** A division in a sentence: "the East", "Division A". */
+export const theDiv = (save: DivSave, k: number) => { const n = divName(save, k); return n.startsWith("Division ") ? n : `the ${n}`; };
 
 /** Group sizes for n clubs in d divisions: the first ones take the extra club. */
 const sizes = (n: number, d: number) => Array.from({ length: d }, (_, k) => Math.floor(n / d) + (k < n % d ? 1 : 0));
@@ -211,7 +213,7 @@ export function rivalries(save: LeagueSave): Rivalry[] {
       add(k, m <= 25 ? 34 : 34 * Math.exp(-(m - 25) / 300), m <= 25 ? "Same town: a crosstown rivalry" : `${Math.round(m).toLocaleString("en-US")} miles apart`, true);
       if (A.home.state && A.home.state === B.home.state && m > 25) add(k, 6, `Both in ${STATE_NAMES[A.home.state] ?? A.home.state}`, true);
     }
-    if (d > 0 && divOf(save, i) === divOf(save, j)) add(k, 14, `Same division: the ${divName(save, divOf(save, i))}`, true);
+    if (d > 0 && divOf(save, i) === divOf(save, j)) add(k, 14, `Same division: ${theDiv(save, divOf(save, i))}`, true);
     const pick = [A.rivalry?.picks?.includes(B.id) && A.name, B.rivalry?.picks?.includes(A.id) && B.name].filter(Boolean) as string[];
     if (pick.length) add(k, 35, pick.length === 2 ? "Both clubs call it a rivalry" : `The ${pick[0]} call it a rivalry`, true);
   }

@@ -65,7 +65,6 @@ function settingsFor(mode: Mode, r: Rng): LeagueSettings {
   if (s.basics.divisions > 0 && s.basics.teams / s.basics.divisions < 3) s = setPath(s, "basics.divisions", 0);
   if (mode === "dynasty-made") s = setPath(s, "dynasty.world", "created");
   if (mode !== "series") s = setPath(s, "season.games", pick([20, 30, 40]));
-  if (!(mode === "realseason" || mode === "manager" || mode === "dynasty-real")) s = setPath(s, "basics.humanSeats", mode === "solo" ? 1 : Math.min(s.basics.teams, pick([1, 1, 2, 3])));
   s = setPath(s, "rules.injuries", r.chance(0.4));
   if (!(mode === "realseason" || mode === "manager" || mode === "dynasty-real")) s = setPath(s, "rules.dh", r.chance(0.6));
   if (mode === "standard" || mode === "solo") s = setPath(s, "economy.capType", pick(["hard", "soft"]));
@@ -175,7 +174,9 @@ function run(mode: Mode, k: number) {
   const errs = validate(settings).filter((i) => i.level === "error");
   check(!errs.length, `invalid settings: ${errs.map((e) => e.path).join(", ")}`);
   if (errs.length) return;
-  const people = Array.from({ length: settings.basics.humanSeats }, (_, i) => ({ manager: `Stress ${i + 1}`, club: `${TOWNS[i % TOWNS.length]} ${NICKS[Math.floor(i / TOWNS.length) % NICKS.length]}` }));
+  const real = settings.real.mode !== "off";
+  const seats = real ? 1 + (settings.real.more?.length ?? 0) : mode === "solo" ? 1 : Math.min(settings.basics.teams, [1, 1, 2, 3][Math.floor(r.next() * 4)]!);
+  const people = Array.from({ length: seats }, (_, i) => ({ manager: `Stress ${i + 1}`, club: `${TOWNS[i % TOWNS.length]} ${NICKS[Math.floor(i / TOWNS.length) % NICKS.length]}` }));
   let save = newLeague({ settings, presetId: mode, people, data, seed });
   if (mode === "dynasty-made") save = createWorld(save, data);
   let pool = poolFor(save);
@@ -203,7 +204,7 @@ function run(mode: Mode, k: number) {
   save = fillMe(save, "me2");
   checkRosters(save, pool);
   save = playSeason(save, pool);
-  console.log(`${where.padEnd(18)} ${settings.basics.teams} clubs ${settings.basics.humanSeats} people ${settings.season.games} games ${settings.real?.mode !== "off" ? `${settings.real.year} ${settings.real.lg} ` : ""}${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${where.padEnd(18)} ${settings.basics.teams} clubs ${seats} people ${settings.season.games} games ${settings.real?.mode !== "off" ? `${settings.real.year} ${settings.real.lg} ` : ""}${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 
 for (const mode of MODES.filter((m) => !ONLY || m === ONLY)) for (let k = FROM; k < FROM + RUNS; k++) {

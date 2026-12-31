@@ -10,6 +10,7 @@ import { scoutSees } from "@prime/league";
 import { injuryWords, isInjured, table } from "@prime/season";
 import { useGame } from "../App.js";
 import { commissioner, homeClub, myClubs } from "../online/merge.js";
+import { nextPostDay } from "../game/league.js";
 import type { ClubSave, LeagueSave, Tx } from "../game/model.js";
 import {
   addDrop, answer, claim, cpuView, evenCash, freeAgents, gameDay, isHalf, object, onWaivers, propose, release, review, sameManager, sign,
@@ -18,8 +19,10 @@ import {
 import { clubCards, fits, slotsFor, cardLabel, yearLong } from "../game/rules.js";
 import { books, deadFor, signingProblem } from "../game/money.js";
 import { Confirm, Hand, Pennant, Sheet, money } from "../ui/kit.js";
+import { Avatar } from "../ui/Avatar.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { analyze, playerWar } from "../game/analytics.js";
+import { seasonLine } from "../game/stats.js";
 import { RatingChips } from "../ui/Ratings.js";
 
 type Trade = Extract<Tx, { kind: "trade" }>;
@@ -92,21 +95,21 @@ export function Moves() {
       </div>
       {(toAnswer.length > 0 || mineOut.length > 0 || underReview.length > 0) && (
         <section className="stack" style={{ marginTop: 16 }}>
-          <div className="groupname">{toAnswer.length || (boss && s.moves.tradeReview === "commissioner" && trades.some((t) => t.status === "review")) ? "Waiting for you" : "Waiting on someone"}</div>
+          <div className="groupname">{toAnswer.length || (boss && s.moves.tradeReview === "commissioner" && trades.some((t) => t.status === "review")) ? "Waiting for you" : mineOut.length || underReview.some((t) => t.to === me.id) ? "Waiting on someone" : s.moves.tradeReview === "vote" ? "Up for a vote" : "Waiting for the commissioner"}</div>
           {toAnswer.map((t) => (
-            <TradeCard key={t.id} save={save} t={t} title={`Offer from the ${club(save, t.from).name}`}>
+            <TradeCard key={t.id} save={save} t={t} title={`Offer from the ${club(save, t.from).name}`} onCard={setCard}>
               <button className="btn go" onClick={() => setYes(t)}>Accept</button>
               <button className="btn" onClick={() => say(t, false)}>No thanks</button>
             </TradeCard>
           ))}
           {mineOut.map((t) => (
-            <TradeCard key={t.id} save={save} t={t} title={t.status === "offered" ? `Your offer to the ${club(save, t.to).name}` : "Your trade, under review"}>
+            <TradeCard key={t.id} save={save} t={t} title={t.status === "offered" ? `Your offer to the ${club(save, t.to).name}` : "Your trade, under review"} onCard={setCard}>
               {t.status === "review" && rule(t)}
               <button className="btn" onClick={() => { void g.commit(withdraw(save, t.id)); g.toast("Withdrawn."); }}>{t.status === "review" ? "Call it off" : "Take it back"}</button>
             </TradeCard>
           ))}
           {underReview.map((t) => (
-            <TradeCard key={t.id} save={save} t={t} title={t.to === me.id ? `Your trade with the ${club(save, t.from).name}, under review` : `Under review: ${club(save, t.from).name} and ${club(save, t.to).name}`}>
+            <TradeCard key={t.id} save={save} t={t} title={t.to === me.id ? `Your trade with the ${club(save, t.from).name}, under review` : `Under review: ${club(save, t.from).name} and ${club(save, t.to).name}`} onCard={setCard}>
               {rule(t)}
               {s.moves.tradeReview === "vote" && t.to !== me.id && !t.objections.includes(me.id) && <button className="btn" onClick={() => { void g.commit(object(save, t.id, me.id)); g.toast("Your objection is in."); }}>Object</button>}
               {s.moves.tradeReview === "vote" && t.objections.includes(me.id) && <span className="muted small">You objected.</span>}
@@ -139,18 +142,29 @@ export function Moves() {
 
 const club = (save: LeagueSave, id: string) => save.clubs.find((c) => c.id === id)!;
 
-function TradeCard({ save, t, title, children }: { save: LeagueSave; t: Trade; title: string; children: React.ReactNode }) {
-  const g = useGame();
-  const pool = g.pool!;
-  const list = (ids: string[]) => ids.map((id) => pool.byId.get(id)).filter((c): c is Card => !!c).map(short).join(", ") || "nothing";
-  const A = club(save, t.from), B = club(save, t.to);
+/** An offer or an agreed trade: who goes each way, with the season each really had and the one he's having here (D-200: names alone don't tell a friend what he's being offered). */
+function TradeCard({ save, t, title, onCard, children }: { save: LeagueSave; t: Trade; title: string; onCard: (c: Card) => void; children: React.ReactNode }) {
+  const pool = useGame().pool!, A = club(save, t.from), B = club(save, t.to);
+  const side = (from: ClubSave, ids: string[], cash: number) => (
+    <div>
+      <span className="px">{from.abbr} send</span>
+      {ids.map((id) => pool.byId.get(id)).filter((c): c is Card => !!c).map((c) => {
+        const now = seasonLine(save, `${c.id}@${from.id}`);
+        return (
+          <button key={c.id} className="dealman" onClick={() => onCard(c)} aria-label={`${short(c)}, ${posOf(c)}, ${money(c.salary)}. Open his card`}>
+            <Avatar card={c} size={44} mug title="" />
+            <span><b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={isArm(c) ? "pit" : "bat"} />{short(c)}</b><small>{posOf(c)} · {money(c.salary)} · {realLine(c)}</small>{now && <small className="now">Here: {now}</small>}</span>
+          </button>
+        );
+      })}
+      {!ids.length && <div className="muted">Nobody</div>}
+      {cash > 0 && <div className="small">They keep paying {money(cash)} of the salaries.</div>}
+    </div>
+  );
   return (
     <div className="card stack">
       <b>{title}</b>
-      <div className="trade2">
-        <div><span className="px">{A.abbr} send</span><div>{list(t.give)}{t.cash > 0 ? `, and keep paying ${money(t.cash)} of the salaries` : ""}</div></div>
-        <div><span className="px">{B.abbr} send</span><div>{list(t.get)}{t.cash < 0 ? `, and keep paying ${money(-t.cash)} of the salaries` : ""}</div></div>
-      </div>
+      <div className="trade2">{side(A, t.give, t.cash)}{side(B, t.get, -t.cash)}</div>
       {t.note && <div className="muted small">{t.note}</div>}
       <div className="row">{children}</div>
     </div>
@@ -510,7 +524,7 @@ function Injured({ save, me }: { save: LeagueSave; me: ClubSave }) {
   const pool = g.pool!;
   const st = save.phase === "post" ? save.post?.state : save.season;
   if (!st || !save.settings.rules.injuries) return null;
-  const day = save.phase === "post" ? (st.games.at(-1)?.day ?? 0) + 1 : gameDay(save);
+  const day = save.phase === "post" ? nextPostDay(save) : gameDay(save);
   const last = save.season?.schedule.at(-1)?.day;
   const now = Object.entries(st.injured ?? {}).filter(([, x]) => x.until > day);
   const mineNow = now.filter(([id]) => id.endsWith(`@${me.id}`));

@@ -248,6 +248,8 @@ export function Draft() {
     if (mineAt === at) return { say: "You're on the clock", more: `Pick ${at + 1} of ${dr.order.length} in the rookie draft. Take a prospect, or let your scout pick.`, act: <button className="btn go" onClick={() => document.getElementById("rookies")?.scrollIntoView({ block: "start", behavior: "smooth" })}>See the prospects</button> };
     return { say: "The rookie draft is on", more: `${up.human ? up.manager : `The ${up.name}`} ${up.human ? "is" : "are"} on the clock with pick ${at + 1} of ${dr.order.length}.${mineAt >= 0 ? ` Yours is pick ${mineAt + 1}${save.online ? ", and you'll hear when it comes" : ""}.` : ""}` };
   };
+  // Season 2 and after: the roster that's there is last season's (D-200).
+  const back = (save.seasonNo ?? 1) > 1 && !dynasty ? `Your season ${save.seasonNo! - 1} roster came back with you. ` : "";
   const next: { say: string; more: string; act?: React.ReactNode } = !build ? { say: "", more: "" }
     : rookies ? draftCard(rookies.issues[0]!)
     : !myClub ? { say: "You're following this league", more: `Waiting on ${list(names(waiting)) || bossName}.` }
@@ -257,7 +259,7 @@ export function Draft() {
     }
     : myIssue ? { say: "Your roster needs a fix", more: myIssue, act: fix ? <button className="btn go" onClick={() => { setIdx(myIdx); setAsked({ ...fix.ask }); pickSlot(fix.slot); }}>{fix.go}</button> : undefined }
     : save.online && !myClub.ready ? {
-      say: "Your club is ready to play", more: `Keep tinkering, or tell the league you're done. You can still change it until ${boss ? "you start" : `${bossName} starts`} the season.`,
+      say: "Your club is ready to play", more: `${back}${back ? "Change what you like" : "Keep tinkering"}, or tell the league you're done. You can still change it until ${boss ? "you start" : `${bossName} starts`} the season.`,
       act: <button className="btn go" onClick={() => commit(updateClub(save, myIdx, { ready: true }))}>I'm done drafting</button>,
     }
     : others.length ? {
@@ -270,7 +272,7 @@ export function Draft() {
       </div> : undefined,
     }
     : boss ? {
-      say: "Ready for Opening Day", more: openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} play${openSeats === 1 ? "s" : ""} as CPU clubs; a friend can still take one over later.` : cpuDraftsLast(s) && seatList.some((x) => x.kind === "cpu" && x.picked < x.total) ? "The CPU clubs draft from who's left when you start, and rosters lock." : "Every club is set. Rosters lock when you start.",
+      say: "Ready for Opening Day", more: openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} play${openSeats === 1 ? "s" : ""} as CPU clubs; a friend can still take one over later.` : cpuDraftsLast(s) && seatList.some((x) => x.kind === "cpu" && x.picked < x.total) ? "The CPU clubs draft from who's left when you start, and rosters lock." : `${save.online ? "" : back}Every club is set. Rosters lock when you start.`,
       act: <button className="btn go" onClick={() => setAsk("start")}>Start the season</button>,
     }
     : { say: "Everyone's done", more: `${bossName} starts the season. It opens here by itself.`, act: <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button> };

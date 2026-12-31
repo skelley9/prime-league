@@ -16,7 +16,7 @@ function league(games: Game[], over: Partial<LeagueSave> = {}): LeagueSave {
     id: "L", active: 0, phase: "season", seasonNo: 1, news: [], online: { id: "L", code: "ABC234", owner: "ann", version: 1 },
     settings: { basics: { divisions: 0 }, playoffs: { rounds: [5] }, moves: {}, pool: {} },
     clubs: ids.map((id, i) => ({ id, name: names[i], abbr: id.toUpperCase(), manager: who[i] ?? "CPU", human: !!who[i], uid: who[i], slots: {} })),
-    season: { games, standings, schedule: games.map(({ day, away, home }) => ({ day, away, home })), next: games.length },
+    season: { settings: { ties: "headToHead" }, games, standings, schedule: games.map(({ day, away, home }) => ({ day, away, home })), next: games.length },
     ...over,
   } as unknown as LeagueSave;
 }

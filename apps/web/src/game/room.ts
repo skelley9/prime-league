@@ -124,7 +124,7 @@ export function collect(save: LeagueSave, pool: Pool, mine: (clubId: string) => 
   const pennant = best ? save.clubs.find((c) => c.id === best.club) : undefined;
   if (pennant && mine(pennant.id) && pennant.id !== champ?.id) {
     const k = clubSeason(save, pool, pennant.id);
-    if (k && auto({ ...k, id: `pennant:${save.id}:${n}`, kind: "pennant", title: "Best record" })) added++;
+    if (k && auto({ ...k, id: `pennant:${save.id}:${n}`, kind: "pennant", title: save.settings.playoffs.teams < 2 ? "Pennant winners" : "Best record" })) added++;
   }
   for (const a of awards(save, pool)) {
     const c = save.clubs.find((x) => x.name === a.club);

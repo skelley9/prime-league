@@ -44,6 +44,10 @@ describe("what's waiting for a manager (D-191)", () => {
     expect(say(offered, [trade("t", "a", "b", "withdrawn")], "bo")).toEqual(["The Owls took their offer back."]);
     expect(say([trade("u", "b", "c", "offered")], [trade("u", "b", "c", "review")], "ann", "commissioner")).toEqual(["The Foghorns and the Dabbers agreed on a trade: it needs your OK on Moves."]);
     expect(say(review, review, "bo")).toEqual([]);
+    // A league vote: everybody else hears of it once, in time to object (D-200).
+    expect(say(offered, review, "cy")).toEqual(["The Owls and the Foghorns agreed on a trade. You can object on Moves before the next game day."]);
+    expect(say(review, review, "cy")).toEqual([]);
+    expect(say(offered, review, "cy", "commissioner")).toEqual([]);
   });
 
   it("says when a seat or the commissioner's job changes hands, and when everybody is ready (D-192)", () => {

@@ -50,14 +50,18 @@ export interface PressSituation {
   gb: number;
   place: number;
   clubs: number;
-  /** "pre" before the opener, "done" after the last game; champion when it won the title. */
-  phase: "pre" | "season" | "done";
+  /** "pre" before the opener, "post" in the playoffs, "done" after the last game; champion when it won the title. */
+  phase: "pre" | "season" | "post" | "done";
   champion?: boolean;
+  /** It made the playoffs, and is still in them or not (D-200). */
+  october?: "alive" | "beaten";
 }
 
-type Mood = "pre" | "hot" | "mid" | "cold" | "champ";
+type Mood = "pre" | "hot" | "mid" | "cold" | "alive" | "beaten" | "missed" | "champ";
 const moodOf = (s: PressSituation): Mood => {
   if (s.champion) return "champ";
+  if (s.october) return s.october;
+  if (s.phase === "post" || s.phase === "done") return "missed";
   if (s.phase === "pre" || s.w + s.l < 6) return "pre";
   const pct = s.w / (s.w + s.l);
   if (pct >= 0.56 || (s.place === 1 && s.gb === 0)) return "hot";
@@ -72,6 +76,9 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
     hot: ["{C} keep rolling at {R}", "Nobody can cool off the {C}", "{T} is buzzing: {C} at {R}", "The {N} make it look easy", "Hot ticket in {T}: {C} win again"],
     mid: ["{C} in the pack at {R}", "Up and down, {C} still in it", "{C} at {R}: a club still finding itself", "Good week, bad week for the {N}", "{T} waits for the {N} to get going"],
     cold: ["{C} sink to {R}", "Long faces in the {C} clubhouse", "Rough summer in {T}: {C} at {R}", "The {N} can't buy a win", "Changes coming for {C}?"],
+    alive: ["October in {T}: {C} play on", "All of {T} is watching the {N}", "Bunting on Main Street: {C} in the playoffs", "{T} can't sleep: the {N} are still alive"],
+    beaten: ["The ride is over for {C}", "So close: {C} go home", "{C} fall in October", "One round short for the {N}"],
+    missed: ["{C} pack up at {R}", "Wait till next year, {T}", "{C} clean out their lockers at {R}", "What went wrong? {C} finish {R}", "{R} and done: the {N} look to spring", "October without {C}", "The {N} watch the playoffs from {T}", "{C} close the books at {R}"],
     champ: ["{C} are champions"],
   },
   upstart: {
@@ -79,6 +86,9 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
     hot: ["{R} and nobody saw it coming: {N} are for real", "Upstart {C} crash the party"],
     mid: ["{C} learning on the job at {R}", "Growing pains, flashes of more for {C}"],
     cold: ["Rookie mistakes pile up for {C}", "{C} take their lumps at {R}"],
+    alive: ["Nobody picked {C}, and here they are", "The kids from {T} are still playing"],
+    beaten: ["They'll be back: {C} bow out", "A fine first act ends in October for {C}"],
+    missed: ["{C} finish {R}, and {T} wants more", "Lessons learned at {R}, say the {N}"],
     champ: ["From nowhere to the top: {C} win it all"],
   },
   lovable: {
@@ -86,6 +96,9 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
     hot: ["Pinch yourself, {T}: {C} are {R}", "The {N} are winning and the whole town is nervous"],
     mid: ["{C} at {R}, and the bleachers are full anyway", "Same old {N}, same old full house"],
     cold: ["{C} lose again; the bleachers sing anyway", "{R}, and {T} wouldn't trade them"],
+    alive: ["October in {T}. Somebody pinch us.", "The {N} are still alive and nobody knows how to act"],
+    beaten: ["{C} lose in October, and {T} throws the parade anyway", "So close it hurts, {T}"],
+    missed: ["Wait till next year, says {T}. It always does.", "{R}, and they cheered the last out"],
     champ: ["At long last: {C} are champions, and {T} weeps"],
   },
   cursed: {
@@ -93,6 +106,9 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
     hot: ["{C} at {R}; {T} refuses to say it out loud", "Don't jinx it: {C} in command"],
     mid: ["{C} stuck at {R}; the old-timers saw it coming", "Signs and omens: a muddled start for {C}"],
     cold: ["The curse strikes again: {C} fall to {R}", "Here we go again, {T}"],
+    alive: ["{C} in the playoffs; {T} knocks on wood", "Say nothing, touch nothing: {C} are still alive"],
+    beaten: ["Of course. {C} fall in October.", "The curse waited until October"],
+    missed: ["The curse lives: {C} done at {R}", "There's always next year. There's always the curse."],
     champ: ["CURSE BROKEN: {C} win it all"],
   },
   powerhouse: {
@@ -100,6 +116,9 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
     hot: ["{C} flex at {R}, as advertised", "The machine rolls: {C} in front"],
     mid: ["{R} isn't good enough, says {T}", "Talk radio wants answers from {C}"],
     cold: ["Heads will roll: {C} at {R}", "The most expensive mess in baseball: {C}"],
+    alive: ["A title or nothing for {C}", "The {N} are right where they paid to be"],
+    beaten: ["{R} means nothing now: {C} are out", "The best club money can buy goes home"],
+    missed: ["All that money for {R}?", "{T} demands answers: no October for {C}"],
     champ: ["Mission accomplished: {C} win the title they bought"],
   },
   dynasty: {
@@ -107,6 +126,9 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
     hot: ["Here we go again: {C} at {R}", "Dynasty rolls on: {C} in charge"],
     mid: ["Is the dynasty showing its age? {C} at {R}", "{C} not quite themselves at {R}"],
     cold: ["The end of an era? {C} sink to {R}", "Dynasty in danger: {C} at {R}"],
+    alive: ["October again: {C} feel at home", "{C} know the way from here"],
+    beaten: ["The king is dead: {C} fall in October", "No banner this year for {C}"],
+    missed: ["Somebody else's year: {C} finish {R}", "An October without {C}. Who remembers the last one?"],
     champ: ["Another ring: the {N} dynasty adds a banner"],
   },
   bluecollar: {
@@ -114,6 +136,9 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
     hot: ["Hustle pays: {C} grind out a {R} start", "Dirty uniforms, clean record for {C}"],
     mid: ["{C} scrapping along at {R}", "Nothing pretty about it: {C} hanging in"],
     cold: ["{C} keep working at {R}", "A long shift for {C}"],
+    alive: ["Overtime: {C} are still on the clock", "{C} grind on into October"],
+    beaten: ["{C} left it all out there", "Nothing left in the tank: {C} go down swinging"],
+    missed: ["{C} clock out at {R}", "An honest {R}: {C} head home"],
     champ: ["The working town's team: {C} are champions"],
   },
   glamour: {
@@ -121,6 +146,9 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
     hot: ["{C} are the show in town at {R}", "Red carpet, {R}: {C} are box office"],
     mid: ["The stars are out but {C} sit at {R}", "Big names, middling {R} for {C}"],
     cold: ["Empty seats behind the dugout: {C} at {R}", "The glitter fades for {C}"],
+    alive: ["October is made for {C}", "Curtain up: {C} take the big stage"],
+    beaten: ["No curtain call for {C}", "{C} exit before the last act"],
+    missed: ["The lights go down on {C} at {R}", "Big names, no October: {C} close at {R}"],
     champ: ["Hollywood ending: {C} win it all"],
   },
   mavericks: {
@@ -128,6 +156,9 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
     hot: ["Crazy like a fox: {C} at {R}", "The {N} way is working"],
     mid: ["{C} at {R}, and never dull", "Wild nights and a {R} record for {C}"],
     cold: ["The experiment sputters: {C} at {R}", "Too clever by half? {C} at {R}"],
+    alive: ["The {N} way works in October too", "Now {C} can really try something"],
+    beaten: ["The {N} way falls a few wins short", "Wild idea, sad ending: {C} are out"],
+    missed: ["Back to the lab: {C} finish {R}", "It was never dull: {C} done at {R}"],
     champ: ["They did it their way: {C} are champions"],
   },
 };
@@ -137,6 +168,9 @@ const FANS: Record<Mood, string> = {
   hot: "Standing room only.",
   mid: "The die-hards are here.",
   cold: "Plenty of good seats left.",
+  alive: "Every seat went in an hour.",
+  beaten: "They stood and clapped at the end.",
+  missed: "The ballpark is dark until spring.",
   champ: "The whole town is in the streets.",
 };
 
@@ -174,11 +208,15 @@ export function situation(save: LeagueSave, club: ClubSave): PressSituation {
   const rows = reg ? table(reg) : [];
   const i = rows.findIndex((r) => r.club === club.id);
   const r = rows[i];
-  const champ = save.post?.champion !== undefined && save.clubs[save.post.champion]?.id === club.id;
+  const post = save.post, at = save.clubs.findIndex((c) => c.id === club.id);
+  // Without playoffs the best record takes the pennant.
+  const champ = post ? post.champion === at : i === 0;
+  const out = post?.series.some((x) => x.winner !== undefined && x.winner !== at && (x.a === at || x.b === at));
   return {
     w: r?.w ?? 0, l: r?.l ?? 0, gb: r?.gb ?? 0, place: i + 1, clubs: rows.length || save.clubs.length,
-    phase: save.phase === "build" || !reg ? "pre" : save.phase === "done" ? "done" : "season",
+    phase: save.phase === "build" || !reg ? "pre" : save.phase,
     champion: champ && save.phase === "done",
+    ...(post?.seeds.includes(at) ? { october: out ? "beaten" as const : "alive" as const } : {}),
   };
 }
 

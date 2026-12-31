@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card, Pos } from "@prime/draft";
 import { SPLIT_KEYS, type LeagueContext } from "@prime/engine";
-import { BAT_SPLIT_KEYS, clubRecords, PIT_SPLIT_KEYS, monthOf, cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, probableStarters, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
+import { BAT_SPLIT_KEYS, clubRecords, PIT_SPLIT_KEYS, monthOf, cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, probableStarters, runSeason, simDays, table, type SeasonClub, type SeasonSettings, type SeasonState } from "../src/index.js";
 
 const BASE = [0.23, 0.085, 0.011, 0.14, 0.045, 0.005, 0.035, 0.449];
 const CTX: LeagueContext = {
@@ -307,6 +307,47 @@ describe("probable starters (D-199)", () => {
   });
 });
 
+describe("starters in the playoffs (D-200)", () => {
+  /** Seven games on a best-of-seven's days (a day to travel after the second and the fifth): who starts for each side, as places in the rotation. */
+  const series = (set: Partial<SeasonSettings> = {}, plan?: SeasonClub["plan"]) => {
+    const clubs = [club("A"), { ...club("B"), plan }];
+    const st = createSeason({ clubs, settings: { ...SETTINGS, usageCap: 0, playoffs: true, ...set }, seed: 5 });
+    // Mid-turn when the season ended, and nobody has had a day off for weeks.
+    st.rotIdx = [3, 3];
+    for (const c of clubs) for (const k of c.roster) st.use[k.id] = { pa: 600, outs: 500, starts: 150, gs: 30, lastStart: 99, streak: 40, lastGs: -99, recent: [] };
+    st.schedule = [100, 101, 103, 104, 105, 107, 108].map((day, g) => ({ day, away: [2, 3, 4].includes(g) ? 0 : 1, home: [2, 3, 4].includes(g) ? 1 : 0 }));
+    const nines: Set<string>[] = [];
+    simDays(st, { clubs, context: CTX, days: 7, onGame: (g, r) => { nines.push(new Set((g.home === "A" ? r.home : r.away).batting.map((b) => b.id))); } });
+    const turns = (id: string) => st.games.map((g) => st.depth[st.clubs.indexOf(id)]!.rotation.indexOf(g.sp![g.home === id ? 1 : 0]!) + 1);
+    return { st, turns, nines };
+  };
+
+  it("the ace opens, and the best rested man starts each game after that", () => {
+    const { turns, st } = series();
+    expect(turns("A")).toEqual([1, 2, 3, 4, 1, 2, 3]);
+    expect(st.log.filter(([, , n]) => /starts on|starts tired|spot start/.test(n))).toEqual([]);
+  });
+
+  it("men brought back on three days' rest go shorter, and say so", () => {
+    const { turns, st } = series({}, { starterRest: 3 });
+    expect(turns("B")).toEqual([1, 2, 3, 1, 2, 3, 1]);
+    expect(turns("A")).toEqual([1, 2, 3, 4, 1, 2, 3]);
+    expect(st.log.filter(([, c, n]) => c === "B" && n.endsWith("starts on 3 days' rest"))).toHaveLength(4);
+  });
+
+  it("keeps the turns where nobody tires, and in the regular season", () => {
+    expect(series({ fatigue: false }).turns("A")).toEqual([4, 5, 1, 2, 3, 4, 5]);
+    expect(series({ playoffs: undefined }).turns("A")).toEqual([4, 5, 1, 2, 3, 4, 5]);
+  });
+
+  it("rests no regular: the same nine play every game", () => {
+    const { st, nines } = series();
+    for (const l of st.depth[0]!.lineup) expect(nines.filter((x) => x.has(l.id)), l.pos).toHaveLength(7);
+    expect(st.log.filter(([, , n]) => / rests; /.test(n))).toEqual([]);
+    expect(series({ playoffs: undefined }).st.log.some(([, , n]) => / rests; /.test(n))).toBe(true);
+  });
+});
+
 describe("season splits (D-130)", () => {
   it("every split adds up to the season line, and the box scores stay small", () => {
     const lefty = (c: Card): Card => ({ ...c, throws: "L", bats: "L" });
@@ -367,5 +408,79 @@ describe("season splits (D-130)", () => {
     const wl = st.standings.map((sd) => (sd.w - sd.l) / 2);
     expect(wpa.some((v) => Math.abs(v) > 1)).toBe(true);
     wpa.forEach((v, i) => expect(Math.abs(v - wl[i]!)).toBeLessThan(4));
+  });
+});
+
+describe("clubs with the same record (D-200)", () => {
+  /** A season's standings from its games: [away, home, away runs, home runs]. */
+  const played = (ids: string[], games: [string, string, number, number][], ties?: SeasonSettings["ties"]): SeasonState => {
+    const st = createSeason({ clubs: ids.map((id) => ({ ...club(id) })), settings: { ...SETTINGS, ties }, seed: "ties" });
+    for (const [away, home, awayRuns, homeRuns] of games) {
+      st.games.push({ away, home, awayRuns, homeRuns, day: 0, innings: 9 } as SeasonState["games"][number]);
+      const a = st.standings.find((r) => r.club === away)!, h = st.standings.find((r) => r.club === home)!;
+      if (awayRuns > homeRuns) { a.w++; h.l++; } else { h.w++; a.l++; }
+      a.rs += awayRuns; a.ra += homeRuns; h.rs += homeRuns; h.ra += awayRuns;
+    }
+    return st;
+  };
+  const order = (st: SeasonState, among?: (c: string) => boolean) => table(st, among).map((r) => r.club).join("");
+
+  type Games = [away: string, home: string, awayRuns: number, homeRuns: number][];
+  it("their own games decide where the league says so, run difference where it doesn't", () => {
+    // A and B both finish 3-2. A won two of three from B; B has much the better run difference.
+    const games: Games = [["A", "B", 2, 1], ["B", "A", 9, 0], ["A", "B", 3, 2], ["A", "C", 0, 4], ["A", "C", 1, 0], ["B", "C", 8, 0], ["B", "C", 8, 0]];
+    expect(order(played(["A", "B", "C"], games, "headToHead"))).toBe("ABC");
+    expect(order(played(["A", "B", "C"], games, "runDiff"))).toBe("BAC");
+    // A season begun before the setting did anything keeps what it had.
+    expect(order(played(["A", "B", "C"], games))).toBe("BAC");
+    expect(table(played(["A", "B", "C"], games, "headToHead")).map((r) => r.gb)).toEqual([0, 0, 1.5]);
+  });
+
+  it("several level clubs: the games among them all, then again among those still level", () => {
+    // A, B and C all finish 5-4. Among the three: A 3-1, B 2-2, C 1-3. By runs it would be C, B, A.
+    const st = played(["A", "B", "C", "D"], [
+      ["A", "B", 1, 0], ["B", "A", 1, 0], ["A", "C", 1, 0], ["C", "A", 0, 1], ["B", "C", 1, 0], ["C", "B", 1, 0],
+      ["A", "D", 0, 1], ["A", "D", 0, 1], ["A", "D", 0, 1], ["A", "D", 1, 0], ["A", "D", 1, 0],
+      ["B", "D", 5, 0], ["B", "D", 5, 0], ["B", "D", 0, 1], ["B", "D", 0, 1], ["B", "D", 1, 0],
+      ["C", "D", 9, 0], ["C", "D", 9, 0], ["C", "D", 9, 0], ["C", "D", 0, 1], ["C", "D", 1, 0],
+    ], "headToHead");
+    expect(st.standings.map((r) => `${r.w}-${r.l}`)).toEqual(["5-4", "5-4", "5-4", "6-9"]);
+    expect(order(st)).toBe("ABCD");
+    expect(order({ ...st, settings: { ...st.settings, ties: "runDiff" } })).toBe("CBAD");
+    // All 5-3. Among the three A is 3-1 and B and C are 2-3 each; B won two of three from C, so B is ahead, whatever the runs say.
+    const again = played(["C", "B", "A", "D"], [
+      ["A", "B", 1, 0], ["A", "B", 1, 0], ["A", "C", 1, 0], ["C", "A", 1, 0], ["B", "C", 1, 0], ["B", "C", 1, 0], ["C", "B", 7, 0],
+      ["A", "D", 1, 0], ["A", "D", 1, 0], ["A", "D", 0, 1], ["A", "D", 0, 1], ["B", "D", 1, 0], ["B", "D", 1, 0], ["B", "D", 1, 0], ["C", "D", 9, 0], ["C", "D", 9, 0], ["C", "D", 9, 0],
+    ], "headToHead");
+    expect(again.standings.map((r) => `${r.w}-${r.l}`)).toEqual(["5-3", "5-3", "5-3", "2-8"]);
+    expect(order(again)).toBe("ABCD");
+  });
+
+  it("a division's tie is settled by that division's games alone", () => {
+    // A, B and C all finish 4-3. Among the three A leads (it swept C, who beat B); but B, in A's division, won both its games with A.
+    const st = played(["A", "B", "C", "D"], [
+      ["B", "A", 1, 0], ["B", "A", 1, 0], ["C", "B", 1, 0], ["C", "B", 1, 0], ["A", "C", 1, 0], ["A", "C", 1, 0], ["A", "C", 1, 0],
+      ["A", "D", 1, 0], ["D", "A", 1, 0], ["B", "D", 1, 0], ["B", "D", 1, 0], ["D", "B", 1, 0], ["C", "D", 1, 0], ["C", "D", 1, 0],
+    ], "headToHead");
+    expect(st.standings.map((r) => `${r.w}-${r.l}`)).toEqual(["4-3", "4-3", "4-3", "2-5"]);
+    expect(order(st)).toBe("ABCD");
+    expect(order(st, (c) => c === "A" || c === "B")).toBe("BA");
+  });
+});
+
+describe("platoon splits off (D-200)", () => {
+  const flip = (c: Card): Card => ({ ...c, bats: c.bats === "L" ? "R" : "L", throws: c.throws === "L" ? "R" : "L" });
+  const scores = (clubs: SeasonClub[], platoon: boolean) => {
+    const st = createSeason({ clubs, settings: { ...SETTINGS, games: 24, platoon }, seed: "hands" });
+    simDays(st, { clubs, context: CTX, days: 99 });
+    return st.games.map((g) => `${g.awayRuns}-${g.homeRuns}`).join(" ");
+  };
+  // Lefties and righties mixed through every lineup, bench and staff.
+  const clubs = ["A", "B", "C", "D"].map((id) => { const c = club(id); return { ...c, roster: c.roster.map((x, i) => (i % 3 ? x : flip(x))) }; });
+  const mirror = clubs.map((c) => ({ ...c, roster: c.roster.map((x, i) => (i % 2 ? x : flip(x))) }));
+
+  it("hands make no difference to any game; with splits on they do", () => {
+    expect(scores(clubs, false)).toBe(scores(mirror, false));
+    expect(scores(clubs, true)).not.toBe(scores(mirror, true));
   });
 });

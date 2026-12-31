@@ -148,7 +148,8 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
     const bonus = nextBonus(save.settings, b);
     if (b.tax > 0) money.push(`The ${c.name} owe ${fmtM(b.tax)} of luxury tax: their cap next season is ${fmtM(b.leagueCap + bonus)}.`);
     else if (bonus > 0) money.push(`The ${c.name} roll ${fmtM(bonus)} of unspent room into next season.`);
-    const kept = { ...c, capAdj: undefined, dead: undefined, capBonus: bonus || undefined };
+    // Everybody says they're done again (D-200): last season's word let a season open before a friend had touched a roster.
+    const kept = { ...c, capAdj: undefined, dead: undefined, capBonus: bonus || undefined, ready: undefined, autoPick: undefined };
     return opts.rebuildCpu && !c.human ? { ...kept, slots: {} } : kept;
   });
   const moneyNews = money.map((text) => ({ day: 0, kind: "league" as const, clubs: [], text }));

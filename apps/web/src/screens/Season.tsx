@@ -9,7 +9,7 @@ import { HomeTowns } from "../ui/HomeTowns.js";
 import { divName, divOf } from "../game/rivals.js";
 import { RaceChart } from "../ui/RaceChart.js";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { nicknameOf, spreadHours } from "@prime/league";
+import { howLong, nicknameOf, spreadHours } from "@prime/league";
 import { due, finishAt, localHours, nextSlot, PACES } from "../game/clock.js";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
@@ -98,7 +98,7 @@ export function Season() {
     return (
       <div className="wrap section">
         <h1>{save.name}</h1>
-        <p className="muted">Season {save.seasonNo ?? 1} hasn't started. {rookies ? `The rookie draft is on: ${rookies}.` : "Every club is building its roster in the draft room."}</p>
+        <p className="muted">Season {save.seasonNo ?? 1} hasn't started. {rookies ? `The rookie draft is on: ${rookies}.` : prev ? "Last season's rosters came back, and every manager can change theirs in the draft room." : "Every club is building its roster in the draft room."}</p>
         <button className="btn go big" onClick={() => g.go("draft")}>{turn ? "Make your pick" : "Go to the draft room"}</button>
         <OnThisDate save={save} day={0} />
         {prev && (
@@ -114,7 +114,7 @@ export function Season() {
             return (
               <div key={c.id} className="card flat row" style={{ padding: 10, flexWrap: "nowrap" }}>
                 <Pennant color={c.color} abbr={c.abbr} logo={c.logo} />
-                <div style={{ minWidth: 0 }}><b>{c.name}</b><div className="muted small">{c.manager} · {Object.keys(c.slots).length} signed{last && <span style={{ whiteSpace: "nowrap" }}> · last season {last.w}-{last.l}</span>}</div></div>
+                <div style={{ minWidth: 0 }}><b>{c.name}</b><div className="muted small">{c.manager}{save.online && c.uid && (c.ready ? <b style={{ color: "var(--good)" }}> · done</b> : " · still drafting")} · {Object.keys(c.slots).length} signed{last && <span style={{ whiteSpace: "nowrap" }}> · last season {last.w}-{last.l}</span>}</div></div>
               </div>
             );
           })}
@@ -183,7 +183,7 @@ export function Season() {
   const others = save.online ? [...new Set(save.clubs.filter((c) => c.uid && c.uid !== g.account?.id).map((c) => c.manager))] : [];
   const ahead = (what: string, play: () => void) => { if (others.length) setSure({ what, play }); else play(); };
   const skips = [
-    { id: "mid", label: "The All-Star break", day: Math.round(lastDay * 0.55) },
+    { id: "mid", label: "The halfway point", day: Math.round((lastDay + 1) / 2) },
     ...(save.settings.moves.trades ? [{ id: "dl", label: "The trade deadline", day: deadlineDay(save) }] : []),
     ...(lastDay > 160 ? [{ id: "sep", label: "September 1", day: 153 }] : []),
     { id: "last", label: "The last week", day: lastDay - 6 },
@@ -250,7 +250,7 @@ export function Season() {
   const d = save.settings.basics.divisions;
   const idxOf = (id: string) => save.clubs.findIndex((c) => c.id === id);
   const anyReal = save.clubs.some((c) => c.real);
-  const groups = d > 0 ? Array.from({ length: d }, (_, k) => ({ name: divName(save, k), rows: t.filter((r) => divOf(save, idxOf(r.club)) === k) })) : [{ name: "Standings", rows: t }];
+  const groups = d > 0 ? Array.from({ length: d }, (_, k) => ({ name: divName(save, k), rows: table(st, (id) => divOf(save, idxOf(id)) === k) })) : [{ name: "Standings", rows: t }];
   // "Mine" is this person's clubs (D-191); online, a friend's club shows its manager instead.
   const human = mineIds(save, g.account?.id);
   const lastGame = human.size ? clubGame(save, human) : undefined;
@@ -358,6 +358,7 @@ export function Season() {
                   </tbody>
                 </table>
               </div>
+              {gr.rows.some((r, i) => i > 0 && r.pct === gr.rows[i - 1]!.pct && r.w + r.l > 0) && <p className="help">Same record: {st.settings.ties === "headToHead" ? "the games between the clubs decide, then run difference" : "run difference decides"}.</p>}
               <RaceChart games={st.games} mine={human} clubs={gr.rows.map((r) => save.clubs[idxOf(r.club)]!)} />
             </section>
           ))}
@@ -448,12 +449,12 @@ function Calendar({ save, boss, busy, lastDay, day }: { save: LeagueSave; boss: 
       </div>
       <p style={{ margin: "6px 0" }}>
         {scheduled
-          ? <>Plays {s.simsPerDay === 1 ? "one game day a day" : `${s.simsPerDay} game days a day`} at {hours.map((h) => `${Math.floor(h) % 12 || 12}${h % 1 ? `:${String(Math.round((h % 1) * 60)).padStart(2, "0")}` : ""}${h < 12 ? " AM" : " PM"}`).join(", ")} (this device's time){save.online ? ", or as soon as anyone in the league opens it after that" : ""}. {left > 0 && <>At this pace the regular season ends around {finishAt(left, save.settings).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.</>} {boss && "The buttons above play ahead now."}</>
+          ? <>Plays {s.simsPerDay === 1 ? "one game day a day" : `${s.simsPerDay} game days a day`} {hours.length === 24 ? "every hour" : <>at {hours.map((h) => `${Math.floor(h) % 12 || 12}${h % 1 ? `:${String(Math.round((h % 1) * 60)).padStart(2, "0")}` : ""}${h < 12 ? " AM" : " PM"}`).join(", ")} (this device's time)</>}{save.online ? ", or as soon as anyone in the league opens it after that" : ""}. {left > 0 && <>At this pace the regular season ends around {finishAt(left, save.settings).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.</>} {boss && "The buttons above play ahead now."}</>
           : boss ? <>Nothing plays until you press a button: a day, a week, a month or the rest at once. Or put the league on a schedule{save.online ? ", so nobody has to wait for you" : ""}.</>
           : <>Results show up here the moment the commissioner plays a day. Set your lineup and pitching any time under Manager.</>}
       </p>
       {boss && <div className="row">
-        {PACES.map((p) => <button key={p.perDay} className="chip" disabled={busy} aria-pressed={current?.perDay === p.perDay} title={p.help} onClick={() => setPace(p.perDay)}>{p.label}</button>)}
+        {PACES.map((p) => <button key={p.perDay} className="chip" disabled={busy} aria-pressed={current?.perDay === p.perDay} onClick={() => setPace(p.perDay)}>{p.label}{left > 0 && <small>{howLong(Math.ceil(left / p.perDay)).replace("about ", "")}</small>}</button>)}
         <button className="chip" disabled={busy} aria-pressed={!scheduled} onClick={() => setPace(null)}>Manual</button>
       </div>}
     </div>
@@ -471,7 +472,7 @@ function Bracket({ save, boss, onBox, onWatch }: { save: LeagueSave; boss: boole
   return (
     <section>
       <h2 style={{ fontSize: 24 }}>Playoffs</h2>
-      <p className="help">Every series is a best-of. Tap a game for its box score, and watch it from there. {save.phase === "done" ? "" : save.settings.season.advance === "scheduled" && save.clock ? "The games play on the league's schedule." : save.online ? "The commissioner plays the next day, the round or the rest." : "You can also watch the next game of any series, or play a day, the round or the rest."}</p>
+      <p className="help">Tap a game for its box score, and watch it from there. {save.phase === "done" ? "" : save.settings.season.advance === "scheduled" && save.clock ? "The next games play on the league's schedule." : save.online ? "The commissioner plays the next day, the round or the rest." : "You can also watch the next game of any series, or play a day, the round or the rest."}</p>
       <div className="bracket">
         {byRound.map((list, r) => (
           <div key={r} className="br-round">
@@ -573,7 +574,7 @@ function NextSeason({ save }: { save: LeagueSave }) {
       if (rebuild && !cpuDraftsLast(next.settings)) next = await cpuBuildAsync(next, pool, data.teams, (k, m) => g.working(`The CPU clubs rebuild for season ${n}: ${k + 1} of ${m}`));
       g.working(null);
       await g.commit(next);
-      g.toast(`Season ${n} is open. This season is in the record book (Stats, Record book).`);
+      g.toast(`Season ${n} is open. Season ${n - 1} is in the record book, under Stats.`);
       g.go("draft");
     } finally { g.working(null); setBusy(false); }
   }

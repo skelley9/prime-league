@@ -225,7 +225,7 @@ describe.skipIf(!dir)("a dynasty league across two seasons (D-163)", () => {
   }, 240000);
 
   it("plays a made-up league: every player generated, at every age, free agents carried a year older (D-166)", () => {
-    const settings = withDefaults({ basics: { teams: 6, humanSeats: 1 }, season: { games: 30 }, playoffs: { teams: 2, rounds: [3], byes: 0 }, dynasty: { world: "created" } }, fromPreset("dynasty", "Nowhere League"));
+    const settings = withDefaults({ basics: { teams: 6 }, season: { games: 30 }, playoffs: { teams: 2, rounds: [3], byes: 0 }, dynasty: { world: "created" } }, fromPreset("dynasty", "Nowhere League"));
     expect(validate(settings).filter((i) => i.level === "error")).toEqual([]);
     let save = newLeague({ settings, presetId: "dynasty", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "dyn-made-1" });
     save = createWorld(save, data);

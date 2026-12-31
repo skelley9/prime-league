@@ -10,14 +10,15 @@ import type { Pool } from "@prime/draft";
 import { Rng } from "@prime/engine";
 import { cardIdOf, table } from "@prime/season";
 import { analyze, races } from "./analytics.js";
-import { headline, paperName, situation } from "./identity.js";
-import type { LeagueSave, NewsItem } from "./model.js";
+import { headline, paperName, situation, townOf } from "./identity.js";
+import { nextPostGames, roundLabel } from "./league.js";
+import type { LeagueSave, NewsItem, SeriesState } from "./model.js";
 import { isHalf } from "./moves.js";
 import { cardLabel } from "./rules.js";
 import { onThisDate } from "./almanac.js";
 import { inLine, rivalries, rivalryOf, walkOff } from "./rivals.js";
 
-export type Section = "front" | "race" | "rivals" | "stars" | "moves" | "offseason" | "local" | "wire";
+export type Section = "front" | "race" | "october" | "rivals" | "stars" | "moves" | "offseason" | "local" | "wire";
 export interface Story {
   id: string;
   section: Section;
@@ -34,7 +35,7 @@ export interface Story {
 }
 
 export const SECTION_NAME: Record<Section, string> = {
-  front: "Front page", race: "The race", rivals: "Rivalries", stars: "Stars", moves: "Transactions",
+  front: "Front page", race: "The race", october: "The playoffs", rivals: "Rivalries", stars: "Stars", moves: "Transactions",
   offseason: "Offseason", local: "Around the league", wire: "The wire",
 };
 
@@ -60,7 +61,8 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
   const nm = (id: string) => clubs.get(id)?.name ?? "?";
   const player = (id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? cardLabel(c) : "?"; };
   // The game day last played, as the Season page counts it (`next` counts games, not days).
-  const day = st?.games.at(-1)?.day ?? 0;
+  const post = save.phase === "build" ? undefined : save.post;
+  const day = post?.state.games.at(-1)?.day ?? st?.games.at(-1)?.day ?? 0;
   const n = save.seasonNo ?? 1;
   const rng = new Rng(`${save.seed}|paper|${n}|${day}`);
   const say = (...xs: string[]) => xs[Math.floor(rng.next() * xs.length)]!;
@@ -70,12 +72,37 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
   const total = save.settings.season.games || 7;
 
   // --- Front page -----------------------------------------------------------
-  const champ = save.post?.champion !== undefined ? save.clubs[save.post.champion] : undefined;
+  const champ = post?.champion !== undefined ? save.clubs[post.champion] : undefined;
+  const rec = (id: string) => { const r = rows.find((x) => x.club === id); return r && r.w + r.l ? `${r.w}-${r.l}` : ""; };
+  const round = (r: number) => roundLabel(save.settings.playoffs.rounds.length, r).toLowerCase();
+  const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "");
+  // One series in the playoffs, told by its last game (D-200).
+  const seriesStory = (x: SeriesState, section: Section): Story => {
+    const A = save.clubs[x.a]!, B = save.clubs[x.b]!, last = post!.state.games[x.games.at(-1)!]!;
+    const hi = Math.max(last.homeRuns, last.awayRuns), lo = Math.min(last.homeRuns, last.awayRuns);
+    const [w, l] = last.homeRuns > last.awayRuns ? [last.home, last.away] : [last.away, last.home];
+    const [top, low] = x.winsA >= x.winsB ? [A, B] : [B, A], score = `${Math.max(x.winsA, x.winsB)}-${Math.min(x.winsA, x.winsB)}`;
+    const next = nextPostGames(save).find((y) => y.series === x), how = walkOff(last) ? "A walk-off. " : last.innings > 9 ? `In ${last.innings} innings. ` : "";
+    const state = x.winner !== undefined ? `The ${top.name} win the ${round(x.round)}, ${score}, and the ${low.name} go home.`
+      : x.winsA === x.winsB ? `The ${round(x.round)} is tied at ${x.winsA}.` : `The ${top.name} lead the ${round(x.round)}, ${score}.`;
+    return { id: `series-${x.round}-${x.a}-${x.b}`, section, clubs: [A.id, B.id], head: `${nm(w)} ${hi}, ${nm(l)} ${lo}`, deck: `${how}${state}${next ? ` Game ${next.game} is at ${townOf(save.clubs[next.home]!)}.` : ""}` };
+  };
   if (save.phase === "done" && champ) {
-    const r = rows.find((x) => x.club === champ.id);
-    out.push({ id: "champ", section: "front", clubs: [champ.id], head: `${champ.name.toUpperCase()} WIN IT ALL`, deck: `${r ? `${r.w}-${r.l} in the regular season, ` : ""}champions of season ${n} of ${save.name}.` });
-  } else if (save.phase === "post") {
-    out.push({ id: "post", section: "front", clubs: [], head: say("October is here", "The playoffs are on", "Every game matters now"), deck: rows.length ? `The ${nm(rows[0]!.club)} had the best record, ${rows[0]!.w}-${rows[0]!.l}.` : undefined });
+    const path = post!.series.filter((x) => x.winner === post!.champion).map((x) => `the ${save.clubs[x.a === post!.champion ? x.b : x.a]!.name} ${Math.max(x.winsA, x.winsB)}-${Math.min(x.winsA, x.winsB)}`);
+    out.push({ id: "champ", section: "front", clubs: [champ.id], head: `${champ.name.toUpperCase()} WIN IT ALL`, deck: `${rec(champ.id) ? `${rec(champ.id)} in the regular season. ` : ""}They beat ${list(path)} to take season ${n} of ${save.name}.` });
+  } else if (save.phase === "done" && rows[0]) {
+    out.push({ id: "champ", section: "front", clubs: [rows[0].club], head: `${nm(rows[0].club).toUpperCase()} WIN THE PENNANT`, deck: `${rec(rows[0].club)}${rows[1] ? `, ${rows[1].gb ? `${games(rows[1].gb)} ahead of` : "level with"} the ${nm(rows[1].club)}` : ""}.` });
+  } else if (save.phase === "post" && post) {
+    const now = post.series.filter((x) => x.round === post.round), started = now.filter((x) => x.games.length);
+    // The latest game leads, a series won before one still going; else who meets whom.
+    const lead = [...started].sort((x, y) => (post.state.games[y.games.at(-1)!]!.day - post.state.games[x.games.at(-1)!]!.day) || +(y.winner !== undefined) - +(x.winner !== undefined) || Math.min(x.seedA, x.seedB) - Math.min(y.seedA, y.seedB))[0];
+    if (lead) {
+      out.push(seriesStory(lead, "front"));
+      for (const x of started) if (x !== lead) out.push(seriesStory(x, "october"));
+    } else {
+      const meet = now.map((x) => { const say1 = (i: number, seed: number) => `No. ${seed} ${save.clubs[i]!.name}${rec(save.clubs[i]!.id) ? ` (${rec(save.clubs[i]!.id)})` : ""}`; return `${say1(x.b, x.seedB)} at ${say1(x.a, x.seedA)}`; });
+      out.push({ id: "post", section: "front", clubs: now.flatMap((x) => [save.clubs[x.a]!.id, save.clubs[x.b]!.id]), head: post.round ? `The ${round(post.round)} ${now.length > 1 ? "matchups are" : "is"} set` : say("October is here", "The playoffs are on", "Every game matters now"), deck: `${meet.join("; ")}. Best of ${now[0]?.bestOf ?? 7}.` });
+    }
   } else if (save.phase === "build" || !played) {
     const pay = save.clubs.map((c) => ({ c, pay: Object.values(c.slots).reduce((s, id) => s + (pool.byId.get(id)?.salary ?? 0), 0), size: Object.keys(c.slots).length }))
       .filter((x) => x.size > 0).sort((a, b) => b.pay - a.pay);
@@ -91,8 +118,15 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
     });
   }
 
+  // Series already decided: earlier rounds in the playoffs, all of them once it's over.
+  if (post && save.phase !== "season") for (const x of [...post.series].reverse()) {
+    if (x.winner === undefined || (save.phase === "post" && x.round === post.round)) continue;
+    const W = save.clubs[x.winner]!, L = save.clubs[x.winner === x.a ? x.b : x.a]!;
+    out.push({ id: `won-${x.round}-${x.a}-${x.b}`, section: "october", clubs: [W.id, L.id], head: `${W.name} beat the ${L.name}`, deck: `${Math.max(x.winsA, x.winsB)}-${Math.min(x.winsA, x.winsB)} in the ${round(x.round)}.` });
+  }
+
   // --- The race: streaks and the bottom ---------------------------------------
-  if (played >= 5) {
+  if (played >= 5 && save.phase === "season") {
     const hot = rows.map((r) => ({ r, s: streakOf(r.last) })).filter((x) => x.s[1] >= 5).sort((p, q) => q.s[1] - p.s[1]);
     for (const { r, s } of hot.slice(0, 3)) {
       out.push(s[0] === "W"
@@ -110,9 +144,9 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
     const mvp = rc.find((r) => r.title === "Most Valuable Player")?.rows ?? [];
     const cy = rc.find((r) => r.title === "Cy Young")?.rows ?? [];
     const done = save.phase !== "season";
-    if (mvp[0]) out.push({ id: "mvp", section: "stars", clubs: [mvp[0].club], head: done ? `${player(mvp[0].id)} the MVP favorite` : say(`${player(mvp[0].id)} leads the MVP race`, `MVP watch: ${player(mvp[0].id)}`), deck: `${mvp[0].line} for the ${nm(mvp[0].club)}.${mvp[1] ? ` ${player(mvp[1].id)} of the ${nm(mvp[1].club)} is next.` : ""}` });
-    if (cy[0] && cy[0].id === mvp[0]?.id) out[out.length - 1]!.head = `${player(cy[0].id)} leads the MVP and Cy Young races`;
-    else if (cy[0]) out.push({ id: "cy", section: "stars", clubs: [cy[0].club], head: `${player(cy[0].id)} out front for the Cy Young`, deck: `${cy[0].line}.` });
+    if (mvp[0]) out.push({ id: "mvp", section: "stars", clubs: [mvp[0].club], head: done ? `${player(mvp[0].id)} wins the MVP` : say(`${player(mvp[0].id)} leads the MVP race`, `MVP watch: ${player(mvp[0].id)}`), deck: `${mvp[0].line} for the ${nm(mvp[0].club)}.${mvp[1] ? ` ${player(mvp[1].id)} of the ${nm(mvp[1].club)} is ${done ? "second" : "next"}.` : ""}` });
+    if (cy[0] && cy[0].id === mvp[0]?.id) out[out.length - 1]!.head = done ? `${player(cy[0].id)} wins the MVP and the Cy Young` : `${player(cy[0].id)} leads the MVP and Cy Young races`;
+    else if (cy[0]) out.push({ id: "cy", section: "stars", clubs: [cy[0].club], head: done ? `${player(cy[0].id)} wins the Cy Young` : `${player(cy[0].id)} out front for the Cy Young`, deck: `${cy[0].line} for the ${nm(cy[0].club)}.` });
     const q = a.bat.filter((b) => b.t.PA >= a.lg.qPa);
     const top = <T,>(xs: T[], f: (x: T) => number) => xs.reduce<T | undefined>((m, x) => (m === undefined || f(x) > f(m) ? x : m), undefined);
     const hr = top(a.bat, (b) => b.t.HR), ba = top(q, (b) => b.avg);
@@ -128,8 +162,8 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
     // Playing above (or below) his card: this league's OPS+ against his real season's.
     const real = a.bat.filter((b) => b.realOpsPlus !== undefined && !b.card?.dyn && b.t.PA >= a.lg.qPa * 0.6);
     const up = top(real, (b) => b.opsPlus - b.realOpsPlus!), down = top(real, (b) => b.realOpsPlus! - b.opsPlus);
-    if (up && up.opsPlus - up.realOpsPlus! >= 30) out.push({ id: `up-${up.id}`, section: "stars", clubs: [up.club], head: say(`${player(up.id)} is better than his card`, `Breakout: ${player(up.id)}`), deck: `${aNum(Math.round(up.opsPlus))} OPS+ for the ${nm(up.club)}, against ${Math.round(up.realOpsPlus!)} in his real season.` });
-    if (down && down.realOpsPlus! - down.opsPlus >= 35) out.push({ id: `down-${down.id}`, section: "stars", clubs: [down.club], head: `What's wrong with ${player(down.id)}?`, deck: `${aNum(Math.round(down.opsPlus))} OPS+ for the ${nm(down.club)}, against ${Math.round(down.realOpsPlus!)} in his real season.` });
+    if (up && up.opsPlus - up.realOpsPlus! >= 30) out.push({ id: `up-${up.id}`, section: "stars", clubs: [up.club], head: done ? `${player(up.id)} beat his card` : say(`${player(up.id)} is better than his card`, `Breakout: ${player(up.id)}`), deck: `${aNum(Math.round(up.opsPlus))} OPS+ for the ${nm(up.club)}, against ${Math.round(up.realOpsPlus!)} in his real season.` });
+    if (down && down.realOpsPlus! - down.opsPlus >= 35) out.push({ id: `down-${down.id}`, section: "stars", clubs: [down.club], head: done ? `${player(down.id)} never got going` : `What's wrong with ${player(down.id)}?`, deck: `${aNum(Math.round(down.opsPlus))} OPS+ for the ${nm(down.club)}, against ${Math.round(down.realOpsPlus!)} in his real season.` });
   }
 
   // --- Transactions ------------------------------------------------------------
@@ -169,7 +203,7 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
       const r = isRival(up.home, up.away)!;
       out.push({ id: `rv-up-${up.home}-${up.away}`, section: "rivals", clubs: [up.home, up.away], head: say(`Rivalry week: the ${nm(up.home)} host the ${nm(up.away)}`, `${r.name} resumes on day ${up.day + 1}`), deck: `${r.tier}. All time, the ${nm(up.home)} are ${r.all.w}-${r.all.l} against them.${r.reasons[0] ? ` ${r.reasons[0]}.` : ""}` });
     }
-    const last = [...(st?.games ?? [])].reverse().slice(0, save.clubs.length).find((x) => x.homeRuns !== x.awayRuns && isRival(x.away, x.home));
+    const last = [...(st?.games ?? []), ...(post?.state.games ?? [])].reverse().slice(0, save.clubs.length).find((x) => x.homeRuns !== x.awayRuns && isRival(x.away, x.home));
     if (last) {
       const hw = last.homeRuns > last.awayRuns;
       const [w, l] = hw ? [last.home, last.away] : [last.away, last.home];
@@ -194,6 +228,6 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
   if (otd && (save.phase === "season" || save.phase === "build")) out.push({ id: `otd-${otd.season}-${otd.day}`, section: "wire", clubs: [], head: `${otd.day === 0 ? "On Opening Day" : "On this date"} in season ${otd.season}`, deck: otd.text });
   save.news.slice(0, 30).forEach((x, i) => out.push({ id: `wire-${i}`, section: "wire", clubs: x.clubs, head: x.text, kind: x.kind, day: x.day }));
 
-  const phase = save.phase === "build" ? "Spring" : save.phase === "post" ? "Playoffs" : save.phase === "done" ? "Final" : `Day ${day + 1}`;
+  const phase = save.phase === "build" ? "Spring" : save.phase === "post" ? roundLabel(save.settings.playoffs.rounds.length, post?.round ?? 0) : save.phase === "done" ? "Final" : `Day ${day + 1}`;
   return { title: `The ${save.name} Daily`, dateline: `Season ${n} · ${phase}`, stories: out };
 }

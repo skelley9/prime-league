@@ -179,6 +179,9 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
       expect(unknown).toBeLessThanOrEqual(known * 0.02);
       for (let i = 0; i < pbp.length; i++) for (const mv of movesOn(pbp, b, i)) { expect(mv.to).toBeGreaterThanOrEqual(0); expect(mv.to).toBeLessThanOrEqual(4); }
     }
+    // Five days off first, so every club opens with its ace (D-200).
+    expect(r.games[0]!.summary.day).toBe(save.season!.games.at(-1)!.day + 6);
+    for (const { summary: gm } of r.games) for (const [k, cid] of [gm.away, gm.home].entries()) expect(gm.sp![k]).toBe(`${save.clubs.find((c) => c.id === cid)!.slots.SP1}@${cid}`);
     const round0 = save.post!.round;
     r = simPostRound(save, pool, data);
     save = r.save;
@@ -189,6 +192,15 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(save.phase).toBe("done");
     expect(save.post!.champion).toBeGreaterThanOrEqual(0);
     expect(save.news.some((n) => n.text.startsWith("CHAMPIONS!"))).toBe(true);
+    // A day to travel when a series changes parks, a day off before each round, and nobody starts on short rest (D-200).
+    for (const x of save.post!.series) {
+      const gs = x.games.map((k) => save.post!.state.games[k]!);
+      gs.forEach((gm, k) => { if (k) expect(gm.day - gs[k - 1]!.day, `game ${k + 1} of ${x.bestOf}`).toBe(gm.home === gs[k - 1]!.home || x.bestOf < 5 ? 1 : 2); });
+      const last = x.round && Math.max(...save.post!.series.filter((y) => y.round === x.round - 1).flatMap((y) => y.games.map((k) => save.post!.state.games[k]!.day)));
+      if (x.round) expect(gs[0]!.day).toBe(last + 2);
+    }
+    const starts = new Map<string, number>();
+    for (const gm of save.post!.state.games) for (const id of gm.sp!) { expect(gm.day - (starts.get(id) ?? -99)).toBeGreaterThan(4); starts.set(id, gm.day); }
     // The save is plain JSON.
     expect(JSON.parse(JSON.stringify(save))).toEqual(save);
     // The hub's summary (D-101) knows the person's club, its record and what's next.
@@ -199,8 +211,10 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(sum.next).toMatch(/won it all/);
     // Next season (D-101): the season is archived, the league goes back to building with the same clubs.
     const champ = save.clubs[save.post!.champion!]!.id;
-    const s2 = nextSeason(save, pool, { rebuildCpu: true });
+    const s2 = nextSeason({ ...save, clubs: save.clubs.map((c) => ({ ...c, ready: true })) }, pool, { rebuildCpu: true });
     expect(s2.phase).toBe("build");
+    // Last season's "I'm done drafting" is not this season's (D-200): the league waits for everybody again.
+    expect(s2.clubs.filter((c) => c.ready)).toEqual([]);
     expect(s2.seasonNo).toBe(2);
     expect(s2.season).toBeUndefined();
     expect(s2.post).toBeUndefined();

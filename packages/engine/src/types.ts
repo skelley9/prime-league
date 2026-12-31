@@ -232,6 +232,8 @@ export interface BatLine {
   /** Batting-order spot (0-8) and how he entered, for box scores (D-105). */
   slot?: number;
   sub?: "PH" | "PR" | "DEF";
+  /** Where he first played: 1 to 9 as scorers count them, 10 the DH; none for a pinch hitter or runner who never took the field (D-200). */
+  pos?: number;
   PA: number;
   AB: number;
   R: number;
@@ -291,6 +293,9 @@ export interface PbpEvent {
   runs: number;
   /** Runner ids who scored on the event. */
   scored?: string[];
+  /** On a substitution (`batter` is who comes in): who leaves, and the spot a glove takes (D-200). */
+  for?: string;
+  pos?: number;
   /** The home club's win expectancy after the event (D-135). */
   we?: number;
 }

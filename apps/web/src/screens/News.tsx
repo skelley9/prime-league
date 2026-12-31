@@ -10,7 +10,7 @@ import { edition, SECTION_NAME, type Section, type Story } from "../game/media.j
 import { runs } from "../online/merge.js";
 import { Pennant, Seg } from "../ui/kit.js";
 
-const ORDER: Section[] = ["front", "race", "rivals", "stars", "moves", "offseason", "local", "wire"];
+const ORDER: Section[] = ["front", "october", "race", "rivals", "stars", "moves", "offseason", "local", "wire"];
 
 export function News() {
   const g = useGame();
@@ -43,7 +43,7 @@ export function News() {
           const list = shown.filter((s) => s.section === sec);
           if (!list.length) return null;
           return (
-            <section key={sec} className={`paper-sec ${sec}`}>
+            <section key={sec} className={`paper-sec in-${sec}`}>
               <h3>{SECTION_NAME[sec]}</h3>
               {sec === "wire" ? (
                 <ul className="news">{list.map((s) => <li key={s.id} className={s.kind}><small>Day {(s.day ?? 0) + 1}</small>{s.head}</li>)}</ul>

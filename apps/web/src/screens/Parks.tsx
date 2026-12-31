@@ -10,6 +10,7 @@ import { runs } from "../online/merge.js";
 import { uid, updateClub } from "../game/league.js";
 import { whose, type MyPark } from "../game/model.js";
 import { Confirm } from "../ui/kit.js";
+import { buildsPark } from "../game/parks.js";
 import { DEFAULT_ORIENT, siteIn } from "../game/place.js";
 import { ParkEditor } from "../ui/ParkEditor.js";
 
@@ -39,7 +40,8 @@ export function Parks() {
     g.toast(`${p.name} saved to your parks.`);
     return p;
   }
-  const human = g.league ? g.league.clubs.map((c, i) => ({ c, i })).filter((x) => runs(g.league!, x.c, g.account?.id)) : [];
+  // Clubs of this person's that may play in a park of their own: a real club keeps its real one, and some leagues deal the parks.
+  const human = g.league && buildsPark(g.league.settings) ? g.league.clubs.map((c, i) => ({ c, i })).filter((x) => !x.c.real && runs(g.league!, x.c, g.account?.id)) : [];
   async function useFor(i: number) {
     const p = dirty || !lib.some((x) => x.id === park.id) ? await save() : park;
     // A club's town is where its park stands (D-128): the park brings its town, or moves to the club's.
