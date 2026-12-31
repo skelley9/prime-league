@@ -363,9 +363,12 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
 
   it("fair trades between two friends built to the cap are nearly always possible (D-191)", () => {
     const { save, pool } = setup();
-    const s: LeagueSave = { ...save, clubs: save.clubs.map((c, i) => (i === 1 ? { ...c, manager: "Friend" } : c)) };
-    const [a, b] = [s.clubs[0]!, s.clubs[1]!];
-    let tried = 0, legal = 0;
+    let tried = 0, legal = 0, settled = 0;
+    // The first club with each of the others in turn, both run by people.
+    for (let other = 1; other < save.clubs.length; other++) {
+    const s: LeagueSave = { ...save, clubs: save.clubs.map((c, i) => (i === other ? { ...c, human: true, manager: "Friend" } : c)) };
+    const [a, b] = [s.clubs[0]!, s.clubs[other]!];
+    let done3 = 0;
     for (const x of clubCards(a, pool)) for (const y of clubCards(b, pool)) {
       if ((x.pos === "P") !== (y.pos === "P") || Math.abs(x.salary - y.salary) > 3 || Math.max(x.salary, y.salary) < 3) continue;
       const t = { from: a.id, to: b.id, give: [x.id], get: [y.id] }, cash = evenCash(s, pool, t);
@@ -374,13 +377,16 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
       legal++;
       // Both clubs end under the cap, and a cent less wouldn't have done it.
       const r = propose(s, pool, { ...t, cash }) as { save: LeagueSave; tx: { id: string } };
-      if (legal > 3) continue;
+      if (++done3 > 2) continue;
+      settled++;
       const done = answer(r.save, pool, r.tx.id, true) as { save: LeagueSave };
       const after = settle({ ...done.save, tx: done.save.tx!.map((q) => (q.id === r.tx.id && q.kind === "trade" && q.status === "review" ? { ...q, status: "accepted" as const } : q)) }, pool);
-      for (const c of after.clubs.slice(0, 2)) expect(books(after.settings, c, clubCards(c, pool)).room).toBeGreaterThanOrEqual(-1e-6);
+      for (const c of [after.clubs[0]!, after.clubs[other]!]) expect(books(after.settings, c, clubCards(c, pool)).room).toBeGreaterThanOrEqual(-1e-6);
       if (cash) expect(tradeProblem(s, pool, { ...t, cash: cash - Math.sign(cash) * 0.02 })).toMatch(/cap/i);
     }
-    expect(tried).toBeGreaterThan(20);
+    }
+    expect(settled).toBeGreaterThan(5);
+    expect(tried).toBeGreaterThan(40);
     expect(legal / tried).toBeGreaterThan(0.7);
   });
 

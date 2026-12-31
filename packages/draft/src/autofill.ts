@@ -161,10 +161,10 @@ export function winsAt(c: Card, slot: Slot): { wins: number; note?: string } | n
   if (!eligible(c, slot.pos)) return null;
   const pw = c.pitWar ?? c.war, bw = c.batWar ?? c.war;
   // A reliever stretched into the rotation lasts a few innings a start (D-094).
-  if (slot.group === "rotation") return isStarter(c) ? { wins: pw } : { wins: Math.min(0.5 * pw, pw), note: "reliever in the rotation" };
+  if (slot.group === "rotation") return isStarter(c) ? { wins: c.startWar ?? pw } : { wins: Math.min(0.5 * pw, pw), note: "reliever in the rotation" };
   if (slot.group === "closer" || slot.group === "bullpen") {
     if (!c.pit) return null;
-    return isStarter(c) ? { wins: 0.45 * pw, note: "starter in relief" } : { wins: pw };
+    return isStarter(c) ? { wins: c.reliefWar ?? 0.45 * pw, note: "starter in relief" } : { wins: pw };
   }
   if (!isHitter(c)) return null;
   const home: Pos = c.pos === "P" || !(c.pos in POS_RUNS) ? "DH" : c.pos;

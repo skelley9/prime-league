@@ -35,7 +35,7 @@ export interface DynastyState {
   form?: FormState;
 }
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export type ParkChoice =
   | { kind: "neutral" }

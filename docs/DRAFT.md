@@ -37,9 +37,16 @@ column registry in [apps/web/src/game/columns.ts](../apps/web/src/game/columns.t
   key stats (year, club, position, price, PA, OPS+, AVG, OBP, SLG, HR, SB, BB,
   SO, sorted by OPS+) or Pitching: key stats (price, IP, ERA+, ERA, W, L, SV,
   SO, BB, WHIP, sorted by ERA+), so a phone shows the price and the line that
-  matter without scrolling sideways. Picking Pitchers, a pitching spot or a
-  pitcher's open slot switches to the pitching view. The full lines are one
-  tap away ("Full line").
+  matter without scrolling sideways. The full lines are one tap away ("Full
+  line").
+- **The spot decides who is listed (D-198).** Tap a lineup or bench spot and
+  the list shows the hitters who can play there; tap a pitching spot and it
+  shows pitchers, with pitching columns. With no spot chosen, a switch picks
+  Hitters, Pitchers or Everyone. Filters that mean nothing for that kind of
+  player wait until you come back to the other. The rules are in
+  [apps/web/src/game/browse.ts](../apps/web/src/game/browse.ts).
+- **On a phone** the season, position and club sit under the name, so the price
+  and the first stats fit beside it.
 - **Column views:** Batting (every counting stat, the slash line, OPS+, TB,
   GDP, HBP, SH, SF, IBB), Batting+ (ISO, BABIP, K%, BB%, HR%, BB/K, AB/HR,
   XBH, SB%, and the card translated into this league's era: OBP, SLG, HR, BB
@@ -71,6 +78,7 @@ The room is laid out in the order you use it:
 - **Road strip:** one line, "Step 3 of 4", with the four steps and every club's seat folded inside.
 - **Scoreboard:** payroll, money left, roster, and real PA and IP against the minimums.
 - **Two panes:** the players, and your roster. On a wide screen they sit side by side; on a phone a switch shows one at a time, and tapping an open spot jumps to the players who can play there.
+- **Next:** one card that always says what to do next, with its button. A roster that fails a check gets the swap that mends it (D-198): "Find a workhorse" opens the starter with the fewest innings on affordable pitchers with the most, "Find an everyday player" does the same for plate appearances, "Find a bargain" for a payroll over the cap.
 - **The roster:** auto-fill (a style and a Fill button; which spots, eras, price and surprise fold under "More options"), the roster split, open spots as small tiles in each group with a count ("Lineup 3/9"), filled spots as rows, and an Opening Day box that lists only the checks still failing, with the start button.
 - **How it works** (playing time, the cap, stamina, scouting) sits at the bottom.
 

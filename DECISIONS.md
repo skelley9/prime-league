@@ -944,3 +944,120 @@ end to end; the season started without a friend who wasn't done; a friend
 joining mid-season; the season and the playoffs played out with two others
 watching, to the title and season 2; a league deleted under a friend, who
 carried on alone with the box scores.
+
+## D-197: An average season to play in, pitchers priced at their best job, and earned runs by the book
+
+**Context.** Stat lines in our leagues didn't look like baseball. Over eight
+CPU-built Standard seasons the strikeout leader averaged 416 (best 456; the
+real leaders since 1947 average 253 and top out at 383), the home-run leader
+80 (best 101) and the hitter who struck out most 277. The engine wasn't the
+reason. "All-time neutral" was in fact the 2019 American League, from the
+year with the most home runs (6,776) and the most strikeouts (42,823) the
+majors have ever had, and every player in history was carried into it.
+
+Looking at why some pitchers were bargains turned up two holes in the price
+list. A good starter with a short season (Christy Mathewson in 1916, 74
+innings) was priced as a starter who misses most of his turns, $0.5M, while
+clubs used him as a full-time reliever: a bullpen of such arms allowed 3.69
+runs per nine innings for about $1.3M each. And starters who walk nobody were
+cheap by about a quarter of a win: their results were priced right, but the
+hook counts batters, so a pitcher who keeps men off base gets more outs than
+his card's outs per start says.
+
+**Decision.**
+- **New leagues play in the all-time average season**: every AL and NL season
+  from 1947 to 2025, each counted once (158 of them): 4.37 runs a game for
+  each club, a .257 average, strikeouts in 15.7% of plate appearances and home
+  runs in 2.4%. It starts in 1947, when the majors began to integrate; older
+  players and the Negro Leagues are translated into it as before (D-098). The
+  numbers are kept in the code (`packages/draft/src/average.ts`) so every
+  device plays the same season, and a test works them out again from the data.
+  "Today's game" (the 2019 AL) and any real season are still one tap away.
+- **A pitcher is priced at the better of his two jobs** (price list 2,
+  `economy.scale` "value"): as a starter, for the outs a start really gets him
+  (from his outs per start and how many batters he lets on, fitted on 1,388
+  drafted starters' seasons), or as a full-time reliever. The average starter
+  costs what he did before. The card carries both values, and auto-fill and
+  the CPU depth charts use the one for the job.
+- **Earned runs by rule 9.16.** The engine charged every run as earned unless
+  its runner had reached, or scored, on an error. It now also rebuilds the
+  inning without its errors: after the outs that should have ended it, nothing
+  is earned, and a reliever is judged from when he came in. A walk-off
+  counts only the runs it takes to win, unless it's a home run.
+- **Leagues already made don't change.** They keep their world, their price
+  list and every price. Only earned runs are counted the new way, from the
+  next game on. "New league like this one" from an older league gets the new
+  world and prices.
+- Save version 9: a page from before this can't play a league that uses it.
+
+**Measured.** Leaders, average of eight Standard seasons, next to the real
+leaders of the AL and NL since 1947:
+
+| | 2019 world, old prices | Average world, new prices | Real leaders |
+|---|---:|---:|---:|
+| Pitcher strikeouts (best) | 416 (456) | 319 (367) | 253 (383) |
+| Home runs (best) | 80 (101) | 55 (69) | 45 (73) |
+| Batter strikeouts (best) | 277 | 204 (211) | 159 (223) |
+| Wins / ERA | | 21 / 2.38 | 22 / 2.33 |
+| RBI / hits / steals | | 134 / 220 / 60 | 129 / 208 / 57 |
+| Batting average | | .340 | .343 |
+
+The leader of a league of all-time greats should beat a real one, and now
+does by a believable margin. Runs scored still run high (156, best 177;
+real leaders average 123 and the record since 1901 is 177), because great
+hitters bat behind great hitters.
+
+- Balance: in the tournament all 19 styles are inside .470 to .530, spread
+  .051 (2019 world: .083 and Power Bats out at .556). In the season sim, 24
+  leagues, styles spread 3.0 wins RMS (3.1 on the old prices in the same
+  world), of which about 1.3 to 1.6 is noise. A pitcher's priced wins now
+  predict the wins he adds better (slope .64 to .75, r .70 to .78), and the
+  leftover by walk rate went from +.28 / -.05 / -.23 wins to +.11 / 0 / -.10.
+- Validation, 12 real seasons: pitcher ERA is off by .450 on average (was
+  .556), inside its target for the first time; nothing got worse by more than
+  its tolerance. Still outside: team runs (41.5 / 37.0 against 30), strikeouts
+  in 1894, home field.
+- Four saved leagues priced and played for 12 days on the code before and
+  after gave the same prices, payrolls and scores; only earned runs moved
+  (736 to 720 of 770 runs in one of them).
+
+A price list that cost starters about 6% more was tried first and thrown
+away: it put three styles outside the tournament's band.
+
+Two small things in the same batch: after a long stretch played at once, the
+"Star of the stretch" was picked from the last seven games without saying so
+(it now says "Star of the last week"), and switches with two or three choices
+no longer fold into a column next to a heading on a phone.
+
+## D-198: Tapping a pitcher's spot lists pitchers, and a roster that falls short says how to mend it
+
+Tapping SP1, CL or RP on your roster listed only hitters who had also pitched:
+582 seasons for SP1 instead of 22,467, under batting columns. The spot never
+told the player list to show pitchers, so the list stayed on its default,
+hitters. It had been that way since D-100, unnoticed because auto-fill picks
+pitchers by its own rules. In Manager mode the switch that would have shown a
+real club's pitchers was hidden as well.
+
+- **The spot decides.** A lineup or bench spot lists hitters, a pitching spot
+  lists pitchers, each with its own columns and sort. Who the list shows now
+  lives apart from the table (`apps/web/src/game/browse.ts`), and a test holds
+  every spot to exactly the cards that fit it. It fails on the old behavior.
+- **Filters per kind of player.** "Bats left" or "OPS+ at least 140" stops
+  counting while you fill a pitching spot and is still there when you come
+  back. The panel hides the parts that mean nothing for that spot.
+- **Two-line rows on phones.** The season, position and club sit under the
+  name, so price and four stats show without scrolling sideways.
+- **Faster.** With a computer slowed six times, the time from tapping a spot to
+  its list went from 2.1 s to 0.84 s for SP1 and 2.2 s to 1.0 s for the closer.
+- **"Your roster needs a fix" has a button.** A roster built by hand often
+  comes up short of 1,200 real innings, and "Add workhorses" left a new manager
+  to work out which of 13 pitchers to give up, and for whom. "Find a workhorse"
+  opens the soft spot (the starter with the fewest innings) on affordable
+  pitchers with the most innings, and says who would make way and what can be
+  spent. The same goes for plate appearances, a payroll over the cap (the
+  smallest contract that covers it, so the stars stay) and a payroll floor. A
+  test signs a short roster by hand and mends it with the button alone, under
+  the cap all the way.
+- **Two jobs on the card.** A starter whose real innings cover less than a
+  rotation spot says "Can start 39%, or relieve 100%", since D-197 prices him
+  at the better of the two.

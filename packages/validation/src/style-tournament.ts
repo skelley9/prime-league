@@ -6,11 +6,11 @@
  * home-and-home series in one league environment. Reports each style's
  * win%, run differential and card wins, against the .470-.530 target.
  *
- *   pnpm balance:styles -- [--leagues 12] [--games 40] [--pack 2019 --league AL] [--wildness 0.35] [--depth 100] [--json out.json]
+ *   pnpm balance:styles -- [--leagues 12] [--games 40] [--pack average | --pack 2019 --league AL] [--wildness 0.35] [--depth 100] [--json out.json]
  */
 import { writeFileSync } from "node:fs";
 import { Rng, simulateGame, type BullpenEntry, type BullpenRole, type PlayerCard, type TeamInput } from "@prime/engine";
-import { assignPositions, autoFill, battingOrder, DEFAULT_RULES, Pool, repriceForSim, STYLES, summarize, type AutoFillResult, type Card } from "@prime/draft";
+import { assignPositions, autoFill, AVERAGE_SEASON, battingOrder, DEFAULT_RULES, Pool, repriceForSim, STYLES, summarize, type AutoFillResult, type Card } from "@prime/draft";
 import { loadPool } from "@prime/draft/node";
 import { loadPack } from "./pack.js";
 import { ctxFor } from "./replay.js";
@@ -25,9 +25,9 @@ const only = arg("styles", "");
 
 const loaded = loadPool("prime");
 if (!loaded) throw new Error("No data build found. Run: pnpm etl");
-const pack = loadPack(Number(arg("pack", "2019")));
-const lgCtx = pack.leagues[arg("league", "AL")]!;
-const ctx = ctxFor(lgCtx);
+// The world new leagues play in, the average season since 1947 (D-197), or a real season's.
+const packName = arg("pack", "average"), real = packName === "average" ? null : loadPack(Number(packName)).leagues[arg("league", "AL")]!;
+const ctx = real ? ctxFor(real) : AVERAGE_SEASON.context, rPerG = real ? real.rPerG : AVERAGE_SEASON.runsPerGame;
 // --price card: the dataset's Prime Value and salary; --price sim: re-priced with the engine's own model in this environment (D-085).
 const price = arg("price", "card");
 const curve = arg("curve", "0.5,3,0.3").split(",").map(Number) as [number, number, number];
@@ -36,7 +36,7 @@ const depthPool = depth > 0 ? loaded.pool.subset((c) => (c.careerG162 ?? 0) >= d
 const styles = only ? STYLES.filter((s) => only.split(",").includes(s.id)) : STYLES;
 // --env-teams: hitters are priced in the lineup this many clubs draft (D-088); 0 = linear weights, as in D-085.
 const envTeams = Number(arg("env-teams", String(styles.length)));
-const pool = price === "sim" ? new Pool(repriceForSim(depthPool.cards, ctx, { runsPerGame: lgCtx.rPerG, curve, teams: envTeams, ...(argv.includes("--relief-leverage") ? { reliefLeverage: Number(arg("relief-leverage", "2")) } : {}) }), loaded.teams) : depthPool;
+const pool = price === "sim" ? new Pool(repriceForSim(depthPool.cards, ctx, { runsPerGame: rPerG, curve, teams: envTeams, priceList: argv.includes("--old-prices") ? 1 : 2, ...(argv.includes("--relief-leverage") ? { reliefLeverage: Number(arg("relief-leverage", "2")) } : {}) }), loaded.teams) : depthPool;
 
 const POS_CODE: Record<string, number> = { C: 2, "1B": 3, "2B": 4, "3B": 5, SS: 6, LF: 7, CF: 8, RF: 9, DH: 10 };
 const ROLE: Record<string, BullpenRole> = { CL: "CL", RP1: "SU", RP2: "SU", RP3: "MR", RP4: "MR", RP5: "MR", RP6: "LR", RP7: "LR" };
@@ -131,11 +131,11 @@ const rows = [...table].map(([id, r]) => {
   };
 }).sort((a, b) => b.pct - a.pct);
 
-console.log(`\nStyle tournament: ${leagues} leagues x ${styles.length} clubs, ${games} games per pair, ${played.toLocaleString()} games, ${pack.year} ${arg("league", "AL")} environment, wildness ${wildness}, pool depth ${depth}, ${price} prices${price === "sim" ? `, curve ${curve.join("/")}, lineup env ${envTeams} clubs` : ""}`);
+console.log(`\nStyle tournament: ${leagues} leagues x ${styles.length} clubs, ${games} games per pair, ${played.toLocaleString()} games, ${real ? `${packName} ${arg("league", "AL")}` : "all-time average"} environment, wildness ${wildness}, pool depth ${depth}, ${price} prices${price === "sim" ? `, curve ${curve.join("/")}, lineup env ${envTeams} clubs` : ""}`);
 console.log(`${"Style".padEnd(20)}${"W%".padStart(6)}${"±".padStart(6)}${"RD/G".padStart(7)}${"Card W".padStart(8)}${"Payroll".padStart(9)}${"1st".padStart(6)}  Target .470-.530`);
 for (const r of rows)
   console.log(`${r.name.padEnd(20)}${r.pct.toFixed(3).slice(1).padStart(6)}${r.se.toFixed(3).slice(1).padStart(6)}${r.rdPerG.toFixed(2).padStart(7)}${r.cardWins.toFixed(1).padStart(8)}${("$" + r.payroll.toFixed(0) + "M").padStart(9)}${(r.firsts * 100).toFixed(0).padStart(5)}%  ${r.inBand ? "ok" : "OUT"}`);
 const out = rows.filter((r) => !r.inBand).length;
 console.log(`\n${out ? `${out} style(s) outside the band.` : "Every style inside the band."} Spread ${(rows[0]!.pct - rows[rows.length - 1]!.pct).toFixed(3)}.`);
 const json = arg("json", "");
-if (json) writeFileSync(json, JSON.stringify({ leagues, games, wildness, depth, price, curve, pack: pack.year, played, rows, clubs: clubRows }, null, 2));
+if (json) writeFileSync(json, JSON.stringify({ leagues, games, wildness, depth, price, curve, pack: packName, played, rows, clubs: clubRows }, null, 2));

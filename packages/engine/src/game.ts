@@ -85,6 +85,8 @@ interface Runner {
   speed: number;
   pitcher: PitLine;
   earned: boolean;
+  /** Outs the fielders had already given away this half-inning when his pitcher came in: they don't help that pitcher. */
+  lost: number;
   card: PlayerCard;
 }
 
@@ -96,6 +98,8 @@ interface PitcherState {
   isStarter: boolean;
   enteredInning: number;
   enteredLead: number; // lead when entering (for saves)
+  /** Outs already given away this half-inning when he came in (0 at the start of one). */
+  lost: number;
   /** Brought in for a platoon matchup: leaves once the hands no longer favor him. */
   specialist?: boolean;
 }
@@ -194,6 +198,8 @@ class GameSim {
   private pbp: PbpEvent[] | null;
   private bases: Bases = [null, null, null];
   private outs = 0;
+  /** Outs the fielders gave away this half-inning: a batter who reached on an error would have been one. */
+  private lost = 0;
   private inning = 1;
   private top = true;
   private dpBase: number;
@@ -354,7 +360,7 @@ class GameSim {
     t.pitLines.set(card.id, line);
     t.box.pitching.push(line);
     t.used.add(card.id);
-    const st: PitcherState = { card, line, stamina, hookAt: Math.max(starter ? 6 : 2, hookAt), isStarter: starter, enteredInning: this.inning, enteredLead: lead };
+    const st: PitcherState = { card, line, stamina, hookAt: Math.max(starter ? 6 : 2, hookAt), isStarter: starter, enteredInning: this.inning, enteredLead: lead, lost: this.lost };
     t.pitchersInOrder.push(st);
     return st;
   }
@@ -394,16 +400,18 @@ class GameSim {
     const bat = this.teams[batIdx]!;
     const fld = this.teams[1 - batIdx]!;
     this.outs = 0;
+    this.lost = 0;
     this.bases = [null, null, null];
     const runsBefore = bat.box.runs;
     this.fieldingChanges(fld);
     this.considerPitchingChange(fld, true);
+    fld.pitcher.lost = 0;
     if (this.rules.extraInningsRunner && this.inning > this.rules.innings) {
       // Placed runner: the batter who made the last out of the previous inning.
       const prev = (bat.next + 8) % 9;
       const card = bat.lineup[prev]!;
       const bc = battingCard(card, this.ctx);
-      this.bases[1] = { id: card.id, speed: bc.speed, pitcher: fld.pitcher.line, earned: false, card };
+      this.bases[1] = { id: card.id, speed: bc.speed, pitcher: fld.pitcher.line, earned: false, lost: 0, card };
     }
     while (this.outs < 3) {
       if (this.isWalkoffDone()) break;
@@ -521,7 +529,7 @@ class GameSim {
   }
 
   private runnerFor(card: PlayerCard, fld: TeamState, earned: boolean): Runner {
-    return { id: card.id, speed: battingCard(card, this.ctx).speed, pitcher: fld.pitcher.line, earned, card };
+    return { id: card.id, speed: battingCard(card, this.ctx).speed, pitcher: fld.pitcher.line, earned, lost: fld.pitcher.lost, card };
   }
 
   private advanceBatter(bat: TeamState): void {
@@ -555,7 +563,7 @@ class GameSim {
     line.PA++;
     pl.BF++;
     pl.pitches += PITCHES_PER_OUTCOME[o]! * (this.ctx.pitchScale ?? 1);
-    const twoOut = this.outs === 2 ? 1 : 0;
+    const outs0 = this.outs, twoOut = outs0 === 2 ? 1 : 0;
     let scored: Runner[] = [];
     let ev = "";
     switch (o) {
@@ -609,7 +617,8 @@ class GameSim {
         break;
       }
     }
-    this.score(bat, fld, scored, line, ev !== "DP" && ev !== "ROE" && !ev.startsWith("E"));
+    // A run on a hit or a walk is judged by the outs before it; one on an out, by the outs after.
+    scored = this.score(bat, fld, scored, line, ev !== "DP" && ev !== "ROE" && !ev.startsWith("E"), o === OUT ? this.outs : outs0, o === HR);
     this.splitClose(line, pl, bHand, ps.card.throws, mask0, lead0);
     this.log(bat, fld, batter.id, ev, scored.length, scored);
   }
@@ -707,9 +716,9 @@ class GameSim {
         if (!nb[2] && rng.chance(0.25)) nb[2] = b[0];
         else nb[1] = b[0];
       }
-      // Runners who score on an error are unearned only if the error extended the inning;
-      // v0 treats runs on the error play itself as unearned.
+      // Runs on the error itself are unearned. The out it cost can make every later one so too (`score`).
       for (const r of scored) r.earned = false;
+      this.lost++;
       this.bases = nb;
       return { scored, ev: "ROE" };
     }
@@ -831,8 +840,7 @@ class GameSim {
     }
     if (batter && adv[0]! > 0) nb[adv[0]! - 1] = this.runnerFor(batter, fld, true);
     this.bases = nb;
-    if (scored.length) this.score(bat, fld, scored, null, false);
-    return scored;
+    return this.score(bat, fld, scored, null, false);
   }
 
   private advanceAll(bat: TeamState, fld: TeamState, ev: string, _earned: boolean): void {
@@ -841,18 +849,26 @@ class GameSim {
     this.log(bat, fld, "", ev, scored.length, scored);
   }
 
-  private score(bat: TeamState, fld: TeamState, scored: Runner[], batterLine: BatLine | null, rbi: boolean): void {
-    if (!scored.length) return;
-    // Walk-off: stop counting once the home team leads, except on home runs (all count).
+  /**
+   * Runs home. An error that should have ended the inning makes every run after
+   * it unearned (rule 9.16, D-197): `outs` and the outs given away since the
+   * runner's pitcher came in would already have made three. A reliever isn't
+   * helped by errors made before he came in. Returns the runs that count: a
+   * walk-off is over at the winning run, unless it's a home run.
+   */
+  private score(bat: TeamState, fld: TeamState, scored: Runner[], batterLine: BatLine | null, rbi: boolean, outs = this.outs, homer = false): Runner[] {
+    let n = 0;
     for (const r of scored) {
+      n++;
       bat.box.runs++;
       this.batLine(bat, r.id).R++;
       r.pitcher.R++;
-      if (r.earned) r.pitcher.ER++;
+      if (r.earned && outs + this.lost - r.lost < 3) r.pitcher.ER++;
       if (batterLine && rbi) batterLine.RBI++;
       this.trackLeadChange();
-      if (this.isWalkoffDone() && batterLine && batterLine.HR === 0) break;
+      if (!homer && this.isWalkoffDone()) break;
     }
+    return n < scored.length ? scored.slice(0, n) : scored;
   }
 
   private leadHistory: { lead: number; awayPitcher: PitcherState; homePitcher: PitcherState }[] = [];

@@ -188,6 +188,8 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
   },
   // v7 -> v8 (D-194): nothing in a save changes, but moves are carried out by new rules, and every device in a league has to agree on them.
   7: (s) => ({ ...s, v: 8 }),
+  // v8 -> v9 (D-197): a league can play in the all-time average season, and earned runs are charged by the book. An older page knows neither, so it mustn't play the league's games. An existing league keeps the world it was made in ("neutral", the 2019 American League).
+  8: (s) => ({ ...s, v: 9 }),
 };
 
 /** A league written by a newer version of the game than this page runs. */

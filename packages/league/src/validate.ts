@@ -133,7 +133,7 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
     warn("economy.luxuryTax", "A soft cap with no luxury tax and no apron is no cap at all: the club that spends most wins.", { label: "Tax $1.50 per $1 over", set: [["economy.luxuryTax", 1.5]] });
   if (s.economy.floor >= 0.95) warn("economy.floor", `A floor of ${Math.round(s.economy.floor * 100)}% leaves almost no room to build cheap: every club ends up spending the same.`);
   if (s.economy.capType === "soft" && s.economy.deadMoney === "full" && s.moves.freeAgency) info("economy.deadMoney", "With all of a released player's salary staying on the cap, expect few in-season releases.");
-  if (s.economy.scale === "card") info("economy.scale", "Real-season prices failed the balance test (12 of 19 strategies in band); sim value passes (17 of 19).");
+  if (s.economy.scale === "card") info("economy.scale", "Real-season prices failed the balance test (12 of 19 strategies in band); sim value passes (all 19).");
 
   // Roster.
   const r = s.roster;
@@ -283,7 +283,7 @@ export function consequences(s: LeagueSettings, stats?: PoolStats, start?: Date)
   } else out.push("No playoffs: the best record wins the pennant.");
 
   // Play.
-  const env = s.rules.environment === "neutral" ? "an all-time neutral run environment" : `${s.rules.environmentYear}'s run environment`;
+  const env = s.rules.environment === "average" ? "the average big-league season since 1947, about 4.4 runs a game for each club" : s.rules.environment === "neutral" ? "today's game (the 2019 American League), about 4.8 runs a game for each club" : `${s.rules.environmentYear}'s run environment`;
   out.push(`Games are played in ${env}, ${s.rules.dh ? "with" : "without"} the DH. Era adjustment ${Math.round(s.rules.eraBlend * 100)}%: ${s.rules.eraBlend >= 0.7 ? "a player is judged against his own league, so every era competes" : "raw stat lines carry more weight, so high-scoring eras gain"}.`);
   if (s.rules.parkStrength !== 1) out.push(`Park effects at ${Math.round(s.rules.parkStrength * 100)}% of real.`);
   if (s.rules.chaos !== 1) out.push(s.rules.chaos < 1 ? "Less luck than real baseball: the better club wins more often." : "More luck than real baseball: upsets come more often.");

@@ -1,8 +1,8 @@
 import type { LeagueContext } from "@prime/engine";
 import { describe, expect, it } from "vitest";
-import { autoFill, DEFAULT_RULES } from "../src/autofill.js";
+import { autoFill, DEFAULT_RULES, winsAt } from "../src/autofill.js";
 import { Pool } from "../src/pool.js";
-import { simValue } from "../src/simvalue.js";
+import { outsAStart, repriceForSim, simValue } from "../src/simvalue.js";
 import { TeamIndex } from "../src/teams.js";
 import type { Card } from "../src/types.js";
 import { hitterAvailability, outsBudget, paBudget, pacePa, pitcherAvailability, scheduleScale } from "../src/usage.js";
@@ -71,6 +71,43 @@ describe("playing time (D-094)", () => {
     expect(tiny.bat!).toBeLessThan(0);
     // Uncapped, a 30-PA card is priced on talent alone (a ratings game).
     expect(simValue(slugger("t", 30), CTX, opts).bat).toBeCloseTo(full.bat!, 9);
+  });
+
+  it("an arm is priced at the better of his two jobs, and a full-time ace just as a starter (D-197)", () => {
+    /** A starter whose batters strike out `k` more, walk `bb` less, with `ip` real innings. */
+    const arm = (id: string, ip: number, k = 0, bb = 0, startOuts = 20): Card => {
+      const rates = L.slice(); rates[0]! += k; rates[1]! -= bb; rates[7]! += bb - k;
+      const gs = Math.max(1, Math.round((ip * 3) / startOuts));
+      return { id, person: id, year: 2019, name: id, bats: "R", throws: "R", pos: "P", lg: "AL", age: 28, war: 0, salary: 1, twoWay: false, stints: [["T", "AL", 162]], posG: { P: gs }, ip, g162: gs,
+        pline: { g: gs, gs }, pit: { rates, base: L, bfPerOut: 1.42, startOuts } } as unknown as Card;
+    };
+    const old = { runsPerGame: 4.8, usage: RULES }, now = { ...old, priceList: 2 as const };
+    // A fine arm with 70 real innings: as a starter he'd miss half his turns; in relief he works all year.
+    const short = arm("short", 70, 0.06, 0.04), was = simValue(short, CTX, old), is = simValue(short, CTX, now);
+    expect(is.start!).toBeLessThan(1);
+    expect(is.relief!).toBeGreaterThan(is.start! + 0.5);
+    expect(is.pit).toBe(is.relief);
+    expect(is.war).toBeGreaterThan(was.war + 0.5);
+    expect([was.start, was.relief]).toEqual([undefined, undefined]);
+    // The same arm over a full season is a starter, worth more there than he'd be in relief.
+    const ace = simValue(arm("ace", 220, 0.06, 0.04), CTX, now);
+    expect(ace.pit).toBe(ace.start);
+    expect(ace.start!).toBeGreaterThan(ace.relief! + 1);
+    // Poor arms don't become bargains or burdens by it: a job he's bad at is never forced on him.
+    expect(simValue(arm("poor", 70, -0.05, -0.03), CTX, now).war).toBeGreaterThanOrEqual(simValue(arm("poor", 70, -0.05, -0.03), CTX, old).war - 0.35);
+    // Auto-fill and the depth chart read each job's worth.
+    const [card] = repriceForSim([short], CTX, { ...now, teams: 0 });
+    const slot = (id: string, group: string, pos: string) => ({ id, group, pos } as never);
+    expect(winsAt(card!, slot("SP1", "rotation", "SP"))!.wins).toBeCloseTo(is.start!, 6);
+    expect(winsAt(card!, slot("RP1", "bullpen", "RP"))!.wins).toBeCloseTo(is.relief!, 6);
+  });
+
+  it("outs a start: fewer runners go deeper, short starters are stretched, nobody passes nine innings (D-197)", () => {
+    expect(outsAStart(20, 0.28, 0.325)).toBeGreaterThan(outsAStart(20, 0.36, 0.325) + 2);
+    expect(outsAStart(20, 0.325, 0.325)).toBeCloseTo(17, 0); // the average of the price list before it: 85% of 20
+    expect(outsAStart(15, 0.325, 0.325) / 15).toBeGreaterThan(outsAStart(26, 0.325, 0.325) / 26);
+    expect(outsAStart(40, 0.1, 0.325)).toBe(27);
+    expect(outsAStart(1, 0.5, 0.325)).toBe(3);
   });
 
   it("a hitter's few innings on the mound don't count against him", () => {

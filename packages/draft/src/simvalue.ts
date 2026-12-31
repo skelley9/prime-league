@@ -28,7 +28,7 @@
  * drafted staff (or in a drafted league's runs per win) broke it.
  */
 import { DEFAULT_CONFIG, paProbabilities, type BattingCard, type EngineConfig, type LeagueContext, type PitchingCard } from "@prime/engine";
-import { hitterAvailability, pitcherAvailability, type UsageRules } from "./usage.js";
+import { hitterAvailability, outsBudget, pitcherAvailability, type UsageRules } from "./usage.js";
 import { defRuns, isStarter } from "./positions.js";
 import type { Card, Pos } from "./types.js";
 
@@ -51,6 +51,14 @@ const ROTATION = 5;
  * rotation, i.e. roughly 140 outs per reliever per 162 games.
  */
 const START_OUTS_USED = 0.85;
+/**
+ * Outs a start gets in the season sim (D-197: 1,388 rotation seasons in 24
+ * drafted leagues, rmse 1.22). The hook counts batters and runs, so a starter
+ * who allows few runners goes deeper than his own innings say and a wild one
+ * leaves early; short starters are stretched and complete-game men aren't.
+ */
+export const outsAStart = (startOuts: number, onBase: number, leagueOnBase: number) =>
+  Math.min(27, Math.max(3, 5.75 + 0.565 * Math.min(startOuts, 27) - 35 * (onBase - leagueOnBase)));
 const RELIEF_OUTS = 140;
 /**
  * BaseRuns B-factor coefficients fitted to the engine (D-088). The standard
@@ -79,6 +87,14 @@ export interface SimValueOptions {
   shortfall?: { bat: number; starter: number; reliever: number };
   /** Multiplier on a reliever's runs against average (default RELIEF_LEVERAGE, D-159). */
   reliefLeverage?: number;
+  /**
+   * How starters are priced. 2 (D-197): at the better of two jobs, the rotation
+   * or the bullpen, for the outs a start really gets him (`outsAStart`). 1 (the
+   * price lists before D-197, and what those leagues keep): in the rotation
+   * only, for 85% of his real outs a start, so a good starter with a short
+   * season cost the minimum while he could fill a relief job all year.
+   */
+  priceList?: 1 | 2;
 }
 
 /** The environment hitters are priced in. */
@@ -97,6 +113,9 @@ export interface RunEnv {
 export interface SimValue {
   bat?: number;
   pit?: number;
+  /** A starter's worth in each job (price list 2). */
+  start?: number;
+  relief?: number;
   /** Combined, like card war (a pitcher's hitting counts only for two-way cards). */
   war: number;
 }
@@ -199,6 +218,10 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
   const scale = rpg / 4.8;
   const rpw = env?.rpw ?? 0.75 * 2 * rpg + 3;
   const out: SimValue = { war: 0 };
+  // A starter's worth as a full-time reliever, when both jobs are priced.
+  let inRelief: number | undefined;
+  /** Outs a start gets him, for his price and his playing time (price list 2). */
+  let perStart = 0;
 
   if (c.bat) {
     const p = paProbabilities(c.bat, { rates: Lp, base: Lp, bfPerOut: ctx.bfPerOut }, ctx, MODS, cfg);
@@ -219,16 +242,21 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
     const p = paProbabilities({ rates: L, base: L, speed: 0, sbAtt: 0, sbSucc: 0.7 }, c.pit, ctx, MODS, cfg);
     const perBF = -runsAbove(p, L, scale);
     const starter = (c.pline?.gs ?? 0) >= 8 || ((c.pline?.g ?? 0) > 0 && (c.pline?.gs ?? 0) / c.pline!.g! >= 0.5);
-    const outsPerStart = START_OUTS_USED * Math.min(c.pit.startOuts ?? ctx.startOuts, 27);
-    const outs = starter ? (162 / ROTATION) * outsPerStart : RELIEF_OUTS;
-    // BF per out in the target environment, moved by how the card allows runners.
-    const bf = outs / Math.max(p[0]! + p[7]!, 0.4);
-    // Replacement: a .380 team's staff for starters, .470 for relievers (as in the value metric).
-    const repl = (starter ? 0.277 : 0.062) * rpg * 0.92 * (outs / 27);
-    // Relievers (D-159): the daily manager gives the better arms more outs and the
-    // late, close innings, so a reliever's runs against average are worth more
-    // wins than the same runs spread over a starter's innings.
-    out.pit = (perBF * bf * (starter ? 1 : opts.reliefLeverage ?? RELIEF_LEVERAGE) + repl) / rpw;
+    if (opts.priceList === 2) { const avg = paProbabilities(avgBat(ctx), avgPit(ctx), ctx, MODS, cfg); perStart = outsAStart(c.pit.startOuts ?? ctx.startOuts, 1 - p[0]! - p[7]!, 1 - avg[0]! - avg[7]!); }
+    const outsPerStart = perStart || START_OUTS_USED * Math.min(c.pit.startOuts ?? ctx.startOuts, 27);
+    const worth = (starting: boolean) => {
+      const outs = starting ? (162 / ROTATION) * outsPerStart : RELIEF_OUTS;
+      // BF per out in the target environment, moved by how the card allows runners.
+      const bf = outs / Math.max(p[0]! + p[7]!, 0.4);
+      // Replacement: a .380 team's staff for starters, .470 for relievers (as in the value metric).
+      const repl = (starting ? 0.277 : 0.062) * rpg * 0.92 * (outs / 27);
+      // Relievers (D-159): the daily manager gives the better arms more outs and the
+      // late, close innings, so a reliever's runs against average are worth more
+      // wins than the same runs spread over a starter's innings.
+      return (perBF * bf * (starting ? 1 : opts.reliefLeverage ?? RELIEF_LEVERAGE) + repl) / rpw;
+    };
+    out.pit = worth(starter);
+    if (opts.priceList === 2 && starter) inRelief = worth(false);
   }
   const isPitcher = c.pos === "P";
   // A hitter's few innings count toward his value as they always have; only a
@@ -247,11 +275,16 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
     }
     if (out.pit !== undefined) {
       const starter = isStarter(c);
-      const a = pitcherAvailability(c, opts.usage, starter);
+      const a = starter && perStart ? Math.min(1, outsBudget(c, opts.usage) / ((opts.usage.games / (opts.usage.rotation ?? ROTATION)) * perStart)) : pitcherAvailability(c, opts.usage, starter);
       pitForWar = out.pit * a;
       out.pit = pitForWar - (1 - a) * (starter ? short.starter : short.reliever) * season;
+      if (inRelief !== undefined) { const r = pitcherAvailability(c, opts.usage, false); inRelief = inRelief * r - (1 - r) * short.reliever * season; }
       if (isPitcher || c.twoWay) pitForWar = out.pit;
     }
+  }
+  if (inRelief !== undefined && out.pit !== undefined) {
+    out.start = out.pit; out.relief = inRelief;
+    if (inRelief > out.pit) { out.pit = inRelief; if (isPitcher || c.twoWay) pitForWar = inRelief; }
   }
   // A card is priced at its best use (D-097): his bat, his arm, or both. Adding
   // a weak bat to a strong arm made 1870s pitchers listed in the outfield
@@ -303,6 +336,6 @@ export function repriceForSim(cards: Card[], ctx: LeagueContext, opts: SimValueO
   return cards.map((c) => {
     const v = simValue(c, ctx, opts, env);
     const war = Math.round(v.war * 1000) / 1000;
-    return { ...c, war, batWar: v.bat, pitWar: v.pit, salary: salaryFromWins(war, opts.curve) };
+    return { ...c, war, batWar: v.bat, pitWar: v.pit, ...(v.start !== undefined ? { startWar: v.start, reliefWar: v.relief } : {}), salary: salaryFromWins(war, opts.curve) };
   });
 }

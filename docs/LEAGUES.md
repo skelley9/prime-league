@@ -81,6 +81,24 @@ days per real day, and the cap. Everything else is below them.
   shown in every player list then: draft slots, club, Manager's office,
   trades and the player page.
 
+## The world a league plays in, and its prices (D-197)
+
+`rules.environment` sets how often every kind of play happens in an average
+matchup. Cards are translated into it (D-098), priced in it, and scored at its
+level (D-158).
+
+| Choice | What it is | Runs a game for each club |
+|---|---|---:|
+| **All-time average** ("average", the default) | Every AL and NL season from 1947 to 2025, each counted once | 4.4 |
+| **Today's game** ("neutral") | The 2019 American League: the most strikeouts and home runs of any year. Every league made before D-197 plays here | 4.8 |
+| **A real season** ("season") | The nearest season with a data pack to `rules.environmentYear` | that season's |
+
+`economy.scale` is the price list. "value" prices a pitcher at the better of
+two jobs, starter or full-time reliever; "sim" is the first version, kept by
+leagues made with it and never offered to a new one; "card" is what the season
+was worth in its own era. `forNewLeague()` moves a copied league to the new
+world and prices.
+
 ## Season pace (D-100)
 
 `season.advance` decides who moves the calendar.
@@ -190,7 +208,7 @@ each real club's real record and this season's pace against it.
 
 | Preset | What changes from Standard |
 |---|---|
-| **Standard** | Nothing: any season, 12 clubs, 25-man rosters, an untimed open draft that locks at the season start, rivals may share a player, 162 games, 4-club playoff |
+| **Standard** | Nothing: any season, 12 clubs, 26-man rosters, an untimed open draft that locks at the season start, rivals may share a player, 162 games, 4-club playoff |
 | **Peak League** | One card per career, at its most valuable season; careers of 100+ games (11,261); each player to one club; snake draft with no clock; 26-man rosters; 6-club playoff with 2 byes |
 | **Quick Play** | 8 clubs, 40 games at 4 a day, an open draft that locks after 24 hours, short playoff |
 | **Dynasty** | Rosters carry over (or keep N); every player grows a year older each offseason and is priced again; veterans retire on history's odds; a 3-round rookie draft of generated prospects, worst record first, into an 8-man reserve; each player to one club; soft cap (D-138); the same untimed open draft for the rest (D-163) |
@@ -268,7 +286,7 @@ needs no learning, and changes what that format gets wrong:
 
 | | Classic open league | Standard here |
 |---|---|---|
-| Roster | 25; all 8 positions; 12+ hitters, 6+ pitchers | Same |
+| Roster | 25; all 8 positions; 12+ hitters, 6+ pitchers | 26, like today's majors: all 8 positions and the DH, 13+ position players, at most 13 pitchers (D-100) |
 | Real playing time | 4,800 PA and 1,200 IP from real seasons | Same minimums, counted at a 162-game pace so short schedules aren't punished, plus a per-card playing-time cap (125% of the real season, scaled to the schedule). A 30-AB hot streak can't play every day, no card plays far beyond its real workload, and prices charge for the time a card can't play ([SEASON.md](SEASON.md), D-094) |
 | Eligible seasons | 50 AB or 25 IP | Same by default; adjustable, down to everyone |
 | Draft | Open: build at your own pace until the season starts; rival clubs can hold the same player, a club can't hold him twice | Same by default (D-096): no clock and no deadline unless the commissioner sets a lock date. "Same player on two clubs" is a setting: once per club (default), one club each, or anything goes. Snake, auction and instant drafts are options, with style-based auto-fill for any open slots |

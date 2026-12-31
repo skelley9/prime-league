@@ -10,12 +10,24 @@
 export type CardMode = "prime" | "season" | "career";
 export type DraftType = "open" | "snake" | "auction" | "auto";
 export type Visibility = "private" | "link" | "public";
-export type SalaryScale = "card" | "sim";
+/**
+ * What a card's price is made from. value: its worth in this league's sim, an
+ * arm at the better of his two jobs (D-197), the default. sim: the first
+ * version of that, which leagues made before D-197 keep. card: its worth in
+ * its own real season.
+ */
+export type SalaryScale = "value" | "sim" | "card";
 export type CapType = "hard" | "soft";
 export type DeadMoney = "none" | "prorated" | "full";
 export type TradeReview = "none" | "commissioner" | "vote";
 export type TiebreakRule = "game163" | "headToHead" | "runDiff";
-export type Environment = "neutral" | "season";
+/**
+ * The world a league plays in. average: the average AL and NL season since
+ * 1947 (D-197), the default. neutral: today's game (the 2019 American League),
+ * which was the default before D-197 and what those leagues keep. season: a
+ * real season's.
+ */
+export type Environment = "average" | "neutral" | "season";
 export type HomePark = "choose" | "random" | "neutral";
 /**
  * Who may hold the same real person (D-096). perClub: one season of a person
@@ -168,7 +180,7 @@ export interface LeagueSettings {
     extraInningsRunner: boolean;
     /** Relievers face three batters or finish the inning (MLB from 2020). Unset in old leagues: off. */
     threeBatterMin?: boolean;
-    /** League environment: a neutral all-time context or one real season's. */
+    /** League environment: the all-time average, today's game or one real season's. */
     environment: Environment;
     environmentYear: number;
     /** 0 = raw stat lines, 1 = fully era-adjusted. */
@@ -271,12 +283,12 @@ export const DEFAULTS: LeagueSettings = {
     mode: "season", yearFrom: 1871, yearTo: 2025, includeMlb: true, include19th: true, includeFederal: true, includeNegroLeagues: true,
     minCareerGames: 0, minSeasonAb: 50, minSeasonIp: 25, duplicates: "perClub", excluded: [],
   },
-  economy: { cap: 200, capType: "hard", luxuryTax: 1.5, apron: 0.15, floor: 0, deadMoney: "none", rollover: 0, minSalary: 0.5, scale: "sim", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true },
+  economy: { cap: 200, capType: "hard", luxuryTax: 1.5, apron: 0.15, floor: 0, deadMoney: "none", rollover: 0, minSalary: 0.5, scale: "value", curveA: 0.5, curveB: 3.6, curveC: 0.03, cashInTrades: true },
   roster: { active: 26, minPositionPlayers: 13, minPitchers: 6, maxPitchers: 13, coverPositions: true, minRealPa: 4800, minRealIp: 1200, rotation: 5, reserve: 0 },
   draft: { type: "open", pickClock: 0, overnightPause: true, autoPickOnTimeout: true, order: "random", minRaise: 0.5, openHours: 0, lockDate: "", scouting: "stats", ratings: false },
   season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, allStarBreak: true, usageCap: 1.25 },
   playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "game163" },
-  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "neutral", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true, calibrate: true },
+  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "average", environmentYear: 2019, eraBlend: 0.8, parkStrength: 1, chaos: 1, injuries: false, fatigue: true, platoon: true, calibrate: true },
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
   real: { mode: "off", year: 1927, lg: "AL", team: "" },
@@ -325,6 +337,16 @@ export function leaves(s: LeagueSettings): [string, unknown][] {
 export function getPath(s: LeagueSettings, path: string): unknown {
   const [a, b] = path.split(".");
   return (s as unknown as Record<string, Record<string, unknown>>)[a!]?.[b!];
+}
+
+/**
+ * A league's settings for a new league like it. One made before D-197 moves to
+ * today's price list, and from the 2019 season every league played in then to
+ * the all-time average; everything its people chose stays.
+ */
+export function forNewLeague(s: LeagueSettings): LeagueSettings {
+  if (s.economy.scale !== "sim") return s;
+  return { ...s, economy: { ...s.economy, scale: "value" }, rules: { ...s.rules, environment: s.rules.environment === "neutral" ? "average" : s.rules.environment } };
 }
 
 export function setPath(s: LeagueSettings, path: string, value: unknown): LeagueSettings {

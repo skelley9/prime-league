@@ -44,6 +44,8 @@ export function FieldControl({ f, s, base, onChange }: { f: Field; s: LeagueSett
   const changed = base && JSON.stringify(getPath(base, f.path)) !== JSON.stringify(v);
   const id = `f-${f.path.replace(".", "-")}`;
   const later = notYet(f.path, s);
+  // A choice kept only for leagues that already have it stays off everyone else's list.
+  const choices = (f.choices ?? []).filter((c) => !c.old || c.value === v);
   return (
     <div className={`fieldbox${changed ? " changed" : ""}`}>
       {f.kind !== "bool" && <label className="label" htmlFor={id}>{f.label}</label>}
@@ -51,17 +53,17 @@ export function FieldControl({ f, s, base, onChange }: { f: Field; s: LeagueSett
         <label className="check"><input id={id} type="checkbox" checked={!!v} onChange={(e) => onChange(f.path, e.target.checked)} /> <b>{f.label}</b></label>
       )}
       {(f.kind === "int" || f.kind === "number" || f.kind === "money" || f.kind === "share") && <NumberInput f={f} value={Number(v)} onChange={(x) => onChange(f.path, x)} />}
-      {f.kind === "choice" && f.choices && (
-        f.choices.length <= 4 ? (
+      {f.kind === "choice" && choices.length > 0 && (
+        choices.length <= 4 ? (
           <div className="seg" role="radiogroup" aria-label={f.label} id={id}>
-            {f.choices.map((c) => {
+            {choices.map((c) => {
               const no = NOT_YET[f.path]?.[c.value];
               return <button key={c.value} role="radio" aria-checked={v === c.value} aria-pressed={v === c.value} disabled={!!no} title={no ?? c.help} onClick={() => onChange(f.path, c.value)}>{c.label}</button>;
             })}
           </div>
         ) : (
           <select id={id} value={String(v)} onChange={(e) => onChange(f.path, e.target.value)}>
-            {f.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
         )
       )}
