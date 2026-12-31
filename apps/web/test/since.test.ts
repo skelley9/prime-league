@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LeagueSave } from "../src/game/model.js";
+import { seasonNews, type LeagueSave } from "../src/game/model.js";
 import { markOf, missed, starOf } from "../src/game/since.js";
 
 type Game = { day: number; away: string; home: string; awayRuns: number; homeRuns: number; innings: number };
@@ -53,6 +53,25 @@ describe("what you missed (D-195)", () => {
     } as unknown as Partial<LeagueSave>);
     const x = missed(now, "ann", { n: 1, g: 1, p: 0, top: "0|The Owls sign Old News." }, (id) => (id === "x-1" ? "Cy Young '01" : id))!;
     expect(x.lines).toEqual(["TRADE: the Owls send A to the Foxes for B.", "You claimed Rube Waddell '04 off waivers.", "Your claim on Cy Young '01 fell through. A club with a worse record claimed him first."]);
+  });
+
+  it("last season's news stays in last season", () => {
+    const line = (day: number, text: string, clubs = ["a"], kind = "milestone") => ({ day, kind, clubs, text });
+    const now = league([g(0, "a", 5, "b", 2), g(1, "a", 4, "c", 1)], {
+      seasonNo: 3, name: "Bleacher Club",
+      news: [
+        line(1, "Pedro strikes out 15 for the Owls."), line(0, "Play ball! Opening Day for Bleacher Club.", [], "league"), line(0, "The scouts fill 2 open spots on the Owls.", ["a"], "league"),
+        line(0, "Season 3 of Our League is open for building. The Herons are the champions to beat.", [], "league"), line(0, "HALL OF FAME: Pedro (Owls) is inducted.", [], "league"), line(0, "RELOCATION: the Owls move to Akron, OH.", ["a"], "league"),
+        line(176, "CHAMPIONS! The Herons win the title."), line(5, "Pedro strikes out 17 for the Owls."), line(0, "Season 2 of Our League is open for building.", [], "league"), line(0, "The scouts fill 9 open spots on the Owls.", ["a"], "league"),
+      ],
+    } as unknown as Partial<LeagueSave>);
+    expect(seasonNews(now)).toHaveLength(6);
+    // This device last saw season 2: season 3 counts from its Opening Day, and only its own news is news.
+    const x = missed(now, "ann", { n: 3, g: 0, p: 0 }, name)!;
+    expect(x.lines).toEqual(["Pedro strikes out 15 for the Owls.", "The scouts fill 2 open spots on the Owls.", "RELOCATION: the Owls move to Akron, OH."]);
+    // A first season has no such line, and neither has a season so long that its line is gone.
+    expect(seasonNews({ seasonNo: 1, news: now.news })).toBe(now.news);
+    expect(seasonNews({ seasonNo: 4, news: now.news })).toBe(now.news);
   });
 
   it("the star is the club's best, in numbers that don't break from their units", () => {

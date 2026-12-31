@@ -8,7 +8,7 @@ import {
   type Card, type RosterRules, type Slot, type SpreadTable, type TeamIndex, type TranslateTarget,
 } from "@prime/draft";
 import type { LeagueContext } from "@prime/engine";
-import type { LeagueSettings } from "@prime/league";
+import { leagueName, type LeagueSettings } from "@prime/league";
 import type { Env, GameData } from "../data/load.js";
 import type { ClubSave, LeagueSave } from "./model.js";
 import { books } from "./money.js";
@@ -24,25 +24,29 @@ export interface Environment {
 
 /**
  * The world a league plays in. "All-time average" is the average AL and NL
- * season since 1947 (D-197); "Today's game" is the 2019 American League, where
- * every league made before that plays; a real season uses the nearest one with
- * a data pack.
+ * season since 1947 (D-197); "neutral" is the 2019 American League, where every
+ * league made before that plays; a real season is that league's own that year
+ * (D-201).
  */
 export function environment(s: LeagueSettings, envs: GameData["envs"]): Environment {
-  if (s.rules.environment === "average") return { ctx: AVERAGE_SEASON.context, rPerG: AVERAGE_SEASON.runsPerGame, label: `the average season since ${AVERAGE_SEASON.from}`, year: AVERAGE_SEASON.to, target: "ref" };
-  const years = Object.keys(envs).map(Number).sort((a, b) => a - b);
-  const want = s.rules.environment === "season" ? s.rules.environmentYear : 2019;
-  const year = years.reduce((b, y) => (Math.abs(y - want) < Math.abs(b - want) ? y : b), years[years.length - 1]!);
-  const lgs = envs[year]!;
-  const pick = (s.rules.dh ? Object.entries(lgs).find(([, l]) => l.dh) : Object.entries(lgs).find(([, l]) => !l.dh)) ?? (lgs.AL ? ["AL", lgs.AL] : Object.entries(lgs)[0]!);
-  const [lgId, e] = pick as [string, Env];
+  const r = s.rules;
+  if (r.environment === "average") return { ctx: AVERAGE_SEASON.context, rPerG: AVERAGE_SEASON.runsPerGame, label: `the average season since ${AVERAGE_SEASON.from}`, year: AVERAGE_SEASON.to, target: "ref" };
+  const neutral = r.environment === "neutral";
+  const { year, lg, e } = season(envs, neutral ? 2019 : r.environmentYear, neutral ? (r.dh ? "AL" : "NL") : r.environmentLeague);
   const ctx: LeagueContext = {
     rates: e.rates, pitRates: e.pitRates, pitcherBatRates: e.pitcherBatRates, roePerBipOut: e.roePerBipOut, wpPbBkPerPA: e.wpPbBkPerPA,
     sbPerPA: e.sbPerPA, gidpPerPA: e.gidpPerPA, startOuts: e.startOuts, reliefOutsPerApp: e.reliefOutsPerApp, bfPerOut: e.bfPerOut,
   };
-  const label = s.rules.environment === "neutral" ? "today's game, the 2019 American League" : year === want ? `${year}` : `${year} (nearest season with a data pack to ${want})`;
-  const target: TranslateTarget = s.rules.environment === "neutral" ? "ref" : { lg: lgId, year };
-  return { ctx, rPerG: e.rPerG, label, year, target };
+  return { ctx, rPerG: e.rPerG, label: neutral ? "the 2019 American League" : `the ${year} ${leagueName(lg)}`, year, target: neutral ? "ref" : { lg, year } };
+}
+
+/** The scoring of a league-season (D-201). A year or league nobody has data for (a hand-edited save) gets the nearest there is. */
+function season(envs: GameData["envs"], want: number, lg: string): { year: number; lg: string; e: Env } {
+  const years = Object.keys(envs).map(Number);
+  const off = (y: number) => Math.abs(y - want) + (envs[y]![lg] ? 0 : 0.5);
+  const year = years.reduce((b, y) => (off(y) < off(b) ? y : b), years[0]!);
+  const code = envs[year]![lg] ? lg : Object.keys(envs[year]!)[0]!;
+  return { year, lg: code, e: envs[year]![code]! };
 }
 
 const NINETEENTH = new Set(["NA", "AA", "UA", "PL"]);

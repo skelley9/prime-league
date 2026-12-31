@@ -35,7 +35,7 @@ export interface DynastyState {
   form?: FormState;
 }
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export type ParkChoice =
   | { kind: "neutral" }
@@ -292,6 +292,21 @@ export interface NewsItem {
   /** Club ids the item is about. */
   clubs: string[];
   kind: "game" | "milestone" | "league";
+}
+/** The line a new season opens with. */
+export const openLine = (n: number, league: string) => `Season ${n} of ${league} is open for building`;
+/**
+ * This season's news, newest first (D-201). The list runs on from one season
+ * to the next, and a day's number says nothing about which: last season's day
+ * 6 is not this season's. What was written with the line a season opens with
+ * (the books, the Hall of Fame, a club that moved) is the new season's.
+ */
+export function seasonNews(save: Pick<LeagueSave, "news" | "seasonNo">): NewsItem[] {
+  const n = save.seasonNo ?? 1;
+  let end = save.news.findIndex((x) => x.day === 0 && x.text.startsWith(`Season ${n} of `) && x.text.includes(" is open for building"));
+  if (end < 0) return save.news;
+  while (save.news[end]?.day === 0) end++;
+  return save.news.slice(0, end);
 }
 
 export interface LeagueSave {

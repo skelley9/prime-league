@@ -22,7 +22,7 @@ export async function newVersionOut(mine = scriptIn(import.meta.url)): Promise<b
 }
 
 /** Pages where everything is saved as it is tapped, so a reload loses nothing. The rest (making a league, a trade being put together, a game on the field) get the note and choose their moment. */
-const KEEPS = new Set<View>(["title", "saves", "room", "draft", "season", "scores", "news", "club", "leaders", "cards", "help", "howto", "about"]);
+const KEEPS = new Set<View>(["title", "saves", "room", "draft", "season", "scores", "news", "club", "manager", "studio", "parks", "leaders", "cards", "help", "howto", "about"]);
 /** Minutes away after which coming back may load the new version by itself. */
 const AWAY = 10;
 

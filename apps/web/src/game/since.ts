@@ -9,7 +9,7 @@ import type { GameSummary } from "@prime/season";
 import { table } from "@prime/season";
 import { homeClub, mineIds } from "../online/merge.js";
 import { roundLabel, type StoredGame } from "./league.js";
-import type { LeagueSave } from "./model.js";
+import { seasonNews, type LeagueSave } from "./model.js";
 import { gameDay, TAKEN_BACK } from "./moves.js";
 import { fmtIp } from "./format.js";
 import { theDiv, divOf, walkOff } from "./rivals.js";
@@ -97,8 +97,8 @@ export function missed(save: LeagueSave, uid: string | null | undefined, from: M
     .filter((x) => x.w + x.l > 0).sort((a, b) => (b.w - b.l) - (a.w - a.l));
 
   // The club's own news since then. Its manager's own signings and releases are no news to them, and a series has its line above.
-  const seen = from.top ? save.news.findIndex((x) => tag(x) === from.top) : -1, before = from.g ? st.games[from.g - 1]!.day : -1;
-  const wire = seen >= 0 ? save.news.slice(0, seen) : save.news.filter((x) => x.day > before);
+  const news = seasonNews(save), seen = from.top ? news.findIndex((x) => tag(x) === from.top) : -1, before = from.g ? st.games[from.g - 1]!.day : -1;
+  const wire = seen >= 0 ? news.slice(0, seen) : news.filter((x) => x.day > before);
   const lines = wire.filter((x) => x.clubs.includes(c.id) && x.kind !== "game" && !/^The .+ (sign|release) |^CHAMPIONS!|^The regular season is over|win the .+ over the /.test(x.text)).map((x) => x.text);
   // A claim that lost leaves no line on the wire.
   const start = from.g ? st.schedule[from.g]?.day ?? 0 : 0, today = gameDay(save);

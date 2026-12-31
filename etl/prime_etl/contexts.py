@@ -45,6 +45,8 @@ MIN_CONTEXT_PA = 500
 # Early independent Black baseball "leagues" in Lahman: short, loosely organized
 # schedules that are pooled together when one year alone is too thin.
 INDEPENDENT_FAMILY = ("EAS", "WES", "IND", "NAC", "INT")
+# Leagues whose team rows count the league's own games while their players' lines, and the team's errors, cover every game on record.
+LEAGUE_GAMES_ONLY = ("NNL", "ECL", "ANL", "EWL", "NSL", "NN2", "NAL", *INDEPENDENT_FAMILY)
 
 
 def _pool_years(bat: pd.DataFrame, year: int, lg: str) -> tuple[list[int], tuple[str, ...]]:
@@ -129,9 +131,13 @@ def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, f
         tg = max(p_ipouts / 26.6, 1.0)
         r_tot = tot["R"]
         if len(t):
-            e_tot, team_g = float(t["E"].fillna(0).sum()), float(t["G"].fillna(0).sum())
+            # Errors over the games they were made in (D-201): over league games alone the 1928 ECL, which folded in the spring, made 10.6 a game.
+            e_tot, team_g = float(t["E"].fillna(0).sum()), tg if lg in LEAGUE_GAMES_ONLY else float(t["G"].fillna(0).sum())
         else:  # no team rows: errors from player fielding, team-games from innings
             e_tot, team_g = float(f["E"].fillna(0).sum()), tg
+        # Every out has a putout: without them nobody kept the fielding (the ECL and NNL of 1925), and no errors is not a fact.
+        if "PO" in f and float(f["PO"].fillna(0).sum()) < 0.5 * p_ipouts:
+            e_tot = np.nan
         bip_outs = max(out, 1.0)
 
         # Pitcher-side rates (what pitcher cards are measured against).
@@ -190,7 +196,17 @@ def league_contexts(bat: pd.DataFrame, pit: pd.DataFrame, teams: pd.DataFrame, f
                 "so_bad": so_bad,
             }
         )
-    ctx = pd.DataFrame(rows)
+    return fill_errors(pd.DataFrame(rows))
+
+
+def fill_errors(ctx: pd.DataFrame) -> pd.DataFrame:
+    """A season nobody kept errors for gets the mean of the same league's nearest seasons on either side (D-201)."""
+    ctx = ctx.copy()
+    for i, r in ctx[ctx["e_per_g"].isna()].iterrows():
+        same = ctx[(ctx.lg == r.lg) & ctx["e_per_g"].notna()].sort_values("year")
+        near = pd.concat([same[same.year < r.year].tail(1), same[same.year > r.year].head(1)])
+        for c in ("e_per_g", "roe_per_bipout"):
+            ctx.loc[i, c] = near[c].mean() if len(near) else 0.0
     return ctx
 
 

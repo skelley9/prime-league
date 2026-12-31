@@ -12,7 +12,7 @@ export function Press({ save, club, preview }: { save: LeagueSave; club: ClubSav
   const h = headline(club, s, `${save.seasonNo ?? 1}|${Math.floor(day / 7)}`);
   return (
     <figure className="press" aria-label="The local paper">
-      <div className="masthead"><span>{paperName(club)}</span><small>{preview ? "Preview" : s.phase === "pre" ? "Spring edition" : s.phase === "post" ? "Playoff edition" : s.phase === "done" ? "Final edition" : `Week ${Math.floor(day / 7) + 1}`}</small></div>
+      <div className="masthead"><span>{paperName(save, club)}</span><small>{preview ? "Preview" : s.phase === "pre" ? "Spring edition" : s.phase === "post" ? "Playoff edition" : s.phase === "done" ? "Final edition" : `Week ${Math.floor(day / 7) + 1}`}</small></div>
       <blockquote>{h.head}</blockquote>
       <figcaption>{h.fans}{club.identity?.motto ? ` Motto: "${club.identity.motto}"` : ""}</figcaption>
     </figure>

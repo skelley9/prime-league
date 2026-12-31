@@ -246,6 +246,21 @@ describe("settings that follow each other (D-200)", () => {
     expect(change(std, "playoffs.teams", 6).playoffs).toMatchObject({ byes: 2, rounds: [5, 7, 7] });
   });
 
+  it("the season to play in: the league stays where it played that year, and gives way where it didn't (D-201)", () => {
+    const at = (s: LeagueSettings) => [s.rules.environmentYear, s.rules.environmentLeague];
+    let s = change(change(fromPreset("standard", "x"), "rules.environment", "season"), "rules.environmentYear", 1943);
+    expect(at(s)).toEqual([1943, "AL"]);
+    s = change(s, "rules.environmentLeague", "NN2");
+    expect(at((s = change(s, "rules.environmentYear", 1946)))).toEqual([1946, "NN2"]);
+    expect(at((s = change(s, "rules.environmentYear", 1955)))).toEqual([1955, "AL"]);
+    expect(at(change(s, "rules.environmentYear", 1884))).toEqual([1884, "NL"]);
+    expect(at(change(s, "rules.environmentYear", 1871))).toEqual([1871, "NA"]);
+    // Shown only where a league picks its own world: a real league plays in its season's.
+    const f = FIELD_BY_PATH.get("rules.environmentYear")!;
+    expect([shown(f, s), shown(f, fromPreset("standard", "x")), shown(f, { ...s, real: { ...s.real, mode: "join" } })]).toEqual([true, false, false]);
+    expect(shown(FIELD_BY_PATH.get("rules.environmentLeague")!, s)).toBe(false);
+  });
+
   it("a league can shrink and grow again: divisions and playoff places follow, and choices made by hand stay", () => {
     let s = std;
     for (let n = 11; n >= 2; n--) { s = change(s, "basics.teams", n); expect(clean(s), `${n} clubs`).toEqual([]); }

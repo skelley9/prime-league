@@ -72,6 +72,15 @@ export function windWords(toward: number): string {
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+/** A name cut to fit a board, between words: "Lift Bridge Field" on 16 letters is "Lift Bridge", not "Lift Bridge Fiel". */
+export function fitName(name: string, max: number): string {
+  const words = name.trim().split(/\s+/);
+  while (words.length > 1 && words.join(" ").length > max) {
+    words.pop();
+    while (words.length > 1 && /^(at|of|the|and|&|in|on)$/i.test(words.at(-1)!)) words.pop();
+  }
+  return words.join(" ").slice(0, max);
+}
 const f1 = (x: number) => (Math.round(x * 10) / 10).toString();
 /** A hex color scaled toward black (k < 1) or white (k > 1). */
 function shade(hex: string, k: number): string {
@@ -404,7 +413,7 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
   const sb = `<g transform="rotate(${sbD} ${f1(sx)} ${f1(sy)})">`
     + `<rect x="${f1(sx - sbW / 2 - 3)}" y="${f1(sy - sbH - 3)}" width="${sbW + 6}" height="${sbH + 6}" fill="${PALETTE.ink}"/>`
     + `<rect x="${f1(sx - sbW / 2)}" y="${f1(sy - sbH)}" width="${sbW}" height="${sbH}" fill="#163126" stroke="#0d1714" stroke-width="1"/>`
-    + `<text x="${f1(sx)}" y="${f1(sy - sbH + 14)}" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="${PALETTE.amber}">${esc((look.brand?.trim() || p.name).toUpperCase().slice(0, 16))}</text>`
+    + `<text x="${f1(sx)}" y="${f1(sy - sbH + 14)}" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="${PALETTE.amber}">${esc(fitName(look.brand?.trim() || p.name, 16).toUpperCase())}</text>`
     + `<text x="${f1(sx)}" y="${f1(sy - 9)}" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#EDE6D3">R ${pf.named.R.toFixed(2)} HR ${pf.named.HR.toFixed(2)}</text>`
     + `</g>`;
 

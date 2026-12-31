@@ -32,7 +32,9 @@ describe("a page left open while the game moves on (D-193)", () => {
     expect(reloadQuietly({ ...back, awayMs: 60_000 })).toBe(false);
     expect(reloadQuietly({ ...back, unsent: true })).toBe(false);
     expect(reloadQuietly({ ...back, busy: true })).toBe(false);
-    for (const view of ["new", "live", "moves", "studio", "join"] as const) expect(reloadQuietly({ ...back, view }), view).toBe(false);
+    for (const view of ["new", "live", "moves", "join"] as const) expect(reloadQuietly({ ...back, view }), view).toBe(false);
+    // The club and park builders save as they go (D-202).
+    for (const view of ["studio", "parks", "manager"] as const) expect(reloadQuietly({ ...back, view }), view).toBe(true);
   });
 
   it("a league saved by a newer version says so", () => {

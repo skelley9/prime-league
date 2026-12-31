@@ -9,7 +9,7 @@ import type { Pool } from "@prime/draft";
 import { cardIdOf, table } from "@prime/season";
 import { analyze, type Analytics } from "./analytics.js";
 import { awards, type Award } from "./stats.js";
-import type { ClubLogo, LeagueSave } from "./model.js";
+import { openLine, type ClubLogo, type LeagueSave } from "./model.js";
 import { inductions, playerLines, type PlayerSeasonLine } from "./hall.js";
 import { books, nextBonus } from "./money.js";
 import { clubCards, cardLabel } from "./rules.js";
@@ -160,7 +160,7 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
   return {
     ...rest, clubs, phase: "build", seasonNo: n, seed: `${base}#${n}`, history, updated: Date.now(),
     ...(inducted.length ? { hall: [...(save.hall ?? []), ...inducted] } : {}),
-    news: [{ day: 0, kind: "league" as const, clubs: [], text: `Season ${n} of ${save.name} is open for building${champ ? `. The ${champ} are the champions to beat` : ""}.` }, ...moneyNews, ...hallNews, ...save.news].slice(0, 300),
+    news: [{ day: 0, kind: "league" as const, clubs: [], text: `${openLine(n, save.name)}${champ ? `. The ${champ} are the champions to beat` : ""}.` }, ...moneyNews, ...hallNews, ...save.news].slice(0, 300),
   };
 }
 

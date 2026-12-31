@@ -6,13 +6,17 @@
 import type { AttrScale } from "@prime/draft";
 import { setAttrScale } from "../game/attrs.js";
 import { TeamIndex, type SpreadTable, type TeamSeason } from "@prime/draft";
+import type { Rates } from "@prime/engine";
 import type { RealPark } from "@prime/parks";
 import { decodePool, type PackedPool, type WebCard } from "./compact.js";
 
+/** A league-season's scoring, for a league to play in (D-197, D-201). `avg` is its batting average, for a person choosing one. */
 export interface Env {
-  rates: number[]; pitRates: number[]; pitcherBatRates: number[]; roePerBipOut: number; wpPbBkPerPA: number; sbPerPA: number;
-  gidpPerPA: number | null; startOuts: number; reliefOutsPerApp: number; bfPerOut: number; rPerG: number; dh: boolean;
+  rates: Rates; pitRates: Rates; pitcherBatRates: Rates; roePerBipOut: number; wpPbBkPerPA: number; sbPerPA: number;
+  gidpPerPA: number | null; startOuts: number; reliefOutsPerApp: number; bfPerOut: number; rPerG: number; avg?: number; dh: boolean;
 }
+/** By year, then by league. */
+export type Envs = Record<string, Record<string, Env>>;
 
 export interface Meta { dataset: string; cards: number; peak: number; people: number; teams: number; parks: number; environments: number[]; attrs?: AttrScale }
 
@@ -20,7 +24,7 @@ export interface GameData {
   meta: Meta;
   season: WebCard[];
   teams: TeamIndex;
-  envs: Record<string, Record<string, Env>>;
+  envs: Envs;
   parks: RealPark[];
   persons: PackedPool["persons"];
   /** Talent spread by league and decade (era translation, D-098). */
@@ -89,6 +93,15 @@ export function loadParks(): Promise<RealPark[]> {
   return parksCache;
 }
 
+let envsCache: Promise<Envs> | null = null;
+
+/** Every season's scoring alone (about 45 KB): choosing one never waits on the player pool. The number is the file's own version, so no page reads an old copy. */
+export function loadEnvs(): Promise<Envs> {
+  envsCache ??= json<Envs>("environments.json?v=2");
+  envsCache.catch(() => { envsCache = null; });
+  return envsCache;
+}
+
 let cache: Promise<GameData> | null = null;
 
 export function loadGame(progress?: Progress): Promise<GameData> {
@@ -102,7 +115,7 @@ export function loadGame(progress?: Progress): Promise<GameData> {
       // Stat lines and fielding grades: a second file, merged column by column.
       json<{ dataset: string; n: number; cols: Record<string, unknown[]> }>("pool-season-lines.json"),
       json<TeamSeason[]>("teams.json"),
-      json<Record<string, Record<string, Env>>>("environments.json"),
+      loadEnvs(),
       loadParks(),
       json<SpreadTable>("spread.json"),
     ]);

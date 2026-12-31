@@ -9,6 +9,8 @@ import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { standing } from "../src/game/analytics.js";
 import { cpuBuild, fillClub, newLeague, simPostAll, simPostDay, simulate, startSeason } from "../src/game/league.js";
+import { nextSeason } from "../src/game/history.js";
+import { paperName, townOf } from "../src/game/identity.js";
 import { aNum, edition, streakOf } from "../src/game/media.js";
 import { environment, leaguePool } from "../src/game/rules.js";
 import { awards } from "../src/game/stats.js";
@@ -58,6 +60,10 @@ describe.skipIf(!dir)("an edition from a real league", () => {
     expect(spring.dateline).toBe("Season 1 · Spring");
     expect(spring.stories.find((s) => s.section === "front")?.head).toMatch(/spring training|pitchers and catchers/i);
     expect(spring.stories.filter((s) => s.section === "local")).toHaveLength(6);
+    // Every club's paper has its own name (D-202), not six Heralds, and keeps it.
+    const plates = save.clubs.map((c) => paperName(save, c).replace(`The ${townOf(c)} `, ""));
+    expect(new Set(plates).size).toBe(6);
+    expect(paperName({ ...save, clubs: [...save.clubs, { ...save.clubs[0]!, id: "new" }] }, save.clubs[2]!)).toBe(paperName(save, save.clubs[2]!));
 
     save = startSeason(save, pool, data);
     save = simulate(save, pool, data, 30).save;
@@ -94,6 +100,11 @@ describe.skipIf(!dir)("an edition from a real league", () => {
     expect(last.stories[0]!.deck).toMatch(/They beat the .+ 4-\d and the .+ 4-\d to take season 1 of Paper League\.$/);
     expect(last.stories.filter((s) => s.section === "october")).toHaveLength(3);
     for (const s of [...oct.stories, ...last.stories]) expect(`${s.head} ${s.deck ?? ""}`).not.toMatch(/undefined|NaN|\{|still in it/);
+    // The next spring (D-201, D-202): the wire says what happened that day a year ago, and last year's own lines are gone from it.
+    const next = nextSeason(save, pool, { rebuildCpu: false }), wire = edition(next, pool).stories.filter((s) => s.section === "wire");
+    expect(wire[0]!.head).toMatch(/^On Opening Day in season 1: .{15,}/);
+    expect(wire[1]!.head).toMatch(/^Season 2 of Paper League is open for building/);
+    expect(wire.every((s) => s.day === 0)).toBe(true);
     if (process.env.PAPER_PROBE) writeFileSync(`${process.env.PAPER_PROBE}.oct`, [oct, last].map((e) => e.stories.filter((s) => s.section !== "wire").map((s) => `[${s.section}] ${s.byline ? `${s.byline}: ` : ""}${s.head}${s.deck ? ` | ${s.deck}` : ""}`).join("\n")).join("\n\n"));
     if (process.env.PAPER_PROBE) writeFileSync(process.env.PAPER_PROBE, paper.stories.filter((s) => s.section !== "wire").map((s) => `[${s.section}] ${s.head}${s.deck ? ` | ${s.deck}` : ""}`).join("\n"));
   });

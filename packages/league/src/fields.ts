@@ -288,14 +288,16 @@ export const FIELDS: Field[] = [
   // Rules
   bool("rules.dh", "Designated hitter", "A ninth hitter bats for the pitcher. Off: pitchers bat, as they did in the NL until 2022."),
   {
-    path: "rules.environment", label: "The era you play in", help: "How much scoring there is. Every player is translated into it, so 1908 pitchers and 2000 sluggers meet on even terms.", kind: "choice",
+    path: "rules.environment", label: "The era you play in", help: "How much scoring there is. Every player is translated into it, so 1908 pitchers and 2000 sluggers meet on even terms.", kind: "choice", shownIf: on.ownClubs,
     choices: [
       { value: "average", label: "All-time average", help: "The average big-league season since 1947: about 4.4 runs, 6 strikeouts and a home run a game for each club. Every era meets in the middle." },
-      { value: "neutral", label: "Today's game", help: "The 2019 American League, from the year with more strikeouts and more home runs than any other." },
-      { value: "season", label: "A real season", help: "Play in 1968's pitching world or 2000's slugging one." },
+      { value: "season", label: "A real season", help: "Play in 1968's pitching world, 2000's slugging one, or any other season since 1871." },
+      { value: "neutral", label: "2019, as before", help: "The 2019 American League, where every league made before the all-time average played.", old: true },
     ],
   },
-  { path: "rules.environmentYear", label: "Which season", help: "The real season whose scoring your league plays in.", kind: "int", min: 1871, max: 2025, shownIf: (s) => s.rules.environment === "season" },
+  { path: "rules.environmentYear", label: "Which season", help: "Your league scores, homers and strikes out like that season did. Tap one people remember, slide along the chart, or type a year.", kind: "int", min: 1871, max: 2025, shownIf: (s) => on.ownClubs(s) && s.rules.environment === "season" },
+  // Picked together with its year, on the same control.
+  { path: "rules.environmentLeague", label: "Which league", help: "The league of that season: the American, the National, a Negro League.", kind: "text", shownIf: () => false },
   bool("rules.injuries", "Injuries", "Players get hurt and miss games, more often under heavy workloads: about 9 injuries a club over a season, so depth matters.", { more: true }),
   bool("rules.fatigue", "Fatigue", "Tired pitchers lose stuff, and catchers and everyday players need days off, so rest, the rotation and the bullpen matter.", { more: true }),
   bool("rules.platoon", "Platoon splits", "Hitters do better against pitchers who throw with the other hand, and managers play to it. Off: hands make no difference.", { more: true }),

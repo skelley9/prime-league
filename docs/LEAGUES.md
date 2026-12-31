@@ -1,6 +1,6 @@
 # Leagues
 
-Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200.
+Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200, D-201.
 
 The main game is a **Standard league**: a full 162-game season, drafted from
 any real season of any player since 1871 (Negro Leagues included). Everything
@@ -102,7 +102,7 @@ look; a note only sits beside its own setting.
   shown in every player list then: draft slots, club, Manager's office,
   trades and the player page.
 
-## The world a league plays in, and its prices (D-197)
+## The world a league plays in, and its prices (D-197, D-201)
 
 `rules.environment` sets how often every kind of play happens in an average
 matchup. Cards are translated into it (D-098), priced in it, and scored at its
@@ -111,8 +111,20 @@ level (D-158).
 | Choice | What it is | Runs a game for each club |
 |---|---|---:|
 | **All-time average** ("average", the default) | Every AL and NL season from 1947 to 2025, each counted once | 4.4 |
-| **Today's game** ("neutral") | The 2019 American League: the most strikeouts and home runs of any year. Every league made before D-197 plays here | 4.8 |
-| **A real season** ("season") | The nearest season with a data pack to `rules.environmentYear` | that season's |
+| **A real season** ("season") | Any big league of any year since 1871: `rules.environmentYear` and `rules.environmentLeague` (D-201) | that league's, 3.3 (1908 NL) to 10.5 (1871) |
+| **2019, as before** ("neutral") | The 2019 American League, where every league made before D-197 plays. Not offered to a new league | 4.8 |
+
+`packages/league/src/seasons.ts` lists the big leagues and their years (the
+majors and the seven major Negro Leagues); `ui/SeasonPicker.tsx` picks one on a
+chart of runs a game since 1871, with that season's runs, average, homers,
+walks and strikeouts beside the average one. Steals aren't there because a
+season doesn't set them: they come from the players. The league follows the year: a
+year without the one that was picked plays in one it had. The DH is a rule of
+its own, and the picker offers to match the season's. A Real Season or Manager
+league always plays in its own season's scoring, so it isn't asked. The app
+reads the scoring from `environments.json`, which `leagueSeasons()`
+(`packages/draft/src/node.ts`) makes from the data build's
+`league_contexts.csv`.
 
 `economy.scale` is the price list. "value" prices a pitcher at the better of
 two jobs, starter or full-time reliever; "sim" is the first version, kept by
@@ -184,9 +196,11 @@ every setting stays editable on the review step.
 | Dynasty | `dynasty` | Beta. A league that goes on year after year (D-163, `docs/DYNASTY.md`): a custom league, a real club you run, your club in a real league-season (D-165, `real.mode`), or a league where every player is made up (D-166, `dynasty.world`). |
 
 A real league is sized to the season (`game/real.ts` `applyReal`): its clubs,
-the median club's games (rounded even), that year's environment, the DH as it
-was (AL from 1973, NL from 2022), and a playoff in the era's shape within one
-league (none before 1969: the best record takes the pennant). Every card of
+the median club's games (rounded even), its own scoring that year (D-201), the
+DH as it was (AL from 1973, NL in 2020 and from 2022), and a playoff in the
+era's shape within one league (none before 1969: the best record takes the
+pennant). Every big league of every year is there; the one club nobody has a
+player for (the 1932 Columbus Turf Club, 3-5) is left out. Every card of
 that league-season is in the pool whatever its sample. A real club fills only
 from its own players that season (a traded player stays with the club he
 played most games for), in a roster split that fits who it carried; spots it
@@ -235,8 +249,8 @@ each real club's real record and this season's pace against it.
 | **Peak League** | One card per career, at its most valuable season; careers of 100+ games (11,261); each player to one club; people pick first and CPU clubs from who's left (D-199); 6-club playoff with 2 byes |
 | **Quick Play** | 8 clubs, 40 games at 4 a day, short playoff |
 | **Dynasty** | Rosters carry over (or keep N); every player grows a year older each offseason and is priced again; veterans retire on history's odds; a 3-round rookie draft of generated prospects, worst record first, into an 8-man reserve; each player to one club; soft cap (D-138); the same open draft with no clock for the rest (D-163) |
-| **Dead Ball Era** | Seasons 1901-1919, 1908's environment, no DH, $180M cap |
-| **Golden Age** | Seasons 1920-1960 with the Negro Leagues, 1930's environment, no DH |
+| **Dead Ball Era** | Seasons 1901-1919, the 1908 National League's scoring (3.3 runs a game, the lowest ever), no DH, $180M cap |
+| **Golden Age** | Seasons 1920-1960 with the Negro Leagues, the 1930 National League's scoring (a .303 league), no DH |
 | **Hall of Fame Difficulty** | $160M cap, injuries on, playing time capped at each card's real season, Hall of Fame CPU clubs |
 | **Sim vs CPU** | One person against 11 CPU clubs; you build at your own pace, the CPU drafts instantly; a sim whenever you press play |
 | **Seven-Game Series** | Two clubs, no regular season (`season.games` 0): build, then straight to a best-of-7 with home field drawn by a seeded coin; no trades or signings (D-112) |

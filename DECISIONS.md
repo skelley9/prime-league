@@ -1192,3 +1192,112 @@ found settings that did nothing and rules that didn't do what they said.
 
 Saves move to version 10. A season already under way keeps the rules it began
 with: ties by run difference, and playoffs that have started play every day.
+
+## D-201: Every season plays in its own scoring, and last season's news stays in last season
+
+**The problem.** A league can be set in a real season, and a Real Season or
+Manager league always is. The app had the scoring of twelve seasons, and any
+other year got the nearest one: a league in the 1943 Negro National League
+played in the 1950 AL (5.1 runs a game, not 6.2), and the 1884 Union Association
+in the 1894 NL (7.6, not 5.8). Over the 343 big-league seasons since 1871 that
+was 14% off in runs on average, 17% off in strikeouts and 48% off in home runs,
+and it said nothing.
+
+**What changed**
+
+- **Every big league of every year has its own scoring**: the AL and NL, the
+  seven major Negro Leagues, and the Federal League, Players League, Union
+  Association, American Association and National Association.
+  `leagueSeasons()` makes `environments.json` (155 KB, 40 KB on the wire) from
+  the data build. A league's world is `rules.environmentYear` and
+  `rules.environmentLeague`; the league follows the year.
+- **It's picked on a chart** of runs a game since 1871, with a few famous years
+  as buttons and that season's runs, average, homers, walks and strikeouts
+  beside the average season's. When the season's DH rule isn't the league's, a
+  button matches it.
+- **Real leagues always play in their own season's scoring**, so the question
+  isn't asked.
+- **The DH was missed in the 2020 NL**, and with the DH off in a year that had
+  it, pitchers batted like average hitters. They bat like the last pitchers who
+  did.
+- **The 1932 Negro Southern League can be played.** One of its clubs has no
+  player on record, which refused the whole league; that club is left out.
+- **Leagues already made keep the world they've really been playing in** (save
+  version 11 writes down the season they got).
+
+**Two mistakes found by playing all of them**
+
+- **Negro Leagues errors.** Their club records count league games, and their
+  errors come from every game on record, so errors a game ran from 0.6 to 10.6
+  (the 1928 Eastern Colored League folded in the spring). Over the games they
+  were made in they are 1.3 to 2.3, steady from year to year. Nobody kept
+  fielding in 1925: those two leagues take the mean of the seasons either side.
+  The data build now fails on errors that jump from one season to the next.
+  Cards, prices and parks don't change.
+- **Sacrifice bunts.** Opening Day's scoring (D-158) counted them as plate
+  appearances and the real rates don't, so seasons full of bunts hit 1 to 1.5%
+  too well. Leagues that start from now on use the right count.
+
+**Checked by playing them.** All 343 real leagues, with their own clubs and
+whole schedules, play to the end. Against the real season, by era:
+
+| | Seasons | Runs | Average | Homers | Strikeouts | Walks |
+|---|---|---|---|---|---|---|
+| 1871-75 | 5 | -12.2% | +1.3% | +13.3% | +0.2% | -2.1% |
+| 1876-1900 | 37 | -4.5% | +1.8% | -1.2% | +0.3% | -1.5% |
+| 1901-19 | 40 | +4.4% | +1.2% | +0.2% | -0.4% | 0.0% |
+| 1920-72 | 106 | +2.4% | 0.0% | -0.5% | +0.1% | -1.0% |
+| 1973-2025 | 106 | +2.4% | -0.6% | -2.0% | +0.6% | -1.0% |
+| Negro Leagues | 49 | -8.6% | +0.3% | -2.4% | -0.3% | +0.9% |
+
+One simulated season's club records follow the real ones at r = 0.62 on
+average.
+
+Drafted leagues (12 Standard clubs, 54 games) were played in all 343 as well,
+and none was refused or broke. Over a third of a season their runs are 5.8% off
+on average, 4.9% since 1920, and more than 10% off in 57 of them.
+
+**Known misses.** 43 leagues are more than 10% off in runs (57 before the two
+fixes): 19 in the Negro Leagues, 7 before 1901, 10 from 1901 to 1919 and 7
+since. Where errors were common, runs come out low with the hitting right; the
+engine has no errors that only move a runner up, which is the likely reason.
+Steals come from the players, not from the season a league is set in.
+
+**Found while playing season 3 of a friends' league**
+
+- **Last season's news came back.** The wire runs on from season to season, and
+  a new season starts again at day 1, so "Since your last look", the wire and
+  the paper mixed last year's strikeouts and walk-offs into this year's.
+  `seasonNews()` is the one rule for what belongs to this season.
+- **No signal is said right away.** An online league looks at the server before
+  it plays a day. Without a signal the button spun for seven seconds; now it
+  says so at once, and the sign at the top says "No signal" when nothing is
+  waiting to go out ("Not sent yet" is for when something is).
+
+## D-202: The builders save as you go, and every paper has its own name
+
+**The problem.** The club builder held everything until "Save the club" was
+pressed on its last step, and any other page threw the work away without a
+word. It opens right after a league is made or joined, so a friend who picked a
+town, a name and colors and then tapped "Draft" had nothing to show for it. The
+park library lost edits the same way when another park was tapped. Every other
+page already saved each change.
+
+**What changed**
+
+- **Both builders save by themselves**: two seconds after the last change, on
+  the way to another step or page, and when the phone is put away. Only what
+  was changed is sent, so a change made to the club on another device isn't
+  written over (`apps/web/src/game/clubedit.ts`, `ui/keep.ts`).
+- **Undo takes back one step at a time**, typing or dragging counting as one.
+  It used to throw everything away at once.
+- **A name that can't be used waits**, the rest is saved, and leaving says the
+  old name stands.
+- **The new-league wizard survives a reload.** Phones reload a tab that sat in
+  the background; the answers are kept for the visit.
+- **Local papers have their own names** (the Duluth Whistle, the Bay Ridge
+  Broadside) where every club's paper was the Herald, and the wire's "on this
+  date in season 1" says what happened.
+- **Small ones**: the park scoreboard cuts a long name between words ("Lift
+  Bridge", not "Lift Bridge Fiel"), and a manager who gives no name is Skipper,
+  not Manager 1.

@@ -1,12 +1,14 @@
 /**
  * Changing one setting by hand (D-200). A few settings hang on others: the
  * game times on the pace, the byes and series on how many clubs make the
- * playoffs, divisions and playoff places on the size of the league, one club
- * per player on a dynasty. Those follow by themselves, so a person never has
- * to repair a bracket or a timetable. Anything they set themselves stays.
+ * playoffs, divisions and playoff places on the size of the league, the league
+ * a season's scoring comes from on the year, one club per player on a dynasty.
+ * Those follow by themselves, so a person never has to repair a bracket or a
+ * timetable. Anything they set themselves stays.
  */
 import { fromPreset } from "./presets.js";
 import { DEFAULTS, setPath, type LeagueSettings } from "./settings.js";
+import { leagueThatYear } from "./seasons.js";
 import { bracketFor, spreadHours } from "./validate.js";
 
 /** Divisions a league this size starts with: the format's own while each has at least 3 clubs. */
@@ -36,6 +38,8 @@ export function change(s: LeagueSettings, path: string, value: unknown, base: Le
     out.season.simsPerDay = hours.length;
   }
   if (path === "playoffs.teams" && whole) playoffs(value, s.playoffs.rounds);
+  // A year without the league that was picked plays in one it had (D-201).
+  if (path === "rules.environmentYear" && whole) out.rules.environmentLeague = leagueThatYear(value, s.rules.environmentLeague);
   if (path === "basics.teams" && whole && value >= 2) {
     const was = s.basics.teams;
     if (s.basics.divisions === divisionsFor(was, base)) out.basics.divisions = divisionsFor(value, base);

@@ -3,7 +3,7 @@
  * (D-191). An offer from a friend is no use if nobody hears about it: the
  * header, the Season page and the Moves tab all read from here.
  */
-import type { LeagueSave, Tx } from "./model.js";
+import { seasonNews, type LeagueSave, type Tx } from "./model.js";
 import { commissioner, mineIds } from "../online/merge.js";
 
 export type Trade = Extract<Tx, { kind: "trade" }>;
@@ -54,7 +54,7 @@ function seatNews(was: LeagueSave, now: LeagueSave, uid: string): string[] {
   if (now.online!.owner === uid && set(now) && !set(was)) out.push(now.clubs.some((c) => c.uid === uid && !c.ready) ? "Everyone else is done drafting. When your club is ready too, start the season." : "Everyone is done drafting: start the season whenever you like.");
   // The season opened (D-193): what the scouts did to their own roster comes with it.
   if (was.phase === "build" && now.phase !== "build") {
-    const did = now.news.filter((n) => n.day === 0 && n.text.startsWith("The scouts ") && n.clubs.length === 1 && have.has(n.clubs[0]!)).map((n) => n.text);
+    const did = seasonNews(now).filter((n) => n.day === 0 && n.text.startsWith("The scouts ") && n.clubs.length === 1 && have.has(n.clubs[0]!)).map((n) => n.text);
     out.push([`Play ball! The ${now.name} season has started.`, ...did].join(" "));
   }
   return out;

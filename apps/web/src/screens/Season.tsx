@@ -15,7 +15,7 @@ import { table } from "@prime/season";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, cpuDraftsLast, nameOf, nextPostGames, roundLabel, simPostAll, simPostDay, simPostRound, simulate, type StoredGame } from "../game/league.js";
 import { clubGame, playAndWatch, watchReplay } from "./Live.js";
-import type { LeagueSave } from "../game/model.js";
+import { seasonNews, type LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
 import { deadlineDay } from "../game/moves.js";
 import { inbox, onClock, type Trade } from "../game/inbox.js";
@@ -39,7 +39,8 @@ import { Trophy, trophyFor } from "../ui/Trophy.js";
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
 /** Why nothing was played: an online league is only ever played on top of what the server has (D-191). */
-export const NO_SERVER = "The league server isn't answering, so nothing was played. Check your connection and try again.";
+/** Why a day wasn't played: an online league looks at the server first, so two people never play the same one (D-191). */
+export const noServer = () => (navigator.onLine === false ? "There's no signal, so nothing was played. An online league needs one to play its days: try again when you're back." : "The league server isn't answering, so nothing was played. Check your connection and try again.");
 
 /** Who may play scheduled days that are due: the commissioner, or online any member with a club (D-118). */
 const canCatchUp = (s: LeagueSave, uid: string | null | undefined) => commissioner(s, uid) || (!!s.online && !!uid && myClubs(s, uid).length > 0);
@@ -155,7 +156,7 @@ export function Season() {
     stop.current = false;
     await pause();
     const now = await g.fresh();
-    if (!now) { setBusy(null); g.toast(NO_SERVER); return; }
+    if (!now) { setBusy(null); g.toast(noServer()); return; }
     startFrom(now, "played");
     let cur: LeagueSave = now;
     const all: StoredGame[] = [];
@@ -238,7 +239,7 @@ export function Season() {
     setBusy(how === "all" ? "Playing the playoffs" : how === "round" ? "Playing the round" : "Playing today's games");
     await pause();
     const now = await g.fresh();
-    if (!now) { setBusy(null); g.toast(NO_SERVER); return; }
+    if (!now) { setBusy(null); g.toast(noServer()); return; }
     startFrom(now, "played");
     const r = how === "all" ? simPostAll(now, pool, data) : how === "round" ? simPostRound(now, pool, data) : simPostDay(now, pool, data);
     await g.commit(r.save, r.games);
@@ -384,7 +385,7 @@ export function Season() {
           <section>
             <h2 style={{ fontSize: 24 }}>The wire</h2>
             <ul className="news">
-              {save.news.slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day + 1}</small>{n.text}</li>)}
+              {seasonNews(save).slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day + 1}</small>{n.text}</li>)}
             </ul>
             {save.settings.social.newspaper !== false && <button className="btn small" style={{ marginTop: 10 }} onClick={() => g.go("news")}>Read the paper</button>}
           </section>

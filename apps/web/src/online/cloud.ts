@@ -146,10 +146,13 @@ export async function fetchLeague(id: string): Promise<LeagueSave> {
   return { ...migrate(data.save), online: { id, code: data.code, owner: data.owner, version: data.version } };
 }
 
-/** The version the server has now (a few bytes), or null when this account can't see the league any more. */
+/**
+ * The version the server has now (a few bytes), or null when this account can't see the league any more.
+ * With no signal it's asked once (D-201): the library would try for seven seconds while "Play a day" spins.
+ */
 export async function leagueVersion(id: string): Promise<number | null> {
   const db = await sb();
-  const { data, error } = await db.from("leagues").select("version").eq("id", id).maybeSingle();
+  const { data, error } = await db.from("leagues").select("version").eq("id", id).maybeSingle().retry(navigator.onLine !== false);
   if (error) throw new Error(error.message);
   return data ? (data.version as number) : null;
 }

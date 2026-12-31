@@ -6,15 +6,17 @@
  * builder, in the town's air), and the finished club card. A live look at the
  * club stays on screen while its colors, logo and uniforms change. Nothing
  * here changes a game except the park and the air of the town it stands in,
- * which lock at Opening Day; the rest can change any time.
+ * which lock at Opening Day; the rest can change any time. Everything saves as
+ * it's made (D-202).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { nicknameOf, suggestClubNames, validateClubName } from "@prime/league";
 import { fieldSvg, NEUTRAL } from "@prime/parks";
 import { useGame } from "../App.js";
 import { homeClub, runs } from "../online/merge.js";
 import { abbr as makeAbbr, uid, updateClub } from "../game/league.js";
 import { PENNANTS, type ClubIdentity, type ClubLogo, type ClubSave, type MyPark, type Place, type Uniform } from "../game/model.js";
+import { changes, clubEdit, rebase, type ClubEdit } from "../game/clubedit.js";
 import { KITS, PALETTES, PERSONAS, personaOf, SCENES, sceneOf, UNI_COLORS, uniformOf } from "../game/identity.js";
 import { marketWord } from "../game/gate.js";
 import { DEFAULT_ORIENT, moveTown, parkForPlace, placeLabel, weatherLine } from "../game/place.js";
@@ -25,10 +27,8 @@ import { ColorPick, defaultLogo, LogoMaker, LogoMark } from "../ui/Logo.js";
 import { UniformArt } from "../ui/Uniform.js";
 import { ParkEditor } from "../ui/ParkEditor.js";
 import { Press } from "../ui/Press.js";
+import { useKeep, useSteps } from "../ui/keep.js";
 import { Pennant, Seg } from "../ui/kit.js";
-
-type Edit = Pick<ClubSave, "name" | "abbr" | "color" | "logo" | "home" | "park" | "identity">;
-const pick = (c: ClubSave): Edit => ({ name: c.name, abbr: c.abbr, color: c.color, logo: c.logo, home: c.home, park: c.park, identity: c.identity });
 
 const STEPS = ["Home town", "Name and story", "Colors", "Logo", "Uniforms", "Ballpark", "Club card"] as const;
 /** Steps that show the club's look beside the controls. */
@@ -46,7 +46,7 @@ export function Studio() {
       <div className="spread" style={{ paddingTop: 16 }}>
         <div>
           <h1>Club builder</h1>
-          <p className="muted" style={{ margin: 0 }}>Make the club, start to finish: its town, name, colors, logo, uniforms and ballpark.{save.phase === "build" ? " Players are picked in the draft room." : ""}</p>
+          <p className="muted" style={{ margin: 0 }}>Make the club, start to finish: its town, name, colors, logo, uniforms and ballpark. Everything saves as you go.{save.phase === "build" ? " Players are picked in the draft room." : ""}</p>
         </div>
         {mine.length > 1 && (
           <select aria-label="Club" value={idx} onChange={(e) => setIdx(Number(e.target.value))} style={{ width: "auto", maxWidth: 260 }}>
@@ -60,7 +60,7 @@ export function Studio() {
 }
 
 /** The club's look: logo and uniforms, as large as the space allows. */
-function ClubLook({ d, uni, homeWord, roadWord, strip }: { d: Edit; uni: Uniform; homeWord: string; roadWord: string; strip?: boolean }) {
+function ClubLook({ d, uni, homeWord, roadWord, strip }: { d: ClubEdit; uni: Uniform; homeWord: string; roadWord: string; strip?: boolean }) {
   const s = strip ? 64 : 104;
   return (
     <div className={strip ? "look-strip" : "look-full"} aria-label="How the club looks">
@@ -77,7 +77,7 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const save = g.league!, data = g.data!;
   const build = save.phase === "build";
   const customParks = buildsPark(save.settings);
-  const [d, setD] = useState<Edit>(() => pick(club));
+  const { now: d, change: setD, undo, reset } = useSteps<ClubEdit>(() => clubEdit(club));
   const [step, setStep] = useState(0);
   const [town, setTown] = useState<null | "real" | "own">(null);
   const [more, setMore] = useState(0);
@@ -85,7 +85,18 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const [parkMode, setParkMode] = useState<"own" | "other">(club.park.kind === "custom" ? "own" : "other");
   const others = save.clubs.filter((c) => c.id !== club.id).map((c) => c.name);
   const err = validateClubName(d.name, others);
-  const dirty = JSON.stringify(d) !== JSON.stringify(pick(club));
+  // The club changed somewhere else, on another device of its manager's: take that, and keep what's being changed here.
+  const read = useRef(clubEdit(club));
+  useEffect(() => {
+    const now = clubEdit(club), was = read.current;
+    read.current = now;
+    const news = changes(now, was), here = changes(d, now);
+    if (Object.keys(news).some((k) => k in here)) reset((x) => rebase(x, was, now));
+  }, [club]); // eslint-disable-line react-hooks/exhaustive-deps
+  const what = changes(d, clubEdit(club));
+  // A name that can't be used waits here; the rest of the club is saved without it.
+  if (err) { delete what.name; delete what.abbr; }
+  const dirty = Object.keys(what).length > 0;
   const id: ClubIdentity = d.identity ?? {};
   const setId = (patch: Partial<ClubIdentity>) => setD((x) => ({ ...x, identity: { ...x.identity, ...patch } }));
   const view: ClubSave = { ...club, ...d };
@@ -101,11 +112,12 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const names = useMemo(() => suggestClubNames(`${club.id}:${more}`, 6, others.concat(d.name), d.home ? { town: d.home.name.replace(/^ZIP /, ""), elev: d.home.elev, temp: d.home.temp, humidity: d.home.humidity, windMph: d.home.windMph } : undefined),
     [club.id, more, others.join("|"), d.name, d.home]); // eslint-disable-line react-hooks/exhaustive-deps
   // A built park keeps the way it faces in the library; read it once.
+  const made = useRef(0);
   const libId = d.park.kind === "custom" ? d.park.libId : undefined;
   useEffect(() => {
     if (!libId) return;
     let alive = true;
-    g.store.parks().then((l) => { const p = l.find((x) => x.id === libId); if (alive && p) setOrient(p.orient); });
+    g.store.parks().then((l) => { const p = l.find((x) => x.id === libId); if (alive && p) { setOrient(p.orient); made.current = p.created; } });
     return () => { alive = false; };
   }, [libId, g.store]);
 
@@ -118,23 +130,25 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
     });
   }
 
-  async function commit(): Promise<boolean> {
-    if (err) { g.toast(err); setStep(1); return false; }
-    const patch: Partial<ClubSave> = { name: d.name.trim(), abbr: d.abbr || makeAbbr(d.name), color: d.color, logo: d.logo, identity: d.identity };
-    if (build) {
-      patch.home = d.home; patch.park = d.park;
-      // A park built here goes into the person's park library too, to use in any league.
-      if (d.park.kind === "custom") {
-        const libPark: MyPark = { id: d.park.libId ?? uid(), name: d.park.name, spec: d.park.spec, place: d.home, orient, created: Date.now(), updated: Date.now() };
-        await g.store.savePark(libPark);
-        patch.park = { ...d.park, libId: libPark.id };
-        setD((x) => ({ ...x, park: patch.park! }));
-      }
+  /** Save what changed since the last time, if anything did. */
+  function keep() {
+    if (!dirty) return;
+    // A park built here goes into the person's park library too, to use in any league.
+    if (build && what.park?.kind === "custom" && what.park.libId) {
+      made.current ||= Date.now();
+      void g.store.savePark({ id: what.park.libId, name: what.park.name, spec: what.park.spec, place: d.home, orient, created: made.current, updated: Date.now() });
     }
-    g.commit(updateClub(save, idx, patch));
-    return true;
+    void g.amend(save.id, (now) => {
+      const i = now.clubs.findIndex((c) => c.id === club.id), { home: _town, park: _park, ...look } = what;
+      return i >= 0 && runs(now, now.clubs[i]!, g.account?.id) ? updateClub(now, i, now.phase === "build" ? what : look) : null;
+    });
   }
-  const saveNow = async () => { if (await commit()) g.toast(`${d.name.trim()} saved.`); };
+  useKeep(d, dirty, keep);
+  // Leaving with a name that can't be used: say it wasn't.
+  const refused = useRef("");
+  useEffect(() => { refused.current = err ? `They're still the ${club.name}. ${err}` : ""; });
+  useEffect(() => () => { if (refused.current) g.toast(refused.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const goTo = (i: number) => { keep(); setStep(i); };
   const moveTo = (h: Place) => setD((x) => ({ ...x, home: h, park: moveTown(x.home, x.park, h) }));
   // The park being built, as the park editor holds it.
   const editing: MyPark | null = d.park.kind === "custom" ? { id: d.park.libId ?? "new", name: d.park.name, spec: d.park.spec, place: d.home, orient, created: 0, updated: 0 } : null;
@@ -142,7 +156,7 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
     const p = d.home ? parkForPlace(d.home) : null;
     const name = d.home ? p!.name : `${nicknameOf(d.name)} Park`;
     const spec = p ? p.spec : structuredClone(NEUTRAL);
-    setD((x) => ({ ...x, park: { kind: "custom", name, spec: { ...spec, name } } }));
+    setD((x) => ({ ...x, park: { kind: "custom", name, spec: { ...spec, name }, libId: uid() } }));
     setParkMode("own");
   }
 
@@ -151,7 +165,7 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
     <>
       <ol className="studio-steps" aria-label="Club builder steps">
         {STEPS.map((s, i) => (
-          <li key={s}><button aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}><span className="n">{i + 1}</span>{s}</button></li>
+          <li key={s}><button aria-current={step === i ? "step" : undefined} onClick={() => goTo(i)}><span className="n">{i + 1}</span>{s}</button></li>
         ))}
       </ol>
 
@@ -340,9 +354,9 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
                   <div className="row">
                     <div style={{ flex: "1 1 220px" }}><label className="label" htmlFor="st-pk">Park name</label><input id="st-pk" type="text" maxLength={40} value={editing.name} onChange={(e) => { const name = e.target.value; setD((x) => (x.park.kind === "custom" ? { ...x, park: { ...x.park, name, spec: { ...x.park.spec, name } } } : x)); }} /></div>
                   </div>
-                  <p className="help" style={{ margin: 0 }}>Every tool of the park builder, here: fences and walls, wall shapes, air and weather, wind, the field, and the look. It stands in {d.home ? placeLabel(d.home) : "your town"}{d.home ? "'s air" : ""}; moving it moves the club. Saving the club keeps the park in your park library too.</p>
+                  <p className="help" style={{ margin: 0 }}>Every tool of the park builder, here: fences and walls, wall shapes, air and weather, wind, the field, and the look. It stands in {d.home ? placeLabel(d.home) : "your town"}{d.home ? "'s air" : ""}; moving it moves the club. The park goes in your park library too, for any league.</p>
                   <ParkEditor park={editing} limit={save.settings.parks.customParkLimit} colors={colors}
-                    onChange={(p) => { setOrient(p.orient); setD((x) => ({ ...x, home: p.place ?? x.home, park: { kind: "custom", name: p.name, spec: p.spec, ...(x.park.kind === "custom" && x.park.libId ? { libId: x.park.libId } : {}) } })); }} />
+                    onChange={(p) => { setOrient(p.orient); setD((x) => ({ ...x, home: p.place ?? x.home, park: { kind: "custom", name: p.name, spec: p.spec, libId: (x.park.kind === "custom" && x.park.libId) || uid() } })); }} />
                 </>
               )}
             </>
@@ -382,14 +396,12 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
       </div>
 
       <div className="studio-bar">
-        <button className="btn" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>Back</button>
-        <span className="muted small">{dirty ? "Unsaved changes" : "All saved"}</span>
-        {dirty && <button className="btn" onClick={() => setD(pick(club))}>Undo</button>}
+        <button className="btn" disabled={step === 0} onClick={() => goTo(step - 1)}>Back</button>
+        {err && step !== 1 ? <button className="linkish fix" onClick={() => goTo(1)}>The name needs a fix</button> : <span className="muted small" role="status">{err ? "Not saved: the name" : dirty ? "Saving" : "Saved"}</span>}
+        {undo && <button className="btn" onClick={undo}>Undo</button>}
         {step < STEPS.length - 1
-          ? <button className="btn go" onClick={() => setStep((s) => s + 1)}>Next: {STEPS[step + 1]}</button>
-          : dirty ? <button className="btn go" disabled={!!err} onClick={saveNow}>Save the club</button>
+          ? <button className="btn go" onClick={() => goTo(step + 1)}>Next: {STEPS[step + 1]}</button>
           : <button className="btn go" onClick={() => g.go(build ? "draft" : "club")}>{build ? "On to the draft room" : "Back to my club"}</button>}
-        {step < STEPS.length - 1 && dirty && <button className="btn" disabled={!!err} onClick={saveNow}>Save</button>}
       </div>
     </>
   );

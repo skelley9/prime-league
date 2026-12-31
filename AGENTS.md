@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-200 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-202 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -87,7 +87,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
 ## Where things stand
 
 - **Data.** 117,786 playable player-seasons; dataset
-  `pl1-lahman2025-6503d5771e3b-f3b96363`. Park factors cover 3,181
+  `pl1-lahman2025-6503d5771e3b-d73d132e`. Park factors cover 3,181
   major-league and 990 Negro Leagues park-seasons; 75% of Negro Leagues
   plate appearances use a real or borrowed park (D-093). Fielding grades by
   position (D-090) are on the cards; the engine doesn't use them yet.
@@ -290,6 +290,21 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   seeds go by record; "platoon off" is off; dealt parks are dealt; a real
   league keeps the schedule, DH and playoffs its people chose; the live game's
   words and runners match the play. Save version 10.
+- **Every season plays in its own scoring (D-201).** Twelve seasons had numbers
+  and any other year got the nearest; now every big league since 1871 has its
+  own (`leagueSeasons()` in `packages/draft/src/node.ts`, `environments.json` in
+  the app), named by `rules.environmentYear` and `rules.environmentLeague`, and
+  picked on a chart of runs a game (`ui/SeasonPicker.tsx`). A Real Season or
+  Manager league always plays in its own. The big leagues and their years are
+  in `packages/league/src/seasons.ts`. Steals come from the players, not the
+  season. Save version 11: leagues under way stay where they really played.
+  All 343 real leagues play to the end (majors since 1920 within 2.4% in runs,
+  Negro Leagues 8.6% low). `seasonNews()` in `game/model.ts` says which news is
+  this season's: the wire runs on from one season to the next.
+- **The builders save as you go (D-202).** The club builder and the park library
+  save by themselves (`apps/web/src/ui/keep.ts`, `game/clubedit.ts`) and send
+  only what changed; Undo is one step at a time; the new-league wizard survives
+  a reload. A new page with work in it should use `useKeep` too.
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

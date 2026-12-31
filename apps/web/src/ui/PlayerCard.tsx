@@ -7,7 +7,7 @@
  * playing time) over tabs, with the sign and drop buttons pinned at the bottom.
  */
 import { ATTRS, attrWord, defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, overallOf, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
-import { scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
+import { leagueName, scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
 import { useState } from "react";
 import type { WebCard } from "../data/compact.js";
 import { Avatar } from "./Avatar.js";
@@ -22,7 +22,6 @@ import { gloveWord, Grade, gradeColor, Hand, money } from "./kit.js";
 
 const HIT = [["contact", "Contact"], ["power", "Power"], ["eye", "Eye"], ["avoid_k", "Avoid K"], ["speed", "Speed"]] as const;
 const PIT = [["stuff", "Stuff"], ["control", "Control"], ["hr_avoid", "HR avoid"], ["contact_mgmt", "Contact mgmt"], ["stamina", "Stamina"]] as const;
-const LEAGUE_NAME: Record<string, string> = { AL: "American League", NL: "National League", NA: "National Association", AA: "American Association", UA: "Union Association", PL: "Players' League", FL: "Federal League" };
 /** The order the ETL writes fielding grades in (D-090): [defense, range, hands, arm]. */
 const DEF_LABEL = ["Glove", "Range", "Hands", "Arm"];
 const FIELD_ORDER = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
@@ -170,7 +169,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
     <article className="pcard" aria-label={`${c.name}, ${c.year}`}>
       <header className="pc-face" style={{ ["--band" as string]: bandOf(c) }}>
         <div className="pc-band">
-          <span>{dyn ? `Season ${dyn.season}` : c.year} · {dyn?.gen ? "made up" : fam === "negro" ? `Negro Leagues · ${c.lg}` : LEAGUE_NAME[c.lg] ?? c.lg}</span>
+          <span>{dyn ? `Season ${dyn.season}` : c.year} · {dyn?.gen ? "made up" : fam === "negro" && leagueName(c.lg) === c.lg ? `Negro Leagues · ${c.lg}` : leagueName(c.lg)}</span>
           <span className="pc-pos">{c.pos}{c.twoWay ? " · two-way" : pitcher ? ` · ${isStarter(c) ? "starter" : "reliever"}` : ""}</span>
         </div>
         <div className="pc-id">
