@@ -35,7 +35,11 @@ describe.skipIf(!dir)("real leagues (D-161)", () => {
     expect(s.basics.teams).toBe(8);
     expect(s.season.games).toBe(154);
     expect(s.rules.dh).toBe(false);
-    expect(s.rules.environmentYear).toBe(1927);
+    expect(s.rules).toMatchObject({ environment: "season", environmentYear: 1927, environmentLeague: "AL" });
+    // Every real league plays in its own scoring (D-201), and 2020's National League had the DH.
+    const of = (year: number, lg: string) => applyReal({ ...fromPreset("realseason", "x"), real: { mode: "join", year, lg, team: "" } }, data.teams).rules;
+    expect(of(1943, "NN2")).toMatchObject({ environmentYear: 1943, environmentLeague: "NN2", dh: false });
+    expect([of(2019, "NL").dh, of(2020, "NL").dh, of(2021, "NL").dh]).toEqual([false, true, false]);
     expect(s.playoffs.teams).toBe(0);
     expect(s.real.team).toBe("BOS"); // last place: the club you replace by default
   });

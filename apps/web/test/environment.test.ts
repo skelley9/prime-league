@@ -61,11 +61,46 @@ describe("a league's environment (D-197)", () => {
     expect(FIELD_BY_PATH.get("economy.scale")!.choices!.filter((c) => !c.old).map((c) => c.value)).toEqual(["value", "card"]);
   });
 
-  it("a real season is that season's, or the nearest there is data for", () => {
-    const s = setPath(setPath(fromPreset("standard", "68"), "rules.environment", "season"), "rules.environmentYear", 1970);
+  it("a real season is that league's own that year; one there's no data for gets the nearest (D-201)", () => {
+    const s = setPath(setPath(setPath(fromPreset("standard", "68"), "rules.environment", "season"), "rules.environmentYear", 1968), "rules.environmentLeague", "NL");
     const e = environment(s, envs);
-    expect(e.year).toBe(1968);
-    expect(e.label).toContain("nearest season");
-    expect(e.target).toEqual({ lg: "AL", year: 1968 });
+    expect([e.year, e.label, e.target]).toEqual([1968, "the 1968 National League", { lg: "NL", year: 1968 }]);
+    expect(consequences(s).join(" ")).toContain("the world of the 1968 National League");
+    // The DH is the league's own rule: it no longer decides whose season it is.
+    expect(environment(setPath(s, "rules.dh", false), envs).target).toEqual(e.target);
+    // Years and leagues nobody has (a save edited by hand).
+    expect(environment(setPath(s, "rules.environmentYear", 1970), envs).target).toEqual({ lg: "NL", year: 1968 });
+    expect(environment(setPath(setPath(s, "rules.environmentYear", 2019), "rules.environmentLeague", "NN2"), envs).target).toEqual({ lg: "AL", year: 2019 });
+  });
+
+  it("a league under way stays in the season it really played in (D-201)", () => {
+    const old = (environmentYear: number, dh: boolean, environment = "season") => {
+      const s = structuredClone(fromPreset("standard", "Old")) as unknown as { rules: Record<string, unknown> };
+      s.rules = { ...s.rules, environment, environmentYear, dh };
+      delete s.rules.environmentLeague;
+      const now = migrate({ v: 10, clubs: [], settings: s });
+      expect(now.v).toBe(SAVE_VERSION);
+      return [now.settings.rules.environment, now.settings.rules.environmentYear, now.settings.rules.environmentLeague];
+    };
+    // Twelve seasons had data: a league got the nearest, and its league by the DH.
+    expect(old(1943, false)).toEqual(["season", 1950, "AL"]);
+    expect(old(1884, false)).toEqual(["season", 1894, "NL"]);
+    expect(old(1908, false)).toEqual(["season", 1908, "AL"]);
+    expect(old(1998, false)).toEqual(["season", 2000, "NL"]);
+    expect(old(1998, true)).toEqual(["season", 2000, "AL"]);
+    // A year halfway between two went to the earlier one, but for 2024.
+    expect(old(1910, false)).toEqual(["season", 1908, "AL"]);
+    expect(old(2024, true)).toEqual(["season", 2025, "AL"]);
+    // Everyone else plays where they did, whatever year their settings happened to say.
+    expect(old(2019, true, "average")).toEqual(["average", 2019, "AL"]);
+    expect(old(2019, true, "neutral")).toEqual(["neutral", 2019, "AL"]);
+  });
+
+  it("a new league like an old real one gets its own season's scoring (D-201)", () => {
+    const old = fromPreset("realseason", "1943"), rules = { ...old.rules, environment: "season" as const, environmentYear: 1950, environmentLeague: "AL" };
+    const like = forNewLeague({ ...old, real: { mode: "join", year: 1943, lg: "NN2", team: "" }, rules });
+    expect(like.rules).toMatchObject({ environment: "season", environmentYear: 1943, environmentLeague: "NN2" });
+    // A season nobody plays in isn't carried along, so it doesn't count as something they changed.
+    expect(forNewLeague({ ...fromPreset("standard", "x"), rules: { ...fromPreset("standard", "x").rules, environmentYear: 2019 } })).toEqual(fromPreset("standard", "x"));
   });
 });

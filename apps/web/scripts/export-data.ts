@@ -1,6 +1,6 @@
 /**
  * Export the latest data build for the browser (D-097): compact card pools,
- * the club-season index, league environments and the real-park catalog.
+ * the club-season index, every league-season's scoring and the real-park catalog.
  *
  *   pnpm --filter @prime/web data        # writes apps/web/public/data/
  */
@@ -9,9 +9,11 @@ import { gzipSync } from "node:zlib";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildAttrScale } from "@prime/draft";
-import { buildDir, loadSpread } from "@prime/draft/node";
+import { buildDir, leagueSeasons, loadSpread } from "@prime/draft/node";
+import { leaguesIn } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { encodePool, type PackedPool, type WebCard } from "../src/data/compact.js";
+import type { Env } from "../src/data/load.js";
 import { CITY_POP } from "../src/data/places.js";
 
 const here = resolve(fileURLToPath(import.meta.url), "..");
@@ -48,16 +50,24 @@ write("pool-prime.json", { ...packedPrime, persons: [] });
 const teams = JSON.parse(readFileSync(join(dir, "teams.json"), "utf8")).teams as Record<string, unknown>[];
 write("teams.json", teams.map(({ br, retro, ...t }) => t));
 
-// League environments: every season the data build has a pack for.
-const packs: Record<string, unknown> = {};
-for (const f of readdirSync(join(dir, "packs")).filter((f) => f.endsWith(".json")).sort()) {
+// The scoring of every league-season a league can play in (D-201). A season with a replay pack keeps the pack's
+// numbers (the same to the sixth decimal): leagues under way were priced and played on them.
+const packs = new Map<number, Record<string, Env>>();
+for (const f of readdirSync(join(dir, "packs")).filter((f) => f.endsWith(".json"))) {
   const p = JSON.parse(readFileSync(join(dir, "packs", f), "utf8"));
-  packs[p.year] = Object.fromEntries(Object.entries(p.leagues as Record<string, Record<string, unknown>>).map(([lg, l]) => [lg, {
-    rates: l.rates, pitRates: l.pitRates, pitcherBatRates: l.pitcherBatRates, roePerBipOut: l.roePerBipOut, wpPbBkPerPA: l.wpPbBkPerPA,
-    sbPerPA: l.sbPerPA, gidpPerPA: l.gidpPerPA, startOuts: l.startOuts, reliefOutsPerApp: l.reliefOutsPerApp, bfPerOut: l.bfPerOut, rPerG: l.rPerG, dh: l.dh,
-  }]));
+  packs.set(p.year, p.leagues);
 }
-write("environments.json", packs);
+const envs: Record<string, Record<string, Env>> = {};
+for (const x of leagueSeasons(dir)!) {
+  if (!leaguesIn(x.year).some((l) => l.lg === x.lg)) continue;
+  const p = packs.get(x.year)?.[x.lg], c = p ?? { ...x.context, rPerG: x.runsPerGame };
+  (envs[x.year] ??= {})[x.lg] = {
+    rates: c.rates, pitRates: c.pitRates!, pitcherBatRates: p && !p.dh ? p.pitcherBatRates : x.context.pitcherBatRates!, roePerBipOut: c.roePerBipOut, wpPbBkPerPA: c.wpPbBkPerPA,
+    sbPerPA: c.sbPerPA, gidpPerPA: c.gidpPerPA ?? null, startOuts: c.startOuts, reliefOutsPerApp: c.reliefOutsPerApp, bfPerOut: c.bfPerOut, rPerG: c.rPerG, avg: x.avg, dh: x.dh,
+  };
+}
+console.log(`league-seasons: ${Object.values(envs).reduce((n, l) => n + Object.keys(l).length, 0)}`);
+write("environments.json", envs);
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const catalog = loadParkCatalog(dir).map((p) => [p.key, p.name, p.city ?? "", p.league, p.from, p.to, p.games, r3(p.f.R), r3(p.f.HR), r3(p.f["2B"]), r3(p.f["3B"]), r3(p.f["1B"]), r3(p.f.K), r3(p.f.BB),
@@ -71,7 +81,7 @@ if (!spread) throw new Error("talent_spread.csv missing from the build");
 const r4 = (xs?: number[]) => xs?.map((x) => Math.round(x * 1e4) / 1e4);
 const shrink = (g: Record<string, { bat?: number[]; pit?: number[] }>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { bat: r4(v.bat), pit: r4(v.pit) }]));
 write("spread.json", { ref: { bat: r4(spread.ref.bat), pit: r4(spread.ref.pit) }, groups: shrink(spread.groups), decades: shrink(spread.decades) });
-write("meta.json", { dataset, cards: season.length, peak: prime.length, people: personRows.length, teams: teams.length, parks: catalog.length, environments: Object.keys(packs).map(Number), attrs: buildAttrScale(season) });
+write("meta.json", { dataset, cards: season.length, peak: prime.length, people: personRows.length, teams: teams.length, parks: catalog.length, environments: Object.keys(envs).map(Number), attrs: buildAttrScale(season) });
 
 // U.S. places with elevation and game-time weather (D-099), loaded only when
 // someone opens the town picker. One tab-separated line per place inside JSON:

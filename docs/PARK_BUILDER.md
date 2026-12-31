@@ -198,6 +198,6 @@ any time) brings the town, the club's identity and its park into one flow,
 separate from picking players: home town, name and story, club colors, logo,
 uniforms, ballpark, club card. Its ballpark step holds the whole park editor
 (`ui/ParkEditor.tsx`, the same one the Parks page uses), in the town's air,
-with the club colors offered for the seats; saving the club keeps the park in
-the person's library too.
+with the club colors offered for the seats. The park goes in the person's
+library too. Both pages save as you go (D-202).
 

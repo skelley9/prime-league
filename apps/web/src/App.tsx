@@ -64,6 +64,8 @@ export interface Game {
   ensureData: () => Promise<GameData>;
   /** Replace the league and save it (with any new box scores). */
   commit: (s: LeagueSave, games?: StoredGame[]) => Promise<void>;
+  /** Change the open league as it is right now, if it's still the one open (D-202): for a page that saves by itself, maybe as it closes. */
+  amend: (id: string, change: (now: LeagueSave) => LeagueSave | null) => Promise<void>;
   open: (id: string) => Promise<void>;
   close: () => void;
   refresh: () => Promise<void>;
@@ -94,7 +96,7 @@ export type Sync = "live" | "sending" | "waiting" | "gone";
 /** What a league's priced pool depends on. A dynasty's own players (D-163) change every offseason: they are part of it. */
 function poolKey(s: LeagueSave): string {
   const dyn = dynCards(s);
-  return `${s.id}|${JSON.stringify(s.settings.pool)}|${JSON.stringify(s.settings.economy)}|${s.settings.season.usageCap}|${s.settings.season.games}|${s.settings.rules.environment}|${s.settings.rules.environmentYear}|${s.settings.rules.dh}|${s.settings.basics.teams}|${s.seasonNo}|${dyn.length}|${dyn[0]?.id ?? ""}`;
+  return `${s.id}|${JSON.stringify(s.settings.pool)}|${JSON.stringify(s.settings.economy)}|${s.settings.season.usageCap}|${s.settings.season.games}|${s.settings.rules.environment}|${s.settings.rules.environmentYear}|${s.settings.rules.environmentLeague}|${s.settings.rules.dh}|${s.settings.basics.teams}|${s.seasonNo}|${dyn.length}|${dyn[0]?.id ?? ""}`;
 }
 const gamesIn = (s: LeagueSave) => (s.season?.games.length ?? 0) + (s.post?.state.games.length ?? 0);
 
@@ -406,6 +408,11 @@ export function App() {
     setSummaries(await store.list());
   }, [store, toast, schedulePush, scheduleBackup]);
 
+  const amend = useCallback(async (id: string, change: (now: LeagueSave) => LeagueSave | null) => {
+    const now = leagueRef.current, next = now?.id === id ? change(now) : null;
+    if (next) await commit(next);
+  }, [commit]);
+
   /** Compare the open online league with the server: take what's newer, send what's waiting. False when the server can't be reached. */
   const checkServer = useCallback(async (id: string): Promise<boolean> => {
     const cur = leagueRef.current;
@@ -427,7 +434,7 @@ export function App() {
     await Promise.race([ready.current!.p, new Promise((r) => setTimeout(r, 5000))]);
     if (!accountRef.current) return null;
     const id = cur.online.id;
-    if (lastCheck.current.id === id && Date.now() - lastCheck.current.at < 5000) return leagueRef.current;
+    if (navigator.onLine !== false && lastCheck.current.id === id && Date.now() - lastCheck.current.at < 5000) return leagueRef.current;
     return (await checkServer(id)) ? leagueRef.current : null;
   }, [checkServer]);
 
@@ -550,9 +557,9 @@ export function App() {
   const chat = useLeagueChat(chatId, account?.id, (m) => { if (location.hash !== "#chat") toast(`${m.name}: ${m.body.length > 90 ? `${m.body.slice(0, 87).trimEnd()}...` : m.body}`); });
 
   const game = useMemo<Game | null>(() => store && {
-    store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool, working: setBusy,
+    store, data, league, pool, summaries, go, view, toast, ensureData, commit, amend, open, close, refresh, browsePool, preparePool, working: setBusy,
     online: onlineEnabled, account, openCloud, sync, fresh, chat,
-  }, [store, data, league, pool, summaries, go, view, toast, ensureData, commit, open, close, refresh, browsePool, preparePool, account, openCloud, sync, fresh, chat]);
+  }, [store, data, league, pool, summaries, go, view, toast, ensureData, commit, amend, open, close, refresh, browsePool, preparePool, account, openCloud, sync, fresh, chat]);
 
   if (!game) return <Loading label="Opening the clubhouse" />;
   const needsLeague = LEAGUE_VIEWS.has(view);
@@ -705,6 +712,7 @@ function SyncSign() {
   const [word, more] = !g.account ? ["Signed out", "Sign in (Join page) to send your changes and see everyone else's."]
     : g.sync === "sending" ? ["Sending", "Your last change is on its way to the league."]
     : g.sync === "gone" ? ["Not in this league", "This league isn't on the league server any more, or you're no longer in it. This device keeps its last copy."]
+    : g.sync === "waiting" && !(g.league && unsent(g.league.id).size) ? ["No signal", "The league server can't be reached, so this is the league as you last saw it. Nothing of yours is waiting to go out."]
     : g.sync === "waiting" ? ["Not sent yet", "The league server can't be reached. Your changes are safe on this device and go out as soon as it answers."]
     : ["Live", "Everything here is up to date with the league. Friends' moves and new results show up by themselves."];
   return <button className={`syncsign ${g.account ? g.sync : "waiting"}`} title={more} aria-label={`${word}: ${more}`} onClick={() => (g.account ? g.toast(more) : g.go("join"))}><i aria-hidden="true" /><span>{word}</span></button>;

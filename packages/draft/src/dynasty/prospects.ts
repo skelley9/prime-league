@@ -24,7 +24,7 @@ import { makeName } from "./names.js";
 import { gradeBat, gradePit, type RatingFit } from "./ratings.js";
 
 /** The league a generated card is measured against: a modern one (its talent is drawn in modern units); the league's pool translates it from there. */
-export interface Frame { lg: string; year: number; bat: number[]; pit: number[] }
+export interface Frame { lg: string; year: number; bat: readonly number[]; pit: readonly number[] }
 
 interface Gauss { mu: number[]; L: number[][]; sd: number[] }
 

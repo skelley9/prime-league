@@ -5,36 +5,29 @@
  * (what a record book does), never names a person picks for a club.
  */
 import { teamKey, type Card, type TeamIndex, type TeamSeason } from "@prime/draft";
-import type { LeagueSettings } from "@prime/league";
+import { hadDh, leaguesIn, type LeagueSettings } from "@prime/league";
 
 export type RealMode = "off" | "join" | "manage";
 export const realMode = (s: LeagueSettings): RealMode => s.real?.mode ?? "off";
 
-/** Leagues the record book calls major; the rest are the Negro Leagues and the independent Black clubs. */
-const LEAGUE_NAMES: Record<string, string> = {
-  AL: "American League", NL: "National League", AA: "American Association", UA: "Union Association", PL: "Players' League",
-  FL: "Federal League", NA: "National Association", NNL: "Negro National League", NN2: "Negro National League II", NAL: "Negro American League",
-  ECL: "Eastern Colored League", ANL: "American Negro League", NSL: "Negro Southern League", EWL: "East-West League", IND: "Independent clubs",
-};
-export const leagueName = (lg: string) => LEAGUE_NAMES[lg] ?? lg;
-
 export interface RealLeague { year: number; lg: string; teams: TeamSeason[]; games: number }
 
-/** Clubs that make a league worth playing: at least four, each with enough carded players to field a team. */
-const playable = (ts: TeamSeason[]) => ts.length >= 4 && ts.length <= 30 && ts.every((t) => t.players >= 9);
+/** Clubs with enough carded players to field a team. One nobody has a record of (the 1932 Columbus Turf Club, 3-5) is left out of its league. */
+const fielded = (ts: TeamSeason[]) => ts.filter((t) => t.players >= 9);
 
 /** Every playable real league-season, newest first. */
 export function realLeagues(index: TeamIndex): RealLeague[] {
   const by = new Map<string, TeamSeason[]>();
   for (const t of index.teams) {
-    if (!(t.lg in LEAGUE_NAMES) || t.lg === "IND") continue; // independent clubs never played a league schedule
+    if (!leaguesIn(t.year).some((l) => l.lg === t.lg)) continue; // independent clubs never played a league schedule
     const k = `${t.year}|${t.lg}`;
     const a = by.get(k);
     if (a) a.push(t); else by.set(k, [t]);
   }
   const out: RealLeague[] = [];
-  for (const [k, ts] of by) {
-    if (!playable(ts)) continue;
+  for (const [k, all] of by) {
+    const ts = fielded(all);
+    if (ts.length < 4 || ts.length > 30) continue;
     const [y, lg] = k.split("|");
     out.push({ year: Number(y), lg: lg!, teams: [...ts].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.name.localeCompare(b.name)), games: realGames(ts) });
   }
@@ -77,9 +70,6 @@ export function nextRealClub(l: RealLeague, mode: RealMode, taken: TeamSeason[])
   return mode === "manage" ? free[0] : free[free.length - 1];
 }
 
-/** Did that league use the designated hitter? (AL from 1973, NL from 2022.) */
-export const realDh = (year: number, lg: string) => (lg === "AL" && year >= 1973) || (lg === "NL" && year >= 2022);
-
 /** Playoffs as close to that season's as one league allows: none before 1969, then a pennant series, then wild cards. */
 function realPlayoffs(year: number): Pick<LeagueSettings["playoffs"], "teams" | "rounds" | "byes"> {
   if (year < 1969) return { teams: 0, rounds: [], byes: 0 };
@@ -108,7 +98,7 @@ export function seatReal(s: LeagueSettings, index: TeamIndex): LeagueSettings {
 
 /**
  * A real league sized to the season just picked: its clubs, its schedule, its
- * year's game (the environment and the DH) and its playoff format. A person
+ * own scoring (D-201) and DH rule, and its playoff format. A person
  * may still change the schedule, the DH and the playoffs on the review step,
  * and the league keeps what they set (D-200).
  */
@@ -121,7 +111,7 @@ export function applyReal(s: LeagueSettings, index: TeamIndex): LeagueSettings {
     ...out,
     season: { ...out.season, games: l.games },
     playoffs: { ...out.playoffs, ...(po.teams > l.teams.length ? { teams: 0, rounds: [], byes: 0 } : po) },
-    rules: { ...out.rules, environment: "season", environmentYear: l.year, dh: realDh(l.year, l.lg) },
+    rules: { ...out.rules, environment: "season", environmentYear: l.year, environmentLeague: l.lg, dh: hadDh(l.year, l.lg) },
   };
 }
 

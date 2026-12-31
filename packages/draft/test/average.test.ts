@@ -23,6 +23,7 @@ describe("the all-time average season (D-197)", () => {
     const a = now!;
     expect(a.seasons).toBe(AVERAGE_SEASON.seasons);
     expect(a.runsPerGame).toBeCloseTo(AVERAGE_SEASON.runsPerGame, 3);
+    expect(a.battingAverage).toBeCloseTo(AVERAGE_SEASON.battingAverage, 3);
     for (const k of ["rates", "pitRates", "pitcherBatRates"] as const) a.context[k]!.forEach((x, i) => expect(x).toBeCloseTo(c[k]![i]!, 5));
     for (const k of ["roePerBipOut", "wpPbBkPerPA", "sbPerPA", "gidpPerPA", "bfPerOut"] as const) expect(a.context[k]!).toBeCloseTo(c[k]!, 4);
     expect(a.context.startOuts).toBeCloseTo(c.startOuts, 3);

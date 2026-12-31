@@ -196,7 +196,21 @@ const STEPS: Record<number, (s: Record<string, unknown>) => Record<string, unkno
     const st = s.settings as Record<string, Record<string, unknown>>;
     return { ...s, v: 10, settings: { ...st, playoffs: { ...st.playoffs, tiebreak: st.playoffs?.tiebreak === "headToHead" ? "headToHead" : "runDiff" } } };
   },
+  // v10 -> v11 (D-201): a real season's scoring is that league-season's own, named by year and league. There were twelve seasons to play in before,
+  // and a league got the nearest, its league picked by the DH; it stays in the one its players were priced and its games were played in.
+  10: (s) => {
+    const st = s.settings as Record<string, Record<string, unknown>>, r = st.rules ?? {};
+    const was = r.environment === "season" ? seasonBefore(Number(r.environmentYear), r.dh === true) : { environmentLeague: "AL" };
+    return { ...s, v: 11, settings: { ...st, rules: { ...r, ...was } } };
+  },
 };
+
+/** The season a league that asked for this year played in before D-201. */
+function seasonBefore(want: number, dh: boolean): { environmentYear: number; environmentLeague: string } {
+  const years = [1894, 1908, 1912, 1927, 1930, 1950, 1968, 1987, 2000, 2019, 2023, 2025];
+  const year = years.reduce((b, y) => (Math.abs(y - want) < Math.abs(b - want) ? y : b), 2025);
+  return { environmentYear: year, environmentLeague: year === 1894 || (!dh && [1987, 2000, 2019].includes(year)) ? "NL" : "AL" };
+}
 
 /** A league written by a newer version of the game than this page runs. */
 export class NewerSave extends Error {

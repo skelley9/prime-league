@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card, Pos } from "@prime/draft";
 import { SPLIT_KEYS, type LeagueContext } from "@prime/engine";
-import { BAT_SPLIT_KEYS, clubRecords, PIT_SPLIT_KEYS, monthOf, cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, probableStarters, runSeason, simDays, table, type SeasonClub, type SeasonSettings, type SeasonState } from "../src/index.js";
+import { addSplits, BAT_SPLIT_KEYS, clubRecords, PIT_SPLIT_KEYS, monthOf, cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, probableStarters, runSeason, simDays, table, type SeasonClub, type SeasonSettings, type SeasonState } from "../src/index.js";
 
 const BASE = [0.23, 0.085, 0.011, 0.14, 0.045, 0.005, 0.035, 0.449];
 const CTX: LeagueContext = {
@@ -465,6 +465,16 @@ describe("clubs with the same record (D-200)", () => {
     expect(st.standings.map((r) => `${r.w}-${r.l}`)).toEqual(["4-3", "4-3", "4-3", "2-5"]);
     expect(order(st)).toBe("ABCD");
     expect(order(st, (c) => c === "A" || c === "B")).toBe("BA");
+  });
+});
+
+describe("running totals (D-201)", () => {
+  it("a sum just under nothing is 0, not -0, so a season reads back from a save as it was", () => {
+    const all: Parameters<typeof addSplits>[0] = {};
+    const line = { id: "a", PA: 1, wpa: -0.00001, re24: -0.0001, swing: -0.00002 };
+    addSplits(all, { bat: [{ ...line }], pit: [{ ...line }] } as unknown as Parameters<typeof addSplits>[1], true, 0);
+    for (const s of [all.a!.bat!, all.a!.pit!]) for (const x of [s.wpa, s.re24, s.swing]) expect(Object.is(x, 0)).toBe(true);
+    expect(JSON.parse(JSON.stringify(all))).toEqual(all);
   });
 });
 

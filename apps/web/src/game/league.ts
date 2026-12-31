@@ -9,7 +9,7 @@ import { firstsOfDay } from "./rookies.js";
 import { divOf, seasonDivisions, theDiv } from "./rivals.js";
 import { autoFill, eligible, FIELD_POSITIONS, isHitter, isPitcher, isStarter, leagueFamily, pacePa, paceOuts, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
 import { Rng, type GameResult } from "@prime/engine";
-import { suggestClubNames, type LeagueSettings } from "@prime/league";
+import { leagueName, suggestClubNames, type LeagueSettings } from "@prime/league";
 import type { RealPark } from "@prime/parks";
 import { between, calibrate, cardIdOf, clubCards as scope, cpuDepth, createSeason, injuryWords, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState, type TableRow } from "@prime/season";
 import { PENNANTS, SAVE_VERSION, whose, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
@@ -20,7 +20,7 @@ import type { GameData } from "../data/load.js";
 import { fillOpenSpots, settle } from "./moves.js";
 import { growInSeason } from "./dynasty.js";
 import { formCard } from "./form.js";
-import { applyReal, findLeague, leagueName, mainClubs, realFilter, realMode, realTargets, seatReal } from "./real.js";
+import { applyReal, findLeague, mainClubs, realFilter, realMode, realTargets, seatReal } from "./real.js";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 

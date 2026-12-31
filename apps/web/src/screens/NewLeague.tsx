@@ -10,6 +10,7 @@ import { applyFix, change, changedFrom, consequences, FIELD_BY_PATH, FIELDS, typ
 import { useGame } from "../App.js";
 import { cantBuild, cpuBuildAsync, cpuDraftsLast, newLeague, poolShort } from "../game/league.js";
 import { loadProfile, takeTemplate } from "../game/profile.js";
+import { scriptIn } from "../game/version.js";
 import { FieldControl } from "../ui/FieldControl.js";
 import type { ParkChoice, Place } from "../game/model.js";
 import { applyReal, findLeague, nextRealClub, realMode, realTargets, seatReal } from "../game/real.js";
@@ -33,14 +34,29 @@ const townWord = (p: Place) => p.name.replace(/^Near /, "").replace(/\s+\d{5}$/,
 const LEAGUE_NAMES = ["Sunday Sandlot League", "Hot Stove League", "Lamplight League", "Back Porch Baseball", "Bleacher Club", "Scorecard Society"];
 
 /** The settings most leagues argue about first, up top on the review step (D-100). Everything else is below. */
-const BIG_SWITCHES = ["rules.dh", "draft.scouting", "draft.ratings", "season.games", "season.advance", "season.simsPerDay", "economy.cap"];
+const BIG_SWITCHES = ["rules.environment", "rules.environmentYear", "rules.dh", "draft.scouting", "draft.ratings", "season.games", "season.advance", "season.simsPerDay", "economy.cap"];
 
 /**
  * The wizard's state outlives the screen: loading the player file swaps in the
  * loading screen (unmounting this one), and a person who leaves comes back to
- * where they were. Cleared when a league is created.
+ * where they were. It outlives the page too (D-202): a phone reloads a tab that
+ * sat in the background. Cleared when a league is created.
  */
-let MEMO: { step: number; presetId: string; s: LeagueSettings; people: Person[]; who: Who; chose: boolean } | null = null;
+interface Memo { step: number; presetId: string; s: LeagueSettings; people: Person[]; who: Who; chose: boolean }
+const KEPT = "pl-wizard", VERSION = scriptIn(import.meta.url);
+let MEMO: Memo | null = null;
+function recall(): Memo | null {
+  if (MEMO) return MEMO;
+  try {
+    // Only what this version of the game wrote: settings change shape between versions.
+    const x = JSON.parse(sessionStorage.getItem(KEPT) ?? "null") as { v: string | null; m: Memo } | null;
+    return x && x.v === VERSION ? x.m : null;
+  } catch { return null; }
+}
+function remember(m: Memo | null): void {
+  MEMO = m;
+  try { if (m) sessionStorage.setItem(KEPT, JSON.stringify({ v: VERSION, m })); else sessionStorage.removeItem(KEPT); } catch { /* storage may be off */ }
+}
 
 /** Who's playing (D-181): just you, friends on their own phones, or people passing this device. */
 type Who = "solo" | "online" | "local";
@@ -49,7 +65,7 @@ export function NewLeague() {
   const g = useGame();
   // "New league like this one" hands its settings over; otherwise where you were, or Standard. The profile names the first manager.
   const [tpl] = useState(() => takeTemplate<LeagueSettings>());
-  const [memo] = useState(() => (tpl ? null : MEMO));
+  const [memo] = useState(() => (tpl ? null : recall()));
   const [step, setStep] = useState(memo?.step ?? 0);
   const [presetId, setPresetId] = useState(tpl?.presetId ?? memo?.presetId ?? "standard");
   const [s, setS] = useState<LeagueSettings>(() => tpl ? { ...forNewLeague(tpl.settings), basics: { ...tpl.settings.basics, name: tpl.name.slice(0, 60) } } : memo?.s ?? fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
@@ -61,7 +77,7 @@ export function NewLeague() {
   const [chose, setChose] = useState(!!memo?.chose);
   const signedIn = g.online && !!g.account;
   useEffect(() => { if (!chose) setWho(signedIn && ["league", "dynasty"].includes(mode) ? "online" : "solo"); }, [chose, signedIn, presetId]);
-  useEffect(() => { MEMO = { step, presetId, s, people, who, chose }; }, [step, presetId, s, people, who, chose]);
+  useEffect(() => remember({ step, presetId, s, people, who, chose }), [step, presetId, s, people, who, chose]);
   // Every step opens at its top.
   useEffect(() => { window.scrollTo(0, 0); }, [step]);
   const pickWho = (w: Who) => {
@@ -146,7 +162,7 @@ export function NewLeague() {
     try {
       const data = await g.ensureData();
       const settings = s;
-      let save = newLeague({ settings, presetId, people: people.map((p, i) => ({ manager: p.manager.trim() || `Manager ${i + 1}`, club: p.club.trim(), home: p.home, park: p.park, color: p.color })), data });
+      let save = newLeague({ settings, presetId, people: people.map((p, i) => ({ manager: p.manager.trim() || (i ? `Player ${i + 1}` : "Skipper"), club: p.club.trim(), home: p.home, park: p.park, color: p.color })), data });
       // A made-up league (D-166): every player is generated before anyone drafts.
       if (isCreatedWorld(settings)) {
         g.working("Making up a league of players: rookies to veterans");
@@ -161,7 +177,7 @@ export function NewLeague() {
       }
       if (!cpuDraftsLast(settings)) save = await cpuBuildAsync(save, pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
       g.working(null);
-      MEMO = null;
+      remember(null);
       await g.commit(save);
       await g.open(save.id);
       // Friends online (D-181): the invite comes first, on top of the club builder: sign in if need be, the league goes online, then the link and the code.
@@ -242,7 +258,7 @@ export function NewLeague() {
             </div>
           )}
 
-          <h2 style={{ margin: "8px 0 0" }}>Who's playing?</h2>
+          <h2 style={{ margin: "24px 0 0" }}>Who's playing?</h2>
           <div className="presets who" role="group" aria-label="Who's playing">
             <button className="preset main" aria-pressed={who === "online"} disabled={!g.online} onClick={() => pickWho("online")}>
               <span className="px">Best with friends</span>
@@ -308,10 +324,10 @@ export function NewLeague() {
               ))}
               {who === "local" && people.length < maxPeople && <button className="btn go" onClick={addPerson}>Add another person</button>}
               {who !== "local" && people.length < maxPeople && <button className="btn small" onClick={() => pickWho("local")}>Someone else is here with me</button>}
-              {real !== "off" && rl && <p className="help" style={{ margin: 0 }}>{people.length >= rl.teams.length ? "Every club has a person: no CPU clubs." : `${people.length} of ${rl.teams.length} clubs run by people here; ${rl.teams.length - people.length} ${who === "online" ? "open to friends, or" : ""} CPU.`}</p>}
+              {real !== "off" && rl && <p className="help" style={{ margin: "12px 0 0" }}>{people.length >= rl.teams.length ? "Every club has a person: no CPU clubs." : `${people.length} of ${rl.teams.length} clubs run by people here; ${rl.teams.length - people.length} ${who === "online" ? "open to friends, or" : ""} CPU.`}</p>}
             </div>
           </div>
-          {real !== "manage" && <p className="help" style={{ margin: 0 }}>After the league is made: {who === "online" ? "send the invite, then " : ""}build your club (town, colors, logo, uniforms and ballpark), then pick your players in the draft room.</p>}
+          {real !== "manage" && <p className="help" style={{ margin: "16px 0 0" }}>After the league is made: {who === "online" ? "send the invite, then " : ""}build your club (town, colors, logo, uniforms and ballpark), then pick your players in the draft room.</p>}
           <div className="wizbar">
             <button className="btn" onClick={() => setStep(0)}>Back</button>
             <button className="btn go big" disabled={peopleErr.some(Boolean) || !!issues.find((i) => i.path === "basics.name" && i.level === "error")} onClick={() => setStep(2)}>Next: review</button>

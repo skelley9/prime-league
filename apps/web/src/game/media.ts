@@ -12,7 +12,7 @@ import { cardIdOf, table } from "@prime/season";
 import { analyze, races } from "./analytics.js";
 import { headline, paperName, situation, townOf } from "./identity.js";
 import { nextPostGames, roundLabel } from "./league.js";
-import type { LeagueSave, NewsItem, SeriesState } from "./model.js";
+import { seasonNews, type LeagueSave, type NewsItem, type SeriesState } from "./model.js";
 import { isHalf } from "./moves.js";
 import { cardLabel } from "./rules.js";
 import { onThisDate } from "./almanac.js";
@@ -220,13 +220,13 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
   const used = new Set<string>();
   for (const c of save.clubs) {
     const h = headline(c, situation(save, c), `${n}|${week}`, used);
-    out.push({ id: `local-${c.id}`, section: "local", clubs: [c.id], head: h.head, byline: paperName(c) });
+    out.push({ id: `local-${c.id}`, section: "local", clubs: [c.id], head: h.head, byline: paperName(save, c) });
   }
 
   // --- The wire ----------------------------------------------------------------
   const otd = onThisDate(save, save.phase === "season" ? day : 0);
-  if (otd && (save.phase === "season" || save.phase === "build")) out.push({ id: `otd-${otd.season}-${otd.day}`, section: "wire", clubs: [], head: `${otd.day === 0 ? "On Opening Day" : "On this date"} in season ${otd.season}`, deck: otd.text });
-  save.news.slice(0, 30).forEach((x, i) => out.push({ id: `wire-${i}`, section: "wire", clubs: x.clubs, head: x.text, kind: x.kind, day: x.day }));
+  if (otd && (save.phase === "season" || save.phase === "build")) out.push({ id: `otd-${otd.season}-${otd.day}`, section: "wire", clubs: [], head: `${otd.day === 0 ? "On Opening Day" : "On this date"} in season ${otd.season}: ${otd.text}`, day: otd.day });
+  seasonNews(save).slice(0, 30).forEach((x, i) => out.push({ id: `wire-${i}`, section: "wire", clubs: x.clubs, head: x.text, kind: x.kind, day: x.day }));
 
   const phase = save.phase === "build" ? "Spring" : save.phase === "post" ? roundLabel(save.settings.playoffs.rounds.length, post?.round ?? 0) : save.phase === "done" ? "Final" : `Day ${day + 1}`;
   return { title: `The ${save.name} Daily`, dateline: `Season ${n} · ${phase}`, stories: out };

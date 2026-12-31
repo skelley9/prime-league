@@ -7,6 +7,7 @@
 import { FIELDS, paceLine, priceOf, say } from "./fields.js";
 import { getPath, setPath, type LeagueSettings } from "./settings.js";
 import { isRealClubName } from "./names.js";
+import { leagueName } from "./seasons.js";
 
 /** An error has to be fixed first; a warning is worth a look; an info only sits beside its setting. */
 export type Level = "error" | "warning" | "info";
@@ -249,7 +250,7 @@ export function consequences(s: LeagueSettings, stats?: PoolStats): string[] {
   out.push(`${SEES[s.draft.scouting] ?? SEES.stats}${s.draft.ratings ? " Every player shows 0-100 ratings too." : ""}`);
 
   // The games.
-  const env = s.rules.environment === "average" ? "the average big-league season since 1947, about 4.4 runs a game for each club" : s.rules.environment === "neutral" ? "today's game, the 2019 American League, about 4.8 runs a game for each club" : `${s.rules.environmentYear}'s game`;
+  const env = s.rules.environment === "average" ? "the average big-league season since 1947, about 4.4 runs a game for each club" : s.rules.environment === "neutral" ? "the world of the 2019 American League, about 4.8 runs a game for each club" : `the world of the ${s.rules.environmentYear} ${leagueName(s.rules.environmentLeague)}`;
   out.push(`Games are played in ${env}, ${s.rules.dh ? "with the designated hitter" : "with no designated hitter: pitchers bat"}. Players are judged against their own time, so every era competes.`);
   if (season.games === 0) out.push(s.basics.teams === 2 ? "No regular season: the two clubs go straight to the series." : "No regular season: seeds are drawn at random and the playoffs start at once.");
   else if (season.advance === "manual") out.push(`${season.games} games, played when the commissioner presses play: a day, a week, a month or the rest of the season at once.`);

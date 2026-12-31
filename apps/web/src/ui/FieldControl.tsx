@@ -9,6 +9,7 @@ import { getPath, type Field, type Fix, type Issue, type LeagueSettings, type Sc
 import { roundLabel } from "../game/league.js";
 import { PeoplePicker } from "./PeoplePicker.js";
 import { ScoutLadder } from "./ScoutLadder.js";
+import { SeasonPicker } from "./SeasonPicker.js";
 import { Seg, useSteady } from "./kit.js";
 
 /** A slider with a box to type in, in the unit people read: a share as a percent, money in millions. */
@@ -47,14 +48,15 @@ export function FieldControl({ f, s, base, issues = [], onChange, onFix }: { f: 
   // A choice kept only for leagues that already have it stays off everyone else's list.
   const choices = (f.choices ?? []).filter((c) => !c.old || c.value === v);
   const means = f.now?.(s) ?? f.choices?.find((c) => c.value === v)?.help;
-  const hours = Array.isArray(v) ? (v as number[]) : [];
+  const hours = Array.isArray(v) ? (v as number[]) : [], season = f.path === "rules.environmentYear";
   return (
-    <div className={`fieldbox${changed ? " changed" : ""}`}>
+    <div className={`fieldbox${changed ? " changed" : ""}${season ? " wide" : ""}`}>
       {f.kind === "bool"
         ? <label className="check label"><input id={id} type="checkbox" checked={!!v} onChange={(e) => set(e.target.checked)} /> {f.label}</label>
         : <label className="label" htmlFor={id}>{f.label}</label>}
       <p className="help">{f.help}</p>
-      {(f.kind === "int" || f.kind === "number" || f.kind === "money" || f.kind === "share") && <NumberInput f={f} id={id} value={Number(v)} onChange={set} />}
+      {season && <SeasonPicker id={id} s={s} onChange={onChange} />}
+      {!season && (f.kind === "int" || f.kind === "number" || f.kind === "money" || f.kind === "share") && <NumberInput f={f} id={id} value={Number(v)} onChange={set} />}
       {f.path === "draft.scouting" && <ScoutLadder level={v as Scouting} onPick={set} />}
       {f.kind === "choice" && f.path !== "draft.scouting" && choices.length > 0 && (
         choices.length <= 4 ? (

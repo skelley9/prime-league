@@ -227,8 +227,7 @@ export function ColorPick({ label, value, onChange, colors = LOGO_COLORS, small 
 
 /** The designer: every choice previews at once, at the sizes it shows in the game. */
 export function LogoMaker({ value, abbr, words, year, colors, onChange }: { value: ClubLogo; abbr: string; words?: string; year?: number; colors?: [string, string, string]; onChange: (l: ClubLogo) => void }) {
-  const [l, setL] = useState(value);
-  const set = (p: Partial<ClubLogo>) => { const n = { ...l, ...p }; setL(n); onChange(n); };
+  const l = value, set = (p: Partial<ClubLogo>) => onChange({ ...value, ...p });
   const layout = l.layout ?? "badge";
   const wordy = layout === "roundel" || layout === "crest" || layout === "script";
   return (

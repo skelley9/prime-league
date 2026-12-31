@@ -384,10 +384,11 @@ export function calibrate(st: SeasonState, opts: { clubs: SeasonClub[]; context:
     t.settings = { ...t.settings, injuries: false };
     t.calib = calib;
     simDays(t, { clubs: opts.clubs, context: opts.context, days: opts.days ?? 30, splits: false });
-    const T = Object.values(t.bat).reduce((a, b) => { for (const k of ["PA", "SO", "BB", "HBP", "H", "2B", "3B", "HR"] as const) a[k] += b[k]; return a; }, { PA: 0, SO: 0, BB: 0, HBP: 0, H: 0, "2B": 0, "3B": 0, HR: 0 });
+    const T = Object.values(t.bat).reduce((a, b) => { for (const k of ["PA", "SO", "BB", "HBP", "H", "2B", "3B", "HR", "SH"] as const) a[k] += b[k]; return a; }, { PA: 0, SO: 0, BB: 0, HBP: 0, H: 0, "2B": 0, "3B": 0, HR: 0, SH: 0 });
     if (T.PA < 1000) return calib;
-    const one = T.H - T["2B"] - T["3B"] - T.HR;
-    const obs = [T.SO, T.BB, T.HBP, one, T["2B"], T["3B"], T.HR].map((x) => x / T.PA);
+    // An environment's rates leave sacrifice bunts out (D-201): counted in, they made every hit look scarcer than it was.
+    const one = T.H - T["2B"] - T["3B"] - T.HR, pa = T.PA - T.SH;
+    const obs = [T.SO, T.BB, T.HBP, one, T["2B"], T["3B"], T.HR].map((x) => x / pa);
     obs.push(1 - obs.reduce((a, b) => a + b, 0));
     calib = calib.map((c, i) => (env[i]! > 0 && obs[i]! > 0 ? Math.min(2, Math.max(0.5, (c * env[i]!) / obs[i]!)) : c));
   }

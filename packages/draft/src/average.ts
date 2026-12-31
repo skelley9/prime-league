@@ -14,11 +14,11 @@
  */
 import type { LeagueContext } from "@prime/engine";
 
-export interface AverageSeason { from: number; to: number; seasons: number; runsPerGame: number; context: LeagueContext }
+export interface AverageSeason { from: number; to: number; seasons: number; runsPerGame: number; battingAverage: number; context: LeagueContext }
 
 //                      K         BB        HBP       1B        2B        3B        HR        OUT
 export const AVERAGE_SEASON: AverageSeason = {
-  from: 1947, to: 2025, seasons: 158, runsPerGame: 4.3723,
+  from: 1947, to: 2025, seasons: 158, runsPerGame: 4.3723, battingAverage: 0.2572,
   context: {
     rates: [0.158294, 0.087471, 0.006891, 0.160473, 0.040895, 0.005797, 0.024077, 0.516101],
     pitRates: [0.157831, 0.087139, 0.006869, 0.159862, 0.040761, 0.005771, 0.023997, 0.517772],

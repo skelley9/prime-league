@@ -62,24 +62,27 @@ function addLine(side: SideSplits, slot: "home" | "away", month: number, keys: r
   row((side.month[month] ??= []));
 }
 
+/** A running total kept to a few decimals. A sum just under nothing rounds to -0, which a saved league doesn't give back (D-201): it's 0. */
+const sumTo = (sum: number | undefined, x: number, scale: number) => Math.round(((sum ?? 0) + x) * scale) / scale + 0;
+
 /** Add one game's lines to the season splits, then drop the per-PA splits from the lines (box scores stay small). */
 export function addSplits(all: Record<string, PlayerSplits>, lines: { bat: BatLine[]; pit: PitLine[] }, home: boolean, day: number) {
   const m = monthOf(day);
   for (const l of lines.bat) {
     const s = ((all[l.id] ??= {}).bat ??= newSide());
     addSp(s.sp, l.sp);
-    if (l.wpa !== undefined) s.wpa = Math.round(((s.wpa ?? 0) + l.wpa) * 1e4) / 1e4;
-    if (l.re24 !== undefined) s.re24 = Math.round(((s.re24 ?? 0) + l.re24) * 1e3) / 1e3;
-    if (l.swing !== undefined) s.swing = Math.round(((s.swing ?? 0) + l.swing) * 1e4) / 1e4;
+    if (l.wpa !== undefined) s.wpa = sumTo(s.wpa, l.wpa, 1e4);
+    if (l.re24 !== undefined) s.re24 = sumTo(s.re24, l.re24, 1e3);
+    if (l.swing !== undefined) s.swing = sumTo(s.swing, l.swing, 1e4);
     addLine(s, home ? "home" : "away", m, BAT_SPLIT_KEYS, l as unknown as Record<string, number>, { G: 1 });
     delete l.sp;
   }
   for (const l of lines.pit) {
     const s = ((all[l.id] ??= {}).pit ??= newSide());
     addSp(s.sp, l.sp);
-    if (l.wpa !== undefined) s.wpa = Math.round(((s.wpa ?? 0) + l.wpa) * 1e4) / 1e4;
-    if (l.re24 !== undefined) s.re24 = Math.round(((s.re24 ?? 0) + l.re24) * 1e3) / 1e3;
-    if (l.swing !== undefined) s.swing = Math.round(((s.swing ?? 0) + l.swing) * 1e4) / 1e4;
+    if (l.wpa !== undefined) s.wpa = sumTo(s.wpa, l.wpa, 1e4);
+    if (l.re24 !== undefined) s.re24 = sumTo(s.re24, l.re24, 1e3);
+    if (l.swing !== undefined) s.swing = sumTo(s.swing, l.swing, 1e4);
     addLine(s, home ? "home" : "away", m, PIT_SPLIT_KEYS, l as unknown as Record<string, number>, { G: 1 });
     delete l.sp;
   }

@@ -13,7 +13,7 @@ import { basesBefore, movesOn } from "../src/game/runners.js";
 import { analyze, races } from "../src/game/analytics.js";
 import { awards } from "../src/game/stats.js";
 import { nextSeason, recordBook } from "../src/game/history.js";
-import type { LeagueSave } from "../src/game/model.js";
+import { seasonNews, type LeagueSave } from "../src/game/model.js";
 import { summarize } from "../src/game/store.js";
 import { environment, isLegal, leaguePool, legality, reshape, rosterShape, slotsFor } from "../src/game/rules.js";
 
@@ -230,6 +230,11 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(s2.clubs[0]!.slots).toEqual(save.clubs[0]!.slots);
     expect(Object.keys(s2.clubs[1]!.slots)).toHaveLength(0);
     expect(s2.seed).not.toBe(save.seed);
+    // Last season's wire is still in the save, and none of it is this season's news (D-201).
+    expect(seasonNews(save)).toEqual(save.news);
+    expect(seasonNews(s2)[0]!.text).toMatch(/^Season 2 of .* is open for building\. The .* are the champions to beat\.$/);
+    expect(seasonNews(s2).every((x) => x.day === 0 && !x.text.startsWith("CHAMPIONS!"))).toBe(true);
+    expect(s2.news.some((x) => x.text.startsWith("CHAMPIONS!"))).toBe(true);
     // The record book reads the archive.
     const book = recordBook(s2);
     expect(book.seasons).toHaveLength(1);

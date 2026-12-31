@@ -135,7 +135,9 @@ against a much better lineup than the environment assumes: .359 wOBA and
 no injuries), reads the league's per-PA rates of each outcome (K, BB, HBP,
 1B, 2B, 3B, HR, out) and sets one multiplier per outcome to the
 environment's rate over the league's, then plays a second round with them in
-place and refines. The multipliers (each held to 0.5-2) live in
+place and refines. Sacrifice bunts are in neither rate (D-201): counted in the
+league's alone, they made every hit look scarcer than it was, and seasons full
+of bunts hit 1 to 1.5% too well. The multipliers (each held to 0.5-2) live in
 `SeasonState.calib`; `simDays` hands them to the engine as
 `LeagueContext.calib`, which multiplies each outcome's weight on every plate
 appearance. A constant per outcome is the same shift in odds for every

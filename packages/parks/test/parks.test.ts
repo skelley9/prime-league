@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  airDensity, ARCHETYPES, leagueFactors, fairArea, fenceAt, fieldSvg, NEUTRAL, parkFactors, playsLike, quirkOf, REAL_RANGE, roofOpen, runFactor, SECTORS,
+  airDensity, ARCHETYPES, leagueFactors, fairArea, fenceAt, fieldSvg, fitName, NEUTRAL, parkFactors, playsLike, quirkOf, REAL_RANGE, roofOpen, runFactor, SECTORS,
   type ParkSpec, type RealPark,
 } from "../src/index.js";
 import { loadParkCatalog, parseCsv } from "../src/node.js";
@@ -191,6 +191,8 @@ describe("the look (D-132)", () => {
     expect(hill["3B"]).toBeGreaterThan(plain["3B"]);
     expect(quirkOf({ ...NEUTRAL, quirk: 0.95, look: { hill: true } })).toBe(1);
     expect(fieldSvg({ ...NEUTRAL, look: { wall: "brick", mow: "checker", hill: true, gridiron: true, brand: "<x>" } })).toContain("&lt;X&gt;");
+    // A name too long for the scoreboard ends between words (D-202).
+    expect(["Lift Bridge Field", "Three Rivers Stadium", "Oriole Park at Camden Yards", "Dodger Stadium", "Llanfairpwllgwyngyll"].map((n) => fitName(n, 16))).toEqual(["Lift Bridge", "Three Rivers", "Oriole Park", "Dodger Stadium", "Llanfairpwllgwyn"]);
   });
 });
 

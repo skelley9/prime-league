@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .contexts import OUTCOMES
+from .contexts import INDEPENDENT_FAMILY, OUTCOMES
 from .sources import REPO_ROOT
 
 
@@ -41,6 +41,11 @@ def check(build: Path | None = None) -> int:
     expect((ctx[[f"r_{o}" for o in OUTCOMES]] >= 0).all().all(), "negative league rate")
     mlb = ctx[ctx.lg.isin(["AL", "NL"]) & (ctx.year >= 1901)]
     expect(mlb.r_per_g.between(2.8, 6.5).all(), "AL/NL R/G outside 2.8..6.5")
+    # Errors a game went from 8.1 (1874, before gloves) down to 0.5 today, no season far from the one before it (D-201: a wrong count of games gave 10.6).
+    big = ctx[~ctx.lg.isin(INDEPENDENT_FAMILY)].sort_values(["lg", "year"])
+    expect(big.e_per_g.between(0.4, 8.5).all(), "errors a game outside 0.4..8.5")
+    jump = (big.e_per_g / big.groupby("lg").e_per_g.shift()).dropna()
+    expect(jump.between(0.6, 1.6).all(), "errors a game jump from one season to the next: " + ", ".join(f"{big.year[i]} {big.lg[i]}" for i in jump.index[~jump.between(0.6, 1.6)]))
 
     pf = _read(d / "park_factors.csv")
     # HR and 3B factors legitimately reach ~0.35 (Braves Field, Griffith Stadium) and ~2.6 (Polo Grounds).

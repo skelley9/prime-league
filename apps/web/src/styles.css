@@ -268,6 +268,37 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .fieldbox .seg+.means,.fieldbox select+.means,.fieldbox .sl+.means{margin-top:8px}
 .means{margin:0;font-size:15px}
 .fieldbox .note{margin:10px 0 0}
+.fieldbox.wide{grid-column:1/-1}
+/* The season a league scores like (D-201): the chart, the slider under it, and that season beside the average one. */
+.seasonpick{display:grid;gap:10px 28px}
+@media (min-width:900px){.seasonpick{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
+.seasonpick>div{max-width:620px}
+.seasonpick svg{display:block;width:100%;height:auto;cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.seasonpick .grid{stroke:var(--rule);stroke-width:1}
+.seasonpick .tick{font:10.5px var(--mono);fill:var(--ink3)}
+.seasonpick polyline{fill:none;stroke:var(--ink3);stroke-width:1.1;opacity:.6;stroke-linejoin:round;stroke-linecap:round}
+.seasonpick polyline.on{stroke:var(--bar);stroke-width:2.2;opacity:1}
+.seasonpick .dot{fill:var(--ink3);opacity:.7}
+.seasonpick .dot.on{fill:var(--bar);opacity:1}
+.seasonpick .at{stroke:var(--seam);stroke-width:1.5}
+.seasonpick .hover{stroke:var(--ink3);stroke-width:1;stroke-dasharray:2 3}
+.seasonpick .mark{fill:var(--amber);stroke:var(--ink);stroke-width:1.5}
+.seasonpick .read{margin:2px 0 0;min-height:3em}
+/* The slider's thumb travels under the years it stands for: the chart's own margins, less half a thumb. */
+.seasonpick input.under{display:block;margin:0 calc(2.2% - 8px) 0 calc(6.1% - 8px);width:calc(91.7% + 16px)}
+.yearbox{gap:4px}
+.yearbox input[type=number]{width:4.6em;text-align:center;min-height:44px;appearance:textfield;-moz-appearance:textfield}
+.yearbox input::-webkit-inner-spin-button{display:none}
+.seasonfacts{margin:10px 0}
+.seasonfacts p{margin:0 0 6px}
+.seasonfacts table{border-collapse:collapse;width:100%;max-width:440px;font:15px var(--mono);font-variant-numeric:tabular-nums}
+.seasonfacts th{font:600 13px var(--read);color:var(--ink3);text-align:right;padding:3px 6px}
+.seasonfacts th.l{text-align:left;padding-left:0}
+.seasonfacts td{text-align:right;padding:4px 6px;border-top:1px solid var(--rule)}
+.seasonfacts tbody th{border-top:1px solid var(--rule)}
+.seasonfacts tr.on td,.seasonfacts tr.on th{font-weight:700;color:var(--ink)}
+.seasonpick>.chiprow{max-width:none;grid-column:1/-1}
+.seasonpick .chip small{font-weight:400}
 details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:8px}
 details.more summary::-webkit-details-marker{display:none}
 details.more summary::before{content:"+";font:700 18px/1 var(--mono);width:22px;text-align:center;border:2px solid var(--ink);background:var(--input)}
@@ -989,6 +1020,7 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .clubcard .cc-park { flex: 1 1 200px; max-width: 260px; }
 .studio-bar { padding: 8px 10px; gap: 6px; }
 .studio-bar .muted { flex: 1 1 auto; text-align: center; }
+.studio-bar .fix { flex: 1 1 auto; min-height: 44px; text-align: center; color: var(--seam); font-weight: 600; }
 @media (max-width: 520px) { .studio-bar .muted { display: none; } .studio-bar .btn { min-height: 44px; padding-inline: 10px; } }
 .clubcard { max-width: 720px; }
 

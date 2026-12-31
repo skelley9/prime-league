@@ -64,7 +64,7 @@ pnpm balance:styles                                        # one club per style,
 
 ## Where things stand
 
-**Dataset** (`pl1-lahman2025-6503d5771e3b-f3b96363`): every one of the 117,786 playable
+**Dataset** (`pl1-lahman2025-6503d5771e3b-d73d132e`): every one of the 117,786 playable
 person-seasons from 1871 to 2025 (National Association and Negro Leagues
 included) is carded, for 23,882 people; 396 league-season contexts, 3,181
 major-league and 990 Negro Leagues park-season factor sets (every park that
@@ -85,7 +85,8 @@ position assignment and four batting-order philosophies. See
 plain-language help, limits, what each value comes to in this league,
 settings that follow each other, validation with one-tap fixes, and a "what
 this means" summary before saving; presets from Standard to Dynasty, Real
-Season, Manager and the peak-season league. Friends join by link or code, and
+Season, Manager and the peak-season league. A league can play in the scoring of
+any big-league season since 1871. Friends join by link or code, and
 clubs can be given back or taken over mid-season. See
 [docs/LEAGUES.md](docs/LEAGUES.md).
 

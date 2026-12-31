@@ -220,11 +220,14 @@ export function situation(save: LeagueSave, club: ClubSave): PressSituation {
   };
 }
 
-/** The club's local paper, named for its town and persona: "The Dayton Herald". */
-export function paperName(club: Pick<ClubSave, "name" | "home" | "identity">): string {
-  const town = townOf(club);
-  const id = club.identity?.persona;
-  return `The ${town} ${id === "glamour" ? "Star" : id === "bluecollar" ? "Ledger" : id === "cursed" ? "Courant" : "Herald"}`;
+/** Nameplates for the local papers: made up, so no real paper is borrowed. */
+const PAPERS = ["Bugle", "Lantern", "Clarion", "Argus", "Echo", "Comet", "Evening Bell", "Town Crier", "Broadside", "Whistle", "Weathervane", "Semaphore"];
+
+/** The club's local paper, named for its town: "The Dayton Bugle". Some personas bring their own; the league's other clubs each get another (D-202: they were all the Herald). */
+export function paperName(save: Pick<LeagueSave, "id" | "clubs">, club: Pick<ClubSave, "id" | "name" | "home" | "identity">): string {
+  const p = club.identity?.persona, own = p === "glamour" ? "Star" : p === "bluecollar" ? "Ledger" : p === "cursed" ? "Courant" : null;
+  const from = Math.floor(new Rng(`papers|${save.id}`).next() * PAPERS.length), at = Math.max(0, save.clubs.findIndex((c) => c.id === club.id));
+  return `The ${townOf(club)} ${own ?? PAPERS[(from + at) % PAPERS.length]}`;
 }
 
 // --- uniforms ----------------------------------------------------------------

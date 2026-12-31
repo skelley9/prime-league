@@ -84,10 +84,10 @@ export const PRESETS: Preset[] = [
     beta: true,
     name: "Dead Ball Era",
     tagline: "1901-1919. Bunts, steals and Walter Johnson.",
-    pitch: "Only seasons from 1901 to 1919, played in 1908's environment with no DH. Speed and contact rule; a 10-homer season leads the league.",
+    pitch: "Only seasons from 1901 to 1919, played in the 1908 National League's scoring, the lowest there has ever been, with no DH. Speed and contact rule; a 10-homer season leads the league.",
     over: {
       pool: { yearFrom: 1901, yearTo: 1919 },
-      rules: { dh: false, environment: "season", environmentYear: 1908 },
+      rules: { dh: false, environment: "season", environmentYear: 1908, environmentLeague: "NL" },
       economy: { cap: 180 },
     },
   },
@@ -96,10 +96,10 @@ export const PRESETS: Preset[] = [
     beta: true,
     name: "Golden Age",
     tagline: "1920-1960, integrated: the Negro Leagues meet the majors.",
-    pitch: "Ruth and Gibson, Paige and Grove, Williams and Charleston. Seasons from 1920 to 1960, the Negro Leagues included, in 1930's high-scoring world.",
+    pitch: "Ruth and Gibson, Paige and Grove, Williams and Charleston. Seasons from 1920 to 1960, the Negro Leagues included, in the scoring of the 1930 National League, where everybody together hit .303.",
     over: {
       pool: { yearFrom: 1920, yearTo: 1960 },
-      rules: { dh: false, environment: "season", environmentYear: 1930 },
+      rules: { dh: false, environment: "season", environmentYear: 1930, environmentLeague: "NL" },
     },
   },
   {

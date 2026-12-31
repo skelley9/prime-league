@@ -159,7 +159,9 @@ export interface LeagueSettings {
     threeBatterMin?: boolean;
     /** League environment: the all-time average, today's game or one real season's. */
     environment: Environment;
+    /** The real season played in, and which league that year (D-201). They count when the environment is "season". */
     environmentYear: number;
+    environmentLeague: string;
     /** Park effects strength, 0-1.5. */
     parkStrength: number;
     injuries: boolean;
@@ -253,7 +255,7 @@ export const DEFAULTS: LeagueSettings = {
   draft: { scouting: "stats", ratings: false },
   season: { advance: "scheduled", games: 162, simsPerDay: 3, simHours: [9, 15, 21], seriesLength: 3, usageCap: 1.25 },
   playoffs: { teams: 4, rounds: [7, 7], byes: 0, reseed: true, tiebreak: "headToHead" },
-  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "average", environmentYear: 2019, parkStrength: 1, injuries: false, fatigue: true, platoon: true, calibrate: true },
+  rules: { dh: true, extraInningsRunner: false, threeBatterMin: true, environment: "average", environmentYear: 1927, environmentLeague: "AL", parkStrength: 1, injuries: false, fatigue: true, platoon: true, calibrate: true },
   parks: { home: "choose", customParks: true, customParkLimit: "realRange" },
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
   real: { mode: "off", year: 1927, lg: "AL", team: "" },
@@ -307,7 +309,8 @@ export function getPath(s: LeagueSettings, path: string): unknown {
  * A league's settings for a new league like it. One made before D-197 moves to
  * today's price list, and from the 2019 season every league played in then to
  * the all-time average; one from before D-200 leaves behind the settings that
- * never did anything. Everything its people chose stays.
+ * never did anything; a real league from before D-201 gets its own season's
+ * scoring. Everything its people chose stays.
  */
 export function forNewLeague(s: LeagueSettings): LeagueSettings {
   const out = withDefaults(s);
@@ -320,6 +323,10 @@ export function forNewLeague(s: LeagueSettings): LeagueSettings {
     out.economy.scale = "value";
     if (s.rules.environment === "neutral") out.rules.environment = "average";
   }
+  // A real league plays in its own season's scoring: before D-201 it could only come near. A season nobody chose isn't carried along.
+  const d = DEFAULTS.rules;
+  if (out.real.mode !== "off") Object.assign(out.rules, { environment: "season", environmentYear: out.real.year, environmentLeague: out.real.lg });
+  else if (out.rules.environment !== "season") Object.assign(out.rules, { environmentYear: d.environmentYear, environmentLeague: d.environmentLeague });
   return out;
 }
 
