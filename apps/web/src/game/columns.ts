@@ -292,6 +292,8 @@ export const HITTING_KEYS = new Set(VIEWS.filter((v) => v.role === "hitter").fla
  */
 export type Baseline = { mean: number; median: number; p90: number; p10: number; n: number; who: string };
 const BASELINES = new WeakMap<readonly Card[], Map<string, Baseline | null>>();
+/** A column's baseline if it has been worked out for these cards: undefined when it hasn't. */
+export const knownBaseline = (cards: readonly Card[], col: Column): Baseline | null | undefined => BASELINES.get(cards)?.get(col.key);
 export function baseline(cards: readonly Card[], col: Column): Baseline | null {
   // Cached per card list and column: the draft room asks for every column at once.
   let memo = BASELINES.get(cards);

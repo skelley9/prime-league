@@ -4,7 +4,7 @@
  * auto-fill rules, and whether a club is legal (with what to fix).
  */
 import {
-  eligible, fieldPositions, isHitter, isPitcher, isStarter, leagueFamily, pacePa, paceOuts, Pool, repriceForSim, rosterSlots, translateCards, winsAt,
+  AVERAGE_SEASON, eligible, fieldPositions, isHitter, isPitcher, isStarter, leagueFamily, pacePa, paceOuts, Pool, repriceForSim, rosterSlots, translateCards, winsAt,
   type Card, type RosterRules, type Slot, type SpreadTable, type TeamIndex, type TranslateTarget,
 } from "@prime/draft";
 import type { LeagueContext } from "@prime/engine";
@@ -22,8 +22,14 @@ export interface Environment {
   target: TranslateTarget;
 }
 
-/** "All-time neutral" is the modern game (2019 AL, the environment the engine and prices are calibrated in); a real season uses the nearest one with a data pack. */
+/**
+ * The world a league plays in. "All-time average" is the average AL and NL
+ * season since 1947 (D-197); "Today's game" is the 2019 American League, where
+ * every league made before that plays; a real season uses the nearest one with
+ * a data pack.
+ */
 export function environment(s: LeagueSettings, envs: GameData["envs"]): Environment {
+  if (s.rules.environment === "average") return { ctx: AVERAGE_SEASON.context, rPerG: AVERAGE_SEASON.runsPerGame, label: `the average season since ${AVERAGE_SEASON.from}`, year: AVERAGE_SEASON.to, target: "ref" };
   const years = Object.keys(envs).map(Number).sort((a, b) => a - b);
   const want = s.rules.environment === "season" ? s.rules.environmentYear : 2019;
   const year = years.reduce((b, y) => (Math.abs(y - want) < Math.abs(b - want) ? y : b), years[years.length - 1]!);
@@ -34,7 +40,7 @@ export function environment(s: LeagueSettings, envs: GameData["envs"]): Environm
     rates: e.rates, pitRates: e.pitRates, pitcherBatRates: e.pitcherBatRates, roePerBipOut: e.roePerBipOut, wpPbBkPerPA: e.wpPbBkPerPA,
     sbPerPA: e.sbPerPA, gidpPerPA: e.gidpPerPA, startOuts: e.startOuts, reliefOutsPerApp: e.reliefOutsPerApp, bfPerOut: e.bfPerOut,
   };
-  const label = s.rules.environment === "neutral" ? "All-time neutral (the modern game)" : year === want ? `${year}` : `${year} (nearest season with a data pack to ${want})`;
+  const label = s.rules.environment === "neutral" ? "today's game, the 2019 American League" : year === want ? `${year}` : `${year} (nearest season with a data pack to ${want})`;
   const target: TranslateTarget = s.rules.environment === "neutral" ? "ref" : { lg: lgId, year };
   return { ctx, rPerG: e.rPerG, label, year, target };
 }
@@ -73,7 +79,7 @@ export function leaguePool(cards: Card[], s: LeagueSettings, env: Environment, t
   if (s.economy.scale === "card") return new Pool(keep, teams);
   // A head-to-head series (fewer than 4 clubs) prices like a full league: the pool's depth doesn't shrink because only two clubs draft from it.
   const clubs = s.basics.teams < 4 ? 12 : s.basics.teams;
-  const priced = repriceForSim(keep, env.ctx, { runsPerGame: env.rPerG, teams: clubs, curve: curveOf(s), usage: usageOf(s) });
+  const priced = repriceForSim(keep, env.ctx, { runsPerGame: env.rPerG, teams: clubs, curve: curveOf(s), usage: usageOf(s), priceList: s.economy.scale === "value" ? 2 : 1 });
   // The league's minimum salary is a floor on every price.
   for (const c of priced) if (c.salary < s.economy.minSalary) c.salary = s.economy.minSalary;
   return new Pool(priced, teams);

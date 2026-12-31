@@ -88,7 +88,8 @@ export class Pool {
     return this.byTeam.get(teamKey(year, team)) ?? [];
   }
 
-  search(f: Filters, sort: SortKey = "war", limit = Infinity): SearchResult {
+  /** Cards that pass, in order; `sort` null leaves them in the pool's own order, for a caller that sorts them itself. */
+  search(f: Filters, sort: SortKey | null = "war", limit = Infinity): SearchResult {
     let teamKeys: Set<string> | null = f.teams?.length ? new Set(f.teams) : null;
     let years: number[] = [];
     let nameTokens: string[] = [];
@@ -152,7 +153,7 @@ export class Pool {
       if (f.ageMax !== undefined && (c.age === undefined || c.age > f.ageMax)) return false;
       return true;
     });
-    out.sort(SORTS[sort]);
+    if (sort) out.sort(SORTS[sort]);
     const understood = describeQuery(matches, years, nameTokens);
     return { cards: Number.isFinite(limit) ? out.slice(0, limit) : out, teams: matches, years, understood };
   }

@@ -12,6 +12,8 @@ export interface Choice {
   value: string;
   label: string;
   help: string;
+  /** Only leagues that already have it: shown when it's the league's own, never offered to a new one. */
+  old?: boolean;
 }
 
 export interface Field {
@@ -146,7 +148,8 @@ export const FIELDS: Field[] = [
   {
     path: "economy.scale", label: "Price list", help: "How cards are priced.", kind: "choice",
     choices: [
-      { value: "sim", label: "Sim value", help: "What the card is worth in this league's sim (recommended; passes the balance test)." },
+      { value: "value", label: "Sim value", help: "What the card is worth in this league's sim, at the job he does best (recommended: no style of club comes out a bargain)." },
+      { value: "sim", label: "Sim value, first version", help: "The price list this league was made with. A starter with a short season is cheap, even if he could pitch relief all year.", old: true },
       { value: "card", label: "Real-season value", help: "What the season was worth in its own era." },
     ],
   },
@@ -237,7 +240,8 @@ export const FIELDS: Field[] = [
   {
     path: "rules.environment", label: "League environment", help: "The run-scoring world your league plays in.", kind: "choice",
     choices: [
-      { value: "neutral", label: "All-time neutral", help: "An average of the modern game. Every era meets in the middle." },
+      { value: "average", label: "All-time average", help: "The average big-league season since 1947: about 4.4 runs, 6 strikeouts and a home run a game for each club. Every era meets in the middle." },
+      { value: "neutral", label: "Today's game", help: "The 2019 American League, from the year with more strikeouts and more home runs than any other." },
       { value: "season", label: "A real season", help: "Play in 1968's pitching world or 2000's slugging one." },
     ],
   },
@@ -248,7 +252,7 @@ export const FIELDS: Field[] = [
   bool("rules.injuries", "Injuries", "Players miss games at real-life rates, more for heavy workloads.", true),
   bool("rules.fatigue", "Fatigue", "Tired pitchers lose stuff; catchers and everyday players need days off.", true),
   bool("rules.platoon", "Platoon splits", "Lefties hit righties better and the other way round.", true),
-  bool("rules.calibrate", "Score like the era", "A league of drafted stars hits far better than an average league. On: at Opening Day the sim measures your league and scales every outcome so it scores like the environment (about 4.8 runs a game in the modern game). Who's better than whom doesn't change. Off: the talent decides, and scoring runs near 6.", true),
+  bool("rules.calibrate", "Score like the era", "A league of drafted stars hits far better than an average league. On: at Opening Day the sim measures your league and scales every outcome so it scores like the environment (about 4.5 runs a game for each club in the all-time average). Who's better than whom doesn't change. Off: the talent decides, and every club scores about a run a game more.", true),
 
   // Parks
   {
@@ -367,7 +371,7 @@ const PLAYS: Record<string, string> = {
   "rules.injuries": "Players miss games (about 9 injuries a club a season in our tests), so depth matters.",
   "rules.fatigue": "Tired hitters and pitchers play a little worse: rest days, rotation size and bullpen use start to matter.",
   "rules.platoon": "Batters hit better against opposite-hand pitchers, as in real life, so lefty-righty balance and platoons pay off.",
-  "rules.calibrate": "Scoring stays at the environment's level, so stat lines look like real ones and a run is worth what prices assume. Off, a league of stars scores about 6 a game.",
+  "rules.calibrate": "Scoring stays at the environment's level, so stat lines look like real ones and a run is worth what prices assume. Off, a league of stars scores about a run a game more for each club.",
   "parks.home": "Each club's park changes runs, homers, doubles and triples in its home games, which favors some kinds of rosters.",
   "parks.customParkLimit": "How far a built park can push scoring. Held to history keeps it inside the most extreme real park.",
 };

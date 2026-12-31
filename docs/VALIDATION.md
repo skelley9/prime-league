@@ -46,6 +46,16 @@ pnpm validate -- --enforce-targets             # fail when any gated metric is o
 Outputs: `validation/runs/<suite>-<timestamp>.json` and `<suite>-latest.md`.
 Baselines: `validation/baselines/`.
 
+## Earned runs (D-197)
+
+The engine keeps, for each half-inning, the outs there would have been without
+its errors, once for the club and once for each pitcher (from when he came
+in). A run is unearned if its runner reached or scored on an error, or if it
+came in after those outs reached three. Runners who only advanced on an error, and
+passed balls, are still counted as earned: small, and the play-by-play the
+engine makes doesn't tell a passed ball from a wild pitch. Pitcher ERA is off
+by .450 runs on average over the full suite, from .556 before.
+
 ## Current baseline
 
 See [validation/baselines/full.md](../validation/baselines/full.md) and

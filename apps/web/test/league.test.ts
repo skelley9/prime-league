@@ -129,8 +129,18 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     const t = table(save.season!);
     expect(t.reduce((s, x) => s + x.w + x.l + x.t, 0)).toBe(12 * 162);
     const rpg = t.reduce((s, x) => s + x.rs, 0) / (12 * 162);
-    // Calibrated to the modern environment (4.85 a game); uncalibrated this league ran 5.88 (D-158).
+    // Calibrated to its environment: 4.37 a game in the all-time average (D-197). Uncalibrated, a drafted league scores about a run more (D-158).
     expect(Math.abs(rpg - env.rPerG)).toBeLessThan(0.45);
+    // The leaders read like real ones (D-197): in AL and NL seasons since 1947 the strikeout king averaged 253 (383 at most), the home-run king 45 (73), and no batter has struck out more than 223 times.
+    const best = (rows: object[], k: string) => Math.max(...rows.map((x) => (x as Record<string, number>)[k]!)), B = Object.values(save.season!.bat), P = Object.values(save.season!.pit);
+    expect(best(P, "SO")).toBeGreaterThan(200); expect(best(P, "SO")).toBeLessThan(385);
+    expect(best(B, "HR")).toBeGreaterThan(35); expect(best(B, "HR")).toBeLessThan(74);
+    expect(best(B, "SO")).toBeLessThan(250);
+    expect(best(B, "H")).toBeLessThan(263);
+    expect(best(P, "outs") / 3).toBeLessThan(330);
+    const pas = B.reduce((n, b) => n + b.PA, 0);
+    expect(Math.abs(B.reduce((n, b) => n + b.SO, 0) / pas - env.ctx.rates[0]!)).toBeLessThan(0.012);
+    expect(Math.abs(B.reduce((n, b) => n + b.HR, 0) / pas - env.ctx.rates[6]!)).toBeLessThan(0.004);
     // The same player-season on two clubs keeps two stat lines.
     const shared = save.clubs.slice(1).find((c) => Object.values(c.slots).includes(star.id));
     if (shared) {

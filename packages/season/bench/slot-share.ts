@@ -8,8 +8,7 @@
  */
 import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, translateCards } from "@prime/draft";
 import { loadPool, loadSpread } from "@prime/draft/node";
-import { loadPack } from "../../validation/src/pack.js";
-import { ctxFor } from "../../validation/src/replay.js";
+import { benchEnv } from "./env.js";
 import { clubCards, runSeason, type SeasonClub } from "../src/index.js";
 
 const argv = process.argv.slice(2);
@@ -17,10 +16,9 @@ const seeds = Number(argv[argv.indexOf("--seeds") + 1] ?? 3) || 3;
 const curve: [number, number, number] = [0.5, 3.6, 0.03];
 const loaded = loadPool("season")!;
 const cards = translateCards(loaded.pool.cards, loadSpread()!, "ref");
-const pack = loadPack(2019);
-const ctx = ctxFor(pack.leagues.AL!);
+const { ctx, rPerG } = benchEnv();
 const usage = { cap: 1.25, games: 162, rotation: 5 };
-const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: pack.leagues.AL!.rPerG, teams: 12, curve, usage, shortfall: { bat: 2, starter: 3, reliever: 1.5 } }), loaded.teams);
+const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: rPerG, teams: 12, curve, priceList: 2, usage, shortfall: { bat: 2, starter: 3, reliever: 1.5 } }), loaded.teams);
 const pa = new Map<string, number>(), outs = new Map<string, number>();
 let clubsN = 0;
 for (let s = 1; s <= seeds; s++) {

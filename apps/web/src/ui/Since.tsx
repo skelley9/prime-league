@@ -6,6 +6,8 @@ import { missed, saw, starOf, startFrom, visitOf, type Star } from "../game/sinc
 import { gameAt } from "../online/games.js";
 import { Avatar, kitFor } from "./Avatar.js";
 
+const WEEK = 7;
+
 /** What this person missed (D-195): the first thing on the Season page when their club has played since they last looked. */
 export function Since({ save, name, onBox }: { save: LeagueSave; name: (id: string) => string; onBox: (key: string) => void }) {
   const g = useGame(), uid = g.account?.id;
@@ -13,9 +15,9 @@ export function Since({ save, name, onBox }: { save: LeagueSave; name: (id: stri
   const visit = visitOf(save);
   const x = useMemo(() => missed(save, uid, visit.mark, name), [save, uid, visit, name, read]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { saw(save); }, [save]);
-  // The best of the stretch comes from the box scores, when they can be had: the last week's games at most.
+  // The best of the stretch comes from the box scores, when they can be had: the last week's games at most, and a longer stretch says so.
   const [star, setStar] = useState<Star | null>(null);
-  const mine = x ? save.clubs.find((c) => c.name === x.club)!.id : "", keys = x?.games.slice(-7).map((y) => y.key).join() ?? "";
+  const mine = x ? save.clubs.find((c) => c.name === x.club)!.id : "", keys = x?.games.slice(-WEEK).map((y) => y.key).join() ?? "";
   useEffect(() => {
     let on = true;
     setStar(null);
@@ -46,7 +48,7 @@ export function Since({ save, name, onBox }: { save: LeagueSave; name: (id: stri
         {x.games.length > shown.length && <button className="gm more" onClick={() => g.go("scores")}>All {x.games.length} games</button>}
       </div>
       {star && card && (
-        <div className="best"><Avatar card={card} kit={kitFor(save, card)} size={54} mug title="" /><p><span className="px">{good ? "Star of the stretch" : "One bright spot"}</span><b>{name(star.id)}</b> {star.line}</p></div>
+        <div className="best"><Avatar card={card} kit={kitFor(save, card)} size={54} mug title="" /><p><span className="px">{x.games.length > WEEK ? "Star of the last week" : good ? "Star of the stretch" : "One bright spot"}</span><b>{name(star.id)}</b> {star.line}</p></div>
       )}
       {x.friends.length > 0 && <p className="fr"><span className="px">Friends</span>{x.friends.map((y) => <span key={y.who}><b>{y.who}</b> {y.w}-{y.l}</span>)}</p>}
       {x.lines.length > 0 && <ul>{x.lines.slice(0, 4).map((y) => <li key={y}>{y}</li>)}</ul>}

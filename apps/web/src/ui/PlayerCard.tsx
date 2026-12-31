@@ -146,6 +146,8 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
   const hitter = !!c.bat && (c.pos !== "P" || c.twoWay);
   const mainPit = pitcher && !c.twoWay;
   const avail = usage ? (pitcher ? pitcherAvailability(c, usage, isStarter(c)) : hitterAvailability(c, usage)) : null;
+  // A starter with a short season can still pitch relief all year, and is priced for whichever is worth more (D-197).
+  const relief = usage && avail !== null && avail < 0.995 && pitcher && isStarter(c) ? pitcherAvailability(c, usage, false) : null;
   const plus = mainPit ? c.pline?.eraPlus : c.line?.opsPlus;
   const career = pool?.byPerson.get(c.person)?.slice().sort((a, b) => a.year - b.year) ?? [];
   const defs = Object.entries(c.def ?? {}).filter((e): e is [string, (number | null)[]] => !!e[1])
@@ -203,7 +205,8 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
         )}
         <dl className="pc-meta">
           <div><dt>Salary</dt><dd>{money(c.salary)}</dd></div>
-          {avail !== null && <div><dt>Can play</dt><dd title="Share of a full job this card's playing-time budget covers">{Math.round(avail * 100)}%</dd></div>}
+          {avail !== null && <div><dt>{relief !== null ? "Can start" : "Can play"}</dt><dd title={relief !== null ? "Share of a rotation spot his playing-time budget covers" : "Share of a full job this card's playing-time budget covers"}>{Math.round(avail * 100)}%</dd></div>}
+          {relief !== null && <div><dt>Or relieve</dt><dd title="Share of a full bullpen job his playing-time budget covers">{Math.round(relief * 100)}%</dd></div>}
           {c.pa !== undefined && !dyn?.gen && hitter && <div><dt>{dyn ? `PA in ${c.year}` : "Real PA"}</dt><dd>{c.pa}</dd></div>}
           {c.ip !== undefined && !dyn?.gen && pitcher && <div><dt>{dyn ? `IP in ${c.year}` : "Real IP"}</dt><dd>{c.ip.toFixed(1)}</dd></div>}
           {full && <div><dt>Sim value</dt><dd title="Wins above replacement in this league's sim, per its playing-time rules">{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)} W</dd></div>}

@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-196 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-198 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -94,7 +94,8 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
 - **Cards.** True-talent regularization (D-049), 20-80 ratings (D-045), and
   sim-value salaries (D-085/D-088).
 - **Engine.** Validated on 12 seasons from 1894 to 2025. Known misses: team
-  RS/RA RMSE (42/38 vs a target of 30), ERA MAE, home field.
+  RS/RA RMSE (42/37 vs a target of 30), 1894's strikeouts, home field. Earned
+  runs follow rule 9.16 (D-197).
 - **League settings.** Standard is the default (D-091/D-092): open draft with
   no clock or deadline (rosters lock at the season start), rivals may share a player but a club can't carry one twice (D-096), 4,800 PA / 1,200 IP real minimums, playing-time cap 1.25.
 - **Season sim and stamina (D-094).** Fatigue on/off; per-card playing-time
@@ -260,6 +261,20 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   deleted league says so and can be kept as a league of one's own
   (`ui/Gone.tsx`); CPU clubs get home towns by themselves on Opening Day
   (`game/homes.ts`, `cities.json`).
+- **An average season to play in (D-197).** New leagues play in the average AL
+  and NL season since 1947 (`rules.environment` "average",
+  `packages/draft/src/average.ts`), not the 2019 AL, so leaders look like
+  baseball (319 strikeouts and 55 homers lead, not 416 and 80). Pitchers are
+  priced at the better of two jobs (`economy.scale` "value", price list 2).
+  Leagues made before keep "neutral" and "sim". Balance: 19 of 19 styles in
+  the tournament's band, spread .051; season sim RMS 3.0 wins at 24 leagues.
+  Measure with `packages/season/bench/leaders.ts`; every bench takes
+  `--env average|2019|<year>`.
+- **The right players for the spot (D-198).** Tapping a spot in the draft room
+  lists who can play there, pitchers for a pitching spot (it listed hitters who
+  pitched until this); who the list shows is in `apps/web/src/game/browse.ts`,
+  tested spot by spot. "Your roster needs a fix" opens the swap that mends it
+  (`remedy`). Two-line rows on phones.
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

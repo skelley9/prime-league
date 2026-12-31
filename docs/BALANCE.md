@@ -12,7 +12,9 @@ pnpm balance:styles -- ... --json out.json && python3 validation/balance_regress
 Each league has 19 clubs, one per auto-fill style ([DRAFT.md](DRAFT.md)). They
 fill in a random order with no player on two clubs, under the same $200M cap,
 from the default pool (careers of 100+ games at a 162 pace). Every pair then
-plays 40 games in the 2019 AL environment. 12 leagues make 82,080 games, and
+plays 40 games, in the 2019 AL up to run 7 and in the average AL and NL season
+since 1947 from run 8 on (`--pack average`, the default; `--pack 2019 --league
+AL` for the old one). 12 leagues make 82,080 games, and
 the standard error on a style's win% is .005. Dataset
 `pl1-lahman2025-75eb073d28bb-634f91fc`, wildness 0.35.
 
@@ -25,7 +27,10 @@ the standard error on a style's win% is .005. Dataset
 | 3 | Sim value, measured usage | 0.5 / 3 / 0.15 | 12 of 19 | .115 | 47% |
 | 4 | Sim value, measured usage | 0.5 / 3.6 / 0.03 | 17 of 19 | .083 | 33% |
 | 5 | Sim value, hitters priced in a drafted lineup | 0.5 / 3.6 / 0.03 | 17 of 19 | .065 | 34%¹ |
-| 6 | Run 5, running priced at the engine's 2.0 runs per unit of speed (D-102) | 0.5 / 3.6 / 0.03 | **18 of 19** | **.057** | |
+| 6 | Run 5, running priced at the engine's 2.0 runs per unit of speed (D-102) | 0.5 / 3.6 / 0.03 | 18 of 19 | .057 | |
+| 7 | Today's prices in the 2019 AL (D-197) | 0.5 / 3.6 / 0.03 | 18 of 19 | .083 | |
+| 8 | The same prices in the average season since 1947 (D-197) | 0.5 / 3.6 / 0.03 | 19 of 19 | .056 | |
+| 9 | Run 8, pitchers priced at the better of two jobs (D-197) | 0.5 / 3.6 / 0.03 | **19 of 19** | **.051** | |
 
 ¹ Recomputed from the saved club rows; the same calculation gives 29% for run 4.
 
@@ -113,9 +118,10 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   Sim pricing makes that fair (they cost what they are worth), but whether the
   sim should play them that strongly is the Phase 1 cross-era fairness test
   (D-031).
-- **One environment.** All runs use the 2019 AL. Leagues set in dead-ball or
-  high-offense environments need their own runs, and sim value is recomputed
-  per league environment for exactly that reason.
+- **Two environments.** Runs 1 to 7 use the 2019 AL, 8 and 9 the average
+  season. Leagues set in dead-ball or high-offense environments need their own
+  runs, and sim value is recomputed per league environment for exactly that
+  reason.
 - **Adoption.** Dataset salaries are unchanged (D-046: a pricing change must
   pass the harness). Recommendation: leagues price cards with sim value in
   their own environment, hitters in the lineup a league of that size drafts
@@ -201,3 +207,21 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   at club level a faster lineup still wins fewer games for its money (-4 wins
   per SD of lineup speed in a regression that holds the lineup's outcomes,
   glove and priced wins). Still open.
+- **Pitchers priced at the better of two jobs (D-197).** Two holes, both about
+  innings and not about results. Priced by the batter, every kind of pitcher
+  allows the runs his price says (slope .99 to 1.02). But a good starter with a
+  short season cost $0.5M and was used as a full-time reliever, and a starter
+  who walks nobody got more outs than his card's outs per start says, because
+  the hook counts batters. `outsAStart` (`packages/draft/src/simvalue.ts`), from
+  1,388 drafted starters' seasons in 24 leagues: 6.29 + 0.598 x the card's outs
+  - 37 x (his on-base rate - the league's), off by 1.22 outs, then scaled so the
+  average starter costs what he did. At 24 leagues, starters' leftover wins by
+  walk rate went from +.28 / -.05 / -.23 to +.11 / 0 / -.10 and by strikeout
+  rate from -.12 / -.15 / +.27 to .01 / -.06 / .06, which closes the strikeout
+  question above. Styles, wins in the season sim: Stars 86.3, Control 85.2,
+  Contact 83.2, Ace 82.7, Speed 82.5, OBP 82.3, Pen 80.4, Power 79.5, Depth
+  78.0, Gas 77.9, Balanced 77.1, Lefty 77.1 (RMS 3.0; the old prices gave 3.1
+  with Control at 88.4; noise is 1.3 to 1.6). Four other price curves gave RMS
+  3.7 to 4.2 at 12 seeds, inside the noise, so the curve stays.
+  `--old-prices` on `style-check.ts`, `price-audit.ts` and the tournament plays
+  the first price list.

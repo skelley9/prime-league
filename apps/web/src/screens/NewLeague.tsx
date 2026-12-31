@@ -6,7 +6,7 @@
  * Friends online get the invite the moment the league exists (D-181).
  */
 import { useEffect, useMemo, useState } from "react";
-import { applyFix, changedFrom, consequences, fromPreset, FIELDS, GAME_MODES, PRESETS, SECTIONS, setPath, suggestClubNames, validate, validateClubName, type LeagueSettings } from "@prime/league";
+import { applyFix, changedFrom, consequences, forNewLeague, fromPreset, FIELDS, GAME_MODES, PRESETS, SECTIONS, setPath, suggestClubNames, validate, validateClubName, type LeagueSettings } from "@prime/league";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, newLeague } from "../game/league.js";
 import { loadProfile, takeTemplate } from "../game/profile.js";
@@ -53,7 +53,7 @@ export function NewLeague() {
   const [memo] = useState(() => (tpl ? null : MEMO));
   const [step, setStep] = useState(memo?.step ?? 0);
   const [presetId, setPresetId] = useState(tpl?.presetId ?? memo?.presetId ?? "standard");
-  const [s, setS] = useState<LeagueSettings>(() => tpl ? { ...tpl.settings, basics: { ...tpl.settings.basics, name: tpl.name.slice(0, 60) } } : memo?.s ?? fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
+  const [s, setS] = useState<LeagueSettings>(() => tpl ? { ...forNewLeague(tpl.settings), basics: { ...tpl.settings.basics, name: tpl.name.slice(0, 60) } } : memo?.s ?? fromPreset("standard", LEAGUE_NAMES[Math.floor(Math.random() * LEAGUE_NAMES.length)]!));
   const mode = PRESETS.find((p) => p.id === presetId)?.mode ?? "league";
   const [me] = useState(() => loadProfile());
   const [people, setPeople] = useState<Person[]>(() => memo?.people ?? [{ manager: me?.name ?? "", color: me?.color, club: suggestClubNames(String(Date.now()), 1)[0]! }]);

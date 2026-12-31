@@ -8,8 +8,7 @@
  */
 import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, translateCards } from "@prime/draft";
 import { loadPool, loadSpread } from "@prime/draft/node";
-import { loadPack } from "../../validation/src/pack.js";
-import { ctxFor } from "../../validation/src/replay.js";
+import { benchEnv } from "./env.js";
 import { calibrate, clubCards, createSeason, runSeason, simDays, table, type SeasonClub } from "../src/index.js";
 
 const argv = process.argv.slice(2);
@@ -19,18 +18,19 @@ const seeds = Number(arg("seeds", "6"));
 const cap = Number(arg("cap", "1.25"));
 const games = 162;
 const configs = arg("shortfall", "1,1,0.7").split(";").map((s) => s.split(",").map(Number) as [number, number, number]);
-const curve: [number, number, number] = [0.5, 3.6, 0.03];
+const curve = arg("curve", "0.5,3.6,0.03").split(",").map(Number) as [number, number, number];
 
 const loaded = loadPool("season");
 if (!loaded) throw new Error("No data build found. Run: pnpm etl");
 // Era translation into the modern league's talent spread (D-098).
 const cards = arg("translate", "on") === "on" ? translateCards(loaded.pool.cards, loadSpread()!, "ref") : loaded.pool.cards;
-const pack = loadPack(2019);
-const ctx = ctxFor(pack.leagues.AL!);
+const { ctx, rPerG } = benchEnv();
+// --old-prices: starters priced as they were before D-197.
+const priceList = argv.includes("--old-prices") ? 1 : 2;
 const usage = { cap, games, rotation: 5 };
 
 for (const [bat, starter, reliever] of configs) {
-  const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: pack.leagues.AL!.rPerG, teams: 12, curve, usage, shortfall: { bat, starter, reliever } }), loaded.teams);
+  const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: rPerG, teams: 12, curve, usage, priceList, shortfall: { bat, starter, reliever } }), loaded.teams);
   const wins = new Map<string, number[]>();
   let past = 0, teamGames = 0, runs = 0;
   const xs: number[] = [], ys: number[] = [], xp: number[][] = [];

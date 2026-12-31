@@ -4,36 +4,12 @@
  * you use. Only the rows on screen are drawn, so all 117,000 cards scroll
  * smoothly on a phone.
  */
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { leagueFamily, type Card, type Filters, type Hand, type Pool, type SlotPos } from "@prime/draft";
+import { useDeferredValue, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { leagueFamily, type Card, type Hand, type Pool, type SlotPos } from "@prime/draft";
 import type { Scouting } from "@prime/league";
-import { baseline, COL, COLUMNS, fmt, passes, PITCHING_KEYS, SAMPLE, sortBy, VIEWS, visible, type Column, type StatRule } from "../game/columns.js";
+import { blankQuery, browse, forSpot, openView, suits, viewFor, type Only, type Query } from "../game/browse.js";
+import { baseline, COL, COLUMNS, fmt, knownBaseline, PITCHING_KEYS, SAMPLE, VIEWS, visible, type Column, type StatRule } from "../game/columns.js";
 import { Grade, Hand as HandBadge, money, Seg } from "./kit.js";
-
-export interface Query {
-  text: string;
-  view: string;
-  sort: string;
-  dir: "asc" | "desc";
-  role: "any" | "hitter" | "pitcher";
-  pos: SlotPos | "any";
-  bats: Hand[];
-  throws: Hand[];
-  family: ("mlb" | "negro")[];
-  leagues: string[];
-  yearMin?: number;
-  yearMax?: number;
-  salMin?: number;
-  salMax?: number;
-  ageMin?: number;
-  ageMax?: number;
-  minPA?: number;
-  minIP?: number;
-  rules: StatRule[];
-  afford: boolean;
-}
-
-export const blankQuery = (): Query => ({ text: "", view: "keyb", sort: "opsPlus", dir: "desc", role: "hitter", pos: "any", bats: [], throws: [], family: [], leagues: [], rules: [], afford: false });
 
 const POS: (SlotPos | "any")[] = ["any", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "SP", "RP"];
 const LEAGUES = ["AL", "NL", "AA", "NA", "UA", "PL", "FL"];
@@ -42,7 +18,11 @@ const ERAS: { label: string; a: number; b: number }[] = [
   { label: "Integration", a: 1947, b: 1960 }, { label: "Expansion", a: 1961, b: 1976 }, { label: "Free agency", a: 1977, b: 1993 },
   { label: "Big bats", a: 1994, b: 2005 }, { label: "Modern", a: 2006, b: 2025 },
 ];
-const ROW = 36;
+/** Row heights: one line, and the two lines phones get (his season, position and club go under his name, so the numbers start sooner). */
+const ROW = 36, ROW2 = 46, UNDER = ["year", "team", "pos"];
+const PHONE = "(max-width: 640px)";
+const watchPhone = (f: () => void) => { const m = matchMedia(PHONE); m.addEventListener?.("change", f); return () => m.removeEventListener?.("change", f); };
+const under = (c: Card) => ["year", "pos", "team"].map((k) => COL.get(k)!.get(c)).filter((x) => x !== undefined && x !== "").join(" · ");
 const SAVED_KEY = "pl-saved-searches";
 /** Where each browser left off, so leaving the screen and coming back keeps your search. */
 const memory = new Map<string, Query>();
@@ -58,8 +38,10 @@ export function PlayerBrowser(p: {
   /** Remembers this browser's search under this name. */
   id: string;
   onOpen: (c: Card) => void;
-  /** Only these (a roster spot being filled); the note says why. */
-  only?: { test: (c: Card) => boolean; note: ReactNode; positions?: SlotPos[]; role?: "hitter" | "pitcher" };
+  /** Only these (a roster spot being filled, a real club's players); the note says why. */
+  only?: Only & { note: ReactNode };
+  /** Open on this (a new object each time): "Find a workhorse" sorts by innings. */
+  ask?: Partial<Query>;
   exclude?: Set<string>;
   rowClass?: (c: Card) => string;
   /** Payroll room for "Only what I can afford". */
@@ -68,55 +50,50 @@ export function PlayerBrowser(p: {
   /** A made-up league (D-166): no eras or real leagues to filter by. */
   madeUp?: boolean;
 }) {
-  const [q, setQ] = useState<Query>(() => memory.get(p.id) ?? blankQuery());
+  const [asked, setQ] = useState<Query>(() => memory.get(p.id) ?? blankQuery());
+  // Filling a roster spot: hitters or pitchers, with their columns and the filters that mean something for them.
+  const spot = p.only?.role;
+  const q = useMemo(() => forSpot(asked, spot), [asked, spot]);
   const [panel, setPanel] = useState(false);
   const [saved, setSaved] = useState<Saved[]>(loadSaved);
   const [naming, setNaming] = useState<string | null>(null);
   const [top, setTop] = useState(0);
   const [viewH, setViewH] = useState(600);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { memory.set(p.id, q); }, [p.id, q]);
+  useEffect(() => { memory.set(p.id, asked); }, [p.id, asked]);
   const set = (patch: Partial<Query>) => setQ((x) => ({ ...x, ...patch }));
 
   // Tabs follow who's listed: hitters see hitting columns, pitchers pitching ones.
-  const listRole = p.only?.role ?? q.role;
-  const views = VIEWS.filter((v) => (!v.needs || visible({ needs: v.needs } as Column, p.scouting)) && (!v.rating || !!p.ratings) && (!v.role || listRole === "any" || v.role === listRole));
+  const views = VIEWS.filter((v) => (!v.needs || visible({ needs: v.needs } as Column, p.scouting)) && (!v.rating || !!p.ratings) && (!v.role || q.role === "any" || v.role === q.role));
   const view = views.find((v) => v.id === q.view) ?? views[0]!;
-  const tabLabel = (v: (typeof VIEWS)[number]) => (listRole !== "any" && v.short ? v.short : v.label);
+  const tabLabel = (v: (typeof VIEWS)[number]) => (q.role !== "any" && v.short ? v.short : v.label);
   // The hand that matters for the row: throwing hand when pitchers are listed or pitching columns show.
-  const handRole: "pit" | "bat" = view.role === "pitcher" || (listRole === "pitcher" && view.role !== "hitter") ? "pit" : "bat";
+  const handRole: "pit" | "bat" = view.role === "pitcher" || (q.role === "pitcher" && view.role !== "hitter") ? "pit" : "bat";
   /** A pitching filter (throwing hand, innings, a pitching stat) lists pitchers. */
-  const toPitchers = (): Partial<Query> => (p.only || q.role === "pitcher" ? {} : { role: "pitcher", pos: q.pos === "SP" || q.pos === "RP" ? q.pos : "any", ...viewPatch(view.id === "batx" ? "pitx" : "pit") });
-  const cols = view.cols.map((k) => COL.get(k)!).filter((c) => visible(c, p.scouting, p.ratings));
-  const sortCol = COL.get(q.sort);
-  const sortKey = sortCol && visible(sortCol, p.scouting, p.ratings) ? q.sort : "salary";
+  const toPitchers = (): Partial<Query> => (q.role === "pitcher" ? {} : { role: "pitcher", pos: q.pos === "SP" || q.pos === "RP" ? q.pos : "any", ...viewFor(q, "pitcher") });
+  const every = view.cols.map((k) => COL.get(k)!).filter((c) => visible(c, p.scouting, p.ratings));
+  const two = useSyncExternalStore(watchPhone, () => matchMedia(PHONE).matches) && view.id !== "bio", row = two ? ROW2 : ROW;
+  const cols = two ? every.filter((c) => !UNDER.includes(c.key)) : every;
 
-  const dq = useDeferredValue(q);
+  const later = useDeferredValue(asked), dq = useMemo(() => forSpot(later, spot), [later, spot]);
   // Payroll room matters only while "Only what I can afford" is on.
   const room = dq.afford ? p.room : undefined;
-  const result = useMemo(() => {
-    const role = p.only?.role ?? (dq.role === "any" ? undefined : dq.role);
-    const positions = p.only?.positions ?? (dq.pos === "any" ? undefined : [dq.pos]);
-    const f: Filters = {
-      text: dq.text.trim() || undefined, role, positions,
-      bats: dq.bats.length ? dq.bats : undefined, throws: dq.throws.length ? dq.throws : undefined,
-      family: dq.family.length ? dq.family : undefined, leagues: dq.leagues.length ? dq.leagues : undefined,
-      yearMin: dq.yearMin, yearMax: dq.yearMax, salaryMin: dq.salMin,
-      salaryMax: room !== undefined ? Math.min(dq.salMax ?? Infinity, Math.max(0, room)) : dq.salMax,
-      ageMin: dq.ageMin, ageMax: dq.ageMax, minPA: dq.minPA, minIP: dq.minIP, excludePersons: p.exclude?.size ? p.exclude : undefined,
-    };
-    const r = p.pool.search(f, "year");
-    let list = p.only ? r.cards.filter(p.only.test) : r.cards;
-    if (dq.rules.length) list = list.filter((c) => passes(c, dq.rules.filter((x) => visible(COL.get(x.key)!, p.scouting, p.ratings))));
-    return { cards: sortBy(list, sortKey, dq.dir), understood: r.understood };
-  }, [p.pool, p.only, p.exclude, room, p.scouting, dq, sortKey]);
+  const result = useMemo(() => browse(p.pool, dq, { scouting: p.scouting, only: p.only, ratings: p.ratings, room, exclude: p.exclude }), [p.pool, p.only, p.exclude, room, p.scouting, p.ratings, dq]);
+  const sortKey = result.sort;
 
   // The baseline row (D-145): a typical regular's number in every column, for
   // the era and leagues the filters pick (all time when none), so each filter
   // reads against something. Rate columns count regulars only (SAMPLE).
   const era = useMemo(() => p.pool.cards.filter((c) => (dq.yearMin === undefined || c.year >= dq.yearMin) && (dq.yearMax === undefined || c.year <= dq.yearMax) && (!dq.family.length || dq.family.includes(leagueFamily(c.lg)))), [p.pool, dq.yearMin, dq.yearMax, dq.family]);
   const eraLabel = p.madeUp ? "This league" : dq.yearMin !== undefined || dq.yearMax !== undefined ? `${dq.yearMin ?? 1871}-${dq.yearMax ?? 2025}` : "All time";
-  const base = useMemo(() => new Map(cols.filter((c) => c.kind !== "text").map((c) => [c.key, baseline(era, c)?.median])), [era, cols]);
+  // Worked out after the list is up, a few columns at a time: on a slow phone a tap on a spot shows the players first.
+  const [, more] = useReducer((n: number) => n + 1, 0);
+  const todo = cols.filter((c) => c.kind !== "text" && knownBaseline(era, c) === undefined);
+  useEffect(() => {
+    if (!todo.length) return;
+    const t = setTimeout(() => { const t0 = performance.now(); for (const c of todo) { baseline(era, c); if (performance.now() - t0 > 12) break; } more(); }, 0);
+    return () => clearTimeout(t);
+  });
 
   // Back to the top when the list changes; measure the window for the virtual rows.
   useEffect(() => { box.current?.scrollTo({ top: 0 }); setTop(0); }, [result]);
@@ -129,51 +106,33 @@ export function PlayerBrowser(p: {
   }, []);
 
   const total = result.cards.length;
-  const first = Math.max(0, Math.floor(top / ROW) - 10);
-  const last = Math.min(total, Math.ceil((top + viewH) / ROW) + 10);
+  const first = Math.max(0, Math.floor(top / row) - 10);
+  const last = Math.min(total, Math.ceil((top + viewH) / row) + 10);
   const rows = result.cards.slice(first, last);
 
   const clickSort = (c: Column) => {
     if (q.sort === c.key) set({ dir: q.dir === "desc" ? "asc" : "desc" });
     else set({ sort: c.key, dir: c.low || c.kind === "text" ? "asc" : "desc" });
   };
-  /** A view keeps the sort if it shows that column, else takes its own. */
-  const viewPatch = (id: string): Partial<Query> => {
-    const v = VIEWS.find((x) => x.id === id)!;
-    if (q.sort === "name" || v.cols.includes(q.sort)) return { view: id };
-    const c = COL.get(v.sort)!;
-    return { view: id, sort: c.key, dir: c.low ? "asc" : "desc" };
-  };
   const pickView = (id: string) => {
     const v = VIEWS.find((x) => x.id === id)!;
     const pitchPos = q.pos === "SP" || q.pos === "RP";
     const clash = v.role && q.pos !== "any" && (v.role === "pitcher") !== pitchPos;
-    set({ ...viewPatch(id), ...(v.role && !p.only ? { role: v.role, ...(clash ? { pos: "any" as const } : {}) } : {}) });
+    set({ ...openView(q, id), ...(v.role ? { role: v.role, ...(clash ? { pos: "any" as const } : {}) } : {}) });
   };
-  const pickRole = (role: Query["role"]) => {
-    const vr = VIEWS.find((x) => x.id === q.view)?.role;
-    set({ role, pos: "any", ...(role !== "any" && vr && vr !== role ? viewPatch(role === "pitcher" ? "keyp" : "keyb") : {}) });
-  };
+  const pickRole = (role: Query["role"]) => set({ role, pos: "any", ...viewFor(q, role) });
   const pickPos = (pos: SlotPos | "any") => {
-    const pitch = pos === "SP" || pos === "RP";
-    let patch: Partial<Query> = { pos };
-    if (pos !== "any") {
-      patch.role = pitch ? "pitcher" : "hitter";
-      const vr = VIEWS.find((x) => x.id === q.view)?.role;
-      if (vr && vr !== patch.role) patch = { ...patch, ...viewPatch(pitch ? "keyp" : "keyb") };
-    }
-    set(patch);
+    const role = pos === "any" ? q.role : pos === "SP" || pos === "RP" ? "pitcher" as const : "hitter" as const;
+    set({ pos, role, ...viewFor(q, role) });
   };
-  // Filling a roster spot: show pitching columns for a pitcher's spot, batting for a hitter's.
+  // Done with the spot, the list stays on the kind of player it was showing.
   useEffect(() => {
-    if (!p.only) return;
-    const pitch = p.only.positions?.some((x) => x === "SP" || x === "RP" || x === "P") ?? false;
-    const vr = VIEWS.find((x) => x.id === q.view)?.role;
-    if (vr && (vr === "pitcher") !== pitch) set(viewPatch(pitch ? "keyp" : "keyb"));
-  }, [p.only]);
+    if (spot) setQ((x) => (x.role === spot ? x : { ...x, role: spot, pos: "any", ...viewFor(x, spot) }));
+  }, [spot]);
+  useEffect(() => { if (p.ask) set(p.ask); }, [p.ask]);
   const toggle = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
-  const chips = active(q, p.room !== undefined);
+  const chips = active(q, asked.rules, p.room !== undefined);
   const save = () => {
     const name = (naming ?? "").trim();
     if (!name) return;
@@ -188,9 +147,9 @@ export function PlayerBrowser(p: {
     localStorage.setItem(SAVED_KEY, JSON.stringify(next));
   };
   const csv = () => {
-    const head = ["Player", ...cols.map((c) => c.label)];
+    const head = ["Player", ...every.map((c) => c.label)];
     const esc = (x: string) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x);
-    const body = result.cards.slice(0, 20000).map((c) => [c.name, ...cols.map((col) => fmt(col, col.get(c)))].map(esc).join(","));
+    const body = result.cards.slice(0, 20000).map((c) => [c.name, ...every.map((col) => fmt(col, col.get(c)))].map(esc).join(","));
     const url = URL.createObjectURL(new Blob([[head.join(","), ...body].join("\n")], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
@@ -198,20 +157,21 @@ export function PlayerBrowser(p: {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const statCols = COLUMNS.filter((c) => c.kind !== "text" && visible(c, p.scouting, p.ratings));
+  const statCols = COLUMNS.filter((c) => c.kind !== "text" && visible(c, p.scouting, p.ratings) && suits(c.key, spot));
 
   return (
     <div className="pb-browser">
       {p.heading}
       <div className="stack">
         <input type="search" value={q.text} onChange={(e) => set({ text: e.target.value })} placeholder='Try "1986 red sox", "Gibson", "1927", "Yankees 1998"' aria-label="Search players" />
-        {p.only ? <div className="row">{p.only.note}</div> : (
+        {p.only && <div className="row">{p.only.note}</div>}
+        {!spot && (
           <div className="row chiprow" role="group" aria-label="Position">
             {POS.map((x) => <button key={x} className="chip" aria-pressed={q.pos === x} onClick={() => pickPos(x)}>{x === "any" ? "All" : x}</button>)}
           </div>
         )}
         <div className="row who-row">
-          {!p.only && <Seg label="Who" value={q.role} onChange={pickRole} options={[{ value: "hitter", label: "Hitters" }, { value: "pitcher", label: "Pitchers" }, { value: "any", label: "Everyone" }]} />}
+          {!spot && <Seg label="Who" value={q.role} onChange={pickRole} options={[{ value: "hitter", label: "Hitters" }, { value: "pitcher", label: "Pitchers" }, { value: "any", label: "Everyone" }]} />}
           <button className="btn small" aria-expanded={panel} onClick={() => setPanel(!panel)}>Filters{chips.length ? ` (${chips.length})` : ""} {panel ? "▴" : "▾"}</button>
           {p.room !== undefined && <label className="check"><input type="checkbox" checked={q.afford} onChange={(e) => set({ afford: e.target.checked })} />Only what I can afford</label>}
         </div>
@@ -233,23 +193,31 @@ export function PlayerBrowser(p: {
               </Group>
               </>
             )}
-            <Group label="Hands" help="Bats for hitters, throws for pitchers. Picking a throwing hand lists pitchers.">
-              <span className="muted small">Bats</span>
-              {(["L", "R", "B"] as Hand[]).map((h) => <button key={h} className="chip" aria-pressed={q.bats.includes(h)} onClick={() => set({ bats: toggle(q.bats, h) })}>{h === "B" ? "Switch" : h}</button>)}
-              <span className="muted small">Throws</span>
-              {(["L", "R"] as Hand[]).map((h) => <button key={h} className="chip" aria-pressed={q.throws.includes(h)} onClick={() => { const next = toggle(q.throws, h); set({ throws: next, ...(next.length ? toPitchers() : {}) }); }}>{h}</button>)}
+            <Group label="Hands" help={spot ? undefined : "Bats for hitters, throws for pitchers. Picking a throwing hand lists pitchers."}>
+              {spot !== "pitcher" && <>
+                <span className="muted small">Bats</span>
+                {(["L", "R", "B"] as Hand[]).map((h) => <button key={h} className="chip" aria-pressed={q.bats.includes(h)} onClick={() => set({ bats: toggle(q.bats, h) })}>{h === "B" ? "Switch" : h}</button>)}
+              </>}
+              {spot !== "hitter" && <>
+                <span className="muted small">Throws</span>
+                {(["L", "R"] as Hand[]).map((h) => <button key={h} className="chip" aria-pressed={q.throws.includes(h)} onClick={() => { const next = toggle(q.throws, h); set({ throws: next, ...(next.length ? toPitchers() : {}) }); }}>{h}</button>)}
+              </>}
             </Group>
             <Group label="Price and age" help="Salary is this league's price, from what the card is worth in the sim. Age is how old he was that season.">
               <Range label="Salary $M" min={0} max={60} step={0.5} a={q.salMin} b={q.salMax} onChange={(a, b) => set({ salMin: a, salMax: b })} />
               <Range label="Age" min={15} max={50} a={q.ageMin} b={q.ageMax} onChange={(a, b) => set({ ageMin: a, ageMax: b })} />
             </Group>
             <Group label="Playing time" help="His real plate appearances and innings that season. 502 PA or 162 IP is a full, qualified season; under 150 PA or 50 IP, rates are shaky.">
-              <Num label="PA at least" value={q.minPA} onChange={(v) => set({ minPA: v })} />
-              {[100, 300, 502].map((v) => <button key={v} className="chip" aria-pressed={q.minPA === v} onClick={() => set({ minPA: q.minPA === v ? undefined : v })}>{v}{v === 502 ? " (qualified)" : ""}</button>)}
-              <Num label="IP at least" value={q.minIP} onChange={(v) => set({ minIP: v, ...(v ? toPitchers() : {}) })} />
-              {[50, 100, 162].map((v) => <button key={v} className="chip" aria-pressed={q.minIP === v} onClick={() => set(q.minIP === v ? { minIP: undefined } : { minIP: v, ...toPitchers() })}>{v}{v === 162 ? " (qualified)" : ""}</button>)}
+              {spot !== "pitcher" && <>
+                <Num label="PA at least" value={q.minPA} onChange={(v) => set({ minPA: v })} />
+                {[100, 300, 502].map((v) => <button key={v} className="chip" aria-pressed={q.minPA === v} onClick={() => set({ minPA: q.minPA === v ? undefined : v })}>{v}{v === 502 ? " (qualified)" : ""}</button>)}
+              </>}
+              {spot !== "hitter" && <>
+                <Num label="IP at least" value={q.minIP} onChange={(v) => set({ minIP: v, ...(v ? toPitchers() : {}) })} />
+                {[50, 100, 162].map((v) => <button key={v} className="chip" aria-pressed={q.minIP === v} onClick={() => set(q.minIP === v ? { minIP: undefined } : { minIP: v, ...toPitchers() })}>{v}{v === 162 ? " (qualified)" : ""}</button>)}
+              </>}
             </Group>
-            <RuleMaker cols={statCols} cards={era} eraLabel={eraLabel} onAdd={(r) => set({ rules: [...q.rules.filter((x) => !(x.key === r.key && x.op === r.op)), r], ...(PITCHING_KEYS.has(r.key) ? toPitchers() : {}) })} />
+            <RuleMaker cols={statCols} cards={era} eraLabel={eraLabel} pitch={spot === "pitcher"} onAdd={(r) => set({ rules: [...asked.rules.filter((x) => !(x.key === r.key && x.op === r.op)), r], ...(PITCHING_KEYS.has(r.key) ? toPitchers() : {}) })} />
             <div className="row">
               <button className="btn small" onClick={() => setQ({ ...blankQuery(), view: q.view, role: q.role, sort: q.sort, dir: q.dir })}>Clear filters</button>
               {naming === null ? <button className="btn small" onClick={() => setNaming("")}>Save this search</button> : (
@@ -281,7 +249,7 @@ export function PlayerBrowser(p: {
         </p>
       </div>
 
-      <div className="results vt-table" ref={box} onScroll={(e) => setTop(e.currentTarget.scrollTop)} style={{ marginTop: 10 }}>
+      <div className={`results vt-table${two ? " two" : ""}`} ref={box} onScroll={(e) => setTop(e.currentTarget.scrollTop)} style={{ marginTop: 10 }}>
         <table className="t">
           <thead>
             <tr>
@@ -294,18 +262,18 @@ export function PlayerBrowser(p: {
             </tr>
             <tr className="base">
               <td className="name stick" title={`The middle player-season in each column (${eraLabel}${dq.family.length === 1 ? (dq.family[0] === "negro" ? ", Negro Leagues" : ", major leagues") : ""}); rate stats count seasons with ${SAMPLE.pa}+ PA or ${SAMPLE.ip}+ IP. OPS+ and ERA+ are already against each player's own league: 100 is average in every era.`}>Typical · {eraLabel}</td>
-              {cols.map((c) => { const v = base.get(c.key); return <td key={c.key} className={c.kind === "text" ? "l" : ""}>{v === undefined ? "" : c.kind === "money" ? money(v) : c.kind === "grade" ? Math.round(v) : fmt(c, v)}</td>; })}
+              {cols.map((c) => { const v = c.kind === "text" ? undefined : knownBaseline(era, c)?.median; return <td key={c.key} className={c.kind === "text" ? "l" : ""}>{v === undefined ? "" : c.kind === "money" ? money(v) : c.kind === "grade" ? Math.round(v) : fmt(c, v)}</td>; })}
             </tr>
           </thead>
           <tbody>
-            {first > 0 && <tr aria-hidden="true" style={{ height: first * ROW }}><td colSpan={cols.length + 1} /></tr>}
+            {first > 0 && <tr aria-hidden="true" style={{ height: first * row }}><td colSpan={cols.length + 1} /></tr>}
             {rows.map((c) => (
-              <tr key={c.id} className={p.rowClass?.(c) ?? ""} style={{ height: ROW }} onClick={() => p.onOpen(c)}>
-                <td className="name stick"><button className="rowbtn" onClick={(e) => { e.stopPropagation(); p.onOpen(c); }}><HandBadge est={c.handEst} bats={c.bats} throws={c.throws} role={handRole} both={view.id === "bio"} />{c.name}</button></td>
+              <tr key={c.id} className={p.rowClass?.(c) ?? ""} style={{ height: row }} onClick={() => p.onOpen(c)}>
+                <td className="name stick"><button className="rowbtn" onClick={(e) => { e.stopPropagation(); p.onOpen(c); }}><HandBadge est={c.handEst} bats={c.bats} throws={c.throws} role={handRole} both={view.id === "bio"} />{two ? <span>{c.name}<small>{under(c)}</small></span> : c.name}</button></td>
                 {cols.map((col) => <Cell key={col.key} col={col} c={c} sorted={col.key === sortKey} />)}
               </tr>
             ))}
-            {last < total && <tr aria-hidden="true" style={{ height: (total - last) * ROW }}><td colSpan={cols.length + 1} /></tr>}
+            {last < total && <tr aria-hidden="true" style={{ height: (total - last) * row }}><td colSpan={cols.length + 1} /></tr>}
             {!total && <tr><td colSpan={cols.length + 1} className="l" style={{ padding: 16, fontFamily: "var(--read)" }}>Nobody matches. Loosen a filter{q.afford ? " or turn off Only what I can afford" : ""}.</td></tr>}
           </tbody>
         </table>
@@ -344,8 +312,8 @@ function Range({ label, a, b, onChange, step = 1 }: { label: string; min: number
   );
 }
 
-function RuleMaker({ cols, cards, onAdd, eraLabel }: { cols: Column[]; cards: readonly Card[]; onAdd: (r: StatRule) => void; eraLabel: string }) {
-  const [key, setKey] = useState("opsPlus");
+function RuleMaker({ cols, cards, onAdd, eraLabel, pitch }: { cols: Column[]; cards: readonly Card[]; onAdd: (r: StatRule) => void; eraLabel: string; pitch: boolean }) {
+  const [key, setKey] = useState(pitch ? "eraPlus" : "opsPlus");
   const [op, setOp] = useState<">=" | "<=">(">=");
   const [val, setVal] = useState("");
   const col = cols.find((c) => c.key === key) ?? cols[0]!;
@@ -375,13 +343,13 @@ function RuleMaker({ cols, cards, onAdd, eraLabel }: { cols: Column[]; cards: re
           <b>{col.label}</b>, {eraLabel === "All time" ? "all time" : eraLabel} ({base.who}): average <b>{show(base.mean)}</b> · middle {show(base.median)} · {col.low ? "best" : "top"} 10% {show(col.low ? base.p10 : base.p90)}{col.low ? " or lower" : " or higher"}
         </p>
       )}
-      <p className="help" style={{ margin: 0 }}>Stack as many as you like: OPS+ at least 140, SB at least 30, K% at most 12. Percent columns take percents (15 means 15%).</p>
+      <p className="help" style={{ margin: 0 }}>Stack as many as you like: {pitch ? "ERA+ at least 140, SO at least 200, BB/9 at most 2" : "OPS+ at least 140, SB at least 30, K% at most 12"}. Percent columns take percents (15 means 15%).</p>
     </div>
   );
 }
 
-/** The filters in force, each with a way to drop it. */
-function active(q: Query, hasRoom: boolean): { label: string; clear: Partial<Query> }[] {
+/** The filters in force, each with a way to drop it. `rules` are all the stat filters, those waiting for the other kind of player too. */
+function active(q: Query, rules: StatRule[], hasRoom: boolean): { label: string; clear: Partial<Query> }[] {
   const out: { label: string; clear: Partial<Query> }[] = [];
   const range = (l: string, a?: number, b?: number) => (a !== undefined && b !== undefined ? `${l} ${a}-${b}` : a !== undefined ? `${l} ≥ ${a}` : `${l} ≤ ${b}`);
   if (q.yearMin !== undefined || q.yearMax !== undefined) out.push({ label: range("Years", q.yearMin, q.yearMax), clear: { yearMin: undefined, yearMax: undefined } });
@@ -396,7 +364,7 @@ function active(q: Query, hasRoom: boolean): { label: string; clear: Partial<Que
   if (q.afford && hasRoom) out.push({ label: "Affordable", clear: { afford: false } });
   for (const r of q.rules) {
     const col = COL.get(r.key);
-    out.push({ label: `${col?.label ?? r.key} ${r.op === ">=" ? "≥" : "≤"} ${r.value}${col?.kind === "pct" ? "%" : ""}`, clear: { rules: q.rules.filter((x) => x !== r) } });
+    out.push({ label: `${col?.label ?? r.key} ${r.op === ">=" ? "≥" : "≤"} ${r.value}${col?.kind === "pct" ? "%" : ""}`, clear: { rules: rules.filter((x) => x !== r) } });
   }
   return out;
 }

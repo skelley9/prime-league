@@ -63,6 +63,9 @@ export interface Card {
   /** The hitting and pitching parts of war (a pitcher's own hitting counts as 0). */
   batWar?: number;
   pitWar?: number;
+  /** A starter's worth in the rotation and out of the bullpen, where the price list looks at both (D-197); pitWar is the better of the two. */
+  startWar?: number;
+  reliefWar?: number;
   /** Salary in $M. */
   salary: number;
   ovr?: number;

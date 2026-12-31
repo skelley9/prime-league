@@ -157,6 +157,8 @@ export function benchEntry(c: Card, tired: boolean | number = false): BenchEntry
 
 const batValue = (c: Card) => c.batWar ?? c.war;
 const pitValue = (c: Card) => c.pitWar ?? c.war;
+/** The same, in the job he'd be given (a starter's two jobs are priced apart, D-197). */
+const startValue = (c: Card) => c.startWar ?? pitValue(c), reliefValue = (c: Card) => c.reliefWar ?? pitValue(c);
 
 /** Wins a hitter is worth at a position, his glove included (out of position costs 3). */
 function valueAt(c: Card, pos: Pos): number {
@@ -200,12 +202,12 @@ export function cpuDepth(roster: Card[], rules: Pick<DayRules, "dh" | "rotation"
   const pitchers = roster.filter(isPitcher).filter((c) => !inLineup.has(c.id) || c.twoWay);
   const size = rules.rotation ?? 5;
   const rotation = given.rotation ?? [...pitchers]
-    .sort((a, b) => (isStarter(b) ? 1 : 0) - (isStarter(a) ? 1 : 0) || pitValue(b) - pitValue(a))
+    .sort((a, b) => (isStarter(b) ? 1 : 0) - (isStarter(a) ? 1 : 0) || startValue(b) - startValue(a))
     .slice(0, size).map((c) => c.id);
   const inRot = new Set(rotation);
   let bullpen = given.bullpen;
   if (!bullpen) {
-    const rest = pitchers.filter((c) => !inRot.has(c.id)).sort((a, b) => pitValue(b) - pitValue(a));
+    const rest = pitchers.filter((c) => !inRot.has(c.id)).sort((a, b) => reliefValue(b) - reliefValue(a));
     const roles = new Map<string, BullpenRole>();
     rest.forEach((c, i) => roles.set(c.id, i === 0 ? "CL" : i <= 2 ? "SU" : "MR"));
     // The two longest arms among the rest pitch long relief.

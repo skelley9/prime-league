@@ -13,6 +13,7 @@ import { canStart, fillClub, fillSplit, readyClubs, setSlot, startSeason, update
 import { whose, type ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
+import { forSlot, remedy, type Query } from "../game/browse.js";
 import { clubCards, fits, legality, payroll, personOf, realPool, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, yearLong, yearTag } from "../game/rules.js";
 import { welcomed, welcomeFor } from "./Join.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
@@ -83,6 +84,8 @@ export function Draft() {
   const [notes, setNotes] = useState<string[]>([]);
   // On a phone the room shows one pane at a time (D-177): your roster, or the players for a spot.
   const [pane, setPane] = useState<"players" | "roster">("roster");
+  /** What the player list should open on, when a button elsewhere asks for something. */
+  const [asked, setAsked] = useState<Partial<Query> | undefined>();
 
   const cards = clubCards(club, pool);
   const bk = books(s, club, cards);
@@ -111,14 +114,16 @@ export function Draft() {
   const only = useMemo(() => {
     const mine = real ? realPool(save, real) : null;
     if (!selSlot && !mine) return undefined;
+    const spot = selSlot ? forSlot(selSlot) : null;
     return {
-      test: (c: Card) => (!mine || mine(c)) && (!selSlot || fits(c, selSlot)),
-      positions: !selSlot || selSlot.pos === "BN" ? undefined : [selSlot.pos],
-      role: selSlot?.pos === "BN" ? "hitter" as const : undefined,
+      ...spot,
+      test: (c: Card) => (!mine || mine(c)) && (!spot || spot.test(c)),
       note: <>{real && <span className="tag">{dynasty && (save.seasonNo ?? 1) > 1 ? `The ${real.year} ${real.lg}'s free agents and prospects` : `The ${real.year} ${whose(club.name)} players`}</span>}{selSlot && <><span className="tag">Showing who can play {selSlot.label}</span><button className="btn small" onClick={() => setSel(null)}>Show everyone</button></>}</>,
     };
   }, [selSlot, real?.year, real?.id, club.name, dynasty, save.seasonNo, save.settings]);
-  const room = real ? Infinity : Math.max(s.economy.minSalary, left + (selSlot && club.slots[selSlot.id] ? pool.byId.get(club.slots[selSlot.id]!)?.salary ?? 0 : 0));
+  /** Who has the spot now: he makes way, and his salary with him. */
+  const holds = selSlot ? pool.byId.get(club.slots[selSlot.id] ?? "") : undefined;
+  const room = real ? Infinity : Math.max(s.economy.minSalary, left + (holds?.salary ?? 0));
 
 
   const commit = (next: typeof save) => g.commit(next);
@@ -137,7 +142,8 @@ export function Draft() {
     }
     next = setSlot(next, idx, slotId, c.id);
     commit(next);
-    g.toast(`${cardLabel(c)} signed at ${slots.find((x) => x.id === slotId)?.label}.`);
+    const out = pool.byId.get(club.slots[slotId] ?? "");
+    g.toast(`${cardLabel(c)} signed at ${slots.find((x) => x.id === slotId)?.label}${out ? `, in for ${out.name}` : ""}.`);
     setCard(null);
     const nextOpen = slots.find((x) => x.id !== slotId && !next.clubs[idx]!.slots[x.id]);
     setSel(nextOpen?.id ?? null);
@@ -213,6 +219,8 @@ export function Draft() {
   const bossName = save.clubs.find((c) => c.uid && c.uid === save.online?.owner)?.manager ?? "The commissioner";
   const myOpen = myClub ? slotsFor(s, myClub).filter((x) => !myClub.slots[x.id] || !pool.byId.has(myClub.slots[x.id]!)).length : 0;
   const myIssue = myClub ? startCheck.problems.find((p) => p.id === myClub.id)?.issues[0] : undefined;
+  // The swap that mends it, one tap away (D-198).
+  const fix = myClub && myIssue ? remedy(legality(save, myIdx, pool).find((x) => !x.ok && x.hard), myClub, slotsFor(s, myClub), pool) : null;
   const rookies = startCheck.problems.find((p) => !p.id);
   const fillMine = () => {
     const ids = slotsFor(s, myClub!).filter((x) => !myClub!.slots[x.id] || !pool.byId.has(myClub!.slots[x.id]!)).map((x) => x.id);
@@ -244,7 +252,7 @@ export function Draft() {
       say: `${myOpen} roster spot${myOpen === 1 ? "" : "s"} to fill`, more: "Tap a spot to find a player, or have the rest filled in and change what you like after. Take all the time you want.",
       act: <button className="btn" onClick={fillMine}>Fill {myOpen === 1 ? "it" : "them"} for me</button>,
     }
-    : myIssue ? { say: "Your roster needs a fix", more: myIssue }
+    : myIssue ? { say: "Your roster needs a fix", more: myIssue, act: fix ? <button className="btn go" onClick={() => { setIdx(myIdx); setAsked({ ...fix.ask }); pickSlot(fix.slot); }}>{fix.go}</button> : undefined }
     : save.online && !myClub.ready ? {
       say: "Your club is ready to play", more: `Keep tinkering, or tell the league you're done. You can still change it until ${boss ? "you start" : `${bossName} starts`} the season.`,
       act: <button className="btn go" onClick={() => commit(updateClub(save, myIdx, { ready: true }))}>I'm done drafting</button>,
@@ -346,9 +354,9 @@ export function Draft() {
       </div>
       <div className={`room show-${pane}`}>
         <section aria-label="Player search" className="room-players">
-          <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} ratings={!!s.draft.ratings} onOpen={setCard} exclude={hidden} only={only} room={room} madeUp={isCreatedWorld(s)}
+          <PlayerBrowser id={`draft:${save.id}`} pool={pool} scouting={s.draft.scouting} ratings={!!s.draft.ratings} onOpen={setCard} exclude={hidden} only={only} ask={asked} {...(real ? {} : { room })} madeUp={isCreatedWorld(s)}
             rowClass={(c) => (slotFor(c) ? "me" : whyNot(c) ? "off" : "")}
-            heading={<div className="dr-sub"><h2>{selSlot ? `Players for ${selSlot.label}` : "Players"}</h2>{selSlot && <button className="btn small" onClick={() => { setSel(null); setPane("roster"); }}>Back to roster</button>}</div>} />
+            heading={<><div className="dr-sub"><h2>{selSlot ? `Players for ${selSlot.label}` : "Players"}</h2>{selSlot && <button className="btn small" onClick={() => { setSel(null); setPane("roster"); }}>Back to roster</button>}</div>{holds && <p className="help" style={{ margin: "0 0 8px" }}>In for <b>{cardLabel(holds)}</b> ({holds.pos === "P" ? `${Math.round(holds.ip ?? 0)} IP` : `${holds.pa ?? 0} PA`}{real ? "" : `, ${money(holds.salary)}`}).{real ? "" : ` You can spend up to ${money(room)}.`}</p>}</>} />
         </section>
 
         <section aria-label="Your roster" className="room-roster">
@@ -529,7 +537,7 @@ export function Draft() {
       <div className="stack" style={{ width: "100%" }}>
         {over && <div className="note warn" style={{ margin: 0 }}>He'd put you {money(by)} over the cap. {s.economy.capType === "soft" ? `A soft cap allows it${Number.isFinite(bk.ceiling) ? ` up to the ${money(bk.ceiling)} apron` : ""}; finish the season over and you owe ${money(by * s.economy.luxuryTax)} of luxury tax out of next season's cap.` : "You can still sign him and make room later."}</div>}
         <div className="row">
-          {fitsSel && <button className="btn go" onClick={() => place(c, selSlot!.id)}>{club.slots[selSlot!.id] ? "Replace" : "Sign"} at {selSlot!.label}</button>}
+          {fitsSel && <button className="btn go" onClick={() => place(c, selSlot!.id)}>{holds ? `Replace ${holds.name}` : "Sign"} at {selSlot!.label}</button>}
           {opens.filter((x) => x.id !== sel).slice(0, 4).map((x) => <button key={x.id} className="btn" onClick={() => place(c, x.id)}>Sign at {x.label}</button>)}
           {!fitsSel && !opens.length && fulls.slice(0, 3).map((x) => <button key={x.id} className="btn" onClick={() => place(c, x.id)}>Replace {pool.byId.get(club.slots[x.id]!)?.name} ({x.label})</button>)}
           {!fitting(c).length && <span className="muted">No spot on this roster fits him.</span>}

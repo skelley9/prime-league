@@ -137,15 +137,15 @@ About 12-14k games per second in Node.
 
 | Metric | Now | Target |
 |---|---:|---:|
-| League R/G error (RMS) | 1.6% | 3% |
-| League K% / BB% / HR% error | 3.2% / 0.6% / 3.9% | 3% / 3% / 5% |
+| League R/G error (RMS) | 1.5% | 3% |
+| League K% / BB% / HR% error | 3.1% / 1.0% / 4.2% | 3% / 3% / 5% |
 | Batter OBP / SLG MAE (300+ PA) | .006 / .011 | .012 / .022 |
-| Pitcher RA9 / ERA MAE (100+ IP) | 0.44 / 0.53 | 0.45 / 0.45 |
-| Team RS / RA RMSE per 162 | 42 / 38 | 30 / 30 |
-| SB / SH / GIDP volume (sim / real) | 0.90 / 0.96 / 1.00 | 0.85-1.15 |
+| Pitcher RA9 / ERA MAE (100+ IP) | 0.43 / 0.45 | 0.45 / 0.45 |
+| Team RS / RA RMSE per 162 | 42 / 37 | 30 / 30 |
+| SB / SH / GIDP volume (sim / real) | 0.89 / 0.96 / 1.00 | 0.85-1.15 |
 
-Closing the misses (team-level RMSE, unearned runs, early-era strikeouts, home
-field) is Phase 1. Full report: [validation/baselines/full.md](validation/baselines/full.md).
+Closing the misses (team-level RMSE, early-era strikeouts, home field) is
+Phase 1. Full report: [validation/baselines/full.md](validation/baselines/full.md).
 
 ## Data and attribution
 

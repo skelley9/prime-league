@@ -14,8 +14,7 @@
 import { autoFill, defRuns, DEFAULT_RULES, Pool, repriceForSim, STYLES, translateCards, type Card, type Pos } from "@prime/draft";
 import { loadPool, loadSpread } from "@prime/draft/node";
 import { DEFAULT_CONFIG } from "@prime/engine";
-import { loadPack } from "../../validation/src/pack.js";
-import { ctxFor } from "../../validation/src/replay.js";
+import { benchEnv } from "./env.js";
 import { calibrate, clubCards, createSeason, simDays, type SeasonClub } from "../src/index.js";
 
 const argv = process.argv.slice(2);
@@ -28,10 +27,9 @@ const curve: [number, number, number] = [0.5, 3.6, 0.03];
 const loaded = loadPool("season");
 if (!loaded) throw new Error("No data build found. Run: pnpm etl");
 const cards = translateCards(loaded.pool.cards, loadSpread()!, "ref");
-const pack = loadPack(2019);
-const ctx = ctxFor(pack.leagues.AL!);
+const { ctx, rPerG } = benchEnv();
 const usage = { cap, games, rotation: 5 };
-const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: pack.leagues.AL!.rPerG, teams: 12, curve, usage, shortfall: { bat: 2, starter: 3, reliever: 1.5 }, reliefLeverage: relLev }), loaded.teams);
+const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: rPerG, teams: 12, curve, usage, shortfall: { bat: 2, starter: 3, reliever: 1.5 }, reliefLeverage: relLev, priceList: argv.includes("--old-prices") ? 1 : 2 }), loaded.teams);
 
 interface Row { part: "bat" | "sp" | "rp" | "bench"; priced: number; wpa: number; use: number; swing: number; card: Card; style: string }
 const rows: Row[] = [];

@@ -6,8 +6,7 @@
  */
 import { autoFill, DEFAULT_RULES, Pool, repriceForSim, STYLES, translateCards } from "@prime/draft";
 import { loadPool, loadSpread } from "@prime/draft/node";
-import { loadPack } from "../../validation/src/pack.js";
-import { ctxFor } from "../../validation/src/replay.js";
+import { benchEnv } from "./env.js";
 import { clubCards, runSeason, table, type SeasonClub } from "../src/index.js";
 
 const argv = process.argv.slice(2);
@@ -16,10 +15,9 @@ const seeds = Number(arg("seeds", "4"));
 const games = 162, cap = 1.25, curve: [number, number, number] = [0.5, 3.6, 0.03];
 const loaded = loadPool("season")!;
 const cards = translateCards(loaded.pool.cards, loadSpread()!, "ref");
-const pack = loadPack(2019);
-const ctx = ctxFor(pack.leagues.AL!);
+const { ctx, rPerG } = benchEnv();
 const usage = { cap, games, rotation: 5 };
-const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: pack.leagues.AL!.rPerG, teams: 12, curve, usage }), loaded.teams);
+const pool = new Pool(repriceForSim(cards, ctx, { runsPerGame: rPerG, teams: 12, curve, priceList: 2, usage }), loaded.teams);
 
 let n = 0, pit = 0, clubSeasons = 0, long = 0, season = 0, days = 0, runsOn = 0, runsOff = 0, gamesOn = 0, gamesOff = 0, swing = 0;
 const lens: number[] = [];

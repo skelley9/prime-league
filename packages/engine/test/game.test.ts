@@ -44,6 +44,53 @@ describe("simulateGame", () => {
     expect(lefty).toBeGreaterThan(righty * 1.8);
   });
 
+  it("charges earned runs by the book: nothing earned after the out that should have ended the inning (D-197)", () => {
+    // Scored a second time from the play-by-play alone, with errors ten times as common as in 2019.
+    const ctx = { ...CTX_2019, roePerBipOut: 0.2 };
+    let unearned = 0, runs = 0, helped = 0;
+    for (let g = 0; g < 300; g++) {
+      const r = simulateGame({ away: avgTeam("A", ctx), home: avgTeam("H", ctx), context: ctx, rules: { dh: true }, seed: `er${g}`, recordPlayByPlay: true });
+      const earned = new Map<string, number>();
+      let half = "", lost = 0, clean = 0, on = new Map<string, { pitcher: string; clean: number; earned: boolean }>();
+      for (const e of r.pbp!) {
+        if (half !== `${e.inning}${e.top}`) { half = `${e.inning}${e.top}`; lost = 0; clean = 0; on = new Map(); }
+        // A new pitcher isn't helped by the errors before him.
+        if (e.event === "SUB:P") { clean = lost; continue; }
+        const error = e.event === "ROE";
+        // Steals name the runner, not a batter; a runner stays his own pitcher's.
+        if (e.batter && !/^(SB|CS)/.test(e.event)) on.set(e.batter, { pitcher: e.pitcher, clean, earned: !error });
+        const outs = e.outsBefore + (e.event === "DP" ? 2 : /^(OUT|SF|FC|SH)/.test(e.event) ? 1 : 0);
+        for (const id of e.scored ?? []) {
+          const who = on.get(id)!, over = outs + lost - who.clean >= 3;
+          runs++;
+          if (who.earned && !error && !over) earned.set(who.pitcher, (earned.get(who.pitcher) ?? 0) + 1);
+          else { unearned++; if (who.earned && !error) helped++; }
+        }
+        if (error) lost++;
+      }
+      for (const side of [r.away, r.home]) for (const p of side.pitching) expect(p.ER, `${p.id} in game ${g}`).toBe(earned.get(p.id) ?? 0);
+    }
+    expect(helped / runs).toBeGreaterThan(0.1);
+    expect(unearned / runs).toBeGreaterThan(0.3);
+  });
+
+  it("ends a walk-off at the winning run, in the box score and the play-by-play alike (D-197)", () => {
+    let walkoffs = 0, homers = 0;
+    for (let g = 0; g < 700; g++) {
+      const r = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: `wo${g}`, recordPlayByPlay: true });
+      const told = (top: boolean) => r.pbp!.filter((e) => e.top === top).reduce((a, e) => a + e.runs, 0);
+      expect([told(true), told(false)], `game ${g}`).toEqual([r.away.runs, r.home.runs]);
+      for (const e of r.pbp!) expect(e.scored?.length ?? 0).toBe(e.runs);
+      const last = r.pbp!.at(-1)!;
+      if (last.top || !last.runs || r.home.runs <= r.away.runs) continue;
+      if (last.event === "HR") { homers++; continue; }
+      walkoffs++;
+      expect(r.home.runs - r.away.runs, `game ${g}: ${last.event}`).toBe(1);
+    }
+    expect(walkoffs).toBeGreaterThan(20);
+    expect(homers).toBeGreaterThan(5);
+  });
+
   it("produces consistent box scores", () => {
     for (let g = 0; g < 200; g++) {
       const r = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: g });

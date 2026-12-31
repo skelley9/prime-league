@@ -147,8 +147,16 @@ regular season's multipliers.
 
 Style bench (`style-check.ts --seeds 6`, add `--calib`): R/G 5.73 to 4.95,
 style RMS 5.9 to 5.0 wins; Pen still leads (92) and value predicts wins
-weakly (r 0.17 to 0.12), both still open. A league setting,
-`rules.calibrate` ("Score like the era", on), turns it off; older saves
+weakly (r 0.17 to 0.12), both still open.
+
+New leagues play in the all-time average season (D-197,
+[LEAGUES.md](LEAGUES.md)): over eight Standard seasons they scored 4.41 runs a
+game for each club against the world's 4.37, hit .253 with home runs in 2.36%
+of plate appearances (2.4%), and struck out in 16.1% (15.7%).
+`packages/season/bench/leaders.ts` prints the league leaders of such seasons
+next to the real leaders of the AL and NL since 1947.
+
+A league setting, `rules.calibrate` ("Score like the era", on), turns it off; older saves
 count as on but keep any season already under way uncalibrated. It costs
 about half a second at Opening Day.
 
