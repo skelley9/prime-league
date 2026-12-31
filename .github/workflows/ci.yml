@@ -1,7 +1,9 @@
 name: CI
 
+# A branch is checked through its pull request; pushes are checked on main only, or every push to a pull request would run it all twice.
 on:
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "17 7 * * *" # nightly full validation suite

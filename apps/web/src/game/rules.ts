@@ -53,15 +53,15 @@ export function inPool(c: Card, s: LeagueSettings): boolean {
   if (c.dyn) return true;
   // A made-up league (D-166) has no real players at all.
   if (s.dynasty?.on && s.dynasty.world === "created") return false;
+  // A real league (D-161) keeps everyone who played in it that season, whatever the pool's years, leagues and minimums, so its clubs are whole.
+  if (s.real && s.real.mode !== "off" && c.year === s.real.year && c.stints.some(([, lg]) => lg === s.real.lg)) return true;
   const p = s.pool;
   if (c.year < p.yearFrom || c.year > p.yearTo) return false;
   const fam = leagueFamily(c.lg);
   const ok = fam === "negro" ? p.includeNegroLeagues : c.lg === "FL" ? p.includeFederal : NINETEENTH.has(c.lg) ? p.include19th : p.includeMlb;
   if (!ok) return false;
-  // A real league (D-161) keeps everyone who played in it that season, however little, so its clubs are whole.
-  const real = s.real && s.real.mode !== "off" && c.year === s.real.year && c.stints.some(([, lg]) => lg === s.real.lg);
-  if (!real && (c.careerG162 ?? 0) < p.minCareerGames) return false;
-  if (!real && p.mode === "season" && (c.line?.ab ?? 0) < p.minSeasonAb && (c.ip ?? 0) < p.minSeasonIp) return false;
+  if ((c.careerG162 ?? 0) < p.minCareerGames) return false;
+  if (p.mode === "season" && (c.line?.ab ?? 0) < p.minSeasonAb && (c.ip ?? 0) < p.minSeasonIp) return false;
   if (p.excluded.includes(c.person)) return false;
   return true;
 }
@@ -269,8 +269,8 @@ export function legality(save: LeagueSave, clubIdx: number, pool: Pool): Check[]
     const ip = Math.round(cards.filter(isPitcher).reduce((t, c) => t + paceOuts(c), 0) / 3), need = Math.round(s.roster.minRealIp * ease);
     out.push({ key: "ip", by: need - ip, ok: ip >= need, hard: true, label: `Real IP ${ip.toLocaleString("en-US")} / ${need.toLocaleString("en-US")}`, detail: ip >= need ? "Enough real innings to cover the season." : "Add workhorses: the staff's real innings don't cover a season yet." });
   }
-  // A position player's mop-up innings don't make him a pitcher; a two-way season counts as both.
-  const hitters = cards.filter((c) => isHitter(c)).length, pitchers = cards.filter((c) => isPitcher(c) && (c.pos === "P" || c.twoWay)).length;
+  // Whoever can fill a pitcher's spot is a pitcher (D-199); a two-way season counts as both.
+  const hitters = cards.filter(isHitter).length, pitchers = cards.filter(isPitcher).length;
   out.push({ key: "hitters", by: s.roster.minPositionPlayers - hitters, ok: hitters >= s.roster.minPositionPlayers, hard: true, label: `Hitters ${hitters} / ${s.roster.minPositionPlayers}+`, detail: hitters >= s.roster.minPositionPlayers ? "Enough position players." : "Carry more position players." });
   out.push({ key: "pitchers", by: s.roster.minPitchers - pitchers, ok: pitchers >= s.roster.minPitchers, hard: true, label: `Pitchers ${pitchers} / ${s.roster.minPitchers}+`, detail: pitchers >= s.roster.minPitchers ? "Enough pitchers." : "Carry more pitchers." });
   if (s.roster.coverPositions) {

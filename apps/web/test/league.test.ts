@@ -1,14 +1,14 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { hitterProfile, isPitcher, paceOuts, TeamIndex } from "@prime/draft";
+import { hitterProfile, isPitcher, paceOuts, Pool, TeamIndex } from "@prime/draft";
 import { buildDir, loadSpread } from "@prime/draft/node";
 import { fromPreset } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { table } from "@prime/season";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
-import { canStart, cpuBuild, fillClub, fillSplit, newLeague, nextPostGames, readyClubs, setSlot, simPostAll, simPostDay, simPostRound, simulate, startSeason } from "../src/game/league.js";
+import { canStart, cantBuild, cpuBuild, cpuDraftsLast, fillClub, fillSplit, newLeague, nextPostGames, poolShort, readyClubs, updateClub, setSlot, simPostAll, simPostDay, simPostRound, simulate, startSeason } from "../src/game/league.js";
 import { basesBefore, movesOn } from "../src/game/runners.js";
 import { analyze, races } from "../src/game/analytics.js";
 import { awards } from "../src/game/stats.js";
@@ -286,5 +286,54 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     save = cpuBuild(save, pool, data.teams);
     const people = save.clubs.flatMap((c) => Object.values(c.slots).map((id) => id.slice(0, id.lastIndexOf("-"))));
     expect(new Set(people).size).toBe(people.length);
+  });
+
+  it("a Peak League opens: people pick first, then every CPU club builds a legal roster (D-199)", () => {
+    const settings = fromPreset("peak", "Peaks");
+    expect(cpuDraftsLast(settings)).toBe(true);
+    expect(cpuDraftsLast(fromPreset("standard", "x"))).toBe(false);
+    const peak = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "prime_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "prime" }))));
+    const pool = leaguePool(peak, settings, environment(settings, data.envs), data.teams, data.spread);
+    expect(poolShort(settings, pool)).toBeNull();
+    for (const seed of ["pk0", "pk1", "pk2"]) {
+      let save = newLeague({ settings, presetId: "peak", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed });
+      save = updateClub(save, 0, { slots: fillClub(save, 0, pool, data.teams, { seed: "me" }).club.slots });
+      const mine = Object.values(save.clubs[0]!.slots);
+      const ready = readyClubs(save, pool, data.teams, () => true);
+      expect(canStart(ready, pool).problems).toEqual([]);
+      ready.clubs.forEach((c, i) => expect(legality(ready, i, pool).filter((x) => !x.ok && x.hard).map((x) => `${c.name}: ${x.label}`)).toEqual([]));
+      expect(Object.values(ready.clubs[0]!.slots)).toEqual(mine);
+      const people = ready.clubs.flatMap((c) => Object.values(c.slots).map((id) => pool.byId.get(id)!.person));
+      expect(new Set(people).size).toBe(people.length);
+    }
+  });
+
+  it("a CPU club nobody can mend never holds up Opening Day, and a pool too small for the league says so (D-199)", () => {
+    const settings = fromPreset("standard", "Test League");
+    const pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams, data.spread);
+    let save = cpuBuild(newLeague({ settings, presetId: "standard", people: [], data, seed: "t4" }), pool, data.teams);
+    const on = new Set(Object.values(save.clubs[1]!.slots).map((id) => pool.byId.get(id)!.person));
+    const arms = pool.cards.filter((c) => c.pos === "P" && paceOuts(c) / 3 < 45 && c.salary < 1.5 && !on.has(c.person));
+    save = updateClub(save, 1, { slots: Object.fromEntries(Object.entries(save.clubs[1]!.slots).map(([k, id]) => (/^(SP|RP|CL)/.test(k) ? [k, arms.splice(0, 1)[0]!.id] : [k, id]))) });
+    expect(isLegal(save, 1, pool)).toBe(false);
+    expect(canStart(save, pool).ok).toBe(true);
+    expect(canStart({ ...save, clubs: save.clubs.map((c, i) => (i === 1 ? { ...c, human: true } : c)) }, pool).ok).toBe(false);
+    // Left to itself, the CPU mends it.
+    expect(isLegal(cpuBuild(save, pool, data.teams), 1, pool)).toBe(true);
+    // No players at all does hold it up.
+    expect(canStart(updateClub(save, 1, { slots: {} }), pool).problems[0]!.issues[0]).toMatch(/0 hitters and 0 pitchers is too few/);
+
+    expect(poolShort(settings, pool)).toBeNull();
+    expect(cantBuild(updateClub(save, 0, { human: true, slots: {} }), pool, data.teams)).toBeNull();
+    // Rules no club can meet are said too: 2,000 real innings from pitchers who never threw 60.
+    const mean = { ...settings, roster: { ...settings.roster, minRealIp: 2000 } }, short = new Pool(pool.cards.filter((c) => (c.ip ?? 0) < 60), data.teams);
+    expect(cantBuild({ ...updateClub(save, 0, { human: true, slots: {} }), settings: mean }, short, data.teams)).toMatch(/^No club can meet these rules with this player pool. The best try: Real IP/);
+    // The last club of a thin pool goes over the cap for the cheapest left rather than hold everyone up.
+    const dear = new Pool(pool.cards.filter((c) => c.salary >= 9), data.teams);
+    const full = cpuBuild(updateClub(save, 1, { slots: {} }), dear, data.teams);
+    expect(Object.keys(full.clubs[1]!.slots)).toHaveLength(26);
+    const old = { ...settings, pool: { ...settings.pool, yearTo: 1874, duplicates: "perLeague" as const } };
+    const few = leaguePool(data.season, old, environment(old, data.envs), data.teams, data.spread);
+    expect(poolShort(old, few)).toMatch(/^The player pool is too small: 12 clubs need \d+ .+, and it has \d+\. Take in more years/);
   });
 });

@@ -17,8 +17,7 @@ export const ip = (p: PitTotals) => p.outs / 3;
 export const era = (p: PitTotals) => (p.outs ? (27 * p.ER) / p.outs : 0);
 export const whip = (p: PitTotals) => (p.outs ? (3 * (p.H + p.BB)) / p.outs : 0);
 export const k9 = (p: PitTotals) => (p.outs ? (27 * p.SO) / p.outs : 0);
-export const fmtIp = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
-export const rate3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
+export { fmtIp, rate3 } from "./format.js";
 
 /** "87-75, playoff spot" as words: "on an 87-75 club in a playoff spot". */
 export function clubWords(team: string): string {

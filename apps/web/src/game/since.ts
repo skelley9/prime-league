@@ -11,6 +11,7 @@ import { homeClub, mineIds } from "../online/merge.js";
 import { roundLabel, type StoredGame } from "./league.js";
 import type { LeagueSave } from "./model.js";
 import { gameDay, TAKEN_BACK } from "./moves.js";
+import { fmtIp } from "./format.js";
 import { divName, divOf, walkOff } from "./rivals.js";
 
 /** How far a league had been followed: the season, its games, its playoff games and the newest line on the wire. */
@@ -141,7 +142,7 @@ export function starOf(games: Pick<StoredGame, "summary" | "box">[], club: strin
   }
   for (const [id, p] of pit) {
     const v = (p.outs / 27) * 4.6 - p.R;
-    if (!best || v > best.v) best = { id, pit: true, v, line: `${Math.floor(p.outs / 3)}${p.outs % 3 ? `.${p.outs % 3}` : ""}\u00a0IP, ${p.H}\u00a0H, ${p.R}\u00a0R, ${p.SO}\u00a0K${p.G > 1 ? ` in ${p.G}\u00a0games` : ""}` };
+    if (!best || v > best.v) best = { id, pit: true, v, line: `${p.outs % 3 ? fmtIp(p.outs) : p.outs / 3}\u00a0IP, ${p.H}\u00a0H, ${p.R}\u00a0R, ${p.SO}\u00a0K${p.G > 1 ? ` in ${p.G}\u00a0games` : ""}` };
   }
   return best && best.v > 0.5 ? { id: best.id, pit: best.pit, line: best.line } : null;
 }

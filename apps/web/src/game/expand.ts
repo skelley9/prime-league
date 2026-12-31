@@ -18,7 +18,7 @@ import { styleById, type Card, type Pool, type TeamIndex } from "@prime/draft";
 import { isRealClubName, nicknameOf, suggestClubNames } from "@prime/league";
 import type { RealPark } from "@prime/parks";
 import { PENNANTS, type ClubSave, type LeagueSave, type Place } from "./model.js";
-import { abbr, CPU_STYLES, cpuBuild, parkDeck, touch } from "./league.js";
+import { abbr, CPU_STYLES, cpuBuild, cpuDraftsLast, parkDeck, touch } from "./league.js";
 import { clubCards, slotsFor } from "./rules.js";
 import { books } from "./money.js";
 import { reslot } from "./moves.js";
@@ -188,7 +188,7 @@ export function runExpansion(save: LeagueSave, pool: Pool, teams: TeamIndex, par
     expansionLog: [...(save.expansionLog ?? []), { season: (save.history?.length ?? 0) + 1, clubs: fresh.map((c) => c.id), picks: picksLog }],
     news: [...news, ...save.news].slice(0, 300),
   };
-  // CPU clubs, new and old, fill their holes; people fill theirs in the draft room.
-  out = cpuBuild(out, pool, teams);
+  // CPU clubs, new and old, fill their holes (on Opening Day where people sign first, D-199); people fill theirs in the draft room.
+  if (!cpuDraftsLast(out.settings)) out = cpuBuild(out, pool, teams);
   return touch(out);
 }

@@ -40,6 +40,15 @@ describe.skipIf(!dir)("real leagues (D-161)", () => {
     expect(s.real.team).toBe("BOS"); // last place: the club you replace by default
   });
 
+  it("a real league keeps its players whatever the pool's years and leagues say (D-199)", () => {
+    const base = applyReal({ ...fromPreset("realseason", "Old timers"), real: { mode: "join", year: 1993, lg: "NL", team: "" } }, data.teams);
+    const settings = { ...base, pool: { ...base.pool, yearTo: 1880, includeMlb: false } };
+    const pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams, data.spread);
+    const save = cpuBuild(newLeague({ settings, presetId: "realseason", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "real-old" }), pool, data.teams);
+    for (const [i, c] of save.clubs.entries()) if (!c.human) expect(Object.keys(c.slots), c.name).toHaveLength(slotsFor(settings, save.clubs[i]).length);
+    expect(pool.cards.every((c) => c.year <= 1880 || (c.year === 1993 && c.stints.some(([, lg]) => lg === "NL")))).toBe(true);
+  });
+
   it("Manager: run the 1927 Yankees with their real roster against the real league", () => {
     const settings = applyReal({ ...fromPreset("manager", "Murderers"), real: { mode: "manage", year: 1927, lg: "AL", team: "NYA" } }, data.teams);
     let save = newLeague({ settings, presetId: "manager", people: [{ manager: "Me", club: "unused" }], data, seed: "real-1" });

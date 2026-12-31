@@ -45,6 +45,15 @@ column registry in [apps/web/src/game/columns.ts](../apps/web/src/game/columns.t
   Hitters, Pitchers or Everyone. Filters that mean nothing for that kind of
   player wait until you come back to the other. The rules are in
   [apps/web/src/game/browse.ts](../apps/web/src/game/browse.ts).
+- **Who is a pitcher (D-199):** a pitcher by trade, a two-way man, or a hitter
+  who pitched 10 innings or more at a season's pace. The lists, auto-fill, the
+  roster rules, the staff and the price all use the same rule (`isPitcher`), so
+  a first baseman's inning in a blowout never fills a spot in the bullpen.
+- **When the CPU clubs draft (D-199).** Where clubs may share a player
+  (Standard) they build when the league is made. Where a player can be on one
+  club only (Peak, Dynasty) people pick first and the CPU clubs draft on
+  Opening Day. A CPU club whose roster breaks a rule mends it by itself, and
+  never keeps a season from starting unless it is too short to take the field.
 - **On a phone** the season, position and club sit under the name, so the price
   and the first stats fit beside it.
 - **Column views:** Batting (every counting stat, the slash line, OPS+, TB,

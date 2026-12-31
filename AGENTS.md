@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-198 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-199 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -275,6 +275,13 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   pitched until this); who the list shows is in `apps/web/src/game/browse.ts`,
   tested spot by spot. "Your roster needs a fix" opens the swap that mends it
   (`remedy`). Two-line rows on phones.
+- **Any league can be played (D-199).** Random leagues from every wizard control,
+  played to a champion, found the ones nobody could start: odd clubs times odd
+  games froze the schedule maker, and every Peak League had a CPU club one
+  pitcher short. One rule for who is a pitcher (`isPitcher`), CPU clubs mend
+  their own rosters and never hold up Opening Day, people pick before the CPU
+  where a player can be on one club only, even home games, and a "Next game"
+  ticket with the probable starters on the Season page (`ui/NextGame.tsx`).
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

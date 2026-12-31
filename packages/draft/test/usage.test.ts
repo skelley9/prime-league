@@ -1,6 +1,7 @@
 import type { LeagueContext } from "@prime/engine";
 import { describe, expect, it } from "vitest";
 import { autoFill, DEFAULT_RULES, winsAt } from "../src/autofill.js";
+import { eligible, isPitcher, isStarter } from "../src/positions.js";
 import { Pool } from "../src/pool.js";
 import { outsAStart, repriceForSim, simValue } from "../src/simvalue.js";
 import { TeamIndex } from "../src/teams.js";
@@ -111,7 +112,7 @@ describe("playing time (D-094)", () => {
   });
 
   it("a hitter's few innings on the mound don't count against him", () => {
-    const h: Card = { ...slugger("h", 600), ip: 3, pit: { rates: L, base: L, bfPerOut: 1.42 } } as Card;
+    const h: Card = { ...slugger("h", 600), ip: 20, pit: { rates: L, base: L, bfPerOut: 1.42 } } as Card;
     const v = simValue(h, CTX, { runsPerGame: 4.8, usage: RULES });
     expect(v.pit!).toBeLessThan(0); // as a pitcher he's a liability...
     expect(v.war).toBeGreaterThanOrEqual(v.bat! - 0.05); // ...but his value is his bat
@@ -131,5 +132,16 @@ describe("playing time (D-094)", () => {
       const outs = r.picks.filter((p) => !hitters(r).includes(p)).reduce((t, p) => t + Math.round((p.card.ip ?? 0) * 3), 0);
       expect(outs).toBeGreaterThanOrEqual(3600);
     }
+  });
+
+  it("a hitter who mopped up an inning is no pitcher, and costs what his bat is worth (D-199)", () => {
+    const L8 = L.slice(), on = (ip: number, gs: number, over: Partial<Card> = {}): Card => ({ ...slugger("h", 600), pos: "1B", posG: { "1B": 140 }, ip, pline: { g: 1, gs }, pit: { rates: L8, base: L8, startOuts: 27 }, ...over } as Card);
+    const mop = on(9, 1);
+    expect([isPitcher(mop), isStarter(mop), eligible(mop, "RP"), eligible(mop, "SP"), eligible(mop, "1B")]).toEqual([false, false, false, false, true]);
+    expect(isPitcher(on(12, 0))).toBe(true);
+    expect(isPitcher(on(1, 0, { twoWay: true }))).toBe(true);
+    expect(isPitcher(on(1, 0, { pos: "P" }))).toBe(true);
+    const opts = { runsPerGame: 4.8, usage: RULES, priceList: 2 as const }, { pit: _arm, ...bat } = mop;
+    expect(simValue(mop, CTX, opts).war).toBeCloseTo(simValue(bat as Card, CTX, opts).war, 9);
   });
 });

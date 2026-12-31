@@ -252,8 +252,9 @@ season:
    report of his potential: the sim value of his ceiling in this league's
    environment, plus noise of about half a win.
 6. The pool is priced again (grown players are worth what they are now), the
-   CPU clubs make their picks, call up reserves who beat their worst eligible
-   starter by half a win, and fill their open spots.
+   CPU clubs make their picks and call up reserves who beat their worst
+   eligible starter by half a win. They fill their open spots on Opening Day,
+   after the people have signed theirs (D-199); in a real league at once.
 
 **The rookie draft** is in the draft room: worst record first, one pick a club
 a round, into the drafting club's reserve, outside the cap. A person picks,
@@ -310,7 +311,7 @@ his can be signed again.
 The fourth kind of dynasty, "All made up" (`dynasty.world` "created"): no
 real player at all (`apps/web/src/game/dynasty.ts` `createWorld`).
 
-- **The players.** 40 per club, dealt rather than drawn so no position runs
+- **The players.** 40 per club (more where rosters are bigger than 26, D-199), dealt rather than drawn so no position runs
   short: per club 20 pitchers, 3 catchers, 3 first basemen, 2 second
   basemen, 3 shortstops, 2 third basemen, 2 left fielders, 3 center fielders,
   2 right fielders. A dealt position takes a career played there (a first

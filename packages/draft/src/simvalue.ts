@@ -29,7 +29,7 @@
  */
 import { DEFAULT_CONFIG, paProbabilities, type BattingCard, type EngineConfig, type LeagueContext, type PitchingCard } from "@prime/engine";
 import { hitterAvailability, outsBudget, pitcherAvailability, type UsageRules } from "./usage.js";
-import { defRuns, isStarter } from "./positions.js";
+import { defRuns, isPitcher, isStarter } from "./positions.js";
 import type { Card, Pos } from "./types.js";
 
 /** Linear weights, runs relative to an average PA (modern scale), K BB HBP 1B 2B 3B HR OUT. */
@@ -238,10 +238,11 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
     const glove = Object.entries(positionShare(c)).reduce((s, [k, v]) => s + (k === "DH" ? 0 : (defRuns(c, k as Pos) ?? 0)) * v, 0) * (162 / 150) * scale;
     out.bat = (runs + steals + running + pos + glove + repl) / rpw;
   }
-  if (c.pit) {
+  // A hitter who mopped up a game never pitches here, so his arm is worth nothing (D-199).
+  const starter = isStarter(c);
+  if (c.pit && isPitcher(c)) {
     const p = paProbabilities({ rates: L, base: L, speed: 0, sbAtt: 0, sbSucc: 0.7 }, c.pit, ctx, MODS, cfg);
     const perBF = -runsAbove(p, L, scale);
-    const starter = (c.pline?.gs ?? 0) >= 8 || ((c.pline?.g ?? 0) > 0 && (c.pline?.gs ?? 0) / c.pline!.g! >= 0.5);
     if (opts.priceList === 2) { const avg = paProbabilities(avgBat(ctx), avgPit(ctx), ctx, MODS, cfg); perStart = outsAStart(c.pit.startOuts ?? ctx.startOuts, 1 - p[0]! - p[7]!, 1 - avg[0]! - avg[7]!); }
     const outsPerStart = perStart || START_OUTS_USED * Math.min(c.pit.startOuts ?? ctx.startOuts, 27);
     const worth = (starting: boolean) => {
@@ -258,7 +259,7 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
     out.pit = worth(starter);
     if (opts.priceList === 2 && starter) inRelief = worth(false);
   }
-  const isPitcher = c.pos === "P";
+  const byTrade = c.pos === "P";
   // A hitter's few innings count toward his value as they always have; only a
   // pitcher (or a two-way card) is charged for the starts he can't make.
   let pitForWar = out.pit;
@@ -274,22 +275,21 @@ export function simValue(c: Card, ctx: LeagueContext, opts: SimValueOptions = {}
       out.bat = out.bat * a - (1 - a) * short.bat * season;
     }
     if (out.pit !== undefined) {
-      const starter = isStarter(c);
       const a = starter && perStart ? Math.min(1, outsBudget(c, opts.usage) / ((opts.usage.games / (opts.usage.rotation ?? ROTATION)) * perStart)) : pitcherAvailability(c, opts.usage, starter);
       pitForWar = out.pit * a;
       out.pit = pitForWar - (1 - a) * (starter ? short.starter : short.reliever) * season;
       if (inRelief !== undefined) { const r = pitcherAvailability(c, opts.usage, false); inRelief = inRelief * r - (1 - r) * short.reliever * season; }
-      if (isPitcher || c.twoWay) pitForWar = out.pit;
+      if (byTrade || c.twoWay) pitForWar = out.pit;
     }
   }
   if (inRelief !== undefined && out.pit !== undefined) {
     out.start = out.pit; out.relief = inRelief;
-    if (inRelief > out.pit) { out.pit = inRelief; if (isPitcher || c.twoWay) pitForWar = inRelief; }
+    if (inRelief > out.pit) { out.pit = inRelief; if (byTrade || c.twoWay) pitForWar = inRelief; }
   }
   // A card is priced at its best use (D-097): his bat, his arm, or both. Adding
   // a weak bat to a strong arm made 1870s pitchers listed in the outfield
   // (Golden 1878, Moffet 1884) cheap aces that every auto-filled club took.
-  if (isPitcher && !c.twoWay) out.war = pitForWar ?? 0;
+  if (byTrade && !c.twoWay) out.war = pitForWar ?? 0;
   else {
     const both = (out.bat ?? 0) + (pitForWar ?? 0);
     out.war = Math.max(both, out.bat ?? -Infinity, out.pit ?? -Infinity);

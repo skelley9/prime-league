@@ -8,7 +8,7 @@
  */
 import { simulateGame, type BatLine, type GameResult, type LeagueContext, type ManagerSettings, type ParkFactors, type PitLine } from "@prime/engine";
 import type { Card, OrderStyle } from "@prime/draft";
-import { cpuDepth, newUse, planDay, type ClubSpec, type DayRules, type DepthChart, type PlayerUse } from "./manager.js";
+import { cpuDepth, newUse, pickStarter, planDay, type ClubSpec, type DayRules, type DepthChart, type PlayerUse } from "./manager.js";
 import { makeSchedule, type ScheduledGame } from "./schedule.js";
 import { INJURY_RATES, rollInjury, type Injury } from "./injury.js";
 import { Rng } from "@prime/engine";
@@ -161,6 +161,27 @@ export interface SimOptions {
 
 export const isComplete = (st: SeasonState) => st.next >= st.schedule.length;
 
+const dayRules = (s: SeasonSettings): DayRules => ({ cap: s.usageCap, games: s.games, rotation: s.rotation, dh: s.dh, fatigue: s.fatigue, platoon: s.platoon });
+const hurtOn = (st: SeasonState, day: number) => new Set(Object.entries(st.injured ?? {}).filter(([, x]) => x.until > day).map(([id]) => id));
+
+/**
+ * Who would start a club's next games, on these game days in order, if nothing
+ * changes before then (D-199): the rule the games themselves are played by. A
+ * start later in the list knows about the ones before it.
+ */
+export function probableStarters(st: SeasonState, club: Pick<SeasonClub, "id" | "roster" | "plan">, days: number[]): string[] {
+  const ci = st.clubs.indexOf(club.id), cards = new Map(club.roster.map((c) => [c.id, c]));
+  const use = { ...st.use };
+  let rotIdx = st.rotIdx[ci]!;
+  return days.map((day) => {
+    const sp = pickStarter({ depth: st.depth[ci]!, cards, use, rotIdx, day, rules: dayRules(st.settings), plan: club.plan, out: hurtOn(st, day) });
+    const was = use[sp.id] ?? newUse();
+    use[sp.id] = { ...was, lastGs: day, outs: was.outs + (sp.outs ?? cards.get(sp.id)!.pit?.startOuts ?? 15), recent: [...was.recent, [day, 90]] };
+    rotIdx = sp.rotIdx;
+    return sp.id;
+  });
+}
+
 /** Play the next `days` calendar days that have games. Mutates and returns the state. */
 export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
   const byId = new Map(opts.clubs.map((c) => [c.id, c]));
@@ -172,7 +193,7 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
   const cards = new Map<string, Card>();
   for (const c of clubs) for (const k of c.roster) cards.set(k.id, k);
   const s = st.settings;
-  const rules: DayRules = { cap: s.usageCap, games: s.games, rotation: s.rotation, dh: s.dh, fatigue: s.fatigue, platoon: s.platoon };
+  const rules = dayRules(s);
   const played = st.standings.map((x) => x.w + x.l + x.t);
 
   for (let d = 0; d < (opts.days ?? 1) && !isComplete(st); d++) {
@@ -181,7 +202,7 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
     while (!isComplete(st) && st.schedule[st.next]!.day === day) today.push(st.schedule[st.next++]!);
     for (const [i, g] of today.entries()) {
       const seed = `${st.seed}|d${day}|g${i}`;
-      const out = new Set(Object.entries(st.injured ?? {}).filter(([, x]) => x.until > day).map(([id]) => id));
+      const out = hurtOn(st, day);
       const plan = (ci: number, oppSp: Card | undefined) => {
         const p = planDay({ out,
           depth: st.depth[ci]!, cards, use: st.use, rotIdx: st.rotIdx[ci]!, day, teamGames: played[ci]!, rules,

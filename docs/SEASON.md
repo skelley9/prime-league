@@ -163,9 +163,22 @@ about half a second at Opening Day.
 ## Schedule
 
 `makeSchedule` builds a balanced schedule for any number of clubs (odd counts
-get a bye each round). It works in series of the league's length, alternates
-home and away, plays one game per club per day, and adds an off day after
-every two series. Home games differ by at most one between clubs.
+get a bye each round). It works in series of the league's length, plays one
+game per club per day, and adds an off day after every two series. Any two
+clubs take turns hosting, and every club's home games come out even: exactly 81
+of 162 for 2 to 30 clubs (D-199). No trip or homestand is longer than four
+series. When clubs times games is an odd number, somebody has to sit one out:
+one club plays a game fewer, and standings go by winning percentage. The
+schedule is stored in the save, so a change here never touches a season under
+way.
+
+**The next game (D-199).** The Season page opens with a ticket: the opponent,
+the park, when it's played, how the two clubs stand against each other and both
+probable starters (`apps/web/src/game/nextgame.ts`, `ui/NextGame.tsx`).
+`probableStarters(state, club, days)` runs the same `pickStarter` as the day
+itself, so the starters are right unless a roster or a rotation changes first.
+It works in the playoffs too, and on Opening Day it lists what to do before the
+first pitch.
 
 ## The calendar (D-100)
 
@@ -315,6 +328,7 @@ season-path chart: games over .500, with each game's margin as a bar.
 ## Checks
 
 - Unit tests (`packages/season/test`): schedule balance for 4, 7 and 12 clubs;
+  a schedule for 2 to 15 clubs at ten season lengths and series of 1 to 4;
   budgets; a 30-PA star capped against uncapped; starters on short rest under
   5% of starts; no reliever three days running; catchers rest; R/G in range;
   JSON resume equals a straight run; better clubs finish higher.

@@ -14,7 +14,7 @@ import { StatTable, type Baseline, type StatCol } from "../ui/StatTable.js";
 import { RecordBook } from "../ui/RecordBook.js";
 import { Almanac } from "../ui/Almanac.js";
 import { seasonRecord } from "../game/history.js";
-import { managerRace } from "../game/stats.js";
+import { fmtIp, managerRace } from "../game/stats.js";
 import { splitRows, type SplitRow } from "../ui/Splits.js";
 import { yearLong } from "../game/rules.js";
 import { mineIds } from "../online/merge.js";
@@ -23,7 +23,6 @@ type Tab = "leaders" | "bat" | "pit" | "splits" | "teams" | "awards" | "book" | 
 const r3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
 const f1 = (x: number) => x.toFixed(1), f2 = (x: number) => x.toFixed(2), pct = (x: number) => `${(x * 100).toFixed(1)}`;
 const sgn = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}`;
-const ipf = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
 const plusHeat = (v: number) => (v >= 150 ? "hot" : v <= 70 ? "cold" : "");
 const minusHeat = (v: number) => (v <= 60 ? "hot" : v >= 130 ? "cold" : "");
 
@@ -219,7 +218,7 @@ const PIT_COLS: StatCol<PitRow>[] = [
   { key: "g", label: "G", get: (r) => r.t.G },
   { key: "gs", label: "GS", get: (r) => r.t.GS },
   { key: "sv", label: "SV", get: (r) => r.t.SV },
-  { key: "ip", label: "IP", get: (r) => r.t.outs, fmt: (v) => ipf(v) },
+  { key: "ip", label: "IP", get: (r) => r.t.outs, fmt: fmtIp },
   { key: "h", label: "H", get: (r) => r.t.H, low: true },
   { key: "r", label: "R", get: (r) => r.t.R, low: true },
   { key: "er", label: "ER", get: (r) => r.t.ER, low: true },
@@ -338,7 +337,7 @@ function LeaderBoards({ a, who, human, onOpen }: { a: Analytics; who: Who; human
       ...(a.pit.some((r) => r.wpa !== undefined) ? [{ label: "Win probability added", rows: top(a.pit, (r) => r.wpa ?? 0), fmt: (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}` }] : []),
       { label: "WHIP", rows: top(qp, (r) => r.whip, true), fmt: f2 },
       { label: "Strikeouts per 9", rows: top(qp, (r) => r.k9), fmt: f1 },
-      { label: "Innings", rows: top(a.pit, (r) => r.t.outs), fmt: (x) => ipf(x) },
+      { label: "Innings", rows: top(a.pit, (r) => r.t.outs), fmt: fmtIp },
     ]],
   ];
   return (

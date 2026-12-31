@@ -6,6 +6,7 @@
  * relievers by how they were used.
  */
 import { FIELD_POSITIONS, type Card, type Pos } from "./types.js";
+import { paceOuts } from "./usage.js";
 
 const DOWNHILL: Partial<Record<Pos, Pos[]>> = { CF: ["LF", "RF"], SS: ["2B", "3B"] };
 
@@ -33,9 +34,13 @@ export function fieldPositions(c: Card): Pos[] {
 }
 
 export const isHitter = (c: Card) => !!c.bat && (c.pos !== "P" || c.twoWay);
-export const isPitcher = (c: Card) => !!c.pit;
+/**
+ * A pitcher: by trade, a two-way man, or a position player who pitched 10 innings or more (at a season's pace). One who
+ * threw an inning in a blowout isn't, and never fills a pitcher's spot (D-199).
+ */
+export const isPitcher = (c: Card) => !!c.pit && (c.pos === "P" || c.twoWay || paceOuts(c) >= 30);
 export function isStarter(c: Card): boolean {
-  if (!c.pit) return false;
+  if (!isPitcher(c)) return false;
   const g = c.pline?.g ?? 0, gs = c.pline?.gs ?? 0;
   return gs >= 8 || (g > 0 && gs / g >= 0.5);
 }

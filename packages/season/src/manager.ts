@@ -228,6 +228,50 @@ export interface ClubDay {
   notes: string[];
 }
 
+/**
+ * Who starts today: the next man in the rotation who is healthy, rested and
+ * has innings left; then one on short rest, a long man out of the bullpen, or
+ * the most rested arm there is. Its own function since D-199, so a preview
+ * names the pitcher the games will use. `use` is only read.
+ */
+export function pickStarter(args: {
+  depth: DepthChart; cards: Map<string, Card>; use: Record<string, PlayerUse>; rotIdx: number;
+  day: number; rules: DayRules; plan?: ManagerPlan; out?: Set<string>;
+}): { id: string; /** Outs he's good for, when it isn't his usual start. */ outs?: number; rotIdx: number; notes: string[] } {
+  const { depth, day, rules, rotIdx } = args;
+  const rot = depth.rotation, plan = args.plan ?? {};
+  const fresh = newUse();
+  const u = (id: string) => args.use[id] ?? fresh;
+  const card = (id: string) => args.cards.get(id)!;
+  const hurt = (id: string) => !!args.out?.has(id);
+  const outsLeft = (id: string) => outsBudget(card(id), rules) - u(id).outs;
+  const rested = (id: string, days: number) => !hurt(id) && (!rules.fatigue || day - u(id).lastGs >= days + 1);
+  const full = Math.min(6, Math.max(3, plan.starterRest ?? 4));
+  // Skip the fifth starter: after an off day the ace goes on his normal rest instead.
+  const ace = rot[0]!;
+  if (plan.skipFifth && rot.length >= 5 && rotIdx === rot.length - 1 && rested(ace, full) && outsLeft(ace) >= 9 && u(ace).lastGs > -99) {
+    return { id: ace, rotIdx: 1, notes: [`${card(ace).name} starts in the fifth starter's turn (skip-the-fifth)`] };
+  }
+  const turn = (days: number) => {
+    for (let k = 0; k < rot.length; k++) {
+      const id = rot[(rotIdx + k) % rot.length]!;
+      if (rested(id, days) && outsLeft(id) >= 9) return { id, rotIdx: (rotIdx + k + 1) % rot.length };
+    }
+    return null;
+  };
+  const normal = turn(full);
+  if (normal) return { ...normal, notes: [] };
+  const short = rules.fatigue ? turn(full - 1) : null;
+  if (short) return { ...short, outs: (card(short.id).pit?.startOuts ?? 15) * 0.85, notes: [`${card(short.id).name} starts on ${full - 1} days' rest`] };
+  const spot = depth.bullpen.map((b) => b.id).filter((id) => !hurt(id) && !u(id).recent.some(([d]) => d === day - 1) && outsLeft(id) >= 6)
+    .sort((a, b) => (card(b).pit?.reliefOuts ?? 0) - (card(a).pit?.reliefOuts ?? 0))[0];
+  if (spot) return { id: spot, rotIdx, outs: Math.min(Math.max((card(spot).pit?.reliefOuts ?? 4) * 2, 9), 15), notes: [`${card(spot).name} makes a spot start`] };
+  // Nobody is fresh or within budget: the most rested starter goes anyway.
+  const healthy = rot.filter((id) => !hurt(id));
+  const id = [...(healthy.length ? healthy : rot)].sort((a, b) => u(a).lastGs - u(b).lastGs)[0]!;
+  return { id, rotIdx: (rot.indexOf(id) + 1) % rot.length, outs: (card(id).pit?.startOuts ?? 15) * 0.7, notes: [`${card(id).name} starts tired: no rested arm left`] };
+}
+
 /** The day's decisions for one club. `teamGames` = games the club has played so far. */
 export function planDay(args: {
   depth: DepthChart; cards: Map<string, Card>; use: Record<string, PlayerUse>; rotIdx: number;
@@ -244,47 +288,9 @@ export function planDay(args: {
   const notes: string[] = [];
 
   // --- Starting pitcher -----------------------------------------------------
-  const rot = depth.rotation;
   const outsLeft = (id: string) => outsBudget(card(id), rules) - u(id).outs;
-  const rested = (id: string, days: number) => !hurt(id) && (!rules.fatigue || day - u(id).lastGs >= days + 1);
-  let sp: string | null = null, spOuts: number | undefined, rotIdx = args.rotIdx;
-  const full = Math.min(6, Math.max(3, plan.starterRest ?? 4));
-  // Skip the fifth starter: after an off day the ace goes on his normal rest instead.
-  if (plan.skipFifth && rot.length >= 5 && args.rotIdx === rot.length - 1 && rested(rot[0]!, full) && outsLeft(rot[0]!) >= 9 && u(rot[0]!).lastGs > -99) {
-    sp = rot[0]!; rotIdx = 1;
-    notes.push(`${card(sp).name} starts in the fifth starter's turn (skip-the-fifth)`);
-  }
-  for (let k = 0; k < rot.length && !sp; k++) {
-    const id = rot[(args.rotIdx + k) % rot.length]!;
-    if (rested(id, full) && outsLeft(id) >= 9) { sp = id; rotIdx = (args.rotIdx + k + 1) % rot.length; }
-  }
-  if (!sp && rules.fatigue) {
-    for (let k = 0; k < rot.length && !sp; k++) {
-      const id = rot[(args.rotIdx + k) % rot.length]!;
-      if (rested(id, full - 1) && outsLeft(id) >= 9) {
-        sp = id; rotIdx = (args.rotIdx + k + 1) % rot.length;
-        spOuts = (card(id).pit?.startOuts ?? 15) * 0.85;
-        notes.push(`${card(id).name} starts on ${full - 1} days' rest`);
-      }
-    }
-  }
-  const pitchedRecently = (id: string) => u(id).recent.some(([d]) => d === day - 1);
-  if (!sp) {
-    const spot = depth.bullpen.map((b) => b.id).filter((id) => !hurt(id) && !pitchedRecently(id) && outsLeft(id) >= 6)
-      .sort((a, b) => (card(b).pit?.reliefOuts ?? 0) - (card(a).pit?.reliefOuts ?? 0))[0];
-    if (spot) {
-      sp = spot;
-      spOuts = Math.min(Math.max((card(spot).pit?.reliefOuts ?? 4) * 2, 9), 15);
-      notes.push(`${card(spot).name} makes a spot start`);
-    } else {
-      // Nobody is fresh or within budget: the most rested starter goes anyway.
-      const healthy = rot.filter((id) => !hurt(id));
-      sp = [...(healthy.length ? healthy : rot)].sort((a, b) => u(a).lastGs - u(b).lastGs)[0]!;
-      rotIdx = (rot.indexOf(sp) + 1) % rot.length;
-      spOuts = (card(sp).pit?.startOuts ?? 15) * 0.7;
-      notes.push(`${card(sp).name} starts tired: no rested arm left`);
-    }
-  }
+  const { id: sp, outs: spOuts, rotIdx, notes: why } = pickStarter(args);
+  notes.push(...why);
 
   // --- Bullpen ----------------------------------------------------------------
   const tired = (id: string) => {

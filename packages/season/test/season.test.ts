@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card, Pos } from "@prime/draft";
 import { SPLIT_KEYS, type LeagueContext } from "@prime/engine";
-import { BAT_SPLIT_KEYS, clubRecords, PIT_SPLIT_KEYS, monthOf, cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
+import { BAT_SPLIT_KEYS, clubRecords, PIT_SPLIT_KEYS, monthOf, cardIdOf, clubCards, createSeason, hitterAvailability, makeSchedule, paBudget, pitcherAvailability, probableStarters, runSeason, simDays, table, type SeasonClub, type SeasonSettings } from "../src/index.js";
 
 const BASE = [0.23, 0.085, 0.011, 0.14, 0.045, 0.005, 0.035, 0.449];
 const CTX: LeagueContext = {
@@ -63,6 +63,35 @@ describe("schedule", () => {
       }
       expect(g.every((v) => v === 60), `${clubs}: ${g}`).toBe(true);
       expect(Math.max(...h) - Math.min(...h), `${clubs}: ${h}`).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it("finishes for any number of clubs and games, one club a game short when it can't come out even (D-199)", () => {
+    for (let clubs = 2; clubs <= 15; clubs++) for (const games of [1, 20, 32, 40, 44, 68, 81, 100, 154, 162]) for (const seriesLength of [1, 2, 3, 4]) {
+      const s = makeSchedule(clubs, { games, seriesLength, seed: clubs * games }), what = `${clubs} clubs, ${games} games, series of ${seriesLength}`;
+      const n = new Array(clubs).fill(0), h = new Array(clubs).fill(0), pair = new Map<string, number>();
+      const busy = new Set<number>();
+      let last = 0, wrong = 0;
+      for (const x of s) {
+        for (const c of [x.away, x.home]) { const k = x.day * 100 + c; if (busy.has(k)) wrong++; busy.add(k); n[c]++; }
+        h[x.home]++;
+        const k = [x.home, x.away].sort().join("|");
+        pair.set(k, (pair.get(k) ?? 0) + (x.home < x.away ? 1 : -1));
+        if (x.day < last) wrong++;
+        last = x.day;
+      }
+      expect(wrong, `${what}: a club twice in a day, or days out of order`).toBe(0);
+      expect(n.reduce((a, b) => a + b, 0), `${what}: ${n}`).toBe(clubs * games - ((clubs * games) % 2));
+      expect(Math.min(...n), `${what}: ${n}`).toBeGreaterThanOrEqual(games - 1);
+      expect(Math.max(...n)).toBe(games);
+      // As many at home as away, give or take a series (more when the last ones are cut short); and any two clubs share the hosting.
+      for (let c = 0; c < clubs; c++) expect(Math.abs(2 * h[c] - n[c]), `${what}: club ${c} at home ${h[c]} of ${n[c]}`).toBeLessThanOrEqual(games % seriesLength ? 3 * seriesLength : seriesLength);
+      for (const [k, d] of pair) expect(Math.abs(d), `${what}: ${k}`).toBeLessThanOrEqual(2 * seriesLength);
+    }
+    for (const clubs of [4, 5, 7, 8, 10, 12, 16]) {
+      const h = new Array(clubs).fill(0);
+      for (const x of makeSchedule(clubs, { games: 162, seriesLength: 3, seed: "even" })) h[x.home]++;
+      expect(h, `${clubs} clubs`).toEqual(new Array(clubs).fill(81));
     }
   });
 });
@@ -238,6 +267,43 @@ describe("injuries (D-113)", () => {
     const unexplained = seen.filter((x) => { const [id, d] = x.split("|"); return !day.log.some(([dd, , n]) => dd === Number(d) && n.startsWith(`${cardIdOf(id!)} plays hurt`)); });
     expect(unexplained).toEqual([]);
     expect(seen.length).toBeLessThan(5);
+  });
+});
+
+describe("probable starters (D-199)", () => {
+  it("names the pitchers who start: the next game's always, and nearly always two games further on", () => {
+    // Thin staffs, a manager who skips the fifth starter, one who starts them on short rest, and injuries: all the ways a turn is missed.
+    const staff = (id: string, ips: number[], plan?: SeasonClub["plan"]): SeasonClub => {
+      const c = club(id);
+      return { ...c, plan, roster: clubCards(id, [...c.roster.filter((k) => k.pos !== "P" || !k.pline?.gs), ...ips.map((ip) => pitcher("SP", { ip }))]) };
+    };
+    const clubs = [staff("A", [200, 190, 180, 170, 160]), staff("B", [230, 60, 45, 30, 20]), staff("C", [90, 80, 70, 60, 50], { skipFifth: true }), staff("D", [200, 190, 180, 170, 160], { skipFifth: true, starterRest: 3 })];
+    let st = createSeason({ clubs, settings: { ...SETTINGS, games: 120, offDayEvery: 4, injuries: true }, seed: 31 });
+    let next = 0, odd = 0, ahead = 0, right = 0;
+    while (st.next < st.schedule.length) {
+      const mine = (id: string) => st.schedule.slice(st.next).filter((g) => st.clubs[g.away] === id || st.clubs[g.home] === id).slice(0, 3).map((g) => g.day);
+      const calls = new Map(clubs.map((c) => [c.id, probableStarters(st, c, mine(c.id))])), days = new Map(clubs.map((c) => [c.id, mine(c.id)]));
+      const before = JSON.stringify(st), hurt = st.injuries?.length ?? 0, from = st.games.length;
+      for (const c of clubs) probableStarters(st, c, mine(c.id));
+      expect(JSON.stringify(st), "asking changes nothing").toBe(before);
+      const one = simDays(structuredClone(st), { clubs, context: CTX, days: 1 });
+      for (const g of one.games.slice(from)) for (const [k, id] of [g.away, g.home].entries()) {
+        if (days.get(id)![0] !== g.day) continue;
+        next++;
+        expect(g.sp![k], `${id}, day ${g.day}`).toBe(calls.get(id)![0]);
+        if (!st.depth[st.clubs.indexOf(id)]!.rotation.includes(g.sp![k]!)) odd++;
+      }
+      // The third game down the road, every other day. Who relieves in between can't be known, so a spot start may differ.
+      if (st.next % 4 === 0) {
+        const three = simDays(structuredClone(st), { clubs, context: CTX, days: 4 });
+        if ((three.injuries?.length ?? 0) === hurt) for (const g of three.games.slice(from)) for (const [k, id] of [g.away, g.home].entries()) if (days.get(id)![2] === g.day) { ahead++; if (g.sp![k] === calls.get(id)![2]) right++; }
+      }
+      st = one;
+    }
+    expect(next).toBeGreaterThan(400);
+    expect(odd, "relievers pressed into a start").toBeGreaterThan(20);
+    expect(ahead).toBeGreaterThan(40);
+    expect(right / ahead, `${right} of ${ahead}`).toBeGreaterThan(0.9);
   });
 });
 
