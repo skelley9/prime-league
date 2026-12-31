@@ -67,12 +67,20 @@ export function dark(hex: string, k = 0.72): string {
   return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`;
 }
 
+/** The kit as this face wears it: a cap close to the color of his skin reads as a bald head, so it goes darker (D-199). */
+function capOff(k: Kit, skin: string): Kit {
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const apart = (col: string) => { const s = rgb(skin); let c = col; for (let i = 0; i < 4 && Math.hypot(...rgb(c).map((v, j) => v - s[j]!)) < 100; i++) c = dark(c, 0.8); return c; };
+  return { ...k, cap: apart(k.cap), brim: apart(k.brim) };
+}
+
 // --- The card portrait ---------------------------------------------------------
 
 export const PORTRAIT = { w: 24, h: 32 };
 
 /** The card portrait: drawn as a righty, mirrored for a lefty. */
-export function portrait(l: Look, k: Kit): Run[] {
+export function portrait(l: Look, kit: Kit): Run[] {
+  const k = capOff(kit, l.skin);
   const g = new Grid(PORTRAIT.w, PORTRAIT.h);
   const tx0 = l.build === "stocky" ? 6 : l.build === "slim" ? 8 : 7;
   const tx1 = l.build === "stocky" ? 17 : l.build === "slim" ? 15 : 16; // inclusive
@@ -237,7 +245,8 @@ export const FIELD = { w: 12, h: 17 };
 export type Pose = "stand" | "run1" | "run2" | "bat" | "swing" | "pitch" | "throw" | "catch" | "crouch";
 
 /** A small player for the field, facing the viewer (or away, for a batter). */
-export function fieldSprite(l: Look, k: Kit, pose: Pose, helmet = false): Run[] {
+export function fieldSprite(l: Look, kit: Kit, pose: Pose, helmet = false): Run[] {
+  const k = capOff(kit, l.skin);
   const g = new Grid(FIELD.w, FIELD.h);
   const skin = l.skin, hair = l.hair;
   const crouch = pose === "crouch";

@@ -118,7 +118,9 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
   const shared = s.pool.duplicates === "perLeague";
   if (shared && need > pool * 0.85) {
     err("pool.minCareerGames", `${s.basics.teams} clubs need ${need} players, and the pool has about ${pool.toLocaleString("en-US")}. Widen the pool or shrink the league.`,
-      s.pool.minCareerGames > 0 ? { label: "Include everyone", set: [["pool.minCareerGames", 0]] } : undefined);
+      s.pool.minCareerGames > 0 ? { label: "Include everyone", set: [["pool.minCareerGames", 0]] }
+        : !s.dynasty.on ? { label: "Let clubs share players", set: [["pool.duplicates", "perClub"]] }
+        : { label: "Open every year and league", set: [["pool.yearFrom", 1871], ["pool.yearTo", 2025], ["pool.includeMlb", true], ["pool.include19th", true], ["pool.includeFederal", true], ["pool.includeNegroLeagues", true]] });
   } else if (shared && need > pool * 0.4) {
     warn("pool.minCareerGames", `Clubs will draft ${Math.round((100 * need) / pool)}% of the pool. Late rounds will be thin.`);
   }
@@ -137,7 +139,9 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
 
   // Roster.
   const r = s.roster;
-  if (r.minPositionPlayers + r.minPitchers > r.active) err("roster.active", `${r.minPositionPlayers} hitters and ${r.minPitchers} pitchers need ${r.minPositionPlayers + r.minPitchers} spots; the roster has ${r.active}.`, { label: `Roster of ${r.minPositionPlayers + r.minPitchers}`, set: [["roster.active", r.minPositionPlayers + r.minPitchers]] });
+  const spots = r.minPositionPlayers + r.minPitchers, most = FIELDS.find((f) => f.path === "roster.active")!.max!;
+  if (spots > r.active) err("roster.active", `${r.minPositionPlayers} hitters and ${r.minPitchers} pitchers need ${spots} spots; the roster has ${r.active}.`, spots <= most ? { label: `Roster of ${spots}`, set: [["roster.active", spots]] }
+    : { label: `Roster of ${most}, at least ${most - r.minPitchers} hitters`, set: [["roster.active", most], ["roster.minPositionPlayers", most - r.minPitchers]] });
   const lineup = s.rules.dh ? 9 : 8;
   if (r.minPositionPlayers < lineup) err("roster.minPositionPlayers", `A lineup needs ${lineup} position players.`, { label: `Set to ${lineup}`, set: [["roster.minPositionPlayers", lineup]] });
   if (r.maxPitchers > 0 && r.maxPitchers < r.minPitchers) err("roster.maxPitchers", `At most ${r.maxPitchers} pitchers is fewer than the ${r.minPitchers} a club must carry.`, { label: `At most ${r.minPitchers}`, set: [["roster.maxPitchers", r.minPitchers]] });
@@ -172,6 +176,7 @@ export function validate(s: LeagueSettings, stats?: PoolStats): Issue[] {
   if (s.parks.customParks && s.parks.customParkLimit === "off") info("parks.customParkLimit", "No limits: a custom park can play more extreme than any real park. The sim keeps every rate a valid probability, but one park can swing a season.");
 
   // Season.
+  if ((s.season.games * s.basics.teams) % 2) info("season.games", `${s.basics.teams} clubs can't all play ${s.season.games} games: one will play ${s.season.games - 1}. Standings go by winning percentage. An even number of games comes out even.`);
   if (s.season.games % s.season.seriesLength !== 0) info("season.seriesLength", `${s.season.games} games don't split into ${s.season.seriesLength}-game series; a few series will be shorter.`);
   if (s.season.simHours.length !== Math.min(s.season.simsPerDay, 24)) {
     warn("season.simHours", `${s.season.simsPerDay} sim days a day needs ${s.season.simsPerDay} sim times; there are ${s.season.simHours.length}.`, { label: "Spread them evenly", set: [["season.simHours", spreadHours(s.season.simsPerDay)]] });

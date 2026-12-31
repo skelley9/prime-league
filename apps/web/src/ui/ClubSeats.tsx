@@ -5,6 +5,7 @@
  */
 import { table } from "@prime/season";
 import { PENNANTS, whose, type LeagueSave } from "../game/model.js";
+import { cpuDraftsLast } from "../game/league.js";
 import { slotsFor } from "../game/rules.js";
 import { useState } from "react";
 import { useGame } from "../App.js";
@@ -64,7 +65,7 @@ export function ClubSeats({ save, uid, compact, manage }: { save: LeagueSave; ui
   const people = list.filter((x) => x.kind === "you" || x.kind === "friend" || x.kind === "device").length;
   const open = list.filter((x) => x.kind === "open").length;
   const out = invited(save.id);
-  const stageText = (x: Seat) => (x.kind === "open" ? (out ? "Invite out" : "Waiting for a friend") : x.stage === "done" ? (x.kind === "cpu" ? "Roster set" : "Done drafting") : x.stage === "set" ? "Roster full" : x.stage === "drafting" ? "Drafting" : "Not started");
+  const stageText = (x: Seat) => (x.kind === "open" ? (out ? "Invite out" : "Waiting for a friend") : x.stage === "done" ? (x.kind === "cpu" ? "Roster set" : "Done drafting") : x.stage === "set" ? "Roster full" : x.kind === "cpu" && cpuDraftsLast(save.settings) ? "Drafts last" : x.stage === "drafting" ? "Drafting" : "Not started");
   return (
     <div className="seats">
       <p className="help" style={{ margin: "0 0 8px" }}>

@@ -161,6 +161,8 @@ describe.skipIf(!dir)("a dynasty league across two seasons (D-163)", () => {
     expect(after.clubs[me]!.farm).not.toContain(up);
     next = cpuOffseason(next, pool, data.teams);
     next = { ...next, clubs: next.clubs.map((c, i) => (i === me ? fillClub(next, me, pool, data.teams, { seed: "me2" }).club : c)) };
+    // People sign first; the CPU clubs do on Opening Day (D-199).
+    next = cpuBuild(next, pool, data.teams);
     const ok = canStart(next, pool);
     expect(ok.problems).toEqual([]);
     // Nobody is on two clubs, counting reserves.

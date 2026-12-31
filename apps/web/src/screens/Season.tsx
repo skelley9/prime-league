@@ -13,7 +13,7 @@ import { nicknameOf, spreadHours } from "@prime/league";
 import { due, finishAt, localHours, nextSlot, PACES } from "../game/clock.js";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
-import { cpuBuildAsync, nameOf, nextPostGames, roundLabel, simPostAll, simPostDay, simPostRound, simulate, type StoredGame } from "../game/league.js";
+import { cpuBuildAsync, cpuDraftsLast, nameOf, nextPostGames, roundLabel, simPostAll, simPostDay, simPostRound, simulate, type StoredGame } from "../game/league.js";
 import { clubGame, playAndWatch, watchReplay } from "./Live.js";
 import type { LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
@@ -22,6 +22,7 @@ import { inbox, onClock, type Trade } from "../game/inbox.js";
 import { cardLabel } from "../game/rules.js";
 import { BoxScore } from "../ui/BoxScore.js";
 import { Go } from "../ui/Go.js";
+import { NextGame } from "../ui/NextGame.js";
 import { Since } from "../ui/Since.js";
 import { startFrom } from "../game/since.js";
 import { Confirm, Pennant, Sheet } from "../ui/kit.js";
@@ -309,6 +310,7 @@ export function Season() {
       )}
       <Waiting save={save} />
       {!busy && <Since save={save} name={name} onBox={openBox} />}
+      {!busy && <NextGame save={save} boss={boss} first={!welcome} />}
       {(save.phase === "season" || save.phase === "post") && <Calendar save={save} boss={boss} busy={!!busy} lastDay={lastDay} day={day} />}
       {save.clubs.filter((c) => runs(save, c, g.account?.id) && c.real?.w !== undefined).map((c) => {
         const r = t.find((x) => x.club === c.id);
@@ -568,7 +570,7 @@ function NextSeason({ save }: { save: LeagueSave }) {
         return;
       }
       let next = nextSeason(save, pool, { rebuildCpu: rebuild });
-      if (rebuild) next = await cpuBuildAsync(next, pool, data.teams, (k, m) => g.working(`The CPU clubs rebuild for season ${n}: ${k + 1} of ${m}`));
+      if (rebuild && !cpuDraftsLast(next.settings)) next = await cpuBuildAsync(next, pool, data.teams, (k, m) => g.working(`The CPU clubs rebuild for season ${n}: ${k + 1} of ${m}`));
       g.working(null);
       await g.commit(next);
       g.toast(`Season ${n} is open. This season is in the record book (Stats, Record book).`);

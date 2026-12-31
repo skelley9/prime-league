@@ -91,6 +91,22 @@ describe("settings schema", () => {
     expect(isValid(s), JSON.stringify(validate(s).filter((i) => i.level === "error"))).toBe(true);
   });
 
+  it("a fix always fixes: more players than the biggest roster holds, and a pool too small for one club per player (D-199)", () => {
+    // 30 hitters and 13 pitchers need 43 spots and a roster stops at 40: a bigger roster can't be the answer.
+    let s = setPath(setPath(fromPreset("standard", "Test"), "roster.minPositionPlayers", 30), "roster.minPitchers", 13);
+    s = applyFix(s, validate(s).find((i) => i.path === "roster.active")!.fix!);
+    expect(validate(s).filter((i) => i.level === "error")).toEqual([]);
+    expect(s.roster.active).toBe(40);
+    for (const preset of ["peak", "dynasty"]) {
+      let t = setPath(fromPreset(preset, "Test"), "pool.yearTo", 1871);
+      t = setPath(setPath(t, "pool.minCareerGames", 0), "basics.teams", 32);
+      const issue = validate(t).find((i) => i.path === "pool.minCareerGames" && i.level === "error");
+      expect(issue, preset).toBeTruthy();
+      t = applyFix(t, issue!.fix!);
+      expect(validate(t).filter((i) => i.level === "error"), preset).toEqual([]);
+    }
+  });
+
   it("playing-time cap: the minimums must cover a season, and the fix makes them", () => {
     let s = fromPreset("standard", "Test");
     expect(s.season.usageCap).toBe(1.25);

@@ -20,9 +20,9 @@ import {
 import type { LeagueSettings } from "@prime/league";
 import type { GameData } from "../data/load.js";
 import { nextSeason } from "./history.js";
-import { cpuBuild, touch } from "./league.js";
+import { cpuBuild, cpuDraftsLast, touch } from "./league.js";
 import type { ClubSave, DynastyState, LeagueSave, NewsItem } from "./model.js";
-import { clubCards, environment, personOf, slotsFor } from "./rules.js";
+import { clubCards, defaultShape, environment, personOf, slotsFor } from "./rules.js";
 import { applyForm, type FormEntry, type FormState } from "./form.js";
 export { personOf };
 
@@ -356,6 +356,13 @@ export const FREE_AGENTS_PER_CLUB = 15;
  * without enough shortstops. Adds up to `WORLD_PER_CLUB`.
  */
 const WORLD_DECK: [Pos | "P", number][] = [["P", 20], ["C", 3], ["1B", 3], ["2B", 2], ["SS", 3], ["3B", 2], ["LF", 2], ["CF", 3], ["RF", 2]];
+/** A club's share, with more pitchers or hitters where rosters are bigger than 26 (D-199): enough to fill them and seven of each left to sign. */
+function worldDeck(s: LeagueSettings): (Pos | "P")[] {
+  const { pitchers } = defaultShape(s), deck = WORLD_DECK.flatMap(([pos, m]) => Array.from({ length: m }, () => pos));
+  for (let k = 20; k < pitchers + 7; k++) deck.push("P");
+  for (let k = 20; k < s.roster.active - pitchers + 7; k++) deck.push(JOURNEY_POS[k % JOURNEY_POS.length]!);
+  return deck;
+}
 /** Players this young or younger get a scouting report on their ceiling. */
 const SCOUT_TO = 25;
 
@@ -402,7 +409,7 @@ function makePlayers(kit: DynastyKit, d: LeagueSettings["dynasty"], rng: Rng, o:
 }
 
 /**
- * A made-up league's players (D-166): `WORLD_PER_CLUB` per club, half
+ * A made-up league's players (D-166): `worldDeck` per club, about half
  * pitchers, at the ages of real modern regulars. Each is made the way a
  * rookie is (built on a real career, at random or a mix, as the league's
  * Prospects setting says), at his draft age, then grown year by year by the
@@ -413,10 +420,8 @@ export function createWorld(save: LeagueSave, data: GameData): LeagueSave {
   const s = save.settings;
   const kit = dynastyKit(data);
   const ds: DynastyState = { cards: [], traits: {}, potential: {}, comps: {} };
-  const n = Math.max(1, s.basics.teams) * WORLD_PER_CLUB;
   const rng = new Rng(`${baseSeed(save)}|world`);
-  const deck: (Pos | "P")[] = [];
-  for (let k = 0; k < Math.max(1, s.basics.teams); k++) for (const [pos, m] of WORLD_DECK) for (let j = 0; j < m; j++) deck.push(pos);
+  const share = worldDeck(s), deck = Array.from({ length: Math.max(1, s.basics.teams) }, () => share).flat(), n = deck.length;
   for (let k = deck.length - 1; k > 0; k--) { const j = Math.floor(rng.next() * (k + 1)); [deck[k], deck[j]] = [deck[j]!, deck[k]!]; }
   const made = makePlayers(kit, s.dynasty, rng.fork("players"), { count: n, season: 1, prefix: "w", taken: new Set(), deck });
   for (const p of made) {
@@ -546,7 +551,8 @@ export function sendDown(save: LeagueSave, clubIdx: number, slotId: string): Lea
 /**
  * A CPU club's offseason: call up any reserve who would start (better than the
  * weakest player he could replace, by a margin), get under the cap by letting
- * the least value per dollar go, then fill every open spot.
+ * the least value per dollar go, then fill every open spot. Where people sign
+ * first (`cpuDraftsLast`, D-199) the last two wait for Opening Day.
  */
 export function cpuOffseason(save: LeagueSave, pool: Pool, teams: TeamIndex): LeagueSave {
   let cur = save;
@@ -571,5 +577,5 @@ export function cpuOffseason(save: LeagueSave, pool: Pool, teams: TeamIndex): Le
       if (covers(next.clubs[i]!)) { cur = next; c = cur.clubs[i]!; }
     }
   });
-  return cpuBuild(cur, pool, teams);
+  return cpuDraftsLast(cur.settings) ? touch(cur) : cpuBuild(cur, pool, teams);
 }

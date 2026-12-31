@@ -9,7 +9,7 @@ import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES,
 import { useGame } from "../App.js";
 import { runs, commissioner, homeClub } from "../online/merge.js";
 import { inviteLink } from "../online/cloud.js";
-import { canStart, fillClub, fillSplit, readyClubs, setSlot, startSeason, updateClub } from "../game/league.js";
+import { canStart, cpuBuildAsync, cpuDraftsLast, fillClub, fillSplit, readyPeople, setSlot, startSeason, updateClub } from "../game/league.js";
 import { whose, type ClubSave } from "../game/model.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
@@ -171,8 +171,9 @@ export function Draft() {
     const now = await g.fresh();
     if (!now) { g.toast("The league server isn't answering, so the season didn't start. Check your connection and try again."); return; }
     if (now.phase !== "build") { g.go("season"); return; }
-    // Friends who aren't done get their rosters finished for them (D-193), and CPU clubs without a town get one (D-196); no signal for the city list is no reason to wait.
-    let ready = readyClubs(now, pool, data.teams, (c) => runs(now, c, g.account?.id));
+    // Friends who aren't done get their rosters finished for them (D-193), the CPU clubs draft last where players can't be shared (D-199), and those without a town get one (D-196); no signal for the city list is no reason to wait.
+    let ready = await cpuBuildAsync(readyPeople(now, pool, data.teams, (c) => runs(now, c, g.account?.id)), pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
+    g.working(null);
     if (homeless(ready).length) {
       const cities = await Promise.race([loadCities().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 6000))]);
       if (cities) ready = townsForOpeningDay(ready, cities);
@@ -211,6 +212,8 @@ export function Draft() {
     const tabs = document.querySelector<HTMLElement>(".panes");
     if (tabs && tabs.offsetParent) requestAnimationFrame(() => tabs.scrollIntoView({ block: "start" }));
   };
+  // On a phone the list isn't in sight from the roster, so a spot tapped there always opens it: tapping lets go of a spot only when the list is up (D-199).
+  const picking = (id: string) => sel === id && pane === "players";
   const step = allDone ? 4 : 3;
   // What to do next, in one line, with its button (D-191): the first thing on the page for everyone.
   const names = (l: typeof waiting) => l.map((w) => (w.kind === "you" ? "you" : save.online ? save.clubs[w.idx]!.manager : w.name));
@@ -227,7 +230,7 @@ export function Draft() {
     const r = fillClub(save, myIdx, pool, data.teams, { styles: [{ id: style }], fill: ids, seed: `${save.seed}:${myClub!.id}:${Date.now()}` });
     commit(updateClub(save, myIdx, { slots: r.club.slots, style }));
     setNotes(r.notes);
-    g.toast(`Filled ${ids.length} spot${ids.length === 1 ? "" : "s"} with the ${styleById(style).name} style. Your own picks stay.`);
+    g.toast(`Filled ${ids.length} spot${ids.length === 1 ? "" : "s"} with the ${styleById(style).name} style.${ids.length < slotsFor(s, myClub!).length ? " Your own picks stay." : ""}`);
   };
   // A nudge for the friends the league is waiting on, to send however they talk to each other.
   const remind = async (who: string) => {
@@ -267,7 +270,7 @@ export function Draft() {
       </div> : undefined,
     }
     : boss ? {
-      say: "Ready for Opening Day", more: openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} play${openSeats === 1 ? "s" : ""} as CPU clubs; a friend can still take one over later.` : "Every club is set. Rosters lock when you start.",
+      say: "Ready for Opening Day", more: openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} play${openSeats === 1 ? "s" : ""} as CPU clubs; a friend can still take one over later.` : cpuDraftsLast(s) && seatList.some((x) => x.kind === "cpu" && x.picked < x.total) ? "The CPU clubs draft from who's left when you start, and rosters lock." : "Every club is set. Rosters lock when you start.",
       act: <button className="btn go" onClick={() => setAsk("start")}>Start the season</button>,
     }
     : { say: "Everyone's done", more: `${bossName} starts the season. It opens here by itself.`, act: <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button> };
@@ -292,14 +295,14 @@ export function Draft() {
       </div>
       {!build && <div className="note">The season has started: rosters are locked. Lineup and rotation changes are on My club.</div>}
       {build && club.human && !mine && <div className="note">{club.manager} runs this club. You can look; only they can change it.</div>}
-      {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). You're looking; you can't change it.</div>}
+      {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). {open.length && cpuDraftsLast(s) ? "Here a player can be on one club only, so people pick first and the CPU clubs draft on Opening Day." : "You're looking; you can't change it."}</div>}
 
       {greet && myClub && !myClub.ready && (
         <div className="board welcome" role="region" aria-label="Welcome">
           <span className="px">Welcome to {save.name}</span>
-          <p><b>The {myClub.name} are yours.</b> They come with a full roster, so you could play today. Or make them your own:</p>
+          <p><b>The {myClub.name} are yours.</b> {myOpen ? "Pick your players from any season, or tap Fill them for me and change what you like after. While you're here:" : "They come with a full roster, so you could play today. Or make them your own:"}</p>
           <ul>
-            <li><b>Change players.</b> Tap a name for his card, ⇄ to replace him, ✕ to let him go. Or clear the roster and build from nothing.</li>
+            {!myOpen && <li><b>Change players.</b> Tap a name for his card, ⇄ to replace him, ✕ to let him go. Or clear the roster and build from nothing.</li>}
             {!myClub.real && <li><b>Make it look like you.</b> <Go to="studio">Club builder</Go>: name, colors, logo, uniforms, town and ballpark.</li>}
             <li><b>Say you're done.</b> {bossName} starts the season once everyone has. No clock.</li>
           </ul>
@@ -404,25 +407,25 @@ export function Draft() {
                 {list.some((sl) => !club.slots[sl.id] || !pool.byId.has(club.slots[sl.id]!)) && (
                   <div className="opens" role="group" aria-label={`Open ${GROUP_NAME[grp]} spots`}>
                     {list.filter((sl) => !club.slots[sl.id] || !pool.byId.has(club.slots[sl.id]!)).map((sl) => (
-                      <button key={sl.id} className="open-tile" aria-pressed={sel === sl.id} disabled={!mine} onClick={() => pickSlot(sel === sl.id ? null : sl.id)} aria-label={`Open spot ${sl.label}${mine ? ": find a player" : ""}`} title={mine ? `Find a player for ${sl.label}` : "Open"}>
-                        <span>{sl.label}</span><small>{mine ? (sel === sl.id ? "picking" : "+ find") : "open"}</small>
+                      <button key={sl.id} className="open-tile" aria-pressed={picking(sl.id)} disabled={!mine} onClick={() => pickSlot(picking(sl.id) ? null : sl.id)} aria-label={`Open spot ${sl.label}${mine ? ": find a player" : ""}`} title={mine ? `Find a player for ${sl.label}` : "Open"}>
+                        <span>{sl.label}</span><small>{mine ? (picking(sl.id) ? "picking" : "+ find") : "open"}</small>
                       </button>
                     ))}
                   </div>
                 )}
                 <div className="slots">
                   {list.filter((sl) => club.slots[sl.id] && pool.byId.has(club.slots[sl.id]!)).map((sl) => {
-                    const c = club.slots[sl.id] ? pool.byId.get(club.slots[sl.id]!) : undefined;
+                    const c = pool.byId.get(club.slots[sl.id]!)!;
                     return (
-                      <div key={sl.id} className={`slot ${c ? "" : "empty"} ${sel === sl.id ? "sel" : ""}`}>
-                        <span className="pos">{c && <Avatar card={c} mug size={30} title="" />}{sl.label}</span>
-                        <button className="who" onClick={() => (c ? setCard(c) : mine && pickSlot(sel === sl.id ? null : sl.id))} aria-label={c ? `${c.name}, ${sl.label}: open card` : `Open spot ${sl.label}${mine ? ": find a player" : ""}`}>
-                          {c ? <><b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>{yearTag(c)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span><RatingChips card={c} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} /></> : <b>{mine ? (sel === sl.id ? "Picking now: choose a player" : "Open · find a player") : "Open"}</b>}
+                      <div key={sl.id} className={`slot ${picking(sl.id) ? "sel" : ""}`}>
+                        <span className="pos"><Avatar card={c} mug size={30} title="" />{sl.label}</span>
+                        <button className="who" onClick={() => setCard(c)} aria-label={`${c.name}, ${sl.label}: open card`}>
+                          <b><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />{c.name} <span className="muted" style={{ fontWeight: 400 }}>{yearTag(c)} {c.team ?? c.stints[0]?.[0]}</span></b><span>{line(c)}</span><RatingChips card={c} role={sl.group === "lineup" || sl.group === "bench" ? "bat" : "pit"} />
                         </button>
                         <span className="end">
-                          {c && <span className="price">{money(c.salary)}</span>}
-                          {mine && c && <button className="btn small icon" aria-label={`Find a replacement for ${sl.label}`} title="Replace" onClick={() => pickSlot(sl.id)}>⇄</button>}
-                          {mine && c && <button className="btn small icon warn" aria-label={`Drop ${c.name}`} title="Drop" onClick={() => commit(setSlot(save, idx, sl.id, null))}>✕</button>}
+                          <span className="price">{money(c.salary)}</span>
+                          {mine && <button className="btn small icon" aria-label={`Find a replacement for ${sl.label}`} title="Replace" onClick={() => pickSlot(sl.id)}>⇄</button>}
+                          {mine && <button className="btn small icon warn" aria-label={`Drop ${c.name}`} title="Drop" onClick={() => commit(setSlot(save, idx, sl.id, null))}>✕</button>}
                         </span>
                       </div>
                     );

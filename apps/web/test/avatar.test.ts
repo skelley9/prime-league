@@ -52,4 +52,17 @@ describe("the little players (D-180)", () => {
       }
     }
   });
+
+  it("never wear a cap the color of their face, which looks like no cap at all (D-199)", () => {
+    const kit = { ...kitOf("x", 1990), cap: "#E39A6B", brim: "#E39A6B", letters: "#ffffff", jersey: "#ffffff", pants: "#ffffff" };
+    const near = (a: string, b: string) => Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
+    for (let i = 0; i < 60; i++) {
+      const l = lookOf(card({ person: `c${i}`, pos: "P", year: 2010 }));
+      // Row 6 is the brim, just above the face.
+      for (const [, y, , col] of portrait(l, kit)) if (y === 6 && l.cap === "modern") expect(col === "#1b1d1a" || near(col, l.skin) >= 80, `${col} over ${l.skin}`).toBe(true);
+    }
+    // A cap nothing like the face is left alone.
+    const l = lookOf(card({ person: "c1", pos: "P", year: 2010 }));
+    expect(portrait(l, { ...kit, cap: "#1e3b2f", brim: "#1e3b2f" }).some((r) => r[3] === "#1e3b2f")).toBe(true);
+  });
 });

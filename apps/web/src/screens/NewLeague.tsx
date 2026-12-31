@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { applyFix, changedFrom, consequences, forNewLeague, fromPreset, FIELDS, GAME_MODES, PRESETS, SECTIONS, setPath, suggestClubNames, validate, validateClubName, type LeagueSettings } from "@prime/league";
 import { useGame } from "../App.js";
-import { cpuBuildAsync, newLeague } from "../game/league.js";
+import { cantBuild, cpuBuildAsync, cpuDraftsLast, newLeague, poolShort } from "../game/league.js";
 import { loadProfile, takeTemplate } from "../game/profile.js";
 import { environment } from "../game/rules.js";
 import { FieldControl, NOT_YET } from "../ui/FieldControl.js";
@@ -74,6 +74,8 @@ export function NewLeague() {
   const edit = (i: number, patch: Partial<Person>) => setPeople((ps) => ps.map((q, j) => (j === i ? { ...q, ...patch } : q)));
   const [open, setOpen] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
+  /** The player pool came up short when it was counted (D-199): said here until the settings change. */
+  const [short, setShort] = useState<{ s: LeagueSettings; why: string } | null>(null);
   const issues = useMemo(() => validate(s), [s]);
   const errors = issues.filter((i) => i.level === "error");
   const peopleErr = people.map((p, i) => validateClubName(p.club, people.filter((_, j) => j !== i).map((q) => q.club)));
@@ -139,8 +141,13 @@ export function NewLeague() {
         await new Promise((r) => setTimeout(r, 30));
         save = createWorld(save, data);
       }
-      const pool = await g.preparePool(save, data);
-      save = await cpuBuildAsync(save, pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
+      const pool = await g.preparePool(save, data), why = poolShort(settings, pool) ?? cantBuild(save, pool, data.teams);
+      if (why) {
+        g.working(null); setShort({ s, why }); setMaking(false);
+        window.setTimeout(() => document.getElementById("pool-short")?.scrollIntoView({ block: "center" }), 60);
+        return;
+      }
+      if (!cpuDraftsLast(settings)) save = await cpuBuildAsync(save, pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
       g.working(null);
       MEMO = null;
       await g.commit(save);
@@ -153,7 +160,7 @@ export function NewLeague() {
         // A club of your own is built first (D-173): town, colors, logo, uniforms, park. Then the draft room.
         g.go("studio");
         g.toast(`${save.name} is ready. Build your club first: its town, colors, logo, uniforms and ballpark. Then pick your players.`);
-      } else g.toast(`${save.name} is ready. The CPU clubs have built their rosters; take your time with yours.`);
+      } else g.toast(`${save.name} is ready. ${cpuDraftsLast(settings) ? "The CPU clubs draft after everyone else, on Opening Day." : "The CPU clubs have built their rosters; take your time with yours."}`);
     } catch (e) {
       g.working(null);
       g.toast(`Couldn't create the league: ${e instanceof Error ? e.message : e}`);
@@ -323,6 +330,7 @@ export function NewLeague() {
             </div>
           ))}
           {issues.filter((i) => i.level === "info").map((i) => <div key={i.path + i.message} className="note">{i.message}</div>)}
+          {short?.s === s && <div className="note err" role="alert" id="pool-short">{short.why}</div>}
           {notPlayable && <div className="note err">{notPlayable} Pick Any season or Peak season.</div>}
 
           <h2 style={{ marginTop: 18 }}>Customize everything</h2>

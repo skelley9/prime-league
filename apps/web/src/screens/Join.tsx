@@ -93,6 +93,13 @@ export function Join() {
     setLooking(false);
   }
 
+  /** Six characters are a whole code, so look it up without another tap (D-199). A pasted link, or the whole message it came in, has it after "join=". */
+  const enter = (text: string) => {
+    const c = clean(/[?&]join=([a-z0-9]+)/i.exec(text)?.[1] ?? text);
+    setCode(c);
+    if (c.length === 6 && c !== code) void look(c);
+  };
+
   /** Join, and take the picked club (`follow`: just join). First come, first served: if someone was quicker, pick another. */
   async function join(follow = false) {
     const me = g.account;
@@ -160,7 +167,7 @@ export function Join() {
               {err && g.account && <div className="note err" role="alert" style={{ marginBottom: 12 }}>{err}</div>}
               <h2 id="inv-pick" className="inv-step"><span className="n">1</span>Pick your club</h2>
               <p className="help" style={{ margin: "6px 0 0" }}>{building
-                ? "Each comes with a full roster you can keep, change or tear up. The name, colors, logo, uniforms and ballpark are yours to change too, any time before the season."
+                ? "Whichever you take is yours to build, any time before the season: the players, the name, colors, logo, uniforms and ballpark. In a hurry? One tap fills the roster for you."
                 : "The season is on, but you can take over a club the computer runs. Its roster and record come with it; the lineup, the pitching and the moves are yours from today."}</p>
               <div className="clubpick" role="radiogroup" aria-label="Pick a club">
                 {open.map((c) => (
@@ -199,9 +206,9 @@ export function Join() {
 
       <form className="card stack" onSubmit={(e) => { e.preventDefault(); void look(code); }}>
         <label className="field"><span>Invite code</span>
-          <input className="codein" inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={8} value={code} onChange={(e) => setCode(clean(e.target.value))} placeholder="K7PM2Q" aria-describedby="code-help" />
+          <input className="codein" inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} value={code} onChange={(e) => enter(e.target.value)} placeholder="K7PM2Q" aria-describedby="code-help" />
         </label>
-        <p id="code-help" className="help">Six letters and numbers.</p>
+        <p id="code-help" className="help">Six letters and numbers. The whole link works too.</p>
         <div className="row"><button className="btn go" disabled={clean(code).length !== 6}>Find the league</button></div>
         {err && <div className="note err" role="alert">{err}</div>}
       </form>

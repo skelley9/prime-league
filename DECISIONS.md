@@ -1061,3 +1061,61 @@ real club's pitchers was hidden as well.
 - **Two jobs on the card.** A starter whose real innings cover less than a
   rotation spot says "Can start 39%, or relieve 100%", since D-197 prices him
   at the better of the two.
+
+## D-199: Any league the wizard can make can be played, and the next game is on the front page
+
+A script made hundreds of random leagues from every control in the wizard,
+many of them near the ends of their ranges, and played each to a champion,
+half of those into a second season. It found leagues nobody could start.
+
+- **An odd number of clubs could freeze the game.** The schedule maker looped
+  forever whenever clubs times games is odd: 5 clubs playing 81 games, 13 after
+  an expansion, and 10 of the 342 real league-seasons (1891 AA and 1943 NN2
+  among them). One club then has to play one game fewer, so now it does, the
+  wizard says so beforehand, and standings go by winning percentage.
+- **Home games come out even.** Two clubs could play all 18 of their games in
+  one park. Every club now hosts half its games (exactly 81 of 162 for 2 to 30
+  clubs), any two clubs take turns, and no trip or homestand is longer than
+  four series (it was six).
+- **A pitcher is someone who pitches.** Auto-fill counted a first baseman who
+  threw an inning in a blowout as a pitcher and the roster rules didn't, so in
+  the Peak League, where a club needs 13, every league had a CPU club with 12
+  and nobody could mend it: the mode could not be played. Now one rule
+  (`isPitcher`) goes for the lists, auto-fill, the roster rules, the staff and
+  the price: a pitcher by trade, a two-way man, or a hitter who pitched 10
+  innings or more at a season's pace. The 262 hitters whose price had a little
+  pitching in it cost up to $0.9M less; no price went up.
+- **A CPU club never holds up Opening Day.** If its roster breaks a rule it lets
+  go of whoever it loses least by and signs others, by the book if its own
+  style can't do it; if a narrow pool runs dry it shares players where the
+  league allows that; the last club of a thin pool goes over the cap for the
+  cheapest players left; and if a rule is still broken, the season starts
+  anyway. Only a club too short to take the field stops it.
+- **People pick before the CPU** where a player can be on one club only (Peak
+  and Dynasty). The CPU clubs used to build the moment the league was made and
+  had the best bargains before anyone looked. They now draft on Opening Day,
+  every season, after an expansion too.
+- **A league nobody could play is refused before it's made,** with the reason:
+  too few players, from a count of the real pool, spot by spot, or rules no
+  club can meet with that pool (one is built to see). The wizard's own warning
+  goes by estimates.
+- **A real league keeps its players** whatever the pool's years and leagues say:
+  a 1993 league with the pool set to end in 1873 had thirteen empty clubs.
+- **A made-up league with big rosters has enough people.** It made 40 players a
+  club however big the roster; with 40-man rosters it ran out.
+- **A one-tap fix fixes.** "29 hitters and 13 pitchers" offered a roster of 42
+  when the most is 40, round and round; a pool too small for one club per
+  player offered nothing.
+
+The Season page opens with **the next game**: the opponent, the park, when it's
+played, how the two clubs stand against each other, and both probable starters
+(tap one for his season). The starters come from the same code that picks them
+when the game is played (`probableStarters`), so the card is right unless
+somebody changes a roster or a rotation first. Before the first pitch it says
+Opening Day and lists what to do until then.
+
+Small things in the same batch: an open spot tapped on a phone always opens the
+player list; the invite code looks itself up at the sixth character and takes a
+pasted link or the whole message; a cap the color of a player's face is drawn
+darker (he looked bald).
+

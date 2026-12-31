@@ -70,6 +70,15 @@ export function nextSlot(after: number, hours: number[], tz?: number): Date | nu
   return null;
 }
 
+/** When a scheduled league plays its next game day, or the one `wait` game days after it; null when somebody has to press play. */
+export function playsAt(s: Pick<LeagueSave, "settings" | "clock">, wait = 0, now = Date.now()): Date | null {
+  const { advance, simHours } = s.settings.season;
+  if (advance !== "scheduled" || !s.clock) return null;
+  let d = nextSlot(now, simHours, s.clock.tz);
+  for (let i = 0; i < wait && d; i++) d = nextSlot(d.getTime(), simHours, s.clock.tz);
+  return d;
+}
+
 /** The league's sim hours as this device's clock reads them (half-hour time zones give half hours), earliest first. */
 export function localHours(hours: number[], tz?: number, here = new Date().getTimezoneOffset()): number[] {
   return [...new Set(hours)].map((h) => (((h + ((tz ?? here) - here) / 60) % 24) + 24) % 24).sort((a, b) => a - b);
