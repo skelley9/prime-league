@@ -9,6 +9,7 @@ import { cardIdOf, table } from "@prime/season";
 import type { LeagueSave } from "./model.js";
 import { awards } from "./stats.js";
 import { cardLabel } from "./rules.js";
+import { fmtIp } from "./format.js";
 import { MOMENT_TITLE } from "./rookies.js";
 
 export type KeepKind = "title" | "pennant" | "award" | "club" | "player" | "rookie";
@@ -99,7 +100,7 @@ export function playerSeason(save: LeagueSave, pool: Pool, who: string): Keepsak
   const clubId = who.slice(who.indexOf("@") + 1);
   const c = save.clubs.find((x) => x.id === clubId);
   const pitcher = !!p && p.outs > 0 && (!b || p.outs / 3 > b.PA / 4);
-  const line = pitcher ? `${p!.W}-${p!.L}${p!.SV ? `, ${p!.SV} SV` : ""}, ${((27 * p!.ER) / Math.max(1, p!.outs)).toFixed(2)} ERA, ${p!.SO} K in ${Math.floor(p!.outs / 3)}.${p!.outs % 3} IP`
+  const line = pitcher ? `${p!.W}-${p!.L}${p!.SV ? `, ${p!.SV} SV` : ""}, ${((27 * p!.ER) / Math.max(1, p!.outs)).toFixed(2)} ERA, ${p!.SO} K in ${fmtIp(p!.outs)} IP`
     : b ? `${(b.AB ? b.H / b.AB : 0).toFixed(3).replace(/^0/, "")}, ${b.HR} HR, ${b.RBI} RBI, ${b.R} R, ${b.SB} SB in ${b.G} games` : "";
   if (!line) return null;
   return {

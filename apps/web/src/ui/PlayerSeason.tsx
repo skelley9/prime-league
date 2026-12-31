@@ -269,8 +269,8 @@ function VsReal({ card, bat, pit }: { card: Card; bat: Ranked<BatRow>; pit: Rank
     const realPlus = L?.eraPlus, simPlus = t.eraPlus;
     const d = realPlus !== undefined ? simPlus - realPlus : undefined;
     const cols = ["IP", "ERA", "FIP", "WHIP", "K/9", "BB/9", "HR/9", "ERA+", "WAR"];
-    const real = [ip ? f1(ip) : "–", f2(L?.era), f2(L?.fip), ip && L?.h !== undefined && L.bb !== undefined ? f2((L.h + L.bb) / ip) : "–", f1(per9(L?.so)), f1(per9(L?.bb)), f2(per9(L?.hr)), n0(realPlus), "–"];
-    const here = [f1(t.ip), f2(t.era), f2(t.fip), f2(t.whip), f1(t.k9), f1(t.bb9), f2(t.hr9), n0(simPlus), `${t.war >= 0 ? "+" : ""}${t.war.toFixed(1)}`];
+    const real = [ip ? fmtIp(Math.round(ip * 3)) : "–", f2(L?.era), f2(L?.fip), ip && L?.h !== undefined && L.bb !== undefined ? f2((L.h + L.bb) / ip) : "–", f1(per9(L?.so)), f1(per9(L?.bb)), f2(per9(L?.hr)), n0(realPlus), "–"];
+    const here = [fmtIp(t.t.outs), f2(t.era), f2(t.fip), f2(t.whip), f1(t.k9), f1(t.bb9), f2(t.hr9), n0(simPlus), `${t.war >= 0 ? "+" : ""}${t.war.toFixed(1)}`];
     return <VsTable card={card} cols={cols} real={real} here={here} rank={pit} what="pitchers" verdict={verdict(d, "ERA+", t.ip < 20)} />;
   }
   if (!bat) return null;

@@ -18,6 +18,7 @@
 import { defRuns, type Card, type Pool, type Pos } from "@prime/draft";
 import { seeds } from "./league.js";
 import { cardIdOf, table, type BatTotals, type PitTotals, type SeasonState } from "@prime/season";
+import { fmtIp, rate3 } from "./format.js";
 import type { LeagueSave } from "./model.js";
 
 /** Absolute run values of each event; the out's value is fit to the league. */
@@ -306,10 +307,8 @@ export function mvpParts(a: Analytics, id: string, war: number, wpa: number | un
   return parts.filter((p, i) => i === 0 || Math.abs(p.value) >= 0.05);
 }
 
-const r3 = (x: number) => (x >= 1 ? x.toFixed(3) : x.toFixed(3).replace(/^0/, ""));
-const ipf = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
-export const batLine = (b: BatRow) => `${r3(b.avg)}/${r3(b.obp)}/${r3(b.slg)}, ${b.t.HR} HR, ${b.t.RBI} RBI, ${b.t.SB} SB · ${Math.round(b.wrcPlus)} wRC+`;
-export const pitLine = (p: PitRow) => `${p.t.W}-${p.t.L}${p.t.SV ? `, ${p.t.SV} SV` : ""}, ${p.era.toFixed(2)} ERA, ${p.fip.toFixed(2)} FIP, ${p.t.SO} K in ${ipf(p.t.outs)} IP`;
+export const batLine = (b: BatRow) => `${rate3(b.avg)}/${rate3(b.obp)}/${rate3(b.slg)}, ${b.t.HR} HR, ${b.t.RBI} RBI, ${b.t.SB} SB · ${Math.round(b.wrcPlus)} wRC+`;
+export const pitLine = (p: PitRow) => `${p.t.W}-${p.t.L}${p.t.SV ? `, ${p.t.SV} SV` : ""}, ${p.era.toFixed(2)} ERA, ${p.fip.toFixed(2)} FIP, ${p.t.SO} K in ${fmtIp(p.t.outs)} IP`;
 
 /** The award races, live during the season and final at its end. */
 /**

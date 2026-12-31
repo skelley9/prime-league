@@ -12,8 +12,9 @@ import { scoutSees, type Scouting } from "@prime/league";
 import { ATTRS } from "@prime/draft";
 import { attrsOf } from "./attrs.js";
 import type { WebCard } from "../data/compact.js";
+import { fmtIp } from "./format.js";
 
-export type ColKind = "int" | "rate3" | "fix1" | "fix2" | "pct" | "money" | "text" | "grade" | "plus";
+export type ColKind = "int" | "rate3" | "fix1" | "fix2" | "ip" | "pct" | "money" | "text" | "grade" | "plus";
 
 export interface Column {
   key: string;
@@ -174,7 +175,7 @@ export const COLUMNS: Column[] = [
   { key: "sho", label: "SHO", title: "Shutouts", kind: "int", get: pit((c) => P(c).sho) },
   { key: "gf", label: "GF", title: "Games finished", kind: "int", get: pit((c) => P(c).gf) },
   { key: "sv", label: "SV", title: "Saves (an official stat from 1969; earlier ones are as the record books credit them)", kind: "int", get: pit((c) => P(c).sv) },
-  { key: "ip", label: "IP", title: "Innings pitched", kind: "fix1", get: (c) => (c.pline && c.ip ? c.ip : undefined) },
+  { key: "ip", label: "IP", title: "Innings pitched (.1 is a third of an inning)", kind: "ip", get: (c) => (c.pline && c.ip ? c.ip : undefined) },
   { key: "ph", label: "H", title: "Hits allowed", kind: "int", get: pit((c) => P(c).h), low: true },
   { key: "pr", label: "R", title: "Runs allowed", kind: "int", get: pit((c) => P(c).r), low: true },
   { key: "er", label: "ER", title: "Earned runs", kind: "int", get: pit((c) => P(c).er), low: true },
@@ -330,6 +331,7 @@ export function fmt(col: Column, v: number | string | undefined): string {
     case "rate3": return v >= 1 || v <= -1 ? v.toFixed(3) : v.toFixed(3).replace(/^(-?)0/, "$1");
     case "fix1": return v.toFixed(1);
     case "fix2": return v.toFixed(2);
+    case "ip": return fmtIp(Math.round(v * 3));
     case "pct": return `${(v * 100).toFixed(1)}`;
     case "money": return v.toFixed(v >= 10 ? 1 : 2);
     case "plus": case "int": return String(Math.round(v));

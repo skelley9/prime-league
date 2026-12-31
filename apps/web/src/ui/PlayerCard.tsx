@@ -15,6 +15,7 @@ import { lookOf } from "../game/avatar.js";
 import { RatingChips } from "./Ratings.js";
 import { ScoutNote } from "./Scout.js";
 import { COL, fmt, visible } from "../game/columns.js";
+import { fmtIp } from "../game/format.js";
 import { usageOf } from "../game/rules.js";
 import { attrsOf } from "../game/attrs.js";
 import { gloveWord, Grade, gradeColor, Hand, money } from "./kit.js";
@@ -208,7 +209,7 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
           {avail !== null && <div><dt>{relief !== null ? "Can start" : "Can play"}</dt><dd title={relief !== null ? "Share of a rotation spot his playing-time budget covers" : "Share of a full job this card's playing-time budget covers"}>{Math.round(avail * 100)}%</dd></div>}
           {relief !== null && <div><dt>Or relieve</dt><dd title="Share of a full bullpen job his playing-time budget covers">{Math.round(relief * 100)}%</dd></div>}
           {c.pa !== undefined && !dyn?.gen && hitter && <div><dt>{dyn ? `PA in ${c.year}` : "Real PA"}</dt><dd>{c.pa}</dd></div>}
-          {c.ip !== undefined && !dyn?.gen && pitcher && <div><dt>{dyn ? `IP in ${c.year}` : "Real IP"}</dt><dd>{c.ip.toFixed(1)}</dd></div>}
+          {c.ip !== undefined && !dyn?.gen && pitcher && <div><dt>{dyn ? `IP in ${c.year}` : "Real IP"}</dt><dd>{fmtIp(Math.round(c.ip * 3))}</dd></div>}
           {full && <div><dt>Sim value</dt><dd title="Wins above replacement in this league's sim, per its playing-time rules">{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)} W</dd></div>}
         </dl>
         {show100 && <RatingChips card={c} role={mainPit ? "pit" : "bat"} force />}

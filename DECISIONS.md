@@ -1117,5 +1117,6 @@ Opening Day and lists what to do until then.
 Small things in the same batch: an open spot tapped on a phone always opens the
 player list; the invite code looks itself up at the sixth character and takes a
 pasted link or the whole message; a cap the color of a player's face is drawn
-darker (he looked bald).
+darker (he looked bald); innings read 13.1 everywhere, where the player browser
+and the cards had 13.3 for thirteen and a third.
 

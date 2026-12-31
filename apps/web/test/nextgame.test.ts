@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { TeamIndex } from "@prime/draft";
+import { beforeAll, describe, expect, it } from "vitest";
+import { TeamIndex, type Pool } from "@prime/draft";
 import { buildDir, loadSpread } from "@prime/draft/node";
 import { fromPreset, withDefaults } from "@prime/league";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
@@ -24,11 +24,16 @@ function gameData(): GameData {
 describe.skipIf(!dir)("the next game (D-199)", () => {
   const data = dir ? gameData() : (null as unknown as GameData);
   const settings = withDefaults({ basics: { teams: 5, divisions: 0 }, season: { games: 40, seriesLength: 3 }, playoffs: { teams: 4, byes: 0, rounds: [3, 5] } }, fromPreset("standard", "Ticket League"));
-  let save: LeagueSave = newLeague({ settings, presetId: "standard", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "ticket-1" });
-  const me = save.clubs.findIndex((c) => c.human), pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams, data.spread);
-  save = cpuBuild(save, pool, data.teams);
-  save = startSeason(updateClub(save, me, { slots: fillClub(save, me, pool, data.teams, { seed: "me" }).club.slots }), pool, data);
-  const id = save.clubs[me]!.id;
+  let save: LeagueSave, pool: Pool, me: number, id: string;
+  // Not in the describe's body: that runs even when the data isn't there and the tests are skipped.
+  beforeAll(() => {
+    save = newLeague({ settings, presetId: "standard", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "ticket-1" });
+    me = save.clubs.findIndex((c) => c.human);
+    pool = leaguePool(data.season, settings, environment(settings, data.envs), data.teams, data.spread);
+    save = cpuBuild(save, pool, data.teams);
+    save = startSeason(updateClub(save, me, { slots: fillClub(save, me, pool, data.teams, { seed: "me" }).club.slots }), pool, data);
+    id = save.clubs[me]!.id;
+  });
 
   it("prints the matchup and the pitchers the game is then played with, day after day, playoffs included", () => {
     let played = 0, waited = 0, w = 0, l = 0;
