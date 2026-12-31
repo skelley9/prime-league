@@ -31,6 +31,8 @@ interface Plan {
   chase?: P;
   caught?: boolean;
   out?: boolean;
+  /** The batter lets it go: a runner is on the move (D-200). */
+  take?: boolean;
   label: string;
   big?: boolean;
 }
@@ -47,7 +49,8 @@ function rng(seed: string) {
 const LABEL: Record<string, string> = {
   K: "STRIKEOUT", BB: "WALK", IBB: "INTENTIONAL WALK", HBP: "HIT BY PITCH", "1B": "SINGLE", "2B": "DOUBLE!", "3B": "TRIPLE!", HR: "HOME RUN!",
   "OUT:GB": "GROUNDOUT", "OUT:FB": "FLYOUT", "OUT:LD": "LINEOUT", "OUT:PU": "POP OUT", DP: "DOUBLE PLAY", ROE: "ERROR!", SH: "SAC BUNT", SF: "SAC FLY", FC: "FIELDER'S CHOICE",
-  WP: "WILD PITCH", PB: "PASSED BALL", BK: "BALK",
+  WP: "WILD PITCH", PB: "PASSED BALL", BK: "BALK", LDP: "DOUBLE PLAY", "1B:BUNT": "BUNT SINGLE", "FC:BUNT": "LEAD MAN OUT",
+  "SUB:P": "NEW PITCHER", "SUB:PH": "PINCH HITTER", "SUB:PR": "PINCH RUNNER", "SUB:DEF": "NEW GLOVE",
 };
 
 /** Where the nine stand. */
@@ -94,7 +97,7 @@ export function planPlay(e: PbpEvent, F: (d: number) => number, seed: string, ha
       const d = spray(38, 10), land = at(F(d) * (0.68 + r() * 0.24), d);
       return { kind: "air", path: air(land, 70 + r() * 50), chase: land, caught: true, out: true, label };
     }
-    case "OUT:LD": {
+    case "OUT:LD": case "LDP": {
       const d = spray(40, 10), land = at(110 + r() * 150, d);
       return { kind: "air", path: air(land, 8 + r() * 8, 24), chase: land, caught: true, out: true, label };
     }
@@ -106,10 +109,13 @@ export function planPlay(e: PbpEvent, F: (d: number) => number, seed: string, ha
       const d = (r() < 0.5 ? -1 : 1) * (8 + r() * 32) * (r() < 0.65 ? 1 : 1) + pull * 4, to = at(95 + r() * 40, Math.max(-42, Math.min(42, d)));
       return { kind: "ground", path: ground(to), chase: to, out: e.event !== "ROE", label };
     }
-    case "SH": {
+    case "SH": case "FC:BUNT": case "1B:BUNT": {
       const d = (r() < 0.5 ? -1 : 1) * (10 + r() * 25), to = at(24 + r() * 16, d);
-      return { kind: "ground", path: ground(to, 14), chase: to, out: true, label };
+      return { kind: "ground", path: ground(to, 14), chase: to, out: e.event !== "1B:BUNT", label };
     }
+    // The runner goes with the pitch.
+    case "SB2": case "SB3": case "CS2": case "CS3":
+      return { kind: "pitch", path: pitch(), label, out: e.event.startsWith("CS"), take: true };
     case "K": case "BB": case "IBB": case "HBP": case "WP": case "PB":
       return { kind: "pitch", path: pitch(), label, out: e.event === "K" };
     default:
@@ -226,7 +232,7 @@ export function LiveField(p: {
     // The batter: in the box until he runs; after the play, the next man up.
     const atBat = plan && t < 1 ? cast.batter : cast.next;
     if (atBat && !batterOnPath) {
-      const swung = plan && t < 1 && (plan.kind === "air" || plan.kind === "ground" ? t > 0.04 : plan.out && t > 0.45);
+      const swung = plan && t < 1 && !plan.take && (plan.kind === "air" || plan.kind === "ground" ? t > 0.04 : plan.out && t > 0.45);
       sprites.push({ y: 4, el: <FieldSprite key="batter" look={atBat.look} kit={atBat.kit} helmet={atBat.helmet} pose={swung ? "swing" : "bat"} x={atBat.look.lefty ? 21 : -21} y={8} scale={2.3} /> });
     }
     sprites.sort((a, b) => a.y - b.y);

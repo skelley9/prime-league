@@ -110,13 +110,36 @@ export function BoxScore({ game, save, name, onWatch }: { game: StoredGame; save
 
 const wpa = (v?: number) => (v === undefined ? "–" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}`);
 
-function Batting({ rows, name }: { rows: BatLine[]; name: (id: string) => string }) {
-  const w = rows.some((r) => r.wpa !== undefined);
+const SPOT = ["", "P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+/** How a box score has always said where a man played: "SS", "PH", or "PH-LF" for one who stayed in. */
+const spotOf = (b: BatLine) => [b.sub === "DEF" ? (b.pos ? null : "DEF") : b.sub, b.pos ? SPOT[b.pos] : null].filter(Boolean).join("-");
+/** The batting order, a substitute under the man he came in for, and no reliever who never came to bat (D-200). */
+export function battingRows(rows: BatLine[]): BatLine[] {
+  const seen = new Set<number>();
+  return rows.filter((b) => {
+    const first = b.slot !== undefined && !seen.has(b.slot);
+    if (first) seen.add(b.slot!);
+    return first || b.sub || b.PA > 0 || b.R > 0 || b.SB + b.CS > 0;
+  }).sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99));
+}
+
+const BAT = ["AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "SO", "SB"] as const;
+/** The notes under the table name who hit these, so a phone leaves the columns out. */
+const NOTED = new Set<string>(["2B", "3B", "SB"]);
+
+function Batting({ rows: all, name }: { rows: BatLine[]; name: (id: string) => string }) {
+  const rows = battingRows(all), w = rows.some((r) => r.wpa !== undefined);
   return (
-    <table className="t">
-      <thead><tr><th className="l">Batting</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>SO</th><th>SB</th>{w && <th title="Win probability added">WPA</th>}</tr></thead>
-      <tbody>{rows.map((b) => <tr key={b.id} className={b.sub ? "sub" : ""}><td className="name">{b.sub ? <small className="bx-sub">{b.sub}</small> : null}{name(b.id)}</td><td>{b.AB}</td><td>{b.R}</td><td>{b.H}</td><td>{b["2B"]}</td><td>{b["3B"]}</td><td>{b.HR}</td><td>{b.RBI}</td><td>{b.BB}</td><td>{b.SO}</td><td>{b.SB}</td>{w && <td>{wpa(b.wpa)}</td>}</tr>)}</tbody>
-      <tfoot><tr><td className="name">Totals</td>{(["AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "SO", "SB"] as const).map((k) => <td key={k}>{rows.reduce((t, b) => t + b[k], 0)}</td>)}{w && <td />}</tr></tfoot>
+    <table className="t bx-bat">
+      <thead><tr><th className="l">Batting</th>{BAT.map((k) => <th key={k} className={NOTED.has(k) ? "noted" : undefined}>{k}</th>)}{w && <th title="Win probability added">WPA</th>}</tr></thead>
+      <tbody>{rows.map((b) => (
+        <tr key={b.id} className={b.sub ? "sub" : ""}>
+          <td className="name"><small className="bx-spot">{spotOf(b)}</small>{name(b.id)}</td>
+          {BAT.map((k) => <td key={k} className={NOTED.has(k) ? "noted" : undefined}>{b[k]}</td>)}
+          {w && <td>{wpa(b.wpa)}</td>}
+        </tr>
+      ))}</tbody>
+      <tfoot><tr><td className="name">Totals</td>{BAT.map((k) => <td key={k} className={NOTED.has(k) ? "noted" : undefined}>{rows.reduce((t, b) => t + b[k], 0)}</td>)}{w && <td />}</tr></tfoot>
     </table>
   );
 }

@@ -18,7 +18,7 @@ const STEPS: { h: string; p: string }[] = [
   { h: "Run the club in the Manager's office", p: "Pick a philosophy (or keep Recommended), then go as deep as you like: batting orders vs righties and lefties, platoons, pinch-hit and pinch-run order, defensive subs, rest days, the rotation, bullpen roles, the hook." },
   { h: "Pick a park", p: "Any real park since 1871, or build one: fences, walls, altitude, wind. Parks matter, but not too much." },
   { h: "Play ball", p: "Play a day, a week, a month or the rest at once, or put the league on a calendar (one or more game days a day). Watch your next game live, pitch by pitch." },
-  { h: "Win in October, then run it back", p: "The best records make the playoffs. Awards come from the league's own WAR. Start the next season with the same clubs; every season goes in the record book." },
+  { h: "Win in October, then run it back", p: "The best records make the playoffs. They open after five days off, so your ace is ready for Game 1 and comes back as soon as he's rested. Awards come from the league's own WAR. Start the next season with the same clubs; every season goes in the record book." },
   { h: "Bring friends", p: "Tap Invite friends at the top of any league. Share the link or the 6-letter code. Friends make a free account (email and password, ten seconds) and pick a club." },
 ];
 

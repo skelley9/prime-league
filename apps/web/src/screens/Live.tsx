@@ -30,17 +30,22 @@ import { Avatar } from "../ui/Avatar.js";
 import type { Card } from "@prime/draft";
 import { kitFromUniform, lookOf, type Kit } from "../game/avatar.js";
 import { uniformOf } from "../game/identity.js";
-import { basesBefore, movesOn } from "../game/runners.js";
+import { basesBefore, glovesAt, isPA, matchup, movesOn } from "../game/runners.js";
 import type { Cast, Member } from "../ui/LiveField.js";
 import type { ClubSave, LeagueSave } from "../game/model.js";
 
 const FIELD_POS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
 
-/** The eight behind the pitcher: the starters from the box score, placed by the club's depth chart, then by their own position. */
-function defense(club: ClubSave, starters: string[], cardOf: (id: string) => Card | undefined): Record<string, string> {
+/**
+ * The eight behind the pitcher as the game began: where the box score says they played (D-200), or, in a game from
+ * before it did, by the club's depth chart and then by their own position.
+ */
+function defense(club: ClubSave, starters: StoredGame["box"]["away"]["batting"], cardOf: (id: string) => Card | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   const left: string[] = [];
-  for (const id of starters) {
+  for (const b of starters) if (b.pos && b.pos >= 2 && b.pos <= 9) out[FIELD_POS[b.pos - 2]!] = b.id;
+  if (Object.keys(out).length === 8) return out;
+  for (const { id } of starters) {
     const cid = id.slice(0, id.indexOf("@") >= 0 ? id.indexOf("@") : undefined);
     const slot = Object.entries(club.slots).find(([k, v]) => v === cid && FIELD_POS.includes(k))?.[0];
     if (slot && !out[slot]) out[slot] = id; else left.push(id);
@@ -145,7 +150,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
   }, [game]); // eslint-disable-line react-hooks/exhaustive-deps
   const gloves = useMemo(() => {
     if (!game || !kits) return null;
-    const starters = (side: "away" | "home") => game.box[side].batting.filter((b) => b.slot !== undefined && !b.sub).map((b) => b.id);
+    const starters = (side: "away" | "home") => game.box[side].batting.filter((b) => b.slot !== undefined && !b.sub);
     return { away: defense(kits.A, starters("away"), cardOf), home: defense(kits.H, starters("home"), cardOf) };
   }, [game, kits, cardOf]);
   const hand = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id))?.bats, [pool]);
@@ -190,6 +195,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
   const outs = done ? 3 : next?.outsBefore ?? 0;
   const inning = done ? game.box.innings : next ? next.inning : 1;
   const top = done ? false : next?.top ?? true;
+  const now = matchup(pbp, at);
 
   // Who is on the field for the play on screen.
   let cast: Cast | undefined;
@@ -208,13 +214,13 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     const fieldSide = ref.top ? "home" : "away", batSide = ref.top ? "away" : "home";
     const fk = kits[fieldSide], bk = kits[batSide];
     const fielders: Cast["fielders"] = {};
-    for (const [k, id] of Object.entries(gloves[fieldSide])) fielders[k] = member(id, fk);
+    for (const [k, id] of Object.entries(glovesAt(gloves[fieldSide], pbp, at, fieldSide))) fielders[k] = member(id, fk);
     fielders.P = member(ref.pitcher, fk);
-    const nextUp = up && up.top === ref.top && up.inning === ref.inning ? up.batter : undefined;
+    const goesOn = !play || (up && up.top === ref.top && up.inning === ref.inning);
     cast = {
       fielders,
-      batter: play ? member(play.batter, bk, true) : undefined,
-      next: member(nextUp ?? (pi < 0 ? up?.batter : undefined), bk, true),
+      batter: play ? member(isPA(play) ? play.batter : matchup(pbp, pi).batter, bk, true) : undefined,
+      next: goesOn ? member(matchup(pbp, at).batter, bk, true) : undefined,
       moves: pi >= 0 ? movesOn(pbp, onBase, pi).map((mv) => ({ ...mv, m: member(mv.id, bk, true) })) : [],
     };
   }
@@ -261,7 +267,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
             <div className="lf-park-name px">{spec ? `${spec.name}${spec.roof === "dome" ? " · dome" : spec.wind.mph >= 0.5 ? ` · wind ${Math.round(spec.wind.mph)} mph ${windWords(spec.wind.toward)}` : ""}` : ""}</div>
           </div>
           <WinProb pbp={pbp} upto={at} away={A} home={H} />
-          {cur && !done && <Matchup batter={next?.batter ?? cur.batter} pitcher={next?.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} kits={kits} top={top} />}
+          {cur && !done && <Matchup batter={now.batter ?? cur.batter} pitcher={now.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} kits={kits} top={top} />}
         </div>
         <div>
           <ol className="pbp" aria-live="polite">

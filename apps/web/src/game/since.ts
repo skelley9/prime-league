@@ -12,7 +12,7 @@ import { roundLabel, type StoredGame } from "./league.js";
 import type { LeagueSave } from "./model.js";
 import { gameDay, TAKEN_BACK } from "./moves.js";
 import { fmtIp } from "./format.js";
-import { divName, divOf, walkOff } from "./rivals.js";
+import { theDiv, divOf, walkOff } from "./rivals.js";
 
 /** How far a league had been followed: the season, its games, its playoff games and the newest line on the wire. */
 export interface Mark { n: number; g: number; p: number; top?: string }
@@ -63,7 +63,7 @@ export function missed(save: LeagueSave, uid: string | null | undefined, from: M
 
   // The race: the club's division (or the whole league), now and at the mark.
   const d = divOf(save, i), at = (id: string) => save.clubs.findIndex((x) => x.id === id);
-  const now = table(st).filter((r) => d < 0 || divOf(save, at(r.club)) === d);
+  const now = table(st, d < 0 ? undefined : (id) => divOf(save, at(id)) === d);
   const me = now.find((r) => r.club === c.id);
   let stand = "";
   const series = save.post?.series.filter((x) => x.a === i || x.b === i).at(-1);
@@ -74,9 +74,12 @@ export function missed(save: LeagueSave, uid: string | null | undefined, from: M
     const last = series.round === save.settings.playoffs.rounds.length - 1;
     stand = us >= need ? (last ? `Champions! They beat the ${foe} ${us}-${them} in the ${round}.` : `They won the ${round} ${us}-${them} over the ${foe}.`)
       : them >= need ? `Out of the playoffs: the ${foe} took the ${round} ${them}-${us}.`
-      : `${us > them ? `Up ${us}-${them} on` : us < them ? `Down ${us}-${them} to` : `Tied ${us}-${us} with`} the ${foe} in the ${round}, first to ${need}.`;
+      : us + them ? `${us > them ? `Up ${us}-${them} on` : us < them ? `Down ${us}-${them} to` : `Tied ${us}-${us} with`} the ${foe} in the ${round}, first to ${need}.`
+      : `${series.round ? "They're through." : me && me.w + me.l ? `${me.w}-${me.l}, the No. ${series.a === i ? series.seedA : series.seedB} seed.` : ""} The ${round} is next: the ${foe}, first to ${need}.`.trim();
+  } else if (save.post?.seeds.includes(i) && me) {
+    stand = `${me.w}-${me.l}, the No. ${save.post.seeds.indexOf(i) + 1} seed. They sit out the first round.`;
   } else if (me) {
-    const where = d < 0 ? "the league" : divName(save, d), gb = back(now[0]!, me);
+    const where = d < 0 ? "the league" : theDiv(save, d), gb = back(now[0]!, me);
     const was = new Map(now.map((r) => [r.club, { w: 0, l: 0 }]));
     for (const x of st.games.slice(0, from.g)) for (const id of [x.home, x.away]) { const r = was.get(id), v = won(x, id); if (r && v > 0) r.w++; else if (r && v < 0) r.l++; }
     const pct = (r: { w: number; l: number }) => (r.w + r.l ? r.w / (r.w + r.l) : 0);
@@ -84,7 +87,7 @@ export function missed(save: LeagueSave, uid: string | null | undefined, from: M
     const above = now.filter((r) => r.pct > me.pct).length, level = now.some((r) => r !== me && r.pct === me.pct);
     const up = !above && !level && now[1] ? back(me, now[1]) : 0;
     const row = st.standings.find((r) => r.club === c.id), run = row ? streak(row.last) : null;
-    stand = `${me.w}-${me.l} now, ${level ? "tied for " : ""}${nth(above + 1)} in ${where}${up > 0 ? ` by ${half(up)}` : gb > 0 ? `, ${half(gb)} back` : ""}`
+    stand = `${save.phase === "season" ? `${me.w}-${me.l} now` : `Finished ${me.w}-${me.l}`}, ${level ? "tied for " : ""}${nth(above + 1)} in ${where}${up > 0 ? ` by ${half(up)}` : gb > 0 ? `, ${half(gb)} back` : ""}`
       + `${then !== null && then > 0 && then !== gb ? ` (was ${half(then)} back)` : ""}.${run ? ` ${run}` : ""}`;
   }
 

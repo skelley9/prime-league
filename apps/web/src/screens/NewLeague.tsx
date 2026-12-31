@@ -6,14 +6,13 @@
  * Friends online get the invite the moment the league exists (D-181).
  */
 import { useEffect, useMemo, useState } from "react";
-import { applyFix, changedFrom, consequences, forNewLeague, fromPreset, FIELDS, GAME_MODES, PRESETS, SECTIONS, setPath, suggestClubNames, validate, validateClubName, type LeagueSettings } from "@prime/league";
+import { applyFix, change, changedFrom, consequences, FIELD_BY_PATH, FIELDS, type Fix, forNewLeague, fromPreset, GAME_MODES, lengthLine, PRESETS, SECTIONS, setPath, shown, suggestClubNames, validate, validateClubName, type Field, type LeagueSettings } from "@prime/league";
 import { useGame } from "../App.js";
 import { cantBuild, cpuBuildAsync, cpuDraftsLast, newLeague, poolShort } from "../game/league.js";
 import { loadProfile, takeTemplate } from "../game/profile.js";
-import { environment } from "../game/rules.js";
-import { FieldControl, NOT_YET } from "../ui/FieldControl.js";
+import { FieldControl } from "../ui/FieldControl.js";
 import type { ParkChoice, Place } from "../game/model.js";
-import { applyReal, findLeague, nextRealClub, realMode, realTargets } from "../game/real.js";
+import { applyReal, findLeague, nextRealClub, realMode, realTargets, seatReal } from "../game/real.js";
 import { createWorld, isCreatedWorld } from "../game/dynasty.js";
 import { RealPicker } from "../ui/RealPicker.js";
 import { Seg } from "../ui/kit.js";
@@ -79,20 +78,33 @@ export function NewLeague() {
   const issues = useMemo(() => validate(s), [s]);
   const errors = issues.filter((i) => i.level === "error");
   const peopleErr = people.map((p, i) => validateClubName(p.club, people.filter((_, j) => j !== i).map((q) => q.club)));
-  const notPlayable = NOT_YET["pool.mode"]?.[s.pool.mode];
 
   const pick = (id: string) => { setPresetId(id); setS(fromPreset(id, s.basics.name)); };
-  const set = (path: string, v: unknown) => setS((cur) => setPath(cur, path, v));
   const real = realMode(s);
   const kind = isCreatedWorld(s) ? "created" : real;
-  // A real league needs the record book: load it, then size the league to that season (D-161).
+  // A real league needs the record book: load it, then size the league to its season (D-161). One that names a club already is.
   const [teams, setTeams] = useState(g.data?.teams ?? null);
   useEffect(() => {
     if (real === "off") return;
     let live = true;
-    g.ensureData().then((d) => { if (live) { setTeams(d.teams); setS((cur) => applyReal(cur, d.teams)); } }).catch(() => {});
+    g.ensureData().then((d) => { if (live) { setTeams(d.teams); setS((cur) => (cur.real.team ? cur : applyReal(cur, d.teams))); } }).catch(() => {});
     return () => { live = false; };
-  }, [real]);
+  }, [real, s.real.team]);
+  /** The format as it came, sized to its real season: what a person's own changes are measured from. */
+  const base = useMemo(() => {
+    let b = fromPreset(presetId, s.basics.name);
+    if (isCreatedWorld(s)) b = setPath(b, "dynasty.world", "created");
+    if (real !== "off") b = teams ? applyReal({ ...b, real: s.real }, teams) : { ...b, real: s.real };
+    return b;
+  }, [presetId, s.basics.name, s.dynasty.world, real, s.real, teams]);
+  const set = (path: string, v: unknown) => setS((cur) => change(cur, path, v, base));
+  const fix = (x: Fix) => setS((cur) => applyFix(cur, x));
+  const diff = new Set(changedFrom(s, base).map(([p]) => p));
+  /** A section's settings, leaving out what means nothing in this league. */
+  const fieldsOf = (key: string) => FIELDS.filter((f) => f.path.startsWith(`${key}.`) && f.path !== "basics.name" && shown(f, s));
+  const changed = SECTIONS.flatMap((sec) => fieldsOf(sec.key)).filter((f) => diff.has(f.path)).length;
+  const format = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0]!;
+  const control = (f: Field) => <FieldControl key={f.path} f={f} s={s} base={base} issues={issues} onChange={set} onFix={fix} />;
   // A real league (D-171): one real club per person, the rest CPU clubs, or none.
   const rl = teams && real !== "off" && s.real ? findLeague(teams, s.real.year, s.real.lg) : undefined;
   const targets = rl ? realTargets(rl, real, s.real) : [];
@@ -102,14 +114,14 @@ export function NewLeague() {
     if (rl && teams) {
       const next = nextRealClub(rl, real, targets);
       if (!next) return;
-      setS(applyReal(setPath(s, "real.more", [...targets.slice(1).map((t) => t.id), next.id]), teams));
+      setS(seatReal(setPath(s, "real.more", [...targets.slice(1).map((t) => t.id), next.id]), teams));
     }
     setPeople([...people, newPerson()]);
   };
   const removePerson = (i: number) => {
     if (rl && teams) {
       const ids = targets.map((t) => t.id).filter((_, j) => j !== i);
-      setS(applyReal(setPath(setPath(s, "real.team", ids[0] ?? ""), "real.more", ids.slice(1)), teams));
+      setS(seatReal(setPath(setPath(s, "real.team", ids[0] ?? ""), "real.more", ids.slice(1)), teams));
     }
     setPeople(people.filter((_, j) => j !== i));
   };
@@ -120,20 +132,20 @@ export function NewLeague() {
     if (ids.length > people.length) ids = ids.slice(0, Math.max(1, people.length));
     else for (let k = ids.length; k < Math.min(people.length, rl.teams.length); k++) { const nx = nextRealClub(rl, real, ids.map((id) => rl.teams.find((t) => t.id === id)!)); if (nx) ids.push(nx.id); }
     if (people.length > rl.teams.length) setPeople((ps) => ps.slice(0, rl.teams.length));
-    setS((cur) => applyReal(setPath(setPath(cur, "real.team", ids[0]!), "real.more", ids.slice(1)), teams));
+    setS((cur) => seatReal(setPath(setPath(cur, "real.team", ids[0]!), "real.more", ids.slice(1)), teams));
   }, [rl, targets.length, people.length]);
   const pickReal = (i: number, id: string) => {
     if (!teams) return;
     const ids = targets.map((t) => t.id);
     ids[i] = id;
-    setS(applyReal(setPath(setPath(s, "real.team", ids[0]!), "real.more", ids.slice(1)), teams));
+    setS(seatReal(setPath(setPath(s, "real.team", ids[0]!), "real.more", ids.slice(1)), teams));
   };
 
   async function create() {
     setMaking(true);
     try {
       const data = await g.ensureData();
-      const settings = { ...s, basics: { ...s.basics, humanSeats: Math.max(people.length, Math.min(s.basics.humanSeats, s.basics.teams)) } };
+      const settings = s;
       let save = newLeague({ settings, presetId, people: people.map((p, i) => ({ manager: p.manager.trim() || `Manager ${i + 1}`, club: p.club.trim(), home: p.home, park: p.park, color: p.color })), data });
       // A made-up league (D-166): every player is generated before anyone drafts.
       if (isCreatedWorld(settings)) {
@@ -202,7 +214,7 @@ export function NewLeague() {
               <div className="presets">
                 {PRESETS.filter((p) => p.beta && !p.mode).map((p) => (
                   <button key={p.id} className="preset beta" aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>
-                    <span className="px">Beta · {p.length}</span>
+                    <span className="px">Beta · {lengthLine(fromPreset(p.id))}</span>
                     <h3>{p.name}</h3>
                     <span className="tagline">{p.tagline}</span>
                     <span className="muted small">{p.pitch}</span>
@@ -226,7 +238,7 @@ export function NewLeague() {
           </div>
           {real !== "off" && (
             <div className="card stack">
-              {teams ? <RealPicker s={s} teams={teams} onChange={(next) => setS(applyReal(next, teams))} /> : <p className="muted">Opening the record book…</p>}
+              {teams ? <RealPicker s={s} teams={teams} onChange={(next) => setS((next.real.year === s.real.year && next.real.lg === s.real.lg ? seatReal : applyReal)(next, teams))} /> : <p className="muted">Opening the record book…</p>}
             </div>
           )}
 
@@ -265,7 +277,7 @@ export function NewLeague() {
           )}
 
           <div className="grid2">
-            {real === "off" && <div className="card stack"><FieldControl f={FIELDS.find((f) => f.path === "basics.teams")!} s={s} onChange={set} /></div>}
+            {real === "off" && <div className="card stack"><FieldControl f={FIELD_BY_PATH.get("basics.teams")!} s={s} issues={issues} onChange={set} onFix={fix} /></div>}
             <div className="card stack" style={{ gridColumn: real === "off" ? undefined : "1/-1" }}>
               <span className="label">{who === "local" ? (real === "manage" ? "Who runs which club" : "The people on this device") : real === "manage" ? "The club you run" : "Your club"}</span>
               {who === "local" && <p className="help" style={{ marginTop: 0 }}>{real === "manage" ? "Each person runs a real club with its real players; give every club a person for no CPU at all." : real === "join" ? "Each person builds a club in the draft room, and it takes the place of the real club picked for them." : "Each person runs a club and takes their turn here. Every other club is a CPU club."}</p>}
@@ -309,51 +321,42 @@ export function NewLeague() {
 
       {step === 2 && (
         <div className="stack" style={{ marginTop: 8 }}>
-          <p className="muted" style={{ margin: 0 }}>Good to go as it is: {PRESETS.find((p) => p.id === presetId)?.name}, {s.basics.teams} clubs, {s.season.games ? `${s.season.games} games` : "straight to a series"}, a ${s.economy.cap}M cap{s.season.games > 0 && s.season.advance === "scheduled" ? `, ${s.season.simsPerDay} game day${s.season.simsPerDay === 1 ? "" : "s"} played every day` : ""}. Create it now, or change anything below first.</p>
-          <div className="card stack">
-            <div className="px">The big switches</div>
-            <div className="fields">
-              {BIG_SWITCHES.map((p) => FIELDS.find((f) => f.path === p)).filter((f): f is (typeof FIELDS)[number] => !!f).map((f) => <FieldControl key={f.path} f={f} s={s} base={fromPreset(presetId, s.basics.name)} onChange={set} />)}
-            </div>
-          </div>
-          <div className="board">
-            <div className="px">{PRESETS.find((p) => p.id === presetId)?.name} · what this league is</div>
-            <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
-              {consequences(s).map((c) => <li key={c} style={{ marginBottom: 4 }}>{c}</li>)}
-              <li>Prices: every card is priced by what it's worth in this league's sim{g.data ? ` (${environment(s, g.data.envs).label})` : ""}.</li>
-            </ul>
-          </div>
+          <p className="muted" style={{ margin: 0 }}>{errors.length ? "Nearly there: this league needs a fix first." : <>Good to go as it is: {format.name}, {s.basics.teams} clubs, {s.season.games ? `${s.season.games} games` : "straight to a series"}{real === "manage" ? "" : `, a $${s.economy.cap}M cap`}{s.season.games > 0 && s.season.advance === "scheduled" ? `, ${s.season.simsPerDay} game day${s.season.simsPerDay === 1 ? "" : "s"} played every day` : ""}. Create it now, or change anything below first.</>}</p>
           {issues.filter((i) => i.level !== "info").map((i) => (
             <div key={i.path + i.message} className={`note ${i.level === "error" ? "err" : "warn"}`}>
               <b>{i.level === "error" ? "Fix: " : "Heads up: "}</b>{i.message}{" "}
-              {i.fix && <button className="btn small" onClick={() => setS(applyFix(s, i.fix!))}>{i.fix.label}</button>}
+              {i.fix && <button className="btn small" onClick={() => fix(i.fix!)}>{i.fix.label}</button>}
             </div>
           ))}
-          {issues.filter((i) => i.level === "info").map((i) => <div key={i.path + i.message} className="note">{i.message}</div>)}
           {short?.s === s && <div className="note err" role="alert" id="pool-short">{short.why}</div>}
-          {notPlayable && <div className="note err">{notPlayable} Pick Any season or Peak season.</div>}
+          <div className="card stack">
+            <div className="px">The big switches</div>
+            <div className="fields">{BIG_SWITCHES.map((p) => FIELD_BY_PATH.get(p)!).filter((f) => shown(f, s)).map(control)}</div>
+          </div>
+          <div className="board">
+            <div className="px">{format.name} · what this league is</div>
+            <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+              {consequences(s).map((c) => <li key={c} style={{ marginBottom: 4 }}>{c}</li>)}
+            </ul>
+          </div>
 
-          <h2 style={{ marginTop: 18 }}>Customize everything</h2>
-          <p className="muted">{changedFrom(s, presetId).length ? `${changedFrom(s, presetId).length} changed from ${PRESETS.find((p) => p.id === presetId)?.name}.` : `Exactly ${PRESETS.find((p) => p.id === presetId)?.name}.`} Every setting has its help under it.</p>
+          <h2 style={{ marginTop: 18 }}>Every setting</h2>
+          <p className="muted">{changed ? `${changed} changed from ${format.name}.` : `Exactly ${format.name}.`} Tap a section to open it.{real !== "off" ? ` The clubs${real === "manage" ? ", their players and their parks" : ""} are the real ones, so there's nothing to set for them.` : ""}</p>
           {SECTIONS.map((sec) => {
-            const fs = FIELDS.filter((f) => f.path.startsWith(`${sec.key}.`) && f.path !== "basics.name" && (!f.shownIf || f.shownIf(s)));
-            const base = fromPreset(presetId, s.basics.name);
-            const changed = fs.filter((f) => JSON.stringify((base as never)[sec.key]?.[f.path.split(".")[1]!]) !== JSON.stringify((s as never)[sec.key]?.[f.path.split(".")[1]!])).length;
+            const fs = fieldsOf(sec.key);
+            if (!fs.length) return null;
+            const more = fs.filter((f) => f.more), n = fs.filter((f) => diff.has(f.path)).length, wrong = errors.filter((i) => i.path.startsWith(`${sec.key}.`)).length;
             const isOpen = open === sec.key;
             return (
               <div key={sec.key} className="card flat" style={{ padding: 0 }}>
-                <button className="btn" style={{ width: "100%", justifyContent: "space-between", border: 0, boxShadow: "none", background: "transparent" }} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : sec.key)}>
-                  <span style={{ textAlign: "left" }}><b style={{ font: "900 20px var(--display)", textTransform: "uppercase" }}>{sec.title}</b><br /><span className="muted small">{sec.blurb}</span></span>
-                  <span className="px">{changed ? `${changed} changed` : ""} {isOpen ? "▴" : "▾"}</span>
+                <button className="btn sec" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : sec.key)}>
+                  <span><b>{sec.title}</b><small className="muted">{sec.blurb}</small></span>
+                  <span className="px">{wrong ? <span className="bad">{wrong} to fix</span> : n ? `${n} changed` : ""} {isOpen ? "▴" : "▾"}</span>
                 </button>
                 {isOpen && (
                   <div style={{ padding: "0 16px 16px" }}>
-                    <div className="fields">{fs.filter((f) => !f.more).map((f) => <FieldControl key={f.path} f={f} s={s} base={base} onChange={set} />)}</div>
-                    {fs.some((f) => f.more) && (
-                      <details className="more"><summary>More options ({fs.filter((f) => f.more).length})</summary>
-                        <div className="fields">{fs.filter((f) => f.more).map((f) => <FieldControl key={f.path} f={f} s={s} base={base} onChange={set} />)}</div>
-                      </details>
-                    )}
+                    <div className="fields">{fs.filter((f) => !f.more).map(control)}</div>
+                    {more.length > 0 && <details className="more"><summary>More options ({more.length})</summary><div className="fields">{more.map(control)}</div></details>}
                   </div>
                 )}
               </div>
@@ -362,7 +365,7 @@ export function NewLeague() {
           <div className="wizbar">
             {errors.length > 0 && <span className="muted">{errors.length} thing{errors.length > 1 ? "s" : ""} to fix first.</span>}
             <button className="btn" onClick={() => setStep(1)}>Back</button>
-            <button className="btn go big" disabled={!!errors.length || !!notPlayable || making} onClick={create}>{making ? "Building the league…" : who === "online" ? "Create league and invite friends" : "Create league"}</button>
+            <button className="btn go big" disabled={!!errors.length || making} onClick={create}>{making ? "Building the league…" : who === "online" ? "Create league and invite friends" : "Create league"}</button>
           </div>
         </div>
       )}

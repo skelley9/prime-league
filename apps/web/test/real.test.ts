@@ -3,13 +3,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TeamIndex } from "@prime/draft";
 import { buildDir, loadSpread } from "@prime/draft/node";
-import { fromPreset } from "@prime/league";
+import { change, fromPreset, validate } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { table } from "@prime/season";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { canStart, cpuBuild, fillClub, newLeague, simulate, startSeason } from "../src/game/league.js";
-import { applyReal, findLeague, realLeagues } from "../src/game/real.js";
+import { applyReal, findLeague, realLeagues, seatReal } from "../src/game/real.js";
 import { environment, leaguePool, slotsFor } from "../src/game/rules.js";
 
 const dir = buildDir();
@@ -47,6 +47,24 @@ describe.skipIf(!dir)("real leagues (D-161)", () => {
     const save = cpuBuild(newLeague({ settings, presetId: "realseason", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "real-old" }), pool, data.teams);
     for (const [i, c] of save.clubs.entries()) if (!c.human) expect(Object.keys(c.slots), c.name).toHaveLength(slotsFor(settings, save.clubs[i]).length);
     expect(pool.cards.every((c) => c.year <= 1880 || (c.year === 1993 && c.stints.some(([, lg]) => lg === "NL")))).toBe(true);
+  });
+
+  it("keeps the schedule, DH and playoffs a person set on the review step, and seats people in real clubs (D-200)", () => {
+    const season = applyReal({ ...fromPreset("realseason", "Shorter"), real: { mode: "join", year: 1927, lg: "AL", team: "" } }, data.teams);
+    let mine = change(change(change(season, "season.games", 40), "rules.dh", true), "playoffs.teams", 4);
+    expect(validate(mine).filter((i) => i.level === "error")).toEqual([]);
+    // Moving to another club, or adding a person, leaves the rest alone; another season starts over with that season's own.
+    mine = seatReal({ ...mine, real: { ...mine.real, team: "NYA", more: ["PHA"] } }, data.teams);
+    expect([mine.season.games, mine.rules.dh, mine.playoffs.teams, mine.real.team, mine.real.more, mine.basics.teams]).toEqual([40, true, 4, "NYA", ["PHA"], 8]);
+    expect(applyReal({ ...mine, real: { ...mine.real, year: 1986, lg: "NL", team: "" } }, data.teams)).toMatchObject({ basics: { teams: 12 }, season: { games: 162 }, playoffs: { teams: 2 }, rules: { dh: false } });
+    const save = newLeague({ settings: mine, presetId: "realseason", people: [{ manager: "Me", club: "Harbor City Lamplighters" }, { manager: "Jo", club: "Prairie Junction Owls" }], data, seed: "real-short" });
+    expect([save.settings.season.games, save.settings.rules.dh, save.settings.playoffs.teams, save.clubs.length]).toEqual([40, true, 4, 8]);
+    // A drafted club takes over the park of the club whose place it takes, until its owner picks another.
+    const yankees = save.clubs.find((c) => c.name === "Harbor City Lamplighters")!;
+    expect(yankees.park).toMatchObject({ kind: "real", name: "Yankee Stadium I" });
+    // Settings nobody sized to the season are sized when the league is made.
+    const raw = newLeague({ settings: { ...fromPreset("realseason", "Raw"), real: { mode: "join", year: 1927, lg: "AL", team: "" } }, presetId: "realseason", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "real-raw" });
+    expect([raw.clubs.length, raw.settings.season.games, raw.settings.rules.dh]).toEqual([8, 154, false]);
   });
 
   it("Manager: run the 1927 Yankees with their real roster against the real league", () => {
@@ -111,7 +129,6 @@ describe.skipIf(!dir)("real leagues (D-161)", () => {
     // Three managers in the 1927 AL; a duplicate and an unknown club are moved to the next free club.
     const s = applyReal({ ...fromPreset("manager", "Friends"), real: { mode: "manage", year: 1927, lg: "AL", team: "NYA", more: ["PHA", "NYA", "XXX"] } }, data.teams);
     expect(s.real.more).toEqual(["PHA", "WS1", "DET"]);
-    expect(s.basics.humanSeats).toBe(4);
     const people = ["Ann", "Bo", "Cy", "Di"].map((m) => ({ manager: m, club: "unused" }));
     let save = newLeague({ settings: s, presetId: "manager", people, data, seed: "real-many" });
     const humans = save.clubs.filter((c) => c.human);

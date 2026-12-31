@@ -7,9 +7,11 @@ import { fromPreset, withDefaults } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
-import { cpuBuild, fillClub, newLeague, simulate, startSeason } from "../src/game/league.js";
+import { standing } from "../src/game/analytics.js";
+import { cpuBuild, fillClub, newLeague, simPostAll, simPostDay, simulate, startSeason } from "../src/game/league.js";
 import { aNum, edition, streakOf } from "../src/game/media.js";
 import { environment, leaguePool } from "../src/game/rules.js";
+import { awards } from "../src/game/stats.js";
 
 const dir = buildDir();
 
@@ -29,6 +31,15 @@ describe("the league paper (D-164)", () => {
 
   it("says a number with the right article", () => {
     expect([8, 11, 18, 83, 122, 180, 100, 81].map(aNum)).toEqual(["An 8", "An 11", "An 18", "An 83", "A 122", "A 180", "A 100", "An 81"]);
+  });
+
+  it("says where a club stands, in the race and after it (D-200)", () => {
+    const race = { playoff: new Set(["a", "b"]), best: "a", progress: 0.9, over: false, out: new Map([["c", 2], ["d", 11.5]]) };
+    expect(["a", "b", "c", "d"].map((c) => standing(race, c, 16))).toEqual(["best record", "playoff spot", "in the hunt", "11.5 games out"]);
+    expect(standing(race, "d", 130)).toBe("in the hunt");
+    expect(["a", "b", "c", "d"].map((c) => standing({ ...race, over: true }, c, 0))).toEqual(["best record", "made the playoffs", "missed the playoffs", "missed the playoffs"]);
+    // No playoffs: how far back of the pennant.
+    expect(standing({ ...race, playoff: new Set(), over: true }, "c", 0)).toBe("2 games back");
   });
 });
 
@@ -64,6 +75,26 @@ describe.skipIf(!dir)("an edition from a real league", () => {
       expect(s.head).not.toMatch(/undefined|NaN|(^|\s)\?(\s|,|$)/);
       expect(s.deck ?? "").not.toMatch(/undefined|NaN/);
     }
+
+    // October: the series lead the paper, the clubs that missed it are done, and nobody is "still in it" (D-200).
+    save = simulate(save, pool, data, 999).save;
+    expect(save.phase).toBe("post");
+    const front1 = edition(save, pool).stories.find((s) => s.section === "front")!;
+    expect(front1.deck).toMatch(/^No\. 4 .+ at No\. 1 .+; No\. 3 .+ at No\. 2 .+\. Best of 7\.$/);
+    expect(awards(save, pool).map((a) => a.why).join(" ")).not.toMatch(/in the hunt|games out|playoff spot/);
+    save = simPostDay(save, pool, data).save;
+    const oct = edition(save, pool), said = oct.stories.filter((s) => s.section === "front" || s.section === "october");
+    expect(oct.dateline).toBe("Season 1 · Semifinal");
+    expect(said).toHaveLength(2);
+    for (const s of said) { expect(s.head).toMatch(/^.+ \d+, .+ \d+$/); expect(s.deck).toMatch(/The .+ lead the semifinal, 1-0\. Game 2 is at .+\.$/); }
+    expect(oct.stories.some((s) => s.section === "race")).toBe(false);
+    save = simPostAll(save, pool, data).save;
+    const last = edition(save, pool), champ = save.clubs[save.post!.champion!]!;
+    expect(last.stories[0]!.head).toBe(`${champ.name.toUpperCase()} WIN IT ALL`);
+    expect(last.stories[0]!.deck).toMatch(/They beat the .+ 4-\d and the .+ 4-\d to take season 1 of Paper League\.$/);
+    expect(last.stories.filter((s) => s.section === "october")).toHaveLength(3);
+    for (const s of [...oct.stories, ...last.stories]) expect(`${s.head} ${s.deck ?? ""}`).not.toMatch(/undefined|NaN|\{|still in it/);
+    if (process.env.PAPER_PROBE) writeFileSync(`${process.env.PAPER_PROBE}.oct`, [oct, last].map((e) => e.stories.filter((s) => s.section !== "wire").map((s) => `[${s.section}] ${s.byline ? `${s.byline}: ` : ""}${s.head}${s.deck ? ` | ${s.deck}` : ""}`).join("\n")).join("\n\n"));
     if (process.env.PAPER_PROBE) writeFileSync(process.env.PAPER_PROBE, paper.stories.filter((s) => s.section !== "wire").map((s) => `[${s.section}] ${s.head}${s.deck ? ` | ${s.deck}` : ""}`).join("\n"));
   });
 });

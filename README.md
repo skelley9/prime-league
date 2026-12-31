@@ -82,11 +82,12 @@ position assignment and four batting-order philosophies. See
 [docs/DRAFT.md](docs/DRAFT.md).
 
 **Leagues** (`packages/league`): every league setting in one typed model with
-plain-language help, limits, validation with one-tap fixes, and a "what this
-means" summary before saving; eight presets (Standard, Quick Play, Dynasty,
-Dead Ball Era, Golden Age, Hall of Fame Difficulty, Solo Season and the
-peak-season league); create, invite by code or link, join, approve, co-manage,
-leave and take over. See [docs/LEAGUES.md](docs/LEAGUES.md).
+plain-language help, limits, what each value comes to in this league,
+settings that follow each other, validation with one-tap fixes, and a "what
+this means" summary before saving; presets from Standard to Dynasty, Real
+Season, Manager and the peak-season league. Friends join by link or code, and
+clubs can be given back or taken over mid-season. See
+[docs/LEAGUES.md](docs/LEAGUES.md).
 
 **Season simulator** (`packages/season`): a whole league season on the engine
 (12 clubs, 162 games in about a second). It covers the schedule, CPU depth

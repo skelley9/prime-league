@@ -1,42 +1,61 @@
 /**
- * Who is on which base, rebuilt from the play-by-play (D-180). The engine logs
- * the base state as a bitmask and who scored; this follows each runner by id so
- * the live game can draw the right little player on the right bag and run him
- * around on a hit. Where the log can't say who was put out (a fielder's choice,
- * a double play), the trailing runner is taken; a caught stealing takes the
- * lead runner. It only drives the drawing.
+ * Who is on the field at each moment of a game, rebuilt from the play-by-play
+ * (D-180). The engine logs the base state as a bitmask, who scored and who
+ * came in for whom; this follows each runner by id so the live game can draw
+ * the right little player on the right bag and run him around on a hit, and
+ * says who is at the plate, on the mound and in the field (D-200). It only
+ * drives the drawing.
  */
 import type { PbpEvent } from "@prime/engine";
 
 export type Bases = [string | null, string | null, string | null];
 
 const REACH = new Set(["1B", "2B", "3B", "BB", "IBB", "HBP", "ROE", "FC"]);
+/** What a play was, bunted or not: a bunt single puts its batter on like any other (D-200). */
+const kind = (e: PbpEvent) => e.event.replace(":BUNT", "");
 const sameHalf = (a: PbpEvent, b: PbpEvent | undefined) => !!b && a.inning === b.inning && a.top === b.top;
+/** A trip to the plate: not a steal, a wild pitch or a substitution. */
+export const isPA = (e: PbpEvent) => !/^(SUB|SB|CS|WP|PB|BK)/.test(e.event);
 
 /** Runners on first, second and third before each event (index i), and after the last one. */
 export function basesBefore(pbp: PbpEvent[]): Bases[] {
   const out: Bases[] = [];
   let occ: Bases = [null, null, null];
+  // Where the league puts a runner on second in extra innings, he's the last batter of the inning before, or whoever has his
+  // place in the order by now: `spot` is whose place a substitute took, first to last, and `has` who holds it.
+  const last: { top?: string; bottom?: string } = {}, spot = new Map<string, string>(), has = new Map<string, string>();
+  const placed = (e: PbpEvent) => { const s = last[e.top ? "top" : "bottom"]; return s && (has.get(s) ?? s); };
+  const nobody = (e: PbpEvent, b: number) => (b === 1 && e.inning > 9 && !e.outsBefore ? placed(e) : undefined) ?? "?";
   for (let i = 0; i < pbp.length; i++) {
     const e = pbp[i]!;
     // Trust the logged mask: clear what it says is empty, mark unknown runners.
-    occ = occ.map((id, b) => (e.basesBefore & (1 << b) ? id ?? "?" : null)) as Bases;
+    occ = occ.map((id, b) => (e.basesBefore & (1 << b) ? id ?? nobody(e, b) : null)) as Bases;
     out.push(occ);
+    if (isPA(e)) last[e.top ? "top" : "bottom"] = spot.get(e.batter) ?? e.batter;
+    else if (e.for) { const s = spot.get(e.for) ?? e.for; spot.set(e.batter, s); has.set(s, e.batter); }
     const next = pbp[i + 1];
     if (!sameHalf(e, next)) { occ = [null, null, null]; continue; }
-    const mask = next!.basesBefore;
-    const scored = new Set(e.scored ?? []);
+    // A pinch runner stands where the man he runs for stood.
+    if (e.event === "SUB:PR" && e.for) { occ = occ.map((id) => (id === e.for ? e.batter : id)) as Bases; continue; }
+    const mask = next!.basesBefore, scored = new Set(e.scored ?? []), was = kind(e);
     const cands: string[] = [occ[2], occ[1], occ[0]].filter((x): x is string => !!x && !scored.has(x));
-    const batter = REACH.has(e.event) && !scored.has(e.batter);
+    // Somebody scored whom we didn't have on base (a pinch runner in a game from before he was logged): he was the one furthest along.
+    for (const id of scored) if (id !== e.batter && !occ.includes(id)) cands.shift();
+    const batter = REACH.has(was) && !scored.has(e.batter);
     if (batter) cands.push(e.batter);
     const k = [0, 1, 2].filter((b) => mask & (1 << b)).length;
     while (cands.length > k) {
-      if (e.event.startsWith("CS") || e.event.startsWith("PO")) cands.shift();
-      else cands.splice(Math.max(0, batter ? cands.length - 2 : cands.length - 1), 1);
+      const gone = was.startsWith("CS") && cands.includes(e.batter) ? cands.indexOf(e.batter)
+        // The lead runner is out on a failed bunt, a force at home with the bases full, or a line drive with a man on second.
+        : was.startsWith("CS") || e.event === "FC:BUNT" || (was === "FC" && occ.every(Boolean)) ? 0
+        : was === "LDP" && occ[1] ? cands.indexOf(occ[1])
+        // Otherwise the man from first is, on a force or a double play.
+        : cands.length - (batter ? 2 : 1);
+      cands.splice(Math.max(0, gone), 1);
     }
     const bags = [2, 1, 0].filter((b) => mask & (1 << b));
     const nx: Bases = [null, null, null];
-    bags.forEach((b, j) => { nx[b] = cands[j] ?? "?"; });
+    bags.forEach((b, j) => { nx[b] = cands[j] ?? nobody(next!, b); });
     occ = nx;
   }
   out.push([null, null, null]);
@@ -53,27 +72,62 @@ export interface Move {
   batter?: boolean;
 }
 
+/**
+ * Who is at the plate and on the mound before event i (D-200): the men of the next plate appearance, less any change
+ * that hasn't been announced yet. A steal's log names the runner and a pitching change the new arm, not the batter.
+ */
+export function matchup(pbp: PbpEvent[], i: number): { batter?: string; pitcher?: string } {
+  const now = pbp[i];
+  let batter: string | undefined, pitcher: string | undefined;
+  for (let j = i; now && j < pbp.length && !batter; j++) {
+    const e = pbp[j]!;
+    if (e.top !== now.top) continue;
+    if (sameHalf(now, e)) pitcher ??= e.event === "SUB:P" ? e.for ?? e.pitcher : e.pitcher;
+    if (e.event === "SUB:PH") batter = e.for ?? e.batter;
+    else if (isPA(e)) batter = e.batter;
+  }
+  return { batter, pitcher };
+}
+
+/** The fielders by position once the first `upto` events are played (D-200): whoever comes in takes the spot of the man he's in for. */
+export function glovesAt(start: Record<string, string>, pbp: PbpEvent[], upto: number, side: "away" | "home"): Record<string, string> {
+  const out = { ...start };
+  for (const e of pbp.slice(0, upto)) {
+    if (!e.for || !e.event.startsWith("SUB:") || e.event === "SUB:P") continue;
+    // A new glove is logged while his club is in the field; a pinch hitter or runner while it bats.
+    const home = (e.event === "SUB:DEF") === e.top;
+    if (home !== (side === "home")) continue;
+    const spot = Object.keys(out).find((k) => out[k] === e.for);
+    if (spot) out[spot] = e.batter;
+  }
+  return out;
+}
+
 /** How every runner (and the batter) moves on event i. */
 export function movesOn(pbp: PbpEvent[], bases: Bases[], i: number): Move[] {
   const e = pbp[i];
   if (!e) return [];
   const before = bases[i]!;
   const after = sameHalf(e, pbp[i + 1]) ? bases[i + 1]! : null;
-  const scored = new Set(e.scored ?? []);
+  // Nobody runs on a substitution: the men on base stand there, a pinch runner in for his man.
+  if (e.event.startsWith("SUB")) return (after ?? before).flatMap((id, b) => (id ? [{ id, from: b + 1, to: b + 1 }] : []));
+  const scored = new Set(e.scored ?? []), was = kind(e);
   const where = (id: string) => (after ? after.indexOf(id) : -1);
   const moves: Move[] = [];
   before.forEach((id, b) => {
     if (!id) return;
     const w = where(id);
-    if (scored.has(id)) moves.push({ id, from: b + 1, to: 4 });
+    if (was.startsWith("CS") && id === e.batter) moves.push({ id, from: b + 1, to: b + 1.8, out: true });
+    else if (scored.has(id)) moves.push({ id, from: b + 1, to: 4 });
     else if (w >= 0) moves.push({ id, from: b + 1, to: w + 1 });
     else if (after) moves.push({ id, from: b + 1, to: b + 1.6, out: true });
     else moves.push({ id, from: b + 1, to: b + 1 }); // the inning ended: stranded
   });
-  if (e.event.startsWith("SUB")) return moves;
+  // A steal's "batter" is the runner, who has his move above.
+  if (!isPA(e)) return moves;
   if (scored.has(e.batter)) moves.push({ id: e.batter, from: 0, to: 4, batter: true });
   else if (where(e.batter) >= 0) moves.push({ id: e.batter, from: 0, to: where(e.batter) + 1, batter: true });
-  else if (["OUT:GB", "DP", "SH", "FC", "ROE"].includes(e.event) || (REACH.has(e.event) && !after)) moves.push({ id: e.batter, from: 0, to: REACH.has(e.event) ? 1 : 0.85, out: !REACH.has(e.event), batter: true });
+  else if (["OUT:GB", "DP", "SH"].includes(was) || (REACH.has(was) && !after)) moves.push({ id: e.batter, from: 0, to: REACH.has(was) ? 1 : 0.85, out: !REACH.has(was), batter: true });
   return moves;
 }
 

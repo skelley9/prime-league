@@ -18,7 +18,7 @@ import { PENNANTS, type ClubIdentity, type ClubLogo, type ClubSave, type MyPark,
 import { KITS, PALETTES, PERSONAS, personaOf, SCENES, sceneOf, UNI_COLORS, uniformOf } from "../game/identity.js";
 import { marketWord } from "../game/gate.js";
 import { DEFAULT_ORIENT, moveTown, parkForPlace, placeLabel, weatherLine } from "../game/place.js";
-import { parkName, parkSpecOf } from "../game/parks.js";
+import { buildsPark, choosesPark, parkName, parkSpecOf } from "../game/parks.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import { PlacePicker } from "../ui/PlacePicker.js";
 import { ColorPick, defaultLogo, LogoMaker, LogoMark } from "../ui/Logo.js";
@@ -76,7 +76,7 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const g = useGame();
   const save = g.league!, data = g.data!;
   const build = save.phase === "build";
-  const customParks = save.settings.parks.customParks && save.settings.parks.home !== "neutral";
+  const customParks = buildsPark(save.settings);
   const [d, setD] = useState<Edit>(() => pick(club));
   const [step, setStep] = useState(0);
   const [town, setTown] = useState<null | "real" | "own">(null);
@@ -313,9 +313,11 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
       {step === 5 && (
         <section className="studio-pane stack">
           <h2>The ballpark</h2>
-          {!build ? (
+          {!build || !choosesPark(save.settings) ? (
             <div className="grid2" style={{ alignItems: "start" }}>
-              <p className="note">{parkName(d.park)} is home for this season. Parks change before the next opener.</p>
+              <p className="note">{save.settings.parks.home === "neutral" ? "Every park is neutral in this league: the same for everyone, so there's none to pick."
+                : save.settings.parks.home === "random" ? `${parkName(d.park)} is home. This league deals every club its park, so build a roster that suits it.`
+                : `${parkName(d.park)} is home for this season. Parks change before the next opener.`}</p>
               <div className="fieldview" dangerouslySetInnerHTML={{ __html: parkSvg }} role="img" aria-label={`Drawing of ${parkName(d.park)} from above`} />
             </div>
           ) : (

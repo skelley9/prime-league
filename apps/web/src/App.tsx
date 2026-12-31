@@ -9,7 +9,7 @@ import { fromPreset } from "@prime/league";
 import { loadGame, loadPeak, type GameData } from "./data/load.js";
 import type { LeagueSave } from "./game/model.js";
 import { environment, leaguePool } from "./game/rules.js";
-import { dynCards } from "./game/dynasty.js";
+import { dynCards, isDynasty } from "./game/dynasty.js";
 import { makeStore, NewerSave, persistent, rememberMe, type LeagueSummary, type SaveStore } from "./game/store.js";
 import type { StoredGame } from "./game/league.js";
 import { newVersionOut, reloadQuietly } from "./game/version.js";
@@ -277,7 +277,7 @@ export function App() {
     if (opened && ["#draft", "#studio"].includes(location.hash)) go("season");
     if (mine.length) toast(mine.slice(0, 2).join(" "));
     else if (opened) toast(`Play ball! The ${now.name} season has started.`);
-    else if ((now.seasonNo ?? 1) > (was.seasonNo ?? 1)) toast(`Season ${now.seasonNo} is open: build your club in the draft room.`);
+    else if ((now.seasonNo ?? 1) > (was.seasonNo ?? 1)) toast(`Season ${now.seasonNo} is open. ${isDynasty(now.settings) ? "The rookie draft is in the draft room." : "Your roster came back with you: change what you like in the draft room, then say you're done."}`);
     else if (played > 0) toast(`${played} new result${played === 1 ? "" : "s"} just came in.`);
   }, [toast, go]);
 

@@ -33,6 +33,10 @@ export interface SeasonSettings {
   threeBatterMin?: boolean;
   /** Players get hurt and miss games (rules.injuries, D-113). */
   injuries?: boolean;
+  /** These are playoff games (D-200): see `pickStarter`. */
+  playoffs?: boolean;
+  /** Clubs with the same record (playoffs.tiebreak, D-200). Seasons begun before the setting did anything have none and go by run difference. */
+  ties?: "headToHead" | "runDiff";
 }
 
 export interface SeasonClub extends ClubSpec {
@@ -161,7 +165,8 @@ export interface SimOptions {
 
 export const isComplete = (st: SeasonState) => st.next >= st.schedule.length;
 
-const dayRules = (s: SeasonSettings): DayRules => ({ cap: s.usageCap, games: s.games, rotation: s.rotation, dh: s.dh, fatigue: s.fatigue, platoon: s.platoon });
+const NO_PLATOON = [0, 0, 0, 0, 0, 0, 0, 0];
+const dayRules = (s: SeasonSettings): DayRules => ({ cap: s.usageCap, games: s.games, rotation: s.rotation, dh: s.dh, fatigue: s.fatigue, platoon: s.platoon, playoffs: s.playoffs });
 const hurtOn = (st: SeasonState, day: number) => new Set(Object.entries(st.injured ?? {}).filter(([, x]) => x.until > day).map(([id]) => id));
 
 /**
@@ -194,6 +199,8 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
   for (const c of clubs) for (const k of c.roster) cards.set(k.id, k);
   const s = st.settings;
   const rules = dayRules(s);
+  // Platoon splits off (rules.platoon): hands make no difference in the games either (D-200).
+  const config = s.platoon ? opts.config : { ...opts.config, platoon: NO_PLATOON };
   const played = st.standings.map((x) => x.w + x.l + x.t);
 
   for (let d = 0; d < (opts.days ?? 1) && !isComplete(st); d++) {
@@ -225,7 +232,7 @@ export function simDays(st: SeasonState, opts: SimOptions): SeasonState {
       });
       const r = simulateGame({
         away: team(g.away, away), home: team(g.home, home), park: clubs[g.home]!.park ?? null,
-        context: st.calib ? { ...opts.context, calib: st.calib } : opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner, threeBatterMin: !!s.threeBatterMin }, config: opts.config, seed, recordPlayByPlay: opts.recordPlayByPlay, recordSplits: opts.splits !== false,
+        context: st.calib ? { ...opts.context, calib: st.calib } : opts.context, rules: { dh: s.dh, extraInningsRunner: !!s.extraInningsRunner, threeBatterMin: !!s.threeBatterMin }, config, seed, recordPlayByPlay: opts.recordPlayByPlay, recordSplits: opts.splits !== false,
       });
       const started = [away, home].map((p) => new Set(p.lineup.filter((l) => l.pos !== 1).map((l) => l.player.id))) as [Set<string>, Set<string>];
       if (s.injuries) hurt(st, r, day, `${seed}|inj`, started, [st.clubs[g.away]!, st.clubs[g.home]!]);
@@ -313,12 +320,49 @@ function record(st: SeasonState, g: ScheduledGame, r: GameResult, day: number, s
   }
 }
 
-/** Standings sorted by winning percentage, with games behind the leader. */
-export function table(st: SeasonState): (Standing & { pct: number; gb: number })[] {
-  const rows = st.standings.map((r) => ({ ...r, pct: r.w + r.l ? r.w / (r.w + r.l) : 0 }));
-  rows.sort((a, b) => b.pct - a.pct || (b.rs - b.ra) - (a.rs - a.ra));
-  const lead = rows[0]!;
-  return rows.map((r) => ({ ...r, gb: ((lead.w - r.w) + (r.l - lead.l)) / 2 }));
+export type TableRow = Standing & { pct: number; gb: number };
+
+/** Wins and losses in the games these clubs played each other, by club. */
+export function between(st: Pick<SeasonState, "games">, clubs: string[]): Map<string, { w: number; l: number }> {
+  const own = new Map(clubs.map((id) => [id, { w: 0, l: 0 }]));
+  for (const g of st.games) {
+    const a = own.get(g.away), h = own.get(g.home);
+    if (!a || !h || g.awayRuns === g.homeRuns) continue;
+    (g.awayRuns > g.homeRuns ? a : h).w++;
+    (g.awayRuns > g.homeRuns ? h : a).l++;
+  }
+  return own;
+}
+
+const byPct = <T,>(rows: T[], pct: (r: T) => number): T[][] => {
+  const at = new Map<number, T[]>();
+  for (const r of rows) { const p = pct(r), g = at.get(p); if (g) g.push(r); else at.set(p, [r]); }
+  return [...at].sort((a, b) => b[0] - a[0]).map(([, g]) => g);
+};
+
+/**
+ * Clubs with the same record, best first (D-200): the better record in the
+ * games between them, then among whoever is still level, then run difference.
+ */
+function untie(st: SeasonState, level: TableRow[]): TableRow[] {
+  if (level.length < 2) return level;
+  const diff = [...level].sort((a, b) => (b.rs - b.ra) - (a.rs - a.ra));
+  if (st.settings.ties !== "headToHead") return diff;
+  const own = between(st, level.map((r) => r.club));
+  const groups = byPct(diff, (r) => { const x = own.get(r.club)!; return x.w + x.l ? x.w / (x.w + x.l) : 0.5; });
+  return groups.length === 1 ? diff : groups.flatMap((g) => untie(st, g));
+}
+
+/**
+ * Standings sorted by winning percentage, with games behind the leader. With
+ * `among`, only those clubs, so a tie in a division is settled by the
+ * division's own games.
+ */
+export function table(st: SeasonState, among?: (club: string) => boolean): TableRow[] {
+  const rows = st.standings.filter((r) => !among || among(r.club)).map((r) => ({ ...r, pct: r.w + r.l ? r.w / (r.w + r.l) : 0, gb: 0 }));
+  const sorted = byPct(rows, (r) => r.pct).flatMap((g) => untie(st, g));
+  const lead = sorted[0];
+  return lead ? sorted.map((r) => ({ ...r, gb: ((lead.w - r.w) + (r.l - lead.l)) / 2 })) : [];
 }
 
 /** Play a whole season (tests, the balance harness, a solo league). */

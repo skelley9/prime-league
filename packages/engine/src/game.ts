@@ -180,6 +180,8 @@ export function simulateGame(input: GameInput): GameResult {
 class GameSim {
   private rng: Rng;
   private cfg: EngineConfig;
+  /** Hands matter: the config has a platoon effect. */
+  private hands: boolean;
   private rules: Rules;
   private ctx: LeagueContext;
   private park: readonly number[] | null;
@@ -218,6 +220,7 @@ class GameSim {
   constructor(private input: GameInput) {
     this.rng = new Rng(input.seed);
     this.cfg = mergeConfig(input.config);
+    this.hands = this.cfg.platoon.some((x) => x !== 0);
     this.rules = { ...DEFAULT_RULES, ...input.rules };
     this.ctx = input.context;
     this.park = input.park?.pf ?? null;
@@ -279,7 +282,7 @@ class GameSim {
     st.benchLeft = (t.bench ?? []).filter((b) => !inGame.has(b.player.id));
     for (const b of st.benchLeft) st.entries.set(b.player.id, b);
     this.sumDefense(st);
-    lineup.forEach((p, i) => { this.batLine(st, p.id).slot = i; });
+    lineup.forEach((p, i) => { const l = this.batLine(st, p.id); l.slot = i; l.pos = st.pos[i]; });
     st.pitcher = this.enterPitcher(st, t.startingPitcher, true, 0);
     st.pitcher.line.GS = 1;
     return st;
@@ -935,14 +938,16 @@ class GameSim {
     if (!pull) return;
     const next = this.chooseReliever(fld, lead, hand);
     if (!next) { fld.needPitcher = false; return; }
-    const nps = this.enterPitcher(fld, next, false, lead);
+    const nps = this.enterPitcher(fld, next, false, lead), was = fld.pitcher.card.id;
     if (hand) nps.specialist = true;
     fld.pitcher = nps;
     fld.needPitcher = false;
     if (fld.pitcherSlot >= 0) { fld.lineup[fld.pitcherSlot] = next; fld.pos[fld.pitcherSlot] = 1; }
-    this.batLine(fld, next.id).slot ??= fld.pitcherSlot >= 0 ? fld.pitcherSlot : undefined;
+    const nl = this.batLine(fld, next.id);
+    nl.slot ??= fld.pitcherSlot >= 0 ? fld.pitcherSlot : undefined;
+    nl.pos ??= 1;
     this.mark();
-    this.log(fieldIdx === 0 ? this.teams[1] : this.teams[0], fld, next.id, "SUB:P", 0);
+    this.log(fieldIdx === 0 ? this.teams[1] : this.teams[0], fld, next.id, "SUB:P", 0, undefined, { for: was });
   }
 
   private reliefPool(fld: TeamState): BullpenEntry[] {
@@ -951,7 +956,8 @@ class GameSim {
 
   /** Does a pitcher throwing `throws` have the platoon edge on a batter who bats `bats`? */
   private platoonEdge(throws: string, bats: string): boolean {
-    if (bats === "B" || bats === "?" || throws === "?") return true;
+    // With platoon splits off (D-200) hands make no difference, so nobody is brought in for one.
+    if (!this.hands || bats === "B" || bats === "?" || throws === "?") return true;
     return throws === bats;
   }
 
@@ -1041,7 +1047,7 @@ class GameSim {
     const line = this.batLine(t, e.player.id);
     line.slot = slot;
     line.sub = how;
-    if (how === "DEF") { t.defs[slot] = this.defAt(e, t.pos[slot]!); this.sumDefense(t); }
+    if (how === "DEF") { t.defs[slot] = this.defAt(e, t.pos[slot]!); line.pos = t.pos[slot]; this.sumDefense(t); }
   }
 
   /** Pinch hit: for the pitcher when his day is done or the game calls for it, and late in close games for a better bat. */
@@ -1084,7 +1090,7 @@ class GameSim {
       if (pos !== 10) bat.pendingDef.add(i);
     }
     this.mark();
-    this.log(bat, fld, pick.player.id, "SUB:PH", 0);
+    this.log(bat, fld, pick.player.id, "SUB:PH", 0, undefined, { for: cur.id });
   }
 
   /** Pinch run: eighth inning on, the tying or go-ahead run on base and a slow runner carrying it. */
@@ -1107,7 +1113,7 @@ class GameSim {
       this.bases[base] = { ...r, id: e.player.id, speed: s, card: e.player };
       if (bat.pos[slot] !== 10) bat.pendingDef.add(slot);
       this.mark();
-      this.log(bat, fld, e.player.id, "SUB:PR", 0);
+      this.log(bat, fld, e.player.id, "SUB:PR", 0, undefined, { for: r.id });
       return;
     }
   }
@@ -1117,15 +1123,15 @@ class GameSim {
     for (const i of t.pendingDef) {
       const pos = t.pos[i]!;
       if (pos === 1 || pos === 10) continue;
-      const e = t.entries.get(t.lineup[i]!.id);
-      if (e && e.positions.includes(pos)) { t.defs[i] = this.defAt(e, pos); continue; }
+      const id = t.lineup[i]!.id, e = t.entries.get(id);
+      if (e && e.positions.includes(pos)) { t.defs[i] = this.defAt(e, pos); this.batLine(t, id).pos ??= pos; continue; }
       const glove = this.benchFor(t, "def").filter((b) => b.positions.includes(pos));
       if (glove.length) {
         if (!t.orders.def?.length) glove.sort((a, b) => this.defAt(b, pos) - this.defAt(a, pos));
         this.enterSub(t, i, glove[0]!, "DEF");
         this.mark();
-        this.log(t, t, glove[0]!.player.id, "SUB:DEF", 0);
-      } else t.defs[i] = this.defAt(e, pos);
+        this.log(t, t, glove[0]!.player.id, "SUB:DEF", 0, undefined, { for: id, pos });
+      } else { t.defs[i] = this.defAt(e, pos); this.batLine(t, id).pos ??= pos; }
     }
     t.pendingDef.clear();
     const fieldIdx = t === this.teams[0] ? 0 : 1;
@@ -1145,10 +1151,11 @@ class GameSim {
           }
         }
         if (!best) break;
+        const was = t.lineup[best.i]!.id;
         this.enterSub(t, best.i, best.e, "DEF");
         t.defSubsMade++;
         this.mark();
-        this.log(t, t, best.e.player.id, "SUB:DEF", 0);
+        this.log(t, t, best.e.player.id, "SUB:DEF", 0, undefined, { for: was, pos: t.pos[best.i] });
       }
     }
     this.sumDefense(t);
@@ -1206,7 +1213,7 @@ class GameSim {
     this.pre = { outs: this.outs, bases: (b[0] ? 1 : 0) | (b[1] ? 2 : 0) | (b[2] ? 4 : 0) };
   }
 
-  private log(bat: TeamState, fld: TeamState, batterId: string, event: string, runs: number, scored?: Runner[]): void {
+  private log(bat: TeamState, fld: TeamState, batterId: string, event: string, runs: number, scored?: Runner[], sub?: Pick<PbpEvent, "for" | "pos">): void {
     if (!this.pbp) return;
     this.pbp.push({
       inning: this.inning,
@@ -1219,6 +1226,7 @@ class GameSim {
       runs,
       we: Math.round(this.weNow() * 1000) / 1000,
       ...(scored && scored.length ? { scored: scored.map((r) => r.id) } : {}),
+      ...sub,
     });
     void bat;
   }

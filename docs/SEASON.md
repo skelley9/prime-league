@@ -9,7 +9,7 @@ resumed exactly (tested).
 ```
 createSeason(clubs, settings, seed)  ->  state
 simDays(state, { days, context })     ->  state (plays the next N days)
-table(state)                          ->  standings with games behind
+table(state, among?)                  ->  standings with games behind, ties settled
 runSeason(...)                        ->  a whole season in one call
 ```
 
@@ -113,6 +113,10 @@ playing time, so its minimums rise to 5,600 PA and 1,350 innings.
 - **Position players** need days off: catchers after six straight starts,
   everyone else after eighteen. An off day counts as rest.
 
+- **In the playoffs (D-200)** nobody is given a day off, there is no
+  playing-time budget left to save, and the rotation starts over: see "The
+  playoffs" below.
+
 With fatigue off nobody needs rest, a pure ratings game. With the cap at 0
 nobody runs out of playing time. The two switches are independent. "No cap,
 no fatigue" is the classic tabletop game where cards play every day.
@@ -196,11 +200,40 @@ Online, any member with a club plays what's due, not only the commissioner
 commissioner's UTC offset when the calendar started, so devices in other
 time zones agree on what's due.
 
+## Standings and ties (D-200)
+
+`table` orders clubs by winning percentage. Clubs with the same record are
+settled as the league's "Clubs with the same record" setting says
+(`playoffs.tiebreak`): **who won between them** (the default) counts only the
+games those clubs played each other, starts again among whoever is still
+level, and falls back on run difference; **run difference** goes straight to
+that. A tie in a division is settled by the division's own games. The Season
+page says how a tie that matters was settled ("Same record: ..."), and so does
+the news when the seeds are set. Seasons begun before D-200 have no setting and
+go by run difference, as they did.
+
+Seeds: division winners first, best record first, then the best of the rest.
+(Until D-200 the winner of the first-listed division was always seed 1,
+whatever its record.)
+
 ## The playoffs (D-179)
 
 The playoffs play one game day at a time: every live series plays its next
 game, the higher seed hosting games 1-2 and 6-7 of seven (2-2-1 for five,
-1-1-1 for three), and a tie is replayed the next day. The commissioner can:
+1-1-1 for three), and a tie is replayed the next day.
+
+**Days off and starters (D-200).** The playoffs open after five days off, so
+every club can start its ace. There is a day off before each round, and one to
+travel when a best-of-five or longer changes parks (`nextPostDay`). Nobody
+waits his turn: the first man in a club's rotation who has had his four days
+starts (`pickStarter` with `playoffs`). A manager whose starters go on three
+days' rest gets the ace back sooner, at 85% of his usual length and tired by
+half the full penalty for each day he's short (`SHORT_REST`). Before this the
+playoffs played every day and went on with the regular season's turns, so a
+fifth starter could open the final. Playoffs under way when the rule arrived
+finish the old way.
+
+The commissioner can:
 
 - **Watch the next game**, theirs if their club is still alive, or any
   series' next game from its card in the bracket. The live screen shows the

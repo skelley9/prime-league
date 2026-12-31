@@ -80,6 +80,8 @@ export function arrivals(was: LeagueSave, now: LeagueSave, uid: string | null | 
       else if (t.status === "declined") out.push(`The ${to} said no to your offer.`);
       else if (t.status === "vetoed" || t.status === "failed") out.push(`Your trade with the ${to} is off. ${t.note ?? ""}`.trim());
     } else if (t.status === "review" && inbox(now, uid).approve.some((x) => x.id === t.id)) out.push(`The ${from} and the ${to} agreed on a trade: it needs your OK on Moves.`);
+    // The league votes on it: everybody else hears once, while there's still time to object (D-200).
+    else if (t.status === "review" && inbox(now, uid).vote.some((x) => x.id === t.id)) out.push(`The ${from} and the ${to} agreed on a trade. You can object on Moves before the next game day.`);
   }
   // A signing that went through here and turned out to be too late there (D-194): a friend got to him first.
   const signed = new Set((was.tx ?? []).filter((t) => t.kind === "sign" && t.status !== "failed").map((t) => t.id));

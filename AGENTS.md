@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-199 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-200 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -282,6 +282,14 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   their own rosters and never hold up Opening Day, people pick before the CPU
   where a player can be on one club only, even home games, and a "Next game"
   ticket with the probable starters on the Season page (`ui/NextGame.tsx`).
+- **Every setting does something (D-200).** Settings that were listed and never
+  built are gone (snake and auction drafts, clocks, approvals, co-managers,
+  autopilot); the rest say what their value comes to, follow each other
+  (`packages/league/src/change.ts`) and hide when they mean nothing. The
+  playoffs have days off and start the rested ace; ties are settled as set and
+  seeds go by record; "platoon off" is off; dealt parks are dealt; a real
+  league keeps the schedule, DH and playoffs its people chose; the live game's
+  words and runners match the play. Save version 10.
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 
@@ -311,9 +319,9 @@ you like until the season starts, within the cap and roster rules, the way
 WhatIfSports works.
 - Set Standard's draft to the open draft with no deadline. The "lock" is the
   season start, or a commissioner's date if the league sets one.
-- Snake, auction and timed drafts stay as league options, not the default.
-- Update `packages/league` (`draft.openHours` = 0 means no deadline), the
-  presets, the consequences text, the tests and `docs/LEAGUES.md`.
+- Done: the open draft is the only draft (D-096, D-200). Snake, auction and
+  timed drafts were listed as options until D-200 but never built. A real
+  snake draft night is still a good idea; build it before listing it.
 
 ### 3. Keep raising the look, feel and UX
 Retro baseball meets retro baseball cards meets 80s pixel games meets modern

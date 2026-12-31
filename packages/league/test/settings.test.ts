@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFix, bracketRounds, changedFrom, consequences, DEFAULTS, FIELD_BY_PATH, FIELDS, fromPreset, isRealClubName, isValid, leaves, PRESETS, scoutSees, SCOUTING, setPath, SECTIONS, validate } from "../src/index.js";
+import { applyFix, bracketFor, change, changedFrom, consequences, DEFAULTS, FIELD_BY_PATH, FIELDS, forNewLeague, fromPreset, isRealClubName, lengthLine, type LeagueSettings, isValid, leaves, paceLine, PRESETS, say, scoutSees, SCOUTING, seasonDays, setPath, SECTIONS, shown, spreadHours, validate } from "../src/index.js";
 
 describe("settings schema", () => {
   it("every setting has a field with help text, and every field is a setting", () => {
@@ -32,31 +32,35 @@ describe("settings schema", () => {
     expect(s.season.advance).toBe("scheduled");
     expect([s.roster.minRealPa, s.roster.minRealIp]).toEqual([4800, 1200]);
     expect([s.pool.minSeasonAb, s.pool.minSeasonIp]).toEqual([50, 25]);
-    expect(s.draft.type).toBe("open");
     expect(changedFrom(s, "standard")).toEqual([]);
   });
 
   it("Standard: no draft clock, no deadline, and rivals may share a player (D-096)", () => {
     const s = fromPreset("standard", "x");
-    expect([s.draft.type, s.draft.openHours, s.draft.lockDate, s.draft.pickClock]).toEqual(["open", 0, "", 0]);
     expect(s.pool.duplicates).toBe("perClub");
     const text = consequences(s).join(" ");
     expect(text).toContain("until the season starts");
     expect(text).toContain("can't carry him twice");
-    // No preset runs a timed snake.
-    for (const p of PRESETS) {
-      const ps = fromPreset(p.id, "x");
-      if (ps.draft.type === "snake") expect(ps.draft.pickClock, p.id).toBe(0);
-    }
     // One-club-per-player is a league option, and Peak uses it.
-    expect(fromPreset("peak", "x").pool.duplicates).toBe("perLeague");
-    // A bad lock date is caught and fixed.
-    let bad = setPath(s, "draft.lockDate", "next tuesday");
-    const issue = validate(bad).find((i) => i.path === "draft.lockDate")!;
-    expect(issue.level).toBe("error");
-    bad = applyFix(bad, issue.fix!);
-    expect(isValid(bad)).toBe(true);
-    expect(consequences(setPath(s, "draft.lockDate", "2027-04-01")).join(" ")).toContain("until 2027-04-01");
+    const peak = fromPreset("peak", "x");
+    expect(peak.pool.duplicates).toBe("perLeague");
+    expect(consequences(peak).join(" ")).toContain("first come, first served; CPU clubs pick after the people");
+  });
+
+  it("an old league's settings that never did anything are left behind, not carried or counted (D-200)", () => {
+    const now = fromPreset("standard", "Old Timers");
+    const old = {
+      ...now, basics: { ...now.basics, humanSeats: 12, visibility: "private", autoApprove: true, divisionsBy: undefined }, draft: { ...now.draft, type: "snake", pickClock: 60 },
+      rules: { ...now.rules, chaos: 1.5, eraBlend: 0.8, threeBatterMin: undefined, platoon: false }, playoffs: { ...now.playoffs, tiebreak: "runDiff" },
+      real: { ...now.real, more: ["BOS"] }, social: { ...now.social, awards: false }, activity: { autopilotAfterDays: 3 },
+    } as unknown as LeagueSettings;
+    // Only what still exists and differs is a change.
+    expect(changedFrom(old, "standard").map(([p]) => p).sort()).toEqual(["basics.visibility", "playoffs.tiebreak", "rules.platoon"]);
+    const like = forNewLeague(old);
+    expect(leaves(like).map(([p]) => p).sort()).toEqual([...leaves(DEFAULTS).map(([p]) => p), "real.more"].sort());
+    expect([like.basics.visibility, like.playoffs.tiebreak, like.rules.platoon, like.rules.threeBatterMin, like.basics.divisionsBy]).toEqual(["link", "runDiff", false, false, "order"]);
+    expect(validate(like).filter((i) => i.level === "error")).toEqual([]);
+    expect(forNewLeague(now)).toEqual(now);
   });
 
   it("pool depth only binds when each player goes to one club", () => {
@@ -76,14 +80,14 @@ describe("settings schema", () => {
       expect(bad, p.id).toEqual([]);
     }
     const peak = fromPreset("peak", "x");
-    expect([peak.pool.mode, peak.roster.minRealPa, peak.draft.type]).toEqual(["prime", 0, "snake"]);
+    expect([peak.pool.mode, peak.roster.minRealPa]).toEqual(["prime", 0]);
   });
 
   it("problems come with fixes that make them go away", () => {
     let s = fromPreset("peak", "Test");
     s = setPath(s, "playoffs.teams", 6);
     s = setPath(s, "playoffs.byes", 1);
-    s = setPath(s, "basics.humanSeats", 40);
+    s = setPath(s, "roster.maxPitchers", 5);
     s = setPath(s, "season.simHours", [9]);
     const issues = validate(s).filter((i) => i.fix);
     expect(issues.length).toBeGreaterThanOrEqual(3);
@@ -120,17 +124,22 @@ describe("settings schema", () => {
     expect(validate(setPath(s, "season.usageCap", 0)).filter((i) => i.path.startsWith("roster.minReal"))).toEqual([]);
   });
 
-  it("brackets: 6 clubs with 2 byes is 3 rounds; 6 with 1 is not a bracket", () => {
-    expect(bracketRounds(6, 2)).toBe(3);
-    expect(bracketRounds(6, 1)).toBeNull();
-    expect(bracketRounds(8, 0)).toBe(3);
-    expect(bracketRounds(12, 4)).toBe(4);
+  it("brackets: the clubs that get in decide the byes and the rounds, and the final keeps its length", () => {
+    expect(bracketFor(6, [3, 5, 7])).toEqual({ byes: 2, rounds: [3, 5, 7] });
+    expect(bracketFor(4, [3, 5, 7])).toEqual({ byes: 0, rounds: [5, 7] });
+    expect(bracketFor(12, [5, 7])).toEqual({ byes: 4, rounds: [3, 3, 5, 7] });
+    expect(bracketFor(8, [7, 7])).toEqual({ byes: 0, rounds: [5, 7, 7] });
+    expect(bracketFor(2, [])).toEqual({ byes: 0, rounds: [7] });
+    // Every number of clubs the setting offers leaves a clean bracket after the first round.
+    for (let n = 2; n <= 16; n++) {
+      const b = bracketFor(n, [5, 7]), after = b.byes + (n - b.byes) / 2;
+      expect([Number.isInteger(after), Math.log2(after) % 1, 2 ** (b.rounds.length - 1)], `${n}`).toEqual([true, 0, after]);
+    }
   });
 
   it("an oversized league in a small pool is caught", () => {
     let s = fromPreset("peak", "Big");
     s = setPath(s, "basics.teams", 32);
-    s = setPath(s, "basics.humanSeats", 32);
     s = setPath(s, "pool.minCareerGames", 2500);
     const e = validate(s).find((i) => i.path === "pool.minCareerGames" && i.level === "error");
     expect(e?.fix?.set).toEqual([["pool.minCareerGames", 0]]);
@@ -143,11 +152,15 @@ describe("settings schema", () => {
   });
 
   it("consequences read as plain English", () => {
-    const lines = consequences(fromPreset("peak", "x"), undefined, new Date("2027-03-01T12:00:00Z"));
-    expect(lines.join("\n")).toMatch(/12 clubs/);
-    expect(lines.join("\n")).toMatch(/\$200M cap/);
-    expect(lines.join("\n")).toMatch(/162 games at 3 a day/);
-    expect(lines.join("\n")).toMatch(/best of 3, then best of 5/);
+    const text = consequences(fromPreset("peak", "x")).join("\n");
+    expect(text).toMatch(/12 clubs/);
+    expect(text).toMatch(/\$200M cap/);
+    expect(text).toMatch(/The league plays 3 days of games every day by itself. 162 games take about 8 weeks, and the playoffs up to 5 days more\./);
+    expect(text).toMatch(/best of 3, then best of 5/);
+    // A real club's league has no draft, no cap and no pool, so none of them is mentioned.
+    const real = consequences({ ...fromPreset("manager", "x"), real: { mode: "manage", year: 1927, lg: "AL", team: "" } }).join("\n");
+    expect(real).toMatch(/^Every club is a real club of the 1927 AL with the players it really had\. You run one of them\./);
+    expect(real).not.toMatch(/cap is|draft clock|player-seasons/);
   });
 });
 
@@ -162,8 +175,9 @@ describe("MLB roster rules (D-100)", () => {
     let s = fromPreset("standard", "x");
     s = setPath(setPath(s, "rules.dh", false), "season.advance", "manual");
     const text = consequences(s).join(" ");
-    expect(text).toContain("Scouting: Stat sheet. Real season lines; League-adjusted and rate stats. Hidden: 20-80 grades; the sim's own numbers.");
-    expect(text).toContain("at most 13 pitchers and no DH");
+    expect(text).toContain("Managers see real season lines and league-adjusted stats like OPS+, ERA+ and FIP. Grades and projections stay hidden.");
+    expect(text).toContain("At most 13 of the 26 are pitchers.");
+    expect(text).toContain("with no designated hitter: pitchers bat");
     expect(text).toContain("when the commissioner presses play");
   });
 });
@@ -188,11 +202,11 @@ describe("multi-club managers and the series mode (D-112)", () => {
     for (const p of PRESETS) expect(fromPreset(p.id, "x").basics.multiClub, p.id).toBe(false);
   });
 
-  it("self-trades without multi-club say they do nothing; with it, the summary says so", () => {
-    const s = setPath(fromPreset("standard", "x"), "moves.selfTrades", true);
-    expect(validate(s).some((i) => i.path === "moves.selfTrades" && i.level === "info")).toBe(true);
+  it("self-trades are offered only where one person may run several clubs, and the summary says so", () => {
+    const s = setPath(fromPreset("standard", "x"), "moves.selfTrades", true), field = FIELD_BY_PATH.get("moves.selfTrades")!;
+    expect(shown(field, s)).toBe(false);
     const both = setPath(s, "basics.multiClub", true);
-    expect(validate(both).some((i) => i.path === "moves.selfTrades")).toBe(false);
+    expect(shown(field, both)).toBe(true);
     expect(consequences(both).join(" ")).toContain("trade between their own clubs");
     expect(consequences(setPath(fromPreset("standard", "x"), "basics.multiClub", true)).join(" ")).toContain("can't trade with each other");
   });
@@ -208,5 +222,98 @@ describe("multi-club managers and the series mode (D-112)", () => {
     const issue = validate(bad).find((i) => i.path === "season.games" && i.level === "error")!;
     expect(issue).toBeDefined();
     expect(validate(applyFix(bad, issue.fix!)).filter((i) => i.level === "error" && i.path.startsWith("playoffs"))).toEqual([]);
+  });
+});
+
+describe("settings that follow each other (D-200)", () => {
+  const std = fromPreset("standard", "x");
+  const clean = (s: LeagueSettings) => validate(s).filter((i) => i.level === "error").map((i) => i.message);
+
+  it("the pace sets the game times, and the game times set the pace", () => {
+    const four = change(std, "season.simsPerDay", 4);
+    expect(four.season.simHours).toEqual(spreadHours(4));
+    const evening = change(change(four, "season.simHours", [20, 21, 20]), "season.simHours", [21]);
+    expect([evening.season.simsPerDay, evening.season.simHours]).toEqual([1, [21]]);
+    // Somebody has to play the games: the last time left stays.
+    expect(change(evening, "season.simHours", [])).toEqual(evening);
+  });
+
+  it("the playoff clubs set the byes and the rounds", () => {
+    for (let n = 0; n <= 16; n++) {
+      const s = change({ ...std, basics: { ...std.basics, teams: 32 } }, "playoffs.teams", n);
+      expect(clean(s).filter((m) => !m.startsWith("One playoff club")), `${n}`).toEqual([]);
+    }
+    expect(change(std, "playoffs.teams", 6).playoffs).toMatchObject({ byes: 2, rounds: [5, 7, 7] });
+  });
+
+  it("a league can shrink and grow again: divisions and playoff places follow, and choices made by hand stay", () => {
+    let s = std;
+    for (let n = 11; n >= 2; n--) { s = change(s, "basics.teams", n); expect(clean(s), `${n} clubs`).toEqual([]); }
+    expect([s.basics.divisions, s.playoffs.teams, s.playoffs.rounds.length]).toEqual([0, 2, 1]);
+    for (let n = 3; n <= 12; n++) { s = change(s, "basics.teams", n); expect(clean(s), `${n} clubs again`).toEqual([]); }
+    expect(s).toEqual(std);
+    for (let n = 13; n <= 32; n++) { s = change(s, "basics.teams", n); expect(clean(s), `${n} clubs`).toEqual([]); }
+    const mine = change(change(std, "basics.divisions", 0), "playoffs.teams", 2);
+    expect([change(mine, "basics.teams", 20).basics.divisions, change(mine, "basics.teams", 20).playoffs.teams]).toEqual([0, 2]);
+  });
+
+  it("a dynasty comes with everything it needs, and goes away without a trace", () => {
+    const d = change(std, "dynasty.on", true);
+    expect([d.dynasty.carry, d.dynasty.rookieRounds > 0, d.roster.reserve, d.pool.duplicates]).toEqual(["all", true, 8, "perLeague"]);
+    expect(clean(d)).toEqual([]);
+    const back = change(d, "dynasty.on", false);
+    expect([back.roster.reserve, back.pool.duplicates, clean(back)]).toEqual([0, "perClub", []]);
+    const made = change(setPath(d, "pool.mode", "prime"), "dynasty.world", "created");
+    expect([made.pool.mode, made.dynasty.agingCards, clean(made)]).toEqual(["season", true, []]);
+  });
+
+  it("every setting can go to either end of its range, one at a time, and every problem it makes has a fix that works", () => {
+    for (const p of PRESETS) {
+      const base = fromPreset(p.id, "Test");
+      for (const f of FIELDS) {
+        if (!shown(f, base) || f.path.startsWith("real.")) continue;
+        const values: unknown[] = f.kind === "bool" ? [true, false] : f.choices ? f.choices.map((c) => c.value) : f.min !== undefined && f.max !== undefined ? [f.min, f.max] : [];
+        for (const v of values) {
+          let s = change(base, f.path, v, base);
+          for (let k = 0; k < 6 && clean(s).length; k++) {
+            const e = validate(s).find((i) => i.level === "error" && i.fix);
+            expect(e, `${p.id} ${f.path} = ${String(v)}: ${clean(s).join(" ")}`).toBeTruthy();
+            s = applyFix(s, e!.fix!);
+          }
+          expect(clean(s), `${p.id} ${f.path} = ${String(v)}`).toEqual([]);
+        }
+      }
+    }
+  });
+});
+
+describe("what a setting comes to, in words (D-200)", () => {
+  it("shares read as percent, money as dollars, choices by their name", () => {
+    expect(say(FIELD_BY_PATH.get("season.usageCap")!, 1.25)).toBe("125%");
+    expect(say(FIELD_BY_PATH.get("economy.cap")!, 200)).toBe("$200M");
+    expect(say(FIELD_BY_PATH.get("draft.scouting")!, "grades")).toBe("Scout's grades");
+  });
+
+  it("the length of a season counts its days off", () => {
+    const s = fromPreset("standard", "x");
+    // 162 games are 170 game days: 57 real days at three a day, not 54.
+    expect(seasonDays(s)).toEqual({ season: 57, playoffs: 5 });
+    expect(paceLine(s)).toBe("162 games take about 8 weeks, and the playoffs up to 5 days more.");
+    expect(paceLine(s, 1)).toBe("162 games take about 6 months, and the playoffs up to 2 weeks more.");
+    expect(lengthLine(s)).toBe("About 9 weeks");
+    expect(lengthLine(fromPreset("quick", "x"))).toBe("About 2 weeks");
+    expect(lengthLine(fromPreset("dynasty", "x"))).toBe("About 9 weeks a season");
+    expect(lengthLine(fromPreset("solo", "x"))).toBe("As fast as you like");
+    expect(lengthLine(fromPreset("series", "x"))).toBe("One evening");
+  });
+
+  it("every setting shown says what it is, and what its own value comes to never breaks", () => {
+    for (const p of PRESETS) {
+      const s = fromPreset(p.id, "x");
+      for (const f of FIELDS) if (f.now) expect(typeof (f.now(s) ?? ""), `${p.id} ${f.path}`).toBe("string");
+    }
+    // Every club a real one: no draft, so no pool, cap or park to set.
+    const manager = fromPreset("manager", "x");
+    for (const key of ["pool", "economy", "parks"]) expect(FIELDS.filter((f) => f.path.startsWith(`${key}.`) && shown(f, manager)).map((f) => f.path), key).toEqual([]);
   });
 });

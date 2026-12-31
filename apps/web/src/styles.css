@@ -65,7 +65,6 @@ p{margin:0 0 .6em}
 .seg{display:inline-flex;flex-wrap:wrap;gap:2px;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shadow);background:var(--ink)}
 .seg button{flex:1 0 auto;border:0;background:var(--paper);min-height:44px;padding:6px 12px;font:600 14px var(--read);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--board);color:var(--chalk)}
-/* Phones: a segmented control that wraps keeps whole cells, divided by its ink gaps. */
 .hubtools>.seg{flex:1 1 280px}
 .acts{display:flex;flex-direction:column;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shadow)}
 .act{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:56px;padding:10px 14px;border:0;border-bottom:2px solid var(--ink);background:var(--input);color:var(--ink);text-align:left;font:500 14px/1.35 var(--read);cursor:pointer}
@@ -76,9 +75,9 @@ p{margin:0 0 .6em}
 .act.go small{color:var(--chalk)}
 .act.warn b{color:var(--seam)}
 @media(hover:hover){.act:hover{background:var(--paper2)}.act.go:hover{background:var(--board)}}
-@media(max-width:640px){.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5em),1fr));max-width:100%}
-/* Beside something else in a row a grid has no width to count columns in, and stacks into one: there it stays a line of buttons. */
-.row>.seg,.spread>.seg{display:inline-flex;grid-template-columns:none}}
+/* Phones: a segmented control takes the whole width, and when it wraps the last line's cells grow to fill it. */
+@media(max-width:640px){.seg{display:flex;max-width:100%}.seg button{flex:1 1 auto}
+.row>.seg,.spread>.seg{display:inline-flex}}
 input:not([type]),input[type=text],input[type=search],input[type=number],input[type=email],input[type=password],input[type=url],input[type=tel],select,textarea{background:var(--input);border:2px solid var(--ink);min-height:44px;padding:8px 10px;font-size:16px;border-radius:0;width:100%}
 input[type=range]{width:100%;accent-color:var(--board);min-height:32px}
 label.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
@@ -265,7 +264,28 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .fields{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
 .fieldbox{border-top:1px dashed var(--rule);padding-top:10px}
 .fieldbox.changed .label::after{content:" · changed";color:var(--above)}
-details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.fieldbox>.help{margin:0 0 8px}
+.fieldbox .seg+.means,.fieldbox select+.means,.fieldbox .sl+.means{margin-top:8px}
+.means{margin:0;font-size:15px}
+.fieldbox .note{margin:10px 0 0}
+details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:8px}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"+";font:700 18px/1 var(--mono);width:22px;text-align:center;border:2px solid var(--ink);background:var(--input)}
+details.more[open] summary::before{content:"\2013"}
+/* A section of settings: its name and what's in it, with what's changed on the right. */
+.btn.sec{width:100%;justify-content:space-between;border:0;box-shadow:none;background:transparent;text-align:left;gap:12px}
+.btn.sec b{display:block;font:900 20px var(--display);text-transform:uppercase}
+.btn.sec small{display:block;font:400 14px/1.35 var(--read)}
+.btn.sec .px{flex:none}
+.btn.sec .bad{color:var(--seam)}
+/* A league's game times: every hour of the day, tapped on or off. */
+.hours{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:4px}
+.hours .chip{justify-content:center;padding:4px 2px;font-size:13px}
+/* Playoff rounds: a line each, best of 1, 3, 5 or 7. */
+.rounds{display:grid;gap:6px;max-width:420px}
+.rounds>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rounds .seg{display:inline-flex;flex:none;flex-wrap:nowrap}
+.rounds .seg button{min-width:44px;padding:6px 8px}
 
 /* --- Park builder --- */
 .pb{display:grid;gap:18px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"view controls" "why controls";align-items:start;padding:16px 0}
@@ -294,8 +314,10 @@ details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex
 .sl .label{grid-column:1;grid-row:1;margin:6px 0 0;min-width:0}
 .sl output{grid-column:2;grid-row:1;font:600 15px var(--mono);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .sl input[type=range]{grid-column:1/-1;grid-row:2}
-.sl.num{grid-template-columns:minmax(0,1fr) 6.5em;align-items:center}
+.sl.num{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px}
 .sl.num input[type=range]{grid-column:1;grid-row:1}
+.numbox{display:inline-flex;align-items:center;gap:5px;font:600 15px var(--mono);white-space:nowrap}
+.numbox input[type=number]{width:5em;text-align:right;font-family:var(--mono)}
 /* A button that reads as a link inside a dense table row (still a 44px tap row via the row's padding). */
 .linkish{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 table.t tbody tr[style*="cursor"]:hover{background:rgba(242,181,58,.12)}
@@ -521,6 +543,12 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 /* --- Moves (D-114) --- */
 .trade2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .trade2 .px{display:block;margin-bottom:4px}
+.dealman{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin-bottom:6px;padding:6px 8px;background:var(--paper2);border:2px solid var(--ink);text-align:left;line-height:1.25;cursor:pointer}
+.dealman:hover{background:var(--paper)}
+.dealman b{display:block}
+.dealman .hand{margin-right:5px}
+.dealman small{display:block;font:500 13px/1.3 var(--mono);letter-spacing:-.02em;color:var(--ink2)}
+.dealman small.now{color:var(--ink)}
 @media (max-width:640px){.trade2{grid-template-columns:1fr}}
 
 /* --- Chat (D-116): the clubhouse board --- */
@@ -633,6 +661,13 @@ table.t td.est{color:var(--ink3);font-style:italic}
 .ladder .mark{font:700 16px var(--mono);width:16px;flex:none;color:var(--good)}
 .ladder li.off .mark{color:var(--ink3)}
 .ladder .tag{margin-left:6px}
+.ladder.pick{margin:0}
+.ladder.pick li{padding:0}
+.ladder.pick button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:8px;align-items:flex-start;width:100%;min-height:44px;padding:8px 10px}
+.ladder.pick button:focus-visible{outline:3px solid var(--amber)}
+.ladder.pick li.at{background:var(--board);color:var(--chalk)}
+.ladder.pick li.at .mark{color:var(--amber)}
+@media(hover:hover){.ladder.pick li:not(.at):hover{background:var(--paper2)}}
 /* Season splits (D-130) */
 table.splits tr.grp td{font:600 11px var(--read);text-transform:uppercase;letter-spacing:.05em;color:var(--ink2);background:var(--paper2);padding-top:8px}
 table.splits tr.tot td{font-weight:700;border-bottom:2px solid var(--ink)}
@@ -654,6 +689,7 @@ table.record td.wpct .bar[data-dir=good]{background:var(--good)}
 .wp svg{background:var(--paper)}
 ol.bigplays{margin:4px 0 0;padding-left:0;list-style:none;display:grid;gap:4px}
 ol.bigplays li{border-left:3px solid var(--rule);padding:2px 0 2px 8px;font-size:14px}
+ol.bigplays .vt{color:var(--ink2)}
 ol.bigplays .pos{color:var(--good)}
 ol.bigplays .neg{color:var(--seam)}
 .race polyline.pick{stroke:var(--amber);stroke-width:3.5;opacity:1}
@@ -705,8 +741,11 @@ ol.bigplays .neg{color:var(--seam)}
 .bx-star b{font:800 20px/1 var(--display);text-transform:uppercase}
 .bx-team h3{display:flex;align-items:center;gap:8px}
 .bx-notes{font-size:13px;line-height:1.45;margin:0;color:var(--ink2)}
-.bx-sub{font:400 9px var(--pixel);color:var(--ink3);margin-right:6px}
 table.t tr.sub td.name{padding-left:18px}
+.bx-spot{display:inline-block;min-width:24px;text-indent:0;font:400 10px var(--pixel);color:var(--ink2)}
+table.bx-bat td.name{padding-left:32px;text-indent:-24px}
+table.bx-bat tr.sub td.name{padding-left:42px}
+@media(max-width:640px){.bx-team .noted{display:none}.bx-team table.t th,.bx-team table.t td{padding-left:4px;padding-right:4px}.bx-team table.t td.name{min-width:9.6em}.bx-team table.bx-bat td.name{padding-left:28px;min-width:10.8em}.bx-team table.bx-bat tr.sub td.name{padding-left:38px}}
 @supports not (overflow-x:clip){body{overflow-x:hidden}}
 /* The way forward stays in reach (D-194): on a phone the wizard's Back and Next ride along at the bottom of the screen instead of waiting below five screens of settings. */
 .wizbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
@@ -904,12 +943,12 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .paper-sec{border-bottom:1px solid var(--ink);padding:10px 0}
 .paper-sec h3{font:12px var(--pixel);text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px}
 .paper-cols{display:grid;gap:12px}
-@media (min-width:640px){.paper-cols{grid-template-columns:repeat(2,1fr)}.paper-sec.local .paper-cols{grid-template-columns:repeat(3,1fr)}}
+@media (min-width:640px){.paper-cols{grid-template-columns:repeat(2,1fr)}.paper-sec.in-local .paper-cols{grid-template-columns:repeat(3,1fr)}.paper-sec .news li{display:grid;grid-template-columns:56px 1fr;gap:8px}.paper-sec .news li small{padding-top:2px}}
 .story h4{display:flex;gap:6px;align-items:flex-start;font:800 20px/1.1 var(--display);text-transform:uppercase;margin:0 0 4px}
 .story p{font:15px/1.4 Georgia,"Times New Roman",serif;margin:0}
 .story .byline{display:block;font:italic 13px Georgia,"Times New Roman",serif;color:var(--ink3)}
 .story.me{border-left:4px solid var(--amber);padding-left:8px}
-.paper-sec.local .story h4{font-size:17px}
+.paper-sec.in-local .story h4{font-size:17px}
 
 /* The club builder (D-173) */
 .builder { display: grid; gap: 14px; align-items: start; }
@@ -1069,7 +1108,7 @@ table.fa th.wrap2{white-space:normal}
 .board details.explain summary{color:var(--chalk)}
 .board details.explain .help{color:#cfc8b2}
 
-.who-row .seg{display:inline-flex;grid-template-columns:none}
+.who-row .seg{display:inline-flex}
 .road-n{flex:none}
 .pc-actions .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
 .pc-actions .row .btn{flex:none}
@@ -1084,7 +1123,7 @@ table.fa th.wrap2{white-space:normal}
 
 /* D-178 leaders tools */
 .lb-tools{gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0}
-.lb-tools .seg{display:inline-flex;grid-template-columns:none}
+.lb-tools .seg{display:inline-flex}
 .lb-tools .seg button{padding-left:12px;padding-right:12px}
 
 /* D-179 playoff bracket */
@@ -1123,7 +1162,7 @@ table.fa th.wrap2{white-space:normal}
 .br-game .px{font-size:9px;color:var(--amber);margin-right:2px}
 .br-game small{font-size:10px;color:#b9b29c}
 @media(max-width:640px){.bracket{flex-direction:column;overflow:visible}.br-round{flex:none}.br-series.tbd{min-height:56px}}
-.live-tools .seg{display:inline-flex;grid-template-columns:none}
+.live-tools .seg{display:inline-flex}
 .live-tools .seg button{padding-left:10px;padding-right:10px}
 @media(max-width:640px){.live-tools{gap:6px}.live-tools .btn{min-height:44px;padding:6px 10px}}
 .slot .pos{flex-direction:column;gap:1px;padding:2px 0}

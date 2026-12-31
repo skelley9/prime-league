@@ -1120,3 +1120,75 @@ pasted link or the whole message; a cap the color of a player's face is drawn
 darker (he looked bald); innings read 13.1 everywhere, where the player browser
 and the cards had 13.3 for thirteen and a third.
 
+## D-200: Every setting does something, and the playoffs are played like playoffs
+
+A read through every setting, page by page and against the code that uses it,
+found settings that did nothing and rules that didn't do what they said.
+
+**Settings**
+
+- **What never did anything is gone:** snake, auction and instant drafts, pick
+  clocks, draft deadlines and lock dates, seats for people, approvals, CPU fill,
+  co-managers, the all-star break, era blending, "chaos", public box scores,
+  private visibility, career cards and the whole inactive-managers section.
+  Each was on screen with a line on what it does, and nothing read it.
+  A league's settings are rebuilt from today's list when they're copied.
+- **"Platoon splits: off" is off.** The manager stopped using platoons, but the
+  games still gave the batter his edge.
+- **"Clubs with the same record" is used.** Ties always went by run
+  difference. Now the games between the tied clubs settle them, unless the
+  league says run difference, and the Season page and the paper say how.
+- **Seeds go by record.** With divisions, the winner of the first one listed was
+  always seed 1 and hosted, whatever its record.
+- **"Drawn at random" and "All neutral" parks are enforced.** The club builder
+  let anyone pick a park in both.
+- **Settings follow each other** (`change()`): the pace sets the game times, the
+  number of playoff clubs sets the byes and the rounds (only one bracket ever
+  fits, so byes are no longer asked), fewer clubs shrinks the divisions and the
+  playoffs, Dynasty brings its own. Turning any one control to either end of its
+  range, on every preset, leaves nothing wrong that a one-tap fix can't mend
+  (tested).
+- **Each setting says what its value comes to here:** how many weeks the season
+  takes, what a regular and a star cost, who plays in which round. The old
+  season lengths were written by hand and too short; now they're worked out
+  from the schedule (162 games at 3 a day: 57 days, not 54).
+- **A setting that means nothing for this league isn't shown.** Manager leagues,
+  where every club is a real one, no longer ask about the cap, the pool or parks.
+- **A real league keeps what its people chose.** Real Season and Manager leagues
+  put back that season's games, DH and playoffs when the league was made, so
+  changes on the review step were lost. A drafted club starts in the park of the
+  club whose place it takes, not a neutral one.
+
+**The playoffs**
+
+- They open after five days off, with a day off before each round and one to
+  travel when a long series changes parks. The first man in a club's rotation
+  who is rested starts. They used to run every day on the regular season's
+  turns, so a fifth starter could open the final while the ace waited.
+- Starting a man early costs something: 85% of his usual length, and half the
+  full "tired" penalty for each day he's short. In season the innings budget
+  pays for it; in October there is none.
+- Nobody is given a day off, and what's left of a playing-time budget doesn't
+  hold a regular back.
+
+**The live game and the pages**
+
+- The words match the play: bunts, fielder's choices, errors, pinch runners and
+  replacements are named with who they came in for, the fielders shown are the
+  ones playing, and a runner no longer vanishes on a pinch runner or a double
+  play. The box score lists every man where he played.
+- A trade shows both sides as cards; in a league that votes, managers are told
+  once that there's a trade to vote on.
+- Season 2 waits for everybody. It opened with everyone already "done", from
+  the year before.
+- A game of 11 innings or more no longer makes the Scores page wider than a
+  phone: the innings after the tenth share a column.
+- The pace buttons on the calendar say how long the rest of the season takes.
+- The paper knows when it's October: the series lead it, game by game, and every
+  club's local paper is watching, beaten or done for the year (it had last-place
+  clubs "still in it" during the playoffs). The award cards say how far out of a
+  playoff spot a club is, or that it missed the playoffs, where anything over
+  .450 used to be "in the hunt", in last place or not.
+
+Saves move to version 10. A season already under way keeps the rules it began
+with: ties by run difference, and playoffs that have started play every day.

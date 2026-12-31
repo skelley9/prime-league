@@ -16,6 +16,11 @@ export function findRealPark(catalog: RealPark[], key: string): RealPark | undef
   return catalog.find((x) => x.key === key) ?? catalog.find((x) => x.key.startsWith(`${key}-`));
 }
 
+/** May people pick their club's park in this league? Otherwise every club keeps the one it was dealt, or they're all neutral. */
+export const choosesPark = (s: LeagueSettings) => s.parks.home === "choose";
+/** May that park be one they built? */
+export const buildsPark = (s: LeagueSettings) => choosesPark(s) && s.parks.customParks;
+
 /** Engine factors in outcome order K BB HBP 1B 2B 3B HR OUT. */
 export function enginePark(choice: ParkChoice, s: LeagueSettings, catalog: RealPark[]): ParkFactors | null {
   if (s.parks.home === "neutral" || choice.kind === "neutral" || s.rules.parkStrength === 0) return null;
