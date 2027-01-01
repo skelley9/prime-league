@@ -1418,3 +1418,46 @@ sense once it got long.
 - **Four aces finished 27-48: luck, not prices.** The same 12 clubs, replayed for 56
   seasons, average 77.4 to 84.8 wins, and the club that spent $160M on pitching
   averages 79.6 (`docs/BALANCE.md`). No price changed.
+
+## D-206: The All-Star Game
+
+A season of 162 games had nothing in the middle of it. Now its best players meet
+the night of the halfway day, and the sides settle the argument every league in
+this game starts: were they better then, or now?
+
+- **The Old-Timers against the Moderns** (`apps/web/src/game/allstar.ts`). The
+  line is drawn at the middle year of the league's own regulars, moved by up to a
+  tenth of them where that makes a fairer fight or finds somebody to catch. A
+  league that is all of one era (a real season), or mostly made-up players, splits
+  by age: the Veterans against the Kids. The series is kept from season to season.
+- **Who goes.** The sides are named about a week ahead. Fans elect the nine, half
+  on this season and half on the name (what he costs); the reserves and the
+  pitchers go by this season alone. Twenty-one a side, twenty-six in a league of
+  twenty clubs or more, and every club sends at least one. The vote so far is on
+  its page from the time a tenth of the season is played, and so is who was left
+  out.
+- **Nothing in it counts.** No standings, no stats, no tired arms: a test plays
+  the same league with and without it and every other game comes out the same.
+  Sides and game come from the save and its seed, so every device and the league
+  clock get the same one. People's parks take turns as host.
+- **It plays like an exhibition.** The engine can now be told who goes in for whom
+  and when (`TeamInput.swaps`, `packages/engine`): a starter goes two innings or
+  so, everyone else one, and the reserves come in from the fifth. In 800 games over
+  four leagues, 98 to 99% of those named got in (90% in a league of 24 clubs). A
+  game without planned swaps plays exactly as it did.
+- **The old side is a little better.** Over eight leagues of 200 games each the
+  Old-Timers (or Veterans) won 948 of 1,600, 59%. They cost more, and they earn
+  it. Evening it out would mean calling 1933 modern.
+- **The star of a game has to have had a game.** In every box score the star was
+  whoever moved the win probability most, which gave it to a man who doubled in a
+  four-run first and did nothing else. It now goes by what he did (linear weights,
+  runs and runs batted in, or runs kept off the board) and by how much he swung the
+  game. The All-Star MVP homered in 59% of the 742 games a hitter won it, and a
+  pitcher won it in 7%.
+- **Where it is.** A card on the Season page with the bunting out, a page for both
+  sides with their team photos, the vote and every past game, the live game with
+  each man in his own club's uniform, the scoreboard, the box score, the paper's
+  front page, the almanac, the trophy room, the Hall of Fame plaques and a tag on
+  the player's page.
+- **The setting** is `social.allStar`, on unless a league turns it off. It takes six
+  clubs and 40 games (`ALL_STAR` in `packages/league`).

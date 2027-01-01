@@ -262,6 +262,9 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .news li small{display:block;color:var(--ink3);font-size:12px}
 .pen{display:inline-flex;flex:none}
 .board .pen,.linescore .pen,.linescore .team svg{--edge:rgba(243,238,226,.6);filter:drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge)) drop-shadow(0 1px 0 var(--edge)) drop-shadow(0 -1px 0 var(--edge))}
+/* In the dark every page is a dark board: a black or deep green pennant needs its edge there too (D-206). */
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .pen{--edge:rgba(243,238,226,.5);filter:drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge)) drop-shadow(0 1px 0 var(--edge)) drop-shadow(0 -1px 0 var(--edge))}}
+:root[data-theme=dark] .pen{--edge:rgba(243,238,226,.5);filter:drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge)) drop-shadow(0 1px 0 var(--edge)) drop-shadow(0 -1px 0 var(--edge))}
 .pennant{display:inline-flex;align-items:center;justify-content:center;clip-path:polygon(0 0,100% 50%,0 100%);width:34px;height:22px;font:900 9px var(--display);padding-right:10px;flex:none}
 
 /* --- Live game --- */
@@ -813,6 +816,8 @@ ol.bigplays .neg{color:var(--seam)}
 .bx-star{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;border:2px solid var(--ink);background:linear-gradient(rgba(242,181,58,.25),rgba(242,181,58,.25)),var(--paper);box-shadow:3px 3px 0 var(--shadow);padding:8px 12px}
 .bx-star .px{font-size:11px;text-transform:uppercase}
 .bx-star b{font:800 20px/1 var(--display);text-transform:uppercase}
+.bx-from{display:block;font-weight:400;font-size:12px;line-height:1.2;color:var(--ink2);text-indent:0}
+.bx-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 22px;align-items:start}
 .bx-team h3{display:flex;align-items:center;gap:8px}
 .bx-notes{font-size:13px;line-height:1.45;margin:0;color:var(--ink2)}
 table.t tr.sub td.name{padding-left:18px}
@@ -1462,3 +1467,67 @@ tr.me .who-runs{color:inherit}
 .evencash p{flex:1 1 260px;margin:0}
 .evencash .field{margin:0}
 .note.gone p{margin:0}.note.gone .row{margin:10px 0 14px}
+/* --- The All-Star Game (D-206): bunting over the scoreboard, and two team photos. --- */
+.allstar{margin-top:12px;padding-top:30px;position:relative;overflow:hidden}
+.bunting{position:absolute;inset:0 0 auto;display:block}
+.as-sides{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin:14px 0 10px;text-align:center}
+.as-sides>i{font-style:normal}
+.as-side{display:grid;justify-items:center;align-content:start;gap:5px}
+.as-side b{font:800 clamp(23px,6.4vw,38px)/1 var(--display);text-transform:uppercase;letter-spacing:.01em;color:#F3EEE2}
+.as-side small{font:400 12px/1.3 var(--pixel);color:#b9b29c}
+.as-r{font:clamp(60px,15vw,84px)/.8 var(--vt);color:var(--amber);text-shadow:3px 3px 0 #000;margin-top:6px}
+.as-side.lost{opacity:.66}
+.as-where{margin:0;text-align:center;line-height:1.4}
+.as-where.left{text-align:left;margin-top:10px}
+.allstar .row{margin-top:14px}
+.as-mvp{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:2px dashed rgba(237,230,211,.35)}
+.as-mvp .avatar{flex:none;border:2px solid #000}
+.as-mvp p{margin:0;line-height:1.35}
+.as-mvp .px{display:block}
+.as-mvp button.rowname{min-height:0;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.as-own{margin-top:14px;padding-top:12px;border-top:2px dashed rgba(237,230,211,.35)}
+.as-own ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:8px 14px}
+.as-own li{display:flex;align-items:center;gap:8px;line-height:1.2}
+.as-own .avatar{flex:none;border:2px solid #000}
+.as-own small{display:block;font:400 11px var(--pixel);color:var(--amber)}
+.stars>section{margin-top:22px}
+.as-teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:26px 24px;margin-top:22px}
+.stars h2{font-size:clamp(25px,5.6vw,32px)}
+.as-teams h2 small{display:block;margin-top:3px;font:400 13px/1.2 var(--pixel);letter-spacing:0;text-transform:none;color:var(--ink3)}
+.as-photo{position:relative;margin:10px 0 12px;padding:9% 1.2% 2.4%;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--shadow);background:linear-gradient(#a4c6e2 0 40%,#1c3b33 40% 57%,#f2b53a 57% 58.4%,#3b7d3f 58.4% 88%,#b98a55 88%)}
+.as-photo.faded{background:linear-gradient(#dccaa0 0 40%,#7f6a44 40% 57%,#a8905e 57% 58.4%,#9a8a58 58.4% 88%,#b08a56 88%)}
+.as-photo.faded .avatar{filter:sepia(.34) saturate(.85)}
+.as-plate{position:absolute;top:0;left:50%;transform:translateX(-50%);padding:3px 10px 4px;font:400 clamp(11px,1.5vw,14px)/1.2 var(--pixel);text-transform:uppercase;background:#1B1D1A;color:#F3EEE2}
+.as-row{display:flex;justify-content:center}
+.as-row+.as-row{margin-top:-6.4%}
+.as-man{all:unset;cursor:pointer;flex:0 0 auto;width:12%;margin:0 -.55%}
+.as-man .avatar{width:100%;height:auto}
+.as-man:focus-visible{outline:3px solid var(--amber)}
+@media(hover:hover){.as-man:hover{transform:translateY(-3px)}}
+.as-tables{display:grid;gap:12px}
+table.as-t,table.as-vote{table-layout:fixed}
+.as-t td,.as-vote td{vertical-align:middle}
+.as-t th:nth-child(1),.as-vote th:nth-child(1){width:40px}
+.as-t th:nth-child(3){width:52px}.as-t th:nth-child(4){width:46px}.as-t th:nth-child(5),.as-t th:nth-child(6){width:42px}
+@media(max-width:480px){table.as-t th,table.as-t td{padding-left:3px;padding-right:3px;font-size:13px}table.as-t td.name{font-size:14px}.as-t th:nth-child(1){width:27px}.as-t th:nth-child(3){width:43px}.as-t th:nth-child(4){width:37px}.as-t th:nth-child(5){width:31px}.as-t th:nth-child(6){width:33px}.as-who{gap:6px}}
+.as-t td.pos,.as-vote td.pos{text-align:left;font:400 12px var(--pixel);color:var(--ink3);padding-right:0}
+.as-t td.name,.as-vote td.name{min-width:0}
+.as-t th,.as-vote th{position:static}
+.as-who{display:flex;align-items:center;gap:8px;line-height:1.2}
+.as-who button.rowname{min-height:30px}
+.as-t .as-who small{display:block;margin:-3px 0 4px;font:400 11px var(--pixel);color:var(--seam)}
+tr.me .as-who small{color:inherit}
+.as-vote th:nth-child(3){width:43%}
+.as-vote td.next{font-family:var(--read);text-align:left;white-space:normal;padding-top:4px;padding-bottom:4px}
+.as-vote td.next button.rowname{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:2px;min-height:32px;width:100%;font-size:13px;line-height:1.2}
+.as-vote td.next i{order:2;height:4px;background:var(--above);border-radius:0}
+.as-vote td.next .own span{font-weight:700}
+.as-out{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px 16px}
+.as-out li{display:flex;align-items:center;gap:10px;line-height:1.25}
+.as-out .avatar{flex:none;border:2px solid var(--ink)}
+.as-out button.rowname{min-height:28px;font-weight:600}
+.as-out small{display:block;color:var(--ink2);font-size:13px}
+.as-past{display:grid;gap:10px;margin-top:8px}
+.as-past small{display:block;font:400 12px var(--pixel);color:var(--ink3)}
+.as-past b{margin-right:4px}
+.tag.allstar-tag{background:var(--amber);color:#1B1D1A;border-color:#1B1D1A}

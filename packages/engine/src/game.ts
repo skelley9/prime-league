@@ -20,6 +20,7 @@ import type {
   PbpEvent,
   PitchingCard,
   PitLine,
+  PlannedSwap,
   PlayerCard,
   Rules,
   SubOrders,
@@ -132,6 +133,8 @@ interface TeamState {
   needPitcher: boolean;
   defSubsMade: number;
   orders: SubOrders;
+  /** Planned substitutions still to come (D-206). */
+  swaps: PlannedSwap[];
 }
 
 const SPLIT_LEN = SPLIT_KEYS.length * SPLIT_SITS.length;
@@ -276,6 +279,7 @@ class GameSim {
       needPitcher: false,
       defSubsMade: 0,
       orders: t.subOrders ?? {},
+      swaps: [...(t.swaps ?? [])],
     };
     if (pitcherSlot >= 0) { lineup[pitcherSlot] = t.startingPitcher; st.pos[pitcherSlot] = 1; st.defs[pitcherSlot] = 0; }
     const inGame = new Set([...lineup.map((p) => p.id), t.startingPitcher.id]);
@@ -1050,8 +1054,36 @@ class GameSim {
     if (how === "DEF") { t.defs[slot] = this.defAt(e, t.pos[slot]!); line.pos = t.pos[slot]; this.sumDefense(t); }
   }
 
+  /** Substitutions settled before the game (D-206): the fielders whose inning has come change as their side takes the field. */
+  private plannedFielders(t: TeamState): void {
+    t.swaps = t.swaps.filter((w) => {
+      const i = t.lineup.findIndex((p) => p.id === w.out), pos = t.pos[i];
+      if (w.inning > this.inning || pos === 10) return true;
+      const e = t.benchLeft.find((b) => b.player.id === w.in);
+      if (i < 0 || pos === 1 || !e || !e.positions.includes(pos!)) return false;
+      this.enterSub(t, i, e, "DEF");
+      this.mark();
+      this.log(t, t, e.player.id, "SUB:DEF", 0, undefined, { for: w.out, pos });
+      return false;
+    });
+  }
+
+  /** The same for a designated hitter, when he is due up. */
+  private plannedHitter(bat: TeamState, fld: TeamState): boolean {
+    const i = bat.next, cur = bat.lineup[i]!.id;
+    const w = bat.pos[i] === 10 ? bat.swaps.find((x) => x.inning <= this.inning && x.out === cur) : undefined;
+    const e = w && bat.benchLeft.find((b) => b.player.id === w.in);
+    if (!e) return false;
+    bat.swaps = bat.swaps.filter((x) => x !== w);
+    this.enterSub(bat, i, e, "PH");
+    this.mark();
+    this.log(bat, fld, e.player.id, "SUB:PH", 0, undefined, { for: cur });
+    return true;
+  }
+
   /** Pinch hit: for the pitcher when his day is done or the game calls for it, and late in close games for a better bat. */
   private considerPinchHit(bat: TeamState, fld: TeamState): void {
+    if (bat.swaps.length && this.plannedHitter(bat, fld)) return;
     const m = bat.mgr.pinchHit;
     if (m <= 0 || !bat.benchLeft.length) return;
     const i = bat.next, cur = bat.lineup[i]!, pos = bat.pos[i]!;
@@ -1134,6 +1166,7 @@ class GameSim {
       } else { t.defs[i] = this.defAt(e, pos); this.batLine(t, id).pos ??= pos; }
     }
     t.pendingDef.clear();
+    if (t.swaps.length) this.plannedFielders(t);
     const fieldIdx = t === this.teams[0] ? 0 : 1;
     const lead = this.lead(fieldIdx);
     const m = t.mgr.defSubs;

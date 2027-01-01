@@ -5,6 +5,7 @@
  * the same code can later run on the league server.
  */
 import { featsOf } from "./almanac.js";
+import { starDay } from "./allstar.js";
 import { firstsOfDay } from "./rookies.js";
 import { dayNews, postNews } from "./wire.js";
 import { divOf, seasonDivisions, theDiv } from "./rivals.js";
@@ -653,7 +654,11 @@ export function simulate(save: LeagueSave, pool: Pool, data: GameData, days: num
       if (!c || (!c.human && x.until - x.day < 11)) continue;
       news.push({ day: x.day, kind: "league", clubs: [c.id], text: `${name(x.id)} of the ${c.name}: ${x.what}, ${injuryWords(x, st.schedule.at(-1)?.day)}.` });
     }
-    cur = { ...cur, season: st, news: [...news.reverse(), ...cur.news].slice(0, 300) };
+    cur = { ...cur, season: st };
+    // The All-Star Game (D-206): the sides are named a week ahead, and it's played the night of the halfway day.
+    const stars = starDay(cur, from, pool, clubs, env.ctx);
+    if (stars) { cur = { ...cur, star: stars.star }; news.push(...stars.news); if (stars.game) games.push(stars.game); }
+    cur = { ...cur, news: [...news.reverse(), ...cur.news].slice(0, 300) };
   }
   let next: LeagueSave = cur;
   const st = cur.season!;

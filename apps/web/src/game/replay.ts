@@ -13,7 +13,7 @@ import { fromB64, toB64 } from "./store.js";
 /** Rows in the replay ring: twelve game days with every club playing. */
 export const ringSize = (clubs: number) => Math.max(72, clubs * 6);
 
-/** The row a game's replay goes in. The playoffs have rows of their own. */
+/** The row a game's replay goes in. The playoffs and the All-Star Game have rows of their own. */
 export function ringKey(key: string, clubs: number): string | null {
   const k = parseKey(key);
   return k ? `replay:${k.phase}${k.phase === "r" ? k.i % ringSize(clubs) : k.i}` : null;
@@ -22,7 +22,7 @@ export function ringKey(key: string, clubs: number): string | null {
 /** Whether a game is recent enough to have a row: older ones have had theirs reused. */
 export function inRing(save: LeagueSave, key: string): boolean {
   const k = parseKey(key);
-  return !!k && (k.phase === "p" || k.i >= (save.season?.games.length ?? 0) - ringSize(save.clubs.length));
+  return !!k && (k.phase !== "r" || k.i >= (save.season?.games.length ?? 0) - ringSize(save.clubs.length));
 }
 
 /** A replay row: the game's key (the ring reuses rows), and the game, gzipped where the browser can. */
@@ -39,7 +39,7 @@ export async function unpackGame(r: ReplayRow): Promise<StoredGame | null> {
   return JSON.parse(await new Response(new Blob([fromB64(r.z) as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"))).text()) as StoredGame;
 }
 
-/** The rows that share these games' replays: people's games and the playoffs (they carry play-by-play), the newest per ring row. */
+/** The rows that share these games' replays: people's games, the playoffs and the All-Star Game (they carry play-by-play), the newest per ring row. */
 export async function replayRows(leagueId: string, clubs: number, games: StoredGame[]): Promise<{ league_id: string; key: string; day: number; box: ReplayRow }[]> {
   const latest = new Map<string, StoredGame>();
   for (const g of games) { const k = ringKey(g.key, clubs); if (k && g.pbp?.length) latest.set(k, g); }

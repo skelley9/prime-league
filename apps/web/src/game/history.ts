@@ -15,6 +15,7 @@ import { books, nextBonus } from "./money.js";
 import { clubCards, cardLabel } from "./rules.js";
 import { rivalArchive } from "./rivals.js";
 import { almanacDays, type AlmanacNote } from "./almanac.js";
+import { starGame, starLine, type StarLine } from "./allstar.js";
 import { letGo, runBy, skipperOf } from "./skippers.js";
 
 const fmtM = (x: number) => `$${x.toFixed(1)}M`;
@@ -55,6 +56,8 @@ export interface SeasonRecord {
   divs?: Record<string, string>;
   /** The almanac's day-by-day log (D-186): feats and each day's best game. Older saves lack it. */
   days?: AlmanacNote[];
+  /** The All-Star Game (D-206): the score, the MVP and everyone who was there. */
+  star?: StarLine;
 }
 
 /** The stats the archive keeps, with how to read and show each. Low = lower is better. */
@@ -107,6 +110,7 @@ export function seasonRecord(save: LeagueSave, pool: Pool): SeasonRecord {
   const champ = save.post?.champion;
   // The runner-up lost the last series.
   const final = save.post?.series.filter((s) => s.winner !== undefined).sort((x, y) => y.round - x.round)[0];
+  const star = starLine(save, pool), sides = starGame(save), named = new Set(sides?.g ? [...sides.old, ...sides.new].map((x) => x.id) : []);
   const runnerUp = final && champ !== undefined ? (final.winner === final.a ? final.b : final.a) : undefined;
   return {
     n: save.seasonNo ?? 1,
@@ -118,7 +122,7 @@ export function seasonRecord(save: LeagueSave, pool: Pool): SeasonRecord {
     standings,
     awards: awards(save, pool),
     leaders: leaders(a, pool),
-    players: playerLines(a, pool),
+    players: playerLines(a, pool).map((p) => (named.has(`${p.card}@${p.club}`) ? { ...p, star: true } : p)),
     ...(final && save.post ? { final: {
       a: save.clubs[final.a]!.id, b: save.clubs[final.b]!.id, winsA: final.winsA, winsB: final.winsB, bestOf: final.bestOf,
       games: final.games.map((i) => save.post!.state.games[i]).filter((g) => !!g).map((g) => ({ away: g.away, home: g.home, ar: g.awayRuns, hr: g.homeRuns, inn: g.innings })),
@@ -127,6 +131,7 @@ export function seasonRecord(save: LeagueSave, pool: Pool): SeasonRecord {
     lg: { rpg: a.lg.runs / Math.max(1, 2 * a.lg.games), avg: a.lg.avg, era: a.lg.era },
     ...rivalArchive(save, st),
     days: almanacDays(save, st),
+    ...(star ? { star } : {}),
   };
 }
 
@@ -156,7 +161,7 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
     return opts.rebuildCpu && !c.human ? { ...kept, slots: {} } : kept;
   });
   const moneyNews = money.map((text) => ({ day: 0, kind: "league" as const, clubs: [], text }));
-  const { season: _s, post: _p, clock: _c, notes: _n, tx: _t, done: _d, ...rest } = save;
+  const { season: _s, post: _p, clock: _c, notes: _n, tx: _t, done: _d, star: _a, ...rest } = save;
   const history = [...(save.history ?? []), rec];
   // A CPU club that had that kind of season has somebody new in the dugout (D-205).
   const hires = clubs.flatMap((c) => {

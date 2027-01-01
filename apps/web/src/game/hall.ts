@@ -26,6 +26,8 @@ export interface PlayerSeasonLine {
   war: number;
   mvp?: boolean;
   cy?: boolean;
+  /** Named to the All-Star Game (D-206). */
+  star?: boolean;
   /** "1927 card: .356/.486/.772, 47 HR" or "1968 card: 22-9, 1.12 ERA". */
   line: string;
 }
@@ -68,6 +70,8 @@ export interface Career {
   war: number;
   mvps: number;
   cys: number;
+  /** All-Star Games with the club (D-206). */
+  stars: number;
   best: PlayerSeasonLine;
 }
 
@@ -79,11 +83,12 @@ export function careers(history: SeasonRecord[]): Career[] {
     const scale = g > 0 ? 162 / g : 1;
     for (const p of rec.players ?? []) {
       const key = `${p.person}|${p.club}`;
-      const c = m.get(key) ?? { key, person: p.person, name: p.name, club: p.club, seasons: 0, war: 0, mvps: 0, cys: 0, best: p };
+      const c = m.get(key) ?? { key, person: p.person, name: p.name, club: p.club, seasons: 0, war: 0, mvps: 0, cys: 0, stars: 0, best: p };
       c.seasons++;
       c.war += p.war * scale;
       if (p.mvp) c.mvps++;
       if (p.cy) c.cys++;
+      if (p.star) c.stars++;
       if (p.war > c.best.war) c.best = p;
       m.set(key, c);
     }
@@ -96,7 +101,7 @@ const qualifies = (c: Career) => c.seasons >= HALL_BAR.seasons && (c.war >= HALL
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 function plaque(c: Career): string {
-  const honors = [c.mvps ? plural(c.mvps, "MVP") : "", c.cys ? plural(c.cys, "Cy Young") : ""].filter(Boolean).join(", ");
+  const honors = [c.mvps ? plural(c.mvps, "MVP") : "", c.cys ? plural(c.cys, "Cy Young") : "", c.stars ? plural(c.stars, "All-Star Game") : ""].filter(Boolean).join(", ");
   return `${c.war.toFixed(1)} WAR in ${plural(c.seasons, "season")}${honors ? `, ${honors}` : ""}. Best: ${c.best.line}.`;
 }
 

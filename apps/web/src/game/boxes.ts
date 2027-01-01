@@ -4,7 +4,9 @@
  * shared box-score table for days another member played.
  */
 import type { CompactBox } from "../online/cloud.js";
+import type { BatLine, PitLine } from "@prime/engine";
 import type { GameSummary } from "@prime/season";
+import { fmtIp } from "./format.js";
 import type { StoredGame } from "./league.js";
 import type { LeagueSave } from "./model.js";
 
@@ -18,10 +20,13 @@ export function compactBox(g: StoredGame): CompactBox {
   };
 }
 
-/** A compact box (from the league server) as a box score: lines without the fielding and baserunning extras. */
-export function fromCompact(key: string, g: GameSummary, c: CompactBox): StoredGame {
+/**
+ * A compact box (from the league server) as a box score: lines without the fielding and baserunning extras.
+ * `sideOf` says whose line it is where that isn't the player's club: an All-Star plays for his side (D-206).
+ */
+export function fromCompact(key: string, g: GameSummary, c: CompactBox, sideOf?: (id: string) => string | undefined): StoredGame {
   const side = (club: string, runs: number, ls?: number[], e?: number) => {
-    const mine = (r: (string | number)[]) => String(r[0]).endsWith(`@${club}`);
+    const mine = (r: (string | number)[]) => (sideOf ? sideOf(String(r[0])) === club : String(r[0]).endsWith(`@${club}`));
     const batting = c.bat.filter(mine).map((r) => ({ id: String(r[0]), PA: +r[1]!, AB: +r[2]!, R: +r[3]!, H: +r[4]!, "2B": +r[5]!, "3B": +r[6]!, HR: +r[7]!, RBI: +r[8]!, BB: +r[9]!, SO: +r[10]!, SB: +r[11]!, HBP: +r[12]!, CS: 0, SH: 0, SF: 0, GIDP: 0, ROE: 0, ...(r[13] !== undefined ? { wpa: +r[13] } : {}) }));
     const pitching = c.pit.filter(mine).map((r) => ({ id: String(r[0]), outs: +r[1]!, H: +r[2]!, R: +r[3]!, ER: +r[4]!, BB: +r[5]!, SO: +r[6]!, HR: +r[7]!, pitches: +r[8]!, GS: +r[9]!, W: +r[10]!, L: +r[11]!, SV: +r[12]!, BF: 0, "2B": 0, "3B": 0, HBP: 0, ...(r[13] !== undefined ? { wpa: +r[13] } : {}) }));
     return { id: club, runs, hits: batting.reduce((t, b) => t + b.H, 0), errors: e ?? Number.NaN, lineScore: ls ?? [], batting, pitching };
@@ -32,16 +37,36 @@ export function fromCompact(key: string, g: GameSummary, c: CompactBox): StoredG
   };
 }
 
-/** "league:r:123" taken apart: the regular season ("r") or the playoffs ("p"), and the game's place in it. */
-export function parseKey(key: string): { phase: "r" | "p"; i: number } | null {
-  const m = /:(r|p):(\d+)$/.exec(key);
-  return m ? { phase: m[1] as "r" | "p", i: Number(m[2]) } : null;
+/** "league:r:123" taken apart: the regular season ("r"), the playoffs ("p") or the All-Star Game ("s"), and the game's place in it. */
+export function parseKey(key: string): { phase: "r" | "p" | "s"; i: number } | null {
+  const m = /:(r|p|s):(\d+)$/.exec(key);
+  return m ? { phase: m[1] as "r" | "p" | "s", i: Number(m[2]) } : null;
 }
 
 /** The game a key names in this season, or undefined: keys repeat from season to season. */
 export function summaryOf(save: LeagueSave, key: string): GameSummary | undefined {
   const k = parseKey(key);
+  if (k?.phase === "s") return save.star?.season === (save.seasonNo ?? 1) ? save.star.g : undefined;
   return k ? (k.phase === "r" ? save.season?.games : save.post?.state.games)?.[k.i] : undefined;
+}
+
+/** A hitter's night in runs: linear weights, the runs he scored and drove in, and how much he swung the game. */
+const batNight = (b: BatLine) => 0.47 * (b.H - b["2B"] - b["3B"] - b.HR) + 0.77 * b["2B"] + 1.05 * b["3B"] + 1.4 * b.HR + 0.32 * (b.BB + b.HBP) + 0.2 * b.SB - 0.27 * (b.AB - b.H) + 0.15 * (b.R + b.RBI) + 5 * (b.wpa ?? 0);
+/** A pitcher's: the runs he kept off the board, his strikeouts, and how much he swung the game. */
+const armNight = (p: PitLine) => (4.6 * p.outs) / 27 - p.R + 0.05 * p.SO + 5 * (p.wpa ?? 0);
+/**
+ * The star of a game (D-206): the best night on the winning side, by what he did and by how much it swung the game. Win
+ * probability alone (D-143) made stars of a man who went 1-for-3 in a four-run first. `arms` is how much a pitcher's
+ * night counts: an All-Star MVP is nearly always a hitter.
+ */
+export function gameStar(box: StoredGame["box"], arms = 1): { id: string; line: string } | null {
+  const won = box.home.runs > box.away.runs ? box.home : box.away;
+  const some = (n: number, what: string) => (n ? `, ${n > 1 ? `${n} ` : ""}${what}` : "");
+  const all = [
+    ...won.batting.map((b) => ({ id: b.id, v: batNight(b), line: `${b.H}-for-${b.AB}${some(b["2B"], "2B")}${some(b["3B"], "3B")}${some(b.HR, "HR")}${some(b.RBI, "RBI")}${some(b.R, "R")}${some(b.SB, "SB")}` })),
+    ...won.pitching.map((p) => ({ id: p.id, v: arms * armNight(p), line: `${fmtIp(p.outs)} IP, ${p.H} H, ${p.ER} ER, ${p.SO} K${p.W ? ", the win" : p.SV ? ", the save" : ""}` })),
+  ].sort((a, b) => b.v - a.v)[0];
+  return all ? { id: all.id, line: all.line } : null;
 }
 
 /** Whether a stored box is this season's game: a new season starts its keys over, so last season's boxes sit under the same ones (D-191). */

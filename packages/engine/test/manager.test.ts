@@ -128,4 +128,31 @@ describe("the in-game manager (D-105)", () => {
     }
     expect(ibb).toBeGreaterThan(20);
   });
+
+  it("makes the substitutions settled before the game, each in its inning (D-206)", () => {
+    const off = { pinchHit: 0, pinchRun: 0, defSubs: 0 };
+    for (let g = 0; g < 40; g++) {
+      const away = avgTeam("A", CTX_2019), man = (pos: number) => away.lineup.find((s) => s.pos === pos)!.player.id;
+      away.bench = [
+        { player: avgPlayer("A-ss", CTX_2019), positions: [4, 5, 6] }, { player: avgPlayer("A-cf", CTX_2019), positions: [7, 8, 9] },
+        { player: avgPlayer("A-bat", CTX_2019), positions: [3] }, { player: avgPlayer("A-no", CTX_2019), positions: [3] },
+      ];
+      away.manager = off;
+      // A catcher nobody on the bench can spell stays in.
+      away.swaps = [{ inning: 5, out: man(6), in: "A-ss" }, { inning: 7, out: man(8), in: "A-cf" }, { inning: 6, out: man(10), in: "A-bat" }, { inning: 5, out: man(2), in: "A-no" }];
+      const r = simulateGame({ away, home: { ...avgTeam("H", CTX_2019), manager: off }, context: CTX_2019, rules: { dh: true }, seed: `plan${g}`, recordPlayByPlay: true });
+      check(r);
+      const subs = r.pbp!.filter((e) => e.event === "SUB:DEF" || e.event === "SUB:PH");
+      expect(subs.map((e) => [e.batter, e.for]).sort()).toEqual([["A-bat", man(10)], ["A-cf", man(8)], ["A-ss", man(6)]]);
+      const inning = (id: string) => subs.find((e) => e.batter === id)!.inning;
+      expect([inning("A-ss"), inning("A-cf")]).toEqual([5, 7]);
+      expect(inning("A-bat")).toBeGreaterThanOrEqual(6);
+      // A man who has left never bats again.
+      for (const s of subs) expect(r.pbp!.slice(r.pbp!.indexOf(s) + 1).some((e) => e.batter === s.for)).toBe(false);
+      expect(r.away.batting.find((b) => b.id === "A-ss")).toMatchObject({ sub: "DEF", pos: 6 });
+    }
+    // A game that plans nothing is the game it always was.
+    const plain = simulateGame({ away: avgTeam("A", CTX_2019), home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: "same", recordPlayByPlay: true });
+    expect(simulateGame({ away: { ...avgTeam("A", CTX_2019), swaps: [] }, home: avgTeam("H", CTX_2019), context: CTX_2019, rules: { dh: true }, seed: "same", recordPlayByPlay: true })).toEqual(plain);
+  });
 });

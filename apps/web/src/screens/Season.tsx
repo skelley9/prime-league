@@ -26,6 +26,8 @@ import { runBy, runLine } from "../game/skippers.js";
 import { BoxScore } from "../ui/BoxScore.js";
 import { Go } from "../ui/Go.js";
 import { NextGame } from "../ui/NextGame.js";
+import { AllStarCard } from "../ui/AllStars.js";
+import { starDays, starFresh, starGame, starScore } from "../game/allstar.js";
 import { Since } from "../ui/Since.js";
 import { startFrom } from "../game/since.js";
 import { Confirm, Pennant, Sheet } from "../ui/kit.js";
@@ -189,8 +191,10 @@ export function Season() {
   const leads = (s: LeagueSave) => !!mine && table(s.season!, (id) => !race || race.includes(id))[0]?.club === mine.id;
   const others = save.online ? [...new Set(save.clubs.filter((c) => c.uid && c.uid !== g.account?.id).map((c) => c.manager))] : [];
   const ahead = (what: string, play: () => void) => { if (others.length) setSure({ what, play }); else play(); };
+  const stars = starDays(save);
   const skips = [
-    { id: "mid", label: "The halfway point", day: Math.round((lastDay + 1) / 2) },
+    // The halfway point is the All-Star Game's night, in a league that has one (D-206).
+    stars ? { id: "mid", label: "The All-Star Game", day: stars.game } : { id: "mid", label: "The halfway point", day: Math.round((lastDay + 1) / 2) },
     ...(save.settings.moves.trades ? [{ id: "dl", label: "The trade deadline", day: deadlineDay(save) }] : []),
     ...(lastDay > 160 ? [{ id: "sep", label: "September 1", day: 153 }] : []),
     { id: "last", label: "The last week", day: lastDay - 6 },
@@ -322,6 +326,7 @@ export function Season() {
       <Waiting save={save} />
       {!busy && <Since save={save} name={name} onBox={openBox} />}
       {!busy && <NextGame save={save} boss={boss} first={!welcome} />}
+      <AllStarCard save={save} onBox={openBox} onWatch={(key) => { watchReplay(key); g.go("live"); }} />
       {(save.phase === "season" || save.phase === "post") && <Calendar save={save} boss={boss} busy={!!busy} lastDay={lastDay} day={day} />}
       {save.clubs.filter((c) => runs(save, c, g.account?.id) && c.real?.w !== undefined).map((c) => {
         const r = t.find((x) => x.club === c.id);
@@ -456,6 +461,8 @@ function Calendar({ save, boss, busy, lastDay, day }: { save: LeagueSave; boss: 
   const hours = localHours(s.simHours, save.clock?.tz);
   // How long trades stay open, for everyone: friends' offers hang on it (D-205).
   const trades = tradeDays(save);
+  // The All-Star Game (D-206), while its own card isn't up.
+  const star = starGame(save), stars = save.phase === "season" && !starFresh(save) ? starDays(save) : null;
   return (
     <div className="board calendar" style={{ marginTop: 12 }}>
       <div className="spread">
@@ -468,6 +475,8 @@ function Calendar({ save, boss, busy, lastDay, day }: { save: LeagueSave; boss: 
           : boss ? <>Nothing plays until you press a button: a day, a week, a month or the rest at once. Or put the league on a schedule{save.online ? ", so nobody has to wait for you" : ""}.</>
           : <>Results show up here the moment the commissioner plays a day. Set your lineup and pitching any time under Manager.</>}
         {trades > 0 && <> Trades close after day {deadlineDay(save) + 1}{trades <= 21 ? <>: <b className="due">{trades === 1 ? "the next one" : `${trades} game days from now`}</b></> : null}.</>}
+        {stars && !star && day < stars.game && <> The All-Star Game is the night of day {stars.game + 1}: <Go to="stars">see the vote</Go>.</>}
+        {stars && star?.g && <> The All-Star Game: <Go to="stars">{whole(starScore(star, star.g))}</Go>.</>}
       </p>
       {boss && <div className="row">
         {PACES.map((p) => <button key={p.perDay} className="chip" disabled={busy} aria-pressed={current?.perDay === p.perDay} onClick={() => setPace(p.perDay)}>{p.label}{left > 0 && <small>{howLong(Math.ceil(left / p.perDay)).replace("about ", "")}</small>}</button>)}

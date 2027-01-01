@@ -11,6 +11,7 @@ import { awards } from "./stats.js";
 import { cardLabel } from "./rules.js";
 import { fmtIp } from "./format.js";
 import { MOMENT_TITLE } from "./rookies.js";
+import { lineScore, starLine } from "./allstar.js";
 
 export type KeepKind = "title" | "pennant" | "award" | "club" | "player" | "rookie";
 export interface Keepsake {
@@ -135,6 +136,13 @@ export function collect(save: LeagueSave, pool: Pool, mine: (clubId: string) => 
     const c = save.clubs.find((x) => x.name === a.club);
     if (!c || !mine(c.id)) continue;
     if (auto({ ...base, id: `award:${save.id}:${n}:${a.title}`, kind: "award", title: a.title, who: a.who, club: { name: c.name, abbr: c.abbr, color: c.color }, line: a.line, detail: [a.why] })) added++;
+  }
+  // The All-Star Game (D-206): who each club sent, and its most valuable player.
+  const star = starLine(save, pool);
+  for (const c of star ? save.clubs.filter((x) => mine(x.id)) : []) {
+    const club = { name: c.name, abbr: c.abbr, color: c.color }, went = star!.men.filter((x) => x[1] === c.id).map((x) => x[0]);
+    if (went.length && auto({ ...base, id: `stars:${save.id}:${n}:${c.id}`, kind: "award", title: went.length > 1 ? "All-Stars" : "All-Star", who: went.join(", "), club, line: lineScore(star!) })) added++;
+    if (star!.mvp?.club === c.id && auto({ ...base, id: `starmvp:${save.id}:${n}`, kind: "award", title: "All-Star MVP", who: star!.mvp.who, club, line: star!.mvp.line })) added++;
   }
   return added;
 }

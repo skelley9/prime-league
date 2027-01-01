@@ -10,6 +10,7 @@ describe("how baseball writes its numbers", () => {
   });
 
   it("a record and a score can't be split over two lines, and nothing else changes (D-204)", () => {
+    expect(whole("2-for-4, 1 HR")).toBe("2-\u2060for-\u20604, 1 HR");
     expect(whole("Won 4-3, now 12-10 in the Akron-Canton Series")).toBe("Won 4-\u20603, now 12-\u206010 in the Akron-Canton Series");
   });
 });

@@ -12,6 +12,8 @@ import { Pennant } from "./kit.js";
 import { RecapButton } from "./Recap.js";
 import { mineIds } from "../online/merge.js";
 import { AwardList } from "./Ceremony.js";
+import { lineScore } from "../game/allstar.js";
+import { whole } from "../game/format.js";
 import { useGame } from "../App.js";
 
 const pct = (w: number, l: number) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, "") : "–");
@@ -99,6 +101,14 @@ export function Almanac({ save, current }: { save: LeagueSave; current?: SeasonR
           </>}
           <h2 style={{ fontSize: 24, marginTop: rounds ? 10 : 0 }}>Awards</h2>
           <ul className="plain">{rec.awards.map((a) => <li key={a.title}><b>{a.title}:</b> {a.list ? <AwardList save={save} list={a.list} /> : <>{a.who}{a.club ? ` (${a.club})` : ""}{a.line ? ` · ${a.line}` : ""}</>}</li>)}</ul>
+          {rec.star && <>
+            <h2 style={{ fontSize: 24, marginTop: 10 }}>The All-Star Game</h2>
+            <p>
+              <b>{lineScore(rec.star)}.</b>{club(rec.star.host) && <> In the home of the {club(rec.star.host)!.name}.</>}
+              {rec.star.mvp && <> MVP: {rec.star.mvp.who}{club(rec.star.mvp.club) ? ` of the ${club(rec.star.mvp.club)!.name}` : ""}, {whole(rec.star.mvp.line)}.</>}
+            </p>
+            {[...me].map((id) => ({ id, went: rec.star!.men.filter((x) => x[1] === id).map((x) => x[0]) })).filter((x) => x.went.length).map((x) => <p key={x.id} className="help">From the {club(x.id)?.name ?? "club"}: {x.went.join(", ")}.</p>)}
+          </>}
           {feud && feud.v[0] + feud.v[1] > 0 && <>
             <h2 style={{ fontSize: 24, marginTop: 10 }}>Rivalry of the year</h2>
             <p>{club(feud.ids[0])?.name ?? feud.ids[0]} {feud.v[0]}, {club(feud.ids[1])?.name ?? feud.ids[1]} {feud.v[1]}{feud.v[2] ? `, ${feud.v[2]} of them close` : ""}.</p>

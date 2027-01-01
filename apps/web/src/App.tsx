@@ -42,15 +42,16 @@ import { Leaders } from "./screens/Leaders.js";
 import { Cards } from "./screens/Cards.js";
 import { Parks } from "./screens/Parks.js";
 import { Live } from "./screens/Live.js";
+import { Stars } from "./screens/Stars.js";
 import { Manager } from "./screens/Manager.js";
 import { backupBoxes, backupLeague, freshenLeagues, pushRoom, syncAccount, syncRoom } from "./online/backup.js";
 import { Room } from "./screens/Room.js";
 
 export const APP_NAME = "Pennant Chase";
 
-export type View = "title" | "new" | "saves" | "room" | "draft" | "season" | "scores" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat" | "studio" | "news";
-const VIEWS: View[] = ["join", "help", "title", "new", "saves", "room", "draft", "season", "scores", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat", "studio", "news"];
-const LEAGUE_VIEWS = new Set<View>(["draft", "season", "scores", "club", "manager", "leaders", "live", "moves", "chat", "studio", "news"]);
+export type View = "title" | "new" | "saves" | "room" | "draft" | "season" | "scores" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat" | "studio" | "news" | "stars";
+const VIEWS: View[] = ["join", "help", "title", "new", "saves", "room", "draft", "season", "scores", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat", "studio", "news", "stars"];
+const LEAGUE_VIEWS = new Set<View>(["draft", "season", "scores", "club", "manager", "leaders", "live", "moves", "chat", "studio", "news", "stars"]);
 
 export interface Game {
   store: SaveStore;
@@ -583,6 +584,7 @@ export function App() {
       {view === "manager" && <Manager />}
       {view === "leaders" && <Leaders />}
       {view === "live" && <Live />}
+      {view === "stars" && <Stars />}
       {view === "cards" && <Cards />}
       {view === "parks" && <Parks />}
       {view === "howto" && <Help />}
@@ -673,7 +675,7 @@ function TopBar() {
         {what && <button className="mailsign" title={what} aria-label={`Waiting for you: ${what}`} onClick={() => g.go(turn ? "draft" : calls ? "moves" : "chat")}><Envelope />{all > 9 ? "9+" : all}</button>}
         {l?.online && <SyncSign />}
         <nav aria-label="Main" ref={navRef} onScroll={measure} data-more={more || undefined}>
-          {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v ? "page" : undefined} onClick={() => g.go(v)}>{label}{count[v] ? <span className="count" aria-label={`, ${count[v]} new`}>{count[v]! > 9 ? "9+" : count[v]}</span> : null}</button>)}
+          {tabs.map(([v, label]) => <button key={v} aria-current={g.view === v || (g.view === "stars" && v === "season") ? "page" : undefined} onClick={() => g.go(v)}>{label}{count[v] ? <span className="count" aria-label={`, ${count[v]} new`}>{count[v]! > 9 ? "9+" : count[v]}</span> : null}</button>)}
           {l && <button className="invite" onClick={() => { setAuto(false); setInvite(true); }}>{l.online ? "Invite" : "Invite friends"}</button>}
           {!l && g.online && <button className={`invite${g.account ? "" : " cta"}`} onClick={() => g.go("join")}>{g.account ? "Account" : "Sign in"}</button>}
           <button onClick={() => g.go("title")}>Menu</button>

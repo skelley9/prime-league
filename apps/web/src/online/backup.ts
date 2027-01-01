@@ -189,7 +189,7 @@ export async function syncAccount(store: SaveStore, me: Account): Promise<SyncRe
     if (!s || s.online) continue;
     try {
       await backupLeague(s, me);
-      const games = [...(await store.games(`${s.id}:r:`)), ...(await store.games(`${s.id}:p:`))];
+      const games = [...(await store.games(`${s.id}:r:`)), ...(await store.games(`${s.id}:p:`)), ...(await store.games(`${s.id}:s:`))];
       await backupBoxes(s.id, games.map((g) => ({ key: g.key, box: compactBox(g) })), me);
       report.sent++;
     } catch { report.failed++; }

@@ -5,7 +5,7 @@
  * folded under "More options", and one that means nothing for a league (a
  * luxury tax without a soft cap) isn't shown at all. Nothing is written twice.
  */
-import type { LeagueSettings } from "./settings.js";
+import { ALL_STAR, type LeagueSettings } from "./settings.js";
 
 export type FieldKind = "int" | "number" | "money" | "share" | "bool" | "choice" | "text" | "list" | "hours" | "rounds";
 
@@ -66,6 +66,7 @@ const on = {
   schedule: (s: LeagueSettings) => s.season.advance === "scheduled",
   trades: (s: LeagueSettings) => s.moves.trades,
   signings: (s: LeagueSettings) => s.moves.freeAgency,
+  allStar: (s: LeagueSettings) => s.basics.teams >= ALL_STAR.clubs && s.season.games >= ALL_STAR.games,
   /** Set somewhere else in the app, never on the settings sheet. */
   elsewhere: () => false,
 };
@@ -88,7 +89,7 @@ export const SECTIONS: Section[] = [
   { key: "parks", title: "Ballparks", blurb: "Where each club plays its home games." },
   { key: "moves", title: "Trades and moves", blurb: "What managers can change during the season." },
   { key: "dynasty", title: "Dynasty", blurb: "The same clubs, season after season." },
-  { key: "social", title: "League life", blurb: "Chat, the newspaper and the Hall of Fame." },
+  { key: "social", title: "League life", blurb: "Chat, the newspaper, the All-Star Game and the Hall of Fame." },
 ];
 
 const bool = (path: string, label: string, help: string, over: Partial<Field> = {}): Field => ({ path, label, help, kind: "bool", ...over });
@@ -388,6 +389,7 @@ export const FIELDS: Field[] = [
   // League life
   bool("social.chat", "League chat", "A message board for the league."),
   bool("social.newspaper", "The newspaper", "A News page written from this league's games: the pennant race, streaks, awards, trades and every club's local paper."),
+  bool("social.allStar", "All-Star Game", "Halfway through, the league's best play an exhibition: the Old-Timers against the Moderns, or the Veterans against the Kids where everyone is from one era. Nothing in it counts.", { shownIf: on.allStar }),
   bool("social.hallOfFame", "Hall of Fame", "Great league careers go in when a season ends: players by WAR and awards with one club, managers by titles."),
 ];
 
