@@ -1,6 +1,6 @@
 # Leagues
 
-Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200, D-201, D-204.
+Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200, D-201, D-204, D-206.
 
 The main game is the **Sim League** (the preset `standard`, "Standard" below and
 in the code; on screen it has one name, D-204): a full 162-game season, drafted from
@@ -338,10 +338,10 @@ needs no learning, and changes what that format gets wrong:
 
 ## Settings
 
-90 settings in 12 sections: League, Player pool, Money, Roster, Draft room,
+92 settings in 12 sections: League, Player pool, Money, Roster, Draft room,
 Season, Playoffs, Rules of play, Ballparks, Trades and moves, Dynasty and
-League life (plus the real league, picked on its own card). Standard shows 68
-of them, half of those under "More options"; the rest appear when they mean
+League life (plus the real league, picked on its own card). Standard shows 73
+of them, 33 of those under "More options"; the rest appear when they mean
 something. Each has a label, a line on what it is, limits, and where it helps
 a line on what its value comes to. The source of truth is
 [packages/league/src/fields.ts](../packages/league/src/fields.ts); a test

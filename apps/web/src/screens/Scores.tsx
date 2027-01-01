@@ -9,6 +9,7 @@ import type { GameSummary } from "@prime/season";
 import { useGame } from "../App.js";
 import { nameOf, roundLabel, type StoredGame } from "../game/league.js";
 import type { LeagueSave } from "../game/model.js";
+import { isStarKey, starGame, starKey, withStars } from "../game/allstar.js";
 import { allBoxes, gameAt } from "../online/games.js";
 import { BoxScore } from "../ui/BoxScore.js";
 import { watchReplay } from "./Live.js";
@@ -40,12 +41,16 @@ export function scoreRows(save: LeagueSave, phase: Phase): Row[] {
       });
     }
   }
-  return games.map((g, i) => {
+  const rows = games.map((g, i): Row => {
     const homeWon = g.homeRuns > g.awayRuns;
     const ra = phase === "r" ? rec(g.away, !homeWon) : "";
     const rh = phase === "r" ? rec(g.home, homeWon) : "";
     return { g, i, key: `${save.id}:${phase}:${i}`, rec: [ra, rh], tag: series.get(i) };
   });
+  // The All-Star Game (D-206) comes last on its night.
+  const star = phase === "r" ? starGame(save)?.g : undefined;
+  if (star) rows.splice(rows.filter((r) => r.g.day <= star.day).length, 0, { g: star, i: 0, key: starKey(save), rec: ["", ""], tag: "All-Star Game" });
+  return rows;
 }
 
 export function Scores() {
@@ -57,7 +62,7 @@ export function Scores() {
   const [phase, setPhase] = useState<Phase>(seriesOnly || (save.phase !== "season" && hasPost) ? "p" : "r");
   const mine = save.clubs.find((c) => runs(save, c, g.account?.id));
   const [club, setClub] = useState<string>("");
-  const rows = useMemo(() => scoreRows(save, phase), [save, phase]);
+  const rows = useMemo(() => scoreRows(save, phase), [save, phase]), counted = rows.filter((r) => !isStarKey(r.key)).length;
   const days = useMemo(() => [...new Set(rows.map((r) => r.g.day))].sort((a, b) => a - b), [rows]);
   const [day, setDay] = useState<number | null>(null);
   const shownDay = day !== null && days.includes(day) ? day : days.at(-1) ?? 0;
@@ -71,11 +76,13 @@ export function Scores() {
     let alive = true;
     (async () => {
       const next = new Map(hits);
-      const need = list.map((r) => r.key).filter((k) => !next.has(k));
+      const missing = list.map((r) => r.key).filter((k) => !next.has(k)), need = missing.filter((k) => !isStarKey(k));
       for (const { key, box } of need.length ? await allBoxes(g.store, save, g.account, need) : []) {
         const h = (club: string) => box.bat.reduce((n, l) => n + (String(l[0]).endsWith(`@${club}`) ? Number(l[4]) : 0), 0);
         next.set(key, [h(box.away), box.e?.[0] ?? Number.NaN, h(box.home), box.e?.[1] ?? Number.NaN]);
       }
+      const star = missing.find(isStarKey), b = star ? (await gameAt(g.store, save, g.account, star))?.box : undefined;
+      if (b) next.set(star!, [b.away.hits, b.away.errors, b.home.hits, b.home.errors]);
       if (alive && next.size !== hits.size) setHits(next);
     })().catch(() => {});
     return () => { alive = false; };
@@ -94,7 +101,7 @@ export function Scores() {
     const box = strip.current, el = box?.querySelector<HTMLElement>(`[data-day="${shownDay}"]`);
     if (box && el) box.scrollLeft = el.offsetLeft - box.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2;
   }, [shownDay, club, phase]);
-  const club_ = (id: string) => save.clubs.find((c) => c.id === id)!;
+  const everyone = useMemo(() => withStars(save).clubs, [save]), club_ = (id: string) => everyone.find((c) => c.id === id)!;
   /** One club's games. A club that missed the playoffs opens on its season, not an empty page (D-200). */
   function only(id: string) {
     setClub(id);
@@ -115,7 +122,7 @@ export function Scores() {
           </label>
         </div>
       </div>
-      <p className="muted">{rows.length ? `${rows.length} game${rows.length === 1 ? "" : "s"} played${phase === "r" ? ` over ${days.length} day${days.length === 1 ? "" : "s"}` : " in the playoffs"}. Tap any game for its box score.` : phase === "r" ? "No games yet: play a day from the Season page." : "No playoff games yet."}</p>
+      <p className="muted">{counted ? `${counted} game${counted === 1 ? "" : "s"} played${phase === "r" ? ` over ${days.length} day${days.length === 1 ? "" : "s"}` : " in the playoffs"}. Tap any game for its box score.` : phase === "r" ? "No games yet: play a day from the Season page." : "No playoff games yet."}</p>
 
       {!club && days.length > 0 && (
         <div className="daystrip" role="group" aria-label="Pick a day">
@@ -150,7 +157,7 @@ export function Scores() {
           );
           return (
             <button key={r.key} className={`sgame${club && (r.g.home === club ? r.g.homeRuns > r.g.awayRuns : awayWon) ? " won" : club ? " lost" : ""}`} onClick={() => show(r)} aria-label={`${A.name} ${r.g.awayRuns}, ${H.name} ${r.g.homeRuns}. Open the box score`}>
-              <div className="sg-top"><span>{club || phase === "p" ? `Day ${r.g.day + 1}` : "Final"}{r.g.innings !== 9 ? ` · ${r.g.innings} inn` : ""}</span>{r.tag && <span className="sg-tag">{r.tag}</span>}<RivalTag save={save} away={r.g.away} home={r.g.home} /></div>
+              <div className="sg-top"><span>{club || phase === "p" ? `Day ${r.g.day + 1}` : "Final"}{r.g.innings !== 9 ? ` · ${r.g.innings} inn` : ""}</span>{r.tag && <span className="sg-tag">{r.tag}</span>}{!isStarKey(r.key) && <RivalTag save={save} away={r.g.away} home={r.g.home} />}</div>
               <table className={`linescore mini${n > 9 ? " long" : ""}`}>
                 <thead><tr><th />{Array.from({ length: n }, (_, k) => <th key={k}>{more && k === 9 ? `10-${r.g.innings}` : k + 1}</th>)}<th>R</th><th>H</th><th>E</th></tr></thead>
                 <tbody>{line(0, A, r.g.awayRuns, awayWon, r.rec[0])}{line(1, H, r.g.homeRuns, !awayWon, r.rec[1])}</tbody>
@@ -164,7 +171,7 @@ export function Scores() {
           );
         })}
       </div>
-      {open && <Sheet title={`${club_(open.summary.away).name} at ${club_(open.summary.home).name}, day ${open.summary.day + 1}`} onClose={() => setOpen(null)} wide><BoxScore game={open} save={save} name={name} onWatch={() => { watchReplay(open.key); g.go("live"); }} /></Sheet>}
+      {open && <Sheet title={isStarKey(open.key) ? "The All-Star Game" : `${club_(open.summary.away).name} at ${club_(open.summary.home).name}, day ${open.summary.day + 1}`} onClose={() => setOpen(null)} wide><BoxScore game={open} save={save} name={name} onWatch={() => { watchReplay(open.key); g.go("live"); }} /></Sheet>}
     </div>
   );
 }

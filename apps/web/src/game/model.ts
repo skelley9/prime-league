@@ -10,7 +10,7 @@ import type { FormState } from "./form.js";
 import type { LeagueSettings } from "@prime/league";
 import type { ParkSpec } from "@prime/parks";
 import type { OrderStyle } from "@prime/draft";
-import type { ManagerPlan, SeasonState } from "@prime/season";
+import type { GameSummary, ManagerPlan, SeasonState } from "@prime/season";
 import type { BullpenRole, ManagerSettings } from "@prime/engine";
 import type { SeasonRecord } from "./history.js";
 import type { Card, DevTraits } from "@prime/draft";
@@ -313,6 +313,29 @@ export function seasonNews(save: Pick<LeagueSave, "news" | "seasonNo">): NewsIte
   return save.news.slice(0, end);
 }
 
+/** What an All-Star was picked for (D-206): one of the nine, a reserve ("r": catcher, middle and corner infield, outfield, anywhere) or a pitcher. */
+export type StarSlot = "C" | "1B" | "2B" | "3B" | "SS" | "LF" | "CF" | "RF" | "DH" | "rC" | "rMI" | "rCI" | "rOF" | "rUT" | "SP" | "RP";
+/** One All-Star: his season key ("cardId@clubId"). A guest plays for the other side, which had nobody for the spot. */
+export interface StarSpot { id: string; slot: StarSlot; guest?: true }
+/** The All-Star Game (D-206, game/allstar.ts): its sides from the day they're named, and the game once it's played. */
+export interface StarGame {
+  /** The season it belongs to: an older one's is out of date. */
+  season: number;
+  /** "old" is seasons through `at` ("year"), or players of `at` and older ("age"); "new" is everyone else. */
+  by: "year" | "age";
+  at: number;
+  /** The club whose park it's in. */
+  host: string;
+  /** The nine first, most votes first, then the reserves, then the pitchers, the starter ahead of the rest. */
+  old: StarSpot[];
+  new: StarSpot[];
+  /** The best seasons that weren't picked, with their wins above replacement on the day. */
+  out?: { id: string; war: number }[];
+  /** Once it's played: the result ("old" and "new" are its clubs) and the most valuable player. */
+  g?: GameSummary;
+  mvp?: { id: string; line: string };
+}
+
 export interface LeagueSave {
   v: number;
   id: string;
@@ -350,6 +373,8 @@ export interface LeagueSave {
   moments?: Moment[];
   /** This season's feats for the almanac (D-186), moved to the archive when the season closes. */
   notes?: AlmanacNote[];
+  /** This season's All-Star Game (D-206), or an older one's until the next is named: read it with `starGame`. */
+  star?: StarGame;
   /** An expansion being planned this offseason (D-188). */
   expansion?: ExpansionPlan;
   /** Every expansion draft: the season the new clubs joined, and who they took from whom. */

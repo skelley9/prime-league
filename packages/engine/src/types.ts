@@ -130,6 +130,17 @@ export interface SubOrders {
   def?: string[];
 }
 
+/**
+ * A substitution settled before the first pitch (D-206): an All-Star Game gets
+ * everybody in. From `inning` on, a fielder changes as his side takes the
+ * field and a DH when his turn to bat comes.
+ */
+export interface PlannedSwap {
+  inning: number;
+  out: string;
+  in: string;
+}
+
 export type BullpenRole = "CL" | "SU" | "MR" | "LR";
 
 export interface BullpenEntry {
@@ -158,6 +169,8 @@ export interface TeamInput {
   /** Players available to come off the bench (D-105). None: no in-game substitutions but pitching changes. */
   bench?: BenchEntry[];
   subOrders?: SubOrders;
+  /** Substitutions settled before the game, each with a bench player (D-206). */
+  swaps?: PlannedSwap[];
 }
 
 /** Per-outcome coefficients for the weighted odds-ratio model. */

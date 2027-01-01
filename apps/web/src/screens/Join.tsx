@@ -321,7 +321,7 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
       const next = await publishLeague(s, g.account!);
       await g.commit(next);
       // The online copy is the account's copy from now on: its box scores go with it, and the private backup goes (D-140).
-      const games = [...(await g.store.games(`${s.id}:r:`)), ...(await g.store.games(`${s.id}:p:`))];
+      const games = [...(await g.store.games(`${s.id}:r:`)), ...(await g.store.games(`${s.id}:p:`)), ...(await g.store.games(`${s.id}:s:`))];
       void putBoxes(next.online!.id, games.map((x) => ({ key: x.key, box: compactBox(x) }))).then(() => dropBackup(s.id, g.account!)).catch(() => {});
     } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
     setBusy(false);

@@ -4,6 +4,7 @@
  */
 import { ScoutNote } from "./Scout.js";
 import { settled } from "../game/scouts.js";
+import { timesNamed } from "../game/allstar.js";
 import { useEffect, useMemo, useState } from "react";
 import { isPitcher, overallOf, type Card } from "@prime/draft";
 import { formCard, formOf } from "../game/form.js";
@@ -33,6 +34,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
   const b = st?.bat[who], p = st?.pit[who];
   const pb = save.post?.state.bat[who], pp = save.post?.state.pit[who];
   const pitcher = isPitcher(card) && card.pos === "P";
+  const stars = useMemo(() => timesNamed(save, card, who), [save, card, who]);
 
   useEffect(() => {
     let alive = true;
@@ -64,7 +66,7 @@ export function PlayerSeason({ card, who }: { card: Card; who: string }) {
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <div className="muted"><Hand est={card.handEst} bats={card.bats} throws={card.throws} role={pitcher ? "pit" : "bat"} both />{club ? `${club.name} · ` : ""}{card.pos} · {card.dyn ? yearLong(card) : `${card.year} ${card.team ?? ""}`}</div>
+        <div className="muted"><Hand est={card.handEst} bats={card.bats} throws={card.throws} role={pitcher ? "pit" : "bat"} both />{club ? `${club.name} · ` : ""}{card.pos} · {card.dyn ? yearLong(card) : `${card.year} ${card.team ?? ""}`}{stars > 0 && <> <span className="tag allstar-tag">{stars > 1 ? `${stars}-time All-Star` : "All-Star"}</span></>}</div>
         <Seg label="View" value={tab} onChange={setTab} options={[{ value: "season", label: "This season" }, { value: "splits", label: "Splits" }, { value: "card", label: "Real card" }]} />
       </div>
       <RatingChips card={card} role={pitcher ? "pit" : "bat"} />

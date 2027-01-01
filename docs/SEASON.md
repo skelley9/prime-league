@@ -242,6 +242,28 @@ skipper who loses more than 60% of the games, or finishes alone at the bottom of
 league, is gone by the next season. They can win Manager of the Year; nothing in the
 games depends on them.
 
+## The All-Star Game (D-206)
+
+Played the night of the halfway day, in a league of at least six clubs and 40 games
+that hasn't turned it off ([`allstar.ts`](../apps/web/src/game/allstar.ts)). `starDay`
+runs after each game day: it names the sides about a week ahead (five or six game
+days in a 162-game season) and plays the game on the night.
+
+- **The sides.** Regulars are split at their middle year, by the cheapest of: how far
+  from the middle the line is (dear past a tenth), spots nobody can fill, and how far
+  apart the two sides' salaries are. Without 25 years between the 10th and the 90th
+  percentile, or with a quarter of the regulars made up, they are split by age.
+- **The votes.** A player's case is his WAR so far (a pitcher's as Cy Young voters
+  see it), plus, for the nine starters, what his salary says he would have done by
+  now. A traded man's old club counts. On the night a hurt man's place goes to the
+  next best at his spot, and a traded man wears his new shirt.
+- **The game.** With the DH and without a runner in extra innings, in the host's
+  park, through `simulateGame` with planned substitutions (`TeamInput.swaps`). Its
+  box and replay are kept and sent like any other game's, under the key
+  `<league>:s:0`. It never touches `save.season`.
+- **Afterwards** `save.star` holds both sides, the score and the MVP until the next
+  season, when the archive keeps a line of it (`SeasonRecord.star`).
+
 ## The playoffs (D-179)
 
 The playoffs play one game day at a time: every live series plays its next

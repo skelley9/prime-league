@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PbpEvent } from "@prime/engine";
 import { useGame } from "../App.js";
 import { nameOf, roundLabel, simPostDay, simulate, type StoredGame } from "../game/league.js";
+import { isStarKey, seriesWords, sideWords, starGame, starKey, starPark, withStars } from "../game/allstar.js";
 import { parseKey } from "../game/boxes.js";
 import { gameAt } from "../online/games.js";
 import { cardIdOf } from "@prime/season";
@@ -66,17 +67,18 @@ export const playAndWatch = (club?: string) => { asked = { play: true, ...(club 
 /** Watch a game that has been played. */
 export const watchReplay = (key: string) => { asked = { key }; };
 
-/** Every game played this season with its key, oldest first: the regular season, then the playoffs. */
-const playedKeys = (s: LeagueSave) => [
-  ...(s.season?.games ?? []).map((g, i) => ({ key: `${s.id}:r:${i}`, g })),
-  ...(s.post?.state.games ?? []).map((g, i) => ({ key: `${s.id}:p:${i}`, g })),
-];
-/** The game one of these clubs played after this one (or their last game, with no key). */
+/** Every game played this season with its key, oldest first: the regular season (the All-Star Game last on its night), then the playoffs. */
+const playedKeys = (s: LeagueSave) => {
+  const all = (s.season?.games ?? []).map((g, i) => ({ key: `${s.id}:r:${i}`, g })), star = starGame(s)?.g;
+  if (star) all.splice(all.filter((x) => x.g.day <= star.day).length, 0, { key: starKey(s), g: star });
+  return [...all, ...(s.post?.state.games ?? []).map((g, i) => ({ key: `${s.id}:p:${i}`, g }))];
+};
+/** The game one of these clubs played after this one (or their last game, with no key). The All-Star Game comes next for everybody, and is nobody's last game. */
 export function clubGame(s: LeagueSave, clubs: Set<string>, after?: string): string | undefined {
-  const all = playedKeys(s).filter((x) => !clubs.size || clubs.has(x.g.away) || clubs.has(x.g.home));
-  if (!after) return all.at(-1)?.key;
-  const order = playedKeys(s).findIndex((x) => x.key === after);
-  return order < 0 ? undefined : playedKeys(s).slice(order + 1).find((x) => !clubs.size || clubs.has(x.g.away) || clubs.has(x.g.home))?.key;
+  const all = playedKeys(s), theirs = (x: (typeof all)[number]) => !clubs.size || clubs.has(x.g.away) || clubs.has(x.g.home);
+  if (!after) return all.filter((x) => !isStarKey(x.key) && theirs(x)).at(-1)?.key;
+  const order = all.findIndex((x) => x.key === after);
+  return order < 0 ? undefined : all.slice(order + 1).find((x) => isStarKey(x.key) || theirs(x))?.key;
 }
 
 interface SeriesNote { round: string; game: number; bestOf: number; a: number; b: number; winsA: number; winsB: number }
@@ -102,6 +104,8 @@ function LiveGame({ onNext }: { onNext: () => void }) {
   const g = useGame();
   const save = g.league!, pool = g.pool!, data = g.data!;
   const name = useMemo(() => nameOf(pool), [pool]);
+  // With the All-Star Game's two sides among the clubs (D-206).
+  const clubs = useMemo(() => withStars(save).clubs, [save]);
   const [game, setGame] = useState<StoredGame | null>(null);
   const [at, setAt] = useState(0);
   const [speed, setSpeed] = useState(900);
@@ -143,20 +147,31 @@ function LiveGame({ onNext }: { onNext: () => void }) {
   const onBase = useMemo(() => basesBefore(pbp), [pbp]);
   const cardOf = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id)), [pool]);
   const looks = useMemo(() => new Map<string, Member["look"]>(), [game]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stars = game && isStarKey(game.key) ? starGame(save) : undefined;
   const kits = useMemo(() => {
     if (!game) return null;
-    const A = save.clubs.find((c) => c.id === game.summary.away)!, H = save.clubs.find((c) => c.id === game.summary.home)!;
+    const A = clubs.find((c) => c.id === game.summary.away)!, H = clubs.find((c) => c.id === game.summary.home)!;
     return { away: kitFromUniform(uniformOf(A), true), home: kitFromUniform(uniformOf(H)), A, H };
   }, [game]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** What a player wears: his side's uniform, or an All-Star his own club's. */
+  const wears = useMemo(() => {
+    const own = new Map<string, Kit>();
+    return (id: string, side: "away" | "home"): Kit => {
+      if (!stars) return kits![side];
+      const c = save.clubs.find((x) => id.endsWith(`@${x.id}`));
+      if (c && !own.has(id)) own.set(id, kitFromUniform(uniformOf(c), side === "away"));
+      return own.get(id) ?? kits![side];
+    };
+  }, [kits]); // eslint-disable-line react-hooks/exhaustive-deps
   const gloves = useMemo(() => {
     if (!game || !kits) return null;
     const starters = (side: "away" | "home") => game.box[side].batting.filter((b) => b.slot !== undefined && !b.sub);
     return { away: defense(kits.A, starters("away"), cardOf), home: defense(kits.H, starters("home"), cardOf) };
   }, [game, kits, cardOf]);
   const hand = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id))?.bats, [pool]);
-  const homeClub = game ? save.clubs.find((c) => c.id === game.summary.home) : undefined;
+  const homeClub = game ? clubs.find((c) => c.id === game.summary.home) : undefined;
   const spec = useMemo(() => (homeClub ? parkSpecOf(homeClub.park, data.parks) : null), [homeClub?.park, data.parks]); // eslint-disable-line react-hooks/exhaustive-deps
-  const night = useMemo(() => !!game && [...game.key].reduce((h, ch) => h + ch.charCodeAt(0), 0) % 3 !== 0, [game?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const night = useMemo(() => !!game && (isStarKey(game.key) || [...game.key].reduce((h, ch) => h + ch.charCodeAt(0), 0) % 3 !== 0), [game?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!game || paused || at >= pbp.length) return;
     const t = setTimeout(() => setAt((x) => x + 1), speed);
@@ -173,13 +188,13 @@ function LiveGame({ onNext }: { onNext: () => void }) {
 
   // The next game to watch: one already played (a friend catching up), else a new day, for the person who runs the league.
   const follow = new Set([game.summary.away, game.summary.home].filter((id) => human.has(id)));
-  const later = clubGame(save, follow.size ? follow : human.size ? human : new Set([game.summary.home]), game.key);
+  const later = clubGame(save, follow.size ? follow : human.size ? human : new Set(stars ? [] : [game.summary.home]), game.key);
   const more = !!later || canPlay;
   const watchNext = () => { if (later) watchReplay(later); else playAndWatch(); onNext(); };
   const shown = pbp.slice(0, at);
   const cur = pbp[Math.min(at, pbp.length - 1)];
   const done = at >= pbp.length;
-  const A = save.clubs.find((c) => c.id === game.summary.away)!, H = save.clubs.find((c) => c.id === game.summary.home)!;
+  const A = clubs.find((c) => c.id === game.summary.away)!, H = clubs.find((c) => c.id === game.summary.home)!;
   const score = { away: 0, home: 0 };
   const lines: { away: number[]; home: number[] } = { away: [], home: [] };
   for (const e of shown) {
@@ -200,28 +215,27 @@ function LiveGame({ onNext }: { onNext: () => void }) {
   // Who is on the field for the play on screen.
   let cast: Cast | undefined;
   if (kits && gloves && pbp.length) {
-    const member = (id: string | undefined, kit: Kit, bat = false): Member | undefined => {
+    const member = (id: string | undefined, side: "away" | "home", bat = false): Member | undefined => {
       if (!id) return undefined;
       const c = cardOf(id);
       if (!c) return undefined;
       let l = looks.get(id);
       if (!l) { l = lookOf(c, pool.byPerson.get(c.person)); looks.set(id, l); }
-      return { look: bat && l.role !== "bat" ? { ...l, role: "bat" } : l, kit, helmet: bat && c.year >= 1956 };
+      return { look: bat && l.role !== "bat" ? { ...l, role: "bat" } : l, kit: wears(id, side), helmet: bat && c.year >= 1956 };
     };
     const pi = at > 0 ? at - 1 : -1;
     const play = pbp[pi], up = pbp[at];
     const ref = play ?? up!;
     const fieldSide = ref.top ? "home" : "away", batSide = ref.top ? "away" : "home";
-    const fk = kits[fieldSide], bk = kits[batSide];
     const fielders: Cast["fielders"] = {};
-    for (const [k, id] of Object.entries(glovesAt(gloves[fieldSide], pbp, at, fieldSide))) fielders[k] = member(id, fk);
-    fielders.P = member(ref.pitcher, fk);
+    for (const [k, id] of Object.entries(glovesAt(gloves[fieldSide], pbp, at, fieldSide))) fielders[k] = member(id, fieldSide);
+    fielders.P = member(ref.pitcher, fieldSide);
     const goesOn = !play || (up && up.top === ref.top && up.inning === ref.inning);
     cast = {
       fielders,
-      batter: play ? member(isPA(play) ? play.batter : matchup(pbp, pi).batter, bk, true) : undefined,
-      next: goesOn ? member(matchup(pbp, at).batter, bk, true) : undefined,
-      moves: pi >= 0 ? movesOn(pbp, onBase, pi).map((mv) => ({ ...mv, m: member(mv.id, bk, true) })) : [],
+      batter: play ? member(isPA(play) ? play.batter : matchup(pbp, pi).batter, batSide, true) : undefined,
+      next: goesOn ? member(matchup(pbp, at).batter, batSide, true) : undefined,
+      moves: pi >= 0 ? movesOn(pbp, onBase, pi).map((mv) => ({ ...mv, m: member(mv.id, batSide, true) })) : [],
     };
   }
 
@@ -234,14 +248,17 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     halves[0]!.runs += e.runs;
   });
 
-  const pair = rivalryOf(save, A.id, H.id), rival = pair && flagged(save, pair) ? pair : undefined;
+  const pair = stars ? undefined : rivalryOf(save, A.id, H.id), rival = pair && flagged(save, pair) ? pair : undefined;
+  const sideOf = (id: string) => sideWords(stars!, id as "old" | "new"), tally = stars && done ? seriesWords(save, stars.by) : "";
   const backTo = save.phase === "post" || series ? "Back to the playoffs" : "Back to the season";
   return (
     <div className="wrap">
       <div className="live-head">
         <div>
           {series && <div className="px live-series">{series.round} · Game {series.game} · best of {series.bestOf}</div>}
-          <h1 style={{ fontSize: "clamp(22px,6.2vw,40px)" }}>{A.name} at {H.name}</h1>
+          {stars && <div className="px live-series">The All-Star Game · Season {stars.season}</div>}
+          <h1 style={{ fontSize: "clamp(22px,6.2vw,40px)" }}>{A.name} {stars ? "vs" : "at"} {H.name}</h1>
+          {stars && <div className="muted small">{tally || `${sideOf(A.id).replace(/^./, (x) => x.toUpperCase())}, against ${sideOf(H.id)}. At ${starPark(save, stars)}.`}</div>}
           {series && <div className="muted small">{seriesLine(series, done ? game : null, save.clubs)}</div>}
           {rival && <div className="rvbanner"><RivalTag save={save} away={A.id} home={H.id} /> <b>{rival.name}</b> · {rival.tier ?? "Heated"} · all time {A.abbr} {rival.all.w}-{rival.all.l}{rival.now.w + rival.now.l ? ` (${rival.now.w}-${rival.now.l} this season)` : ""}</div>}
         </div>
@@ -286,7 +303,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
             {!more && save.phase !== "done" && <span className="small muted">You're all caught up.</span>}
           </>}
         </div>
-        {cur && !done && <Matchup batter={now.batter ?? cur.batter} pitcher={now.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} kits={kits} top={top} />}
+        {cur && !done && <Matchup batter={now.batter ?? cur.batter} pitcher={now.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} wears={kits ? wears : undefined} top={top} from={stars ? (id) => save.clubs.find((c) => id.endsWith(`@${c.id}`))?.abbr : undefined} />}
         <div className="stack live-plays">
           {pbp.length ? (
             <div className="pbp scroll" role="group" aria-label="Every play so far, newest first" tabIndex={0}>
@@ -322,15 +339,15 @@ function seriesLine(x: { a: number; b: number; winsA: number; winsB: number; bes
 }
 
 /** The batter and the pitcher, as their little players (D-180). */
-function Matchup({ batter, pitcher, name, cardOf, kits, top }: { batter: string; pitcher: string; name: (id: string) => string; cardOf: (id: string) => Card | undefined; kits: { away: Kit; home: Kit } | null; top: boolean }) {
+function Matchup({ batter, pitcher, name, cardOf, wears, top, from }: { batter: string; pitcher: string; name: (id: string) => string; cardOf: (id: string) => Card | undefined; wears?: (id: string, side: "away" | "home") => Kit; top: boolean; /** An All-Star's own club. */ from?: (id: string) => string | undefined }) {
   const b = cardOf(batter), p = cardOf(pitcher);
-  const bk = kits ? (top ? kits.away : kits.home) : undefined, pk = kits ? (top ? kits.home : kits.away) : undefined;
+  const bk = wears?.(batter, top ? "away" : "home"), pk = wears?.(pitcher, top ? "home" : "away");
   const line = (c?: Card) => (!c ? "" : c.pos === "P" && c.pline ? `${c.year} · ${c.pline.era?.toFixed(2) ?? "–"} ERA, ${c.pline.so ?? 0} SO` : c.line ? `${c.year} · ${[c.line.avg, c.line.obp, c.line.slg].map((x) => (x ?? 0).toFixed(3).replace(/^0/, "")).join("/")}, ${c.line.hr ?? 0} HR` : String(c.year));
   return (
     <div className="board matchup" role="group" aria-label={`At bat: ${name(batter)} against ${name(pitcher)}`}>
-      <div className="mu-side">{b && <Avatar card={b} kit={bk} size={56} title="" />}<div><span className="px">At bat</span><b>{name(batter)}</b><small>{line(b)}</small></div></div>
+      <div className="mu-side">{b && <Avatar card={b} kit={bk} size={56} title="" />}<div><span className="px">At bat{from && ` · ${from(batter)}`}</span><b>{name(batter)}</b><small>{line(b)}</small></div></div>
       <span className="mu-vs vt">vs</span>
-      <div className="mu-side right"><div><span className="px">Pitching</span><b>{name(pitcher)}</b><small>{line(p)}</small></div>{p && <Avatar card={p} kit={pk} size={56} title="" />}</div>
+      <div className="mu-side right"><div><span className="px">Pitching{from && ` · ${from(pitcher)}`}</span><b>{name(pitcher)}</b><small>{line(p)}</small></div>{p && <Avatar card={p} kit={pk} size={56} title="" />}</div>
     </div>
   );
 }

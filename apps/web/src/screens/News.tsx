@@ -38,6 +38,7 @@ export function News() {
           <section className="paper-front">
             <h2>{whole(front.head)}</h2>
             {front.deck && <p>{whole(front.deck)}</p>}
+            {front.id === "star" && <button className="btn small" onClick={() => g.go("stars")}>See both teams</button>}
           </section>
         )}
         {ORDER.filter((x) => x !== "front").map((sec) => {

@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-205 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-206 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -322,6 +322,13 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   stored); the Rivalry tag is for `flagged` pairs only; a player is a rookie once
   (`veterans()` in `game/rookies.ts`); `deadlineDay` is always a day with games.
   Tables with a pick in them use `table.t.plan-t`, which fits a phone.
+- **The All-Star Game (D-206).** The night of the halfway day, Old-Timers against
+  Moderns (or Veterans against Kids), named about a week ahead, in leagues of six
+  clubs and 40 games or more (`social.allStar`). Everything is in
+  `game/allstar.ts` and comes from the save and its seed; the game's key is
+  `<league>:s:0`, and its two sides are clubs only through `withStars(save)`. It
+  counts for nothing. The engine takes planned substitutions
+  (`TeamInput.swaps`). The star of any box score is `gameStar` in `game/boxes.ts`.
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

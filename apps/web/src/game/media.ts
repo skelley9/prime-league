@@ -9,6 +9,7 @@
 import type { Pool } from "@prime/draft";
 import { Rng } from "@prime/engine";
 import { cardIdOf, table, type SeasonState } from "@prime/season";
+import { starStory } from "./allstar.js";
 import { analyze, races } from "./analytics.js";
 import { headline, paperName, situation, townOf } from "./identity.js";
 import { nextPostGames, roundLabel } from "./league.js";
@@ -130,14 +131,15 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
     out.push({ id: "spring", section: "front", clubs: [], head: n > 1 ? (won ? say(`Season ${n}: who can catch the ${won}?`, `${won} open camp as champions`, `Season ${n}: the ${won} defend their title`) : `Season ${n}: spring training opens`) : say("Spring training opens", "Pitchers and catchers report"), deck: pay[0] ? `The ${pay[0].c.name} have spent the most so far, $${pay[0].pay.toFixed(1)}M on ${plural(pay[0].size, "player")}.` : "Every club is still building." });
   } else if (rows.length > 1) {
     // The biggest news of the last few days, else the race the best club leads (D-205). Every other race has its own story.
-    const big = seasonNews(save).find((x) => x.big && x.day >= day - 2);
+    const big = seasonNews(save).find((x) => x.big && x.day >= day - 2), star = starStory(save, pool, day);
     const lead = racesOf(save).map((x) => raceStory(save, st!, x, say)).filter((x) => x !== null).sort((x, y) => rows.findIndex((r) => r.club === x.clubs[0]) - rows.findIndex((r) => r.club === y.clubs[0]));
-    if (big) {
+    if (star) out.push({ id: "star", section: "front", ...star });
+    else if (big) {
       // The leader's own race goes under it; any other news stands alone, as the race has its own story below.
       const c = big.clubs.length === 1 ? lead.find((x) => x.clubs[0] === big.clubs[0]) : undefined;
       out.push({ id: "big", section: "front", clubs: big.clubs, head: big.text.replace(/\.$/, ""), ...(c ? { deck: c.deck } : {}), day: big.day });
     }
-    lead.forEach((x, i) => out.push({ ...x, section: !i && !big ? "front" : "race" }));
+    lead.forEach((x, i) => out.push({ ...x, section: !i && !big && !star ? "front" : "race" }));
   }
 
   // Series already decided: earlier rounds in the playoffs, all of them once it's over.
@@ -263,8 +265,9 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
   // --- The wire ----------------------------------------------------------------
   const otd = onThisDate(save, save.phase === "season" ? day : 0);
   if (otd && (save.phase === "season" || save.phase === "build")) out.push({ id: `otd-${otd.season}-${otd.day}`, section: "wire", clubs: [], head: `${otd.day === 0 ? "On Opening Day" : "On this date"} in season ${otd.season}: ${otd.text}`, day: otd.day });
-  const led = out.find((x) => x.id === "big");
-  seasonNews(save).filter((x) => !led || x.day !== led.day || x.text.replace(/\.$/, "") !== led.head).slice(0, 30).forEach((x, i) => out.push({ id: `wire-${i}`, section: "wire", clubs: x.clubs, head: x.text, kind: x.kind, day: x.day }));
+  const led = out.find((x) => x.id === "big"), stars = out.some((x) => x.id === "star");
+  // What's on the front page isn't on the wire under it as well.
+  seasonNews(save).filter((x) => (!led || x.day !== led.day || x.text.replace(/\.$/, "") !== led.head) && !(stars && /^The All-Star (Game:|teams)/.test(x.text))).slice(0, 30).forEach((x, i) => out.push({ id: `wire-${i}`, section: "wire", clubs: x.clubs, head: x.text, kind: x.kind, day: x.day }));
 
   const phase = save.phase === "build" ? "Spring" : save.phase === "post" ? roundLabel(save.settings.playoffs.rounds.length, post?.round ?? 0) : save.phase === "done" ? "Final" : `Day ${day + 1}`;
   return { title: `The ${save.name} Daily`, dateline: `Season ${n} · ${phase}`, stories: out };

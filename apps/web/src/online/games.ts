@@ -7,6 +7,7 @@
  * can open any box score, and watch any recent game, without playing a day.
  */
 import type { SaveStore } from "../game/store.js";
+import { isStarKey, starSideOf } from "../game/allstar.js";
 import { compactBox, fromCompact, isThisGame, isThisStored, parseKey, summaryOf } from "../game/boxes.js";
 import { inRing, replayRows, ringKey, unpackGame, type ReplayRow } from "../game/replay.js";
 import type { StoredGame } from "../game/league.js";
@@ -77,7 +78,7 @@ async function gameNow(store: SaveStore, save: LeagueSave, me: Account | null, k
     if (full && isThisStored(save, full)) { void store.putGames([full]).catch(() => {}); return full; }
     if (have) return have;
     const box = await loadBoxRow<CompactBox>(league, key);
-    return box && isThisGame(save, key, box) ? fromCompact(key, g, box) : null;
+    return box && isThisGame(save, key, box) ? fromCompact(key, g, box, isStarKey(key) ? starSideOf(save) : undefined) : null;
   } catch { return have; }
 }
 

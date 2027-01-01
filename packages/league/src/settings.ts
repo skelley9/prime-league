@@ -235,6 +235,8 @@ export interface LeagueSettings {
     chat: boolean;
     newspaper: boolean;
     hallOfFame: boolean;
+    /** The All-Star Game at the halfway point (D-206). Leagues made before it lack the setting, which reads as on. */
+    allStar: boolean;
   };
 }
 
@@ -260,8 +262,11 @@ export const DEFAULTS: LeagueSettings = {
   moves: { trades: true, tradeReview: "vote", tradeDeadline: 0.67, waivers: true, freeAgency: true, movesPerWeek: 3, selfTrades: false },
   real: { mode: "off", year: 1927, lg: "AL", team: "" },
   dynasty: { on: false, carry: "all", keepers: 5, agingCards: false, inSeason: true, rookieRounds: 3, prospects: "blend", devRandom: 1, world: "history" },
-  social: { chat: true, newspaper: true, hallOfFame: true },
+  social: { chat: true, newspaper: true, hallOfFame: true, allStar: true },
 };
+
+/** The fewest clubs and games an All-Star Game needs (D-206): half a short season says nothing about who is a star. */
+export const ALL_STAR = { clubs: 6, games: 40 };
 
 export type Scouting = "box" | "stats" | "grades" | "full";
 
