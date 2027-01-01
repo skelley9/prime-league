@@ -75,6 +75,8 @@ export interface Place {
   nick?: string;
   trade?: string;
   founded?: number;
+  /** Not picked before Opening Day (D-204): the league found the club this town ("dealt"), or its manager has picked one since ("picked"). Either way it can still change this season. */
+  late?: "dealt" | "picked";
 }
 
 /** Around the park (D-150). */
@@ -358,6 +360,13 @@ export interface LeagueSave {
   seats?: Record<string, { uid?: string; at: number }>;
   /** Divisions set at Opening Day (D-183): each club's division by club index, and the division names. Unset: club order. */
   divs?: { of: number[]; names: string[] };
+}
+
+/** One person runs both clubs: the same account online; offline, the same manager name on two human clubs. */
+export function sameManager(save: LeagueSave, a: ClubSave, b: ClubSave): boolean {
+  if (!a.human || !b.human) return false;
+  if (save.online) return !!a.uid && a.uid === b.uid;
+  return a.manager.trim().toLowerCase() === b.manager.trim().toLowerCase();
 }
 
 /** "Owls'", "Big Train's": a name as an owner. */

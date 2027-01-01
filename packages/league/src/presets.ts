@@ -24,7 +24,7 @@ export interface Preset {
 export type GameMode = "league" | "cpu" | "real" | "manager" | "dynasty";
 export const GAME_MODES: { id: GameMode; name: string; tagline: string; pitch: string; preset: string; badge?: string }[] = [
   { id: "league", name: "Sim League", tagline: "Draft against friends. The main game.", pitch: "Build a club from any real season since 1871 under a salary cap, invite friends (empty seats go to CPU clubs), and play a full season and a playoff. Every setting is yours to change.", preset: "standard" },
-  { id: "cpu", name: "Sim vs CPU", tagline: "The same league, every rival a CPU club.", pitch: "Standard rules, no waiting on anyone: the CPU clubs build in seconds, and you sim a day, a week or the whole season whenever you like.", preset: "solo" },
+  { id: "cpu", name: "Sim vs CPU", tagline: "The same league, every rival a CPU club.", pitch: "The same rules, no waiting on anyone: the CPU clubs build in seconds, and you sim a day, a week or the whole season whenever you like.", preset: "solo" },
   { id: "real", name: "Real Season", tagline: "Drop your club into a real season.", pitch: "Pick a real league-season, 1927 American League or 1986 National, and your drafted club takes one team's place against the real clubs with their real rosters, in that year's game.", preset: "realseason", badge: "New" },
   { id: "manager", name: "Manager", tagline: "Take over a real team. Beat history.", pitch: "Run a real club from a real season with its real roster: your lineups, your rotation, your bullpen. Finish ahead of its real record?", preset: "manager", badge: "New" },
   { id: "dynasty", name: "Dynasty", tagline: "A league that lasts for years.", pitch: "Your club, season after season: players grow and age, stars retire, and a rookie draft brings made-up prospects into your reserve. Play a league of your own, take over a real club, drop your club into a real league-season, or play a league where every player is made up, and keep going. In beta.", preset: "dynasty", badge: "Beta" },
@@ -33,7 +33,7 @@ export const GAME_MODES: { id: GameMode; name: string; tagline: string; pitch: s
 export const PRESETS: Preset[] = [
   {
     id: "standard",
-    name: "Standard",
+    name: "Sim League",
     tagline: "The full season. Any player, any year, 162 games.",
     pitch: "Twelve clubs draft from every real season since 1871, Negro Leagues included. Rosters follow MLB: 26 players, at most 13 of them pitchers, a designated hitter (or turn it off). A legal club covers all eight positions and its real seasons add up to 4,800 plate appearances and 1,200 innings. You scout from the real stats, like a GM. Build your club at your own pace: add, drop and swap players as often as you like until the season starts. Rival clubs can take the same player; you can't carry him twice. Then a 162-game season and a playoff.",
     over: {},
@@ -69,7 +69,7 @@ export const PRESETS: Preset[] = [
     mode: "dynasty",
     name: "Dynasty",
     tagline: "A league that lasts for years.",
-    pitch: "Build a club the Standard way, then keep it. When a season ends every club keeps its roster, a year older: young players grow and veterans fade, half by their real careers and half by history, and each is priced again for what he is now. Stars retire. A rookie draft of made-up prospects, worst record first, stocks an eight-man reserve you call up when they're ready. A soft cap: go over to keep a core together and pay luxury tax out of next year's budget. Awards, records and a Hall of Fame build a real history.",
+    pitch: "Build a club the way you would in a Sim League, then keep it. When a season ends every club keeps its roster, a year older: young players grow and veterans fade, half by their real careers and half by history, and each is priced again for what he is now. Stars retire. A rookie draft of made-up prospects, worst record first, stocks an eight-man reserve you call up when they're ready. A soft cap: go over to keep a core together and pay luxury tax out of next year's budget. Awards, records and a Hall of Fame build a real history.",
     over: {
       dynasty: { on: true, carry: "all", keepers: 5, agingCards: true, inSeason: true, rookieRounds: 3, prospects: "blend", devRandom: 1, world: "history" },
       economy: { capType: "soft", luxuryTax: 1.5, apron: 0.15, floor: 0.6, deadMoney: "prorated", rollover: 0.5 },
@@ -122,7 +122,7 @@ export const PRESETS: Preset[] = [
     beta: true,
     name: "Seven-Game Series",
     tagline: "You against a friend. Best of seven, tonight.",
-    pitch: "Two clubs, no regular season: each side builds a club under the cap from any real season, then a best-of-seven with home field going 2-3-2. Invite a friend, or play the CPU. The cap and roster rules are the Standard league's, and nobody tires out in seven games.",
+    pitch: "Two clubs, no regular season: each side builds a club under the cap from any real season, then a best-of-seven with home field going 2-3-2. Invite a friend, or play the CPU. The cap and roster rules are the Sim League's, and nobody tires out in seven games.",
     over: {
       basics: { teams: 2, divisions: 0 },
       season: { games: 0, advance: "manual" },
@@ -136,7 +136,7 @@ export const PRESETS: Preset[] = [
     mode: "cpu",
     name: "Sim vs CPU",
     tagline: "You against 11 CPU clubs. No waiting on anyone.",
-    pitch: "The Standard league with every rival a CPU club: build your club at your own pace while the CPU clubs draft in an instant, then sim a day, a week or the whole season whenever you press play.",
+    pitch: "The Sim League with every rival a CPU club: build your club at your own pace while the CPU clubs draft in an instant, then sim a day, a week or the whole season whenever you press play.",
     over: {
       basics: { cpuDifficulty: "pro" },
       season: { advance: "manual", simsPerDay: 24, simHours: Array.from({ length: 24 }, (_, h) => h) },

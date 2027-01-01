@@ -260,6 +260,7 @@ rebuilt from the save so every device agrees:
 | Farther apart | 34 x e^-(miles - 25)/300: 26 at 100 miles, 14 at 300, 5 at 600 |
 | Same state | +6 |
 | Same division | +14 |
+| Two clubs run by two people (D-204) | +24, or 72 / (people - 1) in a league with more than four of them |
 | A manager picks the other club | +35 (and it is always at least Heated) |
 | Close games (one run, extras or a walk-off) | +0.8 each, +0.7 more per walk-off, at most 10 a season |
 | One club wins 75% of 8 or more meetings | +4 |
@@ -276,12 +277,20 @@ nicknames; a manager can rename it.
 Opening Day clubs are sorted west to east and cut into equal groups (West and
 East; West, Central and East; four quadrants). Before Opening Day the League
 page previews them. Clubs without a home town fill out groups last; with
-fewer than half the clubs homed, club order is used. **CPU home towns
-(D-183, D-196):** on Opening Day every CPU club without a home town moves into
-a real city, near the people's clubs (one crosstown neighbor when a city sits
-within 30 miles) or across the country, and keeps its name. Before that the
-commissioner can place them from the League page, renamed for the town if
-wanted.
+fewer than half the clubs homed, club order is used. **Home towns
+(D-183, D-196, D-204):** on Opening Day every club without a home town gets a
+real city, near the clubs that have one (one crosstown neighbor when a city
+sits within 30 miles) or across the country, and keeps its name. A person's
+club named for a city gets that city (the Toledo Tomcats go to Toledo), and
+its manager can still swap the town for their own that season
+(`Place.late`): the map, neighbors and crowds follow at once, the park's air
+and the division stay. Before Opening Day the commissioner can place the CPU
+clubs from the League page, renamed for the town if wanted. A league of real
+clubs has no map.
+
+**Who comes first.** The Season page lists the viewer's own rivalries, then
+friends against friends, then the hottest of the rest, four at a time; the
+paper prefers two people's clubs the same way and tells one story a pair.
 
 Heat is color, never a game effect: rivalry games draw up to 25% more fans
 (by the heat at Opening Day), carry a tag on the scoreboard and in the live

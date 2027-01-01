@@ -1301,3 +1301,73 @@ page already saved each change.
 - **Small ones**: the park scoreboard cuts a long name between words ("Lift
   Bridge", not "Lift Bridge Fiel"), and a manager who gives no name is Skipper,
   not Manager 1.
+
+## D-203: Clear of the notch, the home bar and Safari's toolbar
+
+Most friends will open the link on an iPhone, and the game is tested in Chrome's
+engine. This was a read of every style and browser feature against what Safari
+does, checked with an iPhone's screen edges emulated; no real iPhone was used.
+
+- **Sheets fit the part of the screen that shows.** They were 92% of a height
+  that on an iPhone includes what Safari's toolbar covers, so a long player card
+  put its own close button above the top of the screen.
+- **Close stays in reach** at the corner of a sheet however far it is scrolled,
+  and the page behind stays where it was.
+- **Bars at the bottom edge keep clear of the home bar** (the club builder's
+  steps, a card's buttons, the wizard, messages), and text keeps clear of the
+  notch when the phone is turned. The page has drawn under both since D-097, and
+  only two bars left room.
+- **Turned sideways**, the menu is one row that scrolls away. It was two rows
+  that stayed, two fifths of the screen.
+- **Phone habits**: a quick second tap presses again instead of zooming, fields
+  keep square corners, and turning the phone doesn't enlarge the text.
+- **Saves in Safari.** It clears a site's saves after a week without a visit, so
+  My leagues and the FAQ say so, and the browser is asked to keep them when a
+  league is made. Signed in, every league is on the account anyway.
+- **Words**: a rivalry's record is told for the club that leads it ("BRF 18-16",
+  not "16-18 CVD"), a card says "OPS+ down 70 points" where "OPS+ −70" read like
+  a score, and "first meeting" is this season's.
+
+## D-204: The last rehearsal, with three brand-new friends
+
+Three people who had never seen the game (on the local server) signed up, joined
+by link and by code, drafted, started a season, watched a game, chatted, traded
+and played two weeks: one on a phone, one on a small phone, one on a desktop.
+Everything worked. This is what still got in the way.
+
+- **Friends are rivals from the start.** The Season page listed six feuds
+  between CPU clubs, because friends had picked no home towns and nothing knew
+  that two clubs were run by people. Two people's clubs now start at 24 heat
+  (less with more than four people), your own rivalries come first, then your
+  friends', four at a time; the paper tells them first too.
+- **Everybody is on the map.** On Opening Day a person's club without a home town
+  gets one like the CPU clubs do (D-196): a club named for a city gets that city.
+  Whoever runs it can still pick their own that season; the page used to say
+  "pick one" and the builder then refused. Crowds, the map and neighbors follow
+  at once, the park's air and the division stay, so nothing about the games
+  changes (`Place.late`, `townOpen()` in `apps/web/src/game/homes.ts`).
+- **The live game fits a phone.** What just happened was written below the fold,
+  and once the play list filled up it showed the first innings and hid the newest.
+  Now the words sit right under the field, plays are listed newest first by half
+  inning, the menu steps aside, and after the last out the buttons lead on
+  instead of going grey.
+- **Trades say who pays.** An offer with cash told the club that would pay that
+  "they keep paying". It names the payer, says it counts on this season's payroll,
+  and whoever answers sees what each side is worth, as the one who offered did.
+- **The little players' faces (changes D-180).** Since 1947 tones were dealt at
+  random, so Hank Aaron came out pale. 608 players are now written down by hand
+  (`apps/web/src/game/looks.ts`), a Negro Leagues career counts wherever he is
+  drawn, and everyone not written down gets a middle tone that claims nothing. A
+  face is the same in every league.
+- **The paper knows the season has begun.** Clubs 5 games in were still "ready
+  for the opener", rivals who had never met were "0-0 against them", and twelve
+  clubs shared five lines. There is a first-week voice for every persona and
+  twice the lines.
+- **One name for the main game.** The menu said Sim League and the next page
+  Standard. On screen it is Sim League everywhere; the preset's id stays
+  `standard`.
+- **Small ones**: "counts as 68" beside a short season's real innings; the town
+  picker keeps its button in sight; crowd numbers were amber on cream; dark
+  pennants get an edge on the scoreboard; a record such as 3-4 no longer breaks
+  over two lines; a 16-inning walk-off is one line on the wire, not two; a pop-up
+  no longer covers the welcome.

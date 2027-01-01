@@ -150,6 +150,8 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
     else if (bonus > 0) money.push(`The ${c.name} roll ${fmtM(bonus)} of unspent room into next season.`);
     // Everybody says they're done again (D-200): last season's word let a season open before a friend had touched a roster.
     const kept = { ...c, capAdj: undefined, dead: undefined, capBonus: bonus || undefined, ready: undefined, autoPick: undefined };
+    // A town the league found for it is home by now (D-204).
+    if (kept.home?.late) kept.home = { ...kept.home, late: undefined };
     return opts.rebuildCpu && !c.human ? { ...kept, slots: {} } : kept;
   });
   const moneyNews = money.map((text) => ({ day: 0, kind: "league" as const, clubs: [], text }));

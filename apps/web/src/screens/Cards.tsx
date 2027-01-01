@@ -19,10 +19,10 @@ export function Cards() {
   return (
     <div className="wrap section">
       <h1>Players</h1>
-      <p className="muted">{pool.cards.length.toLocaleString("en-US")} real player-seasons, 1871 to 2025, Negro Leagues included. Prices are the Standard league's. Tap a column to sort; Filters takes any stat.</p>
+      <p className="muted">{pool.cards.length.toLocaleString("en-US")} real player-seasons, 1871 to 2025, Negro Leagues included. Prices are the Sim League's. Tap a column to sort; Filters takes any stat.</p>
       <div className="row" style={{ marginBottom: 10 }}>
         <Seg label="Scouting report" value={scouting} onChange={setScouting} options={SCOUTING.map((x) => ({ value: x.value, label: x.label }))} />
-        <span className="help" style={{ margin: 0 }}>See the pool at any scouting level. Standard leagues use the Stat sheet; a commissioner picks the level for a league.</span>
+        <span className="help" style={{ margin: 0 }}>See the pool at any scouting level. A Sim League uses the Stat sheet; a commissioner picks the level for a league.</span>
       </div>
       <div className="row" style={{ marginBottom: 10 }}>
         <Seg label="0-100 ratings" value={ratings ? "on" : "off"} onChange={(v) => setRatings(v === "on")} options={[{ value: "off", label: "Off" }, { value: "on", label: "0-100 ratings" }]} />

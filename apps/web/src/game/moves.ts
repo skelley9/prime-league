@@ -29,7 +29,7 @@
  */
 import { isPitcher, isStarter, winsAt, type Card, type Pool, type Slot, type TeamIndex } from "@prime/draft";
 import { table } from "@prime/season";
-import { whose, type ClubSave, type LeagueSave, type Tx } from "./model.js";
+import { sameManager, whose, type ClubSave, type LeagueSave, type Tx } from "./model.js";
 import { applyDepth, fillClub, touch, uid } from "./league.js";
 import { clubCards, fits, legality, personOf, slotsFor, takenElsewhere, cardLabel, type Check } from "./rules.js";
 import { books, deadFor, signingProblem } from "./money.js";
@@ -70,13 +70,6 @@ export function signingWindow(save: LeagueSave): { open: boolean; why: string } 
 }
 
 // --- Who runs what ---------------------------------------------------------------
-
-/** One person runs both clubs: the same account online; offline, the same manager name on two human clubs. */
-export function sameManager(save: LeagueSave, a: ClubSave, b: ClubSave): boolean {
-  if (!a.human || !b.human) return false;
-  if (save.online) return !!a.uid && a.uid === b.uid;
-  return a.manager.trim().toLowerCase() === b.manager.trim().toLowerCase();
-}
 
 const clubIdx = (save: LeagueSave, id: string) => save.clubs.findIndex((c) => c.id === id);
 const cardsOf = (club: ClubSave) => new Set(Object.values(club.slots));

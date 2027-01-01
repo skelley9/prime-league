@@ -66,7 +66,13 @@ describe.skipIf(!dir)("an edition from a real league", () => {
     expect(paperName({ ...save, clubs: [...save.clubs, { ...save.clubs[0]!, id: "new" }] }, save.clubs[2]!)).toBe(paperName(save, save.clubs[2]!));
 
     save = startSeason(save, pool, data);
-    save = simulate(save, pool, data, 30).save;
+    // The first week (D-204): camp is over, so nobody's paper waits for the opener, and two clubs that never met aren't "0-0 against them".
+    save = simulate(save, pool, data, 2).save;
+    const week1 = edition(save, pool), papers = week1.stories.filter((s) => s.section === "local").map((s) => s.head);
+    for (const h of papers) expect(h).not.toMatch(/camp|opener|[Ss]pring|waits to meet|waits for the|Bags packed/);
+    expect(new Set(papers).size).toBe(6);
+    for (const s of week1.stories.filter((x) => x.section === "rivals")) expect(`${s.head} ${s.deck}`).not.toMatch(/0-0|, .+ 0, .+ 0\./);
+    save = simulate(save, pool, data, 28).save;
     const paper = edition(save, pool);
     // The same save always prints the same paper.
     expect(edition(save, pool)).toEqual(paper);

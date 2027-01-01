@@ -16,7 +16,7 @@ import { seasonNews, type LeagueSave, type NewsItem, type SeriesState } from "./
 import { isHalf } from "./moves.js";
 import { cardLabel } from "./rules.js";
 import { onThisDate } from "./almanac.js";
-import { inLine, rivalries, rivalryOf, walkOff } from "./rivals.js";
+import { inLine, pull, rivalries, rivalryOf, walkOff } from "./rivals.js";
 
 export type Section = "front" | "race" | "october" | "rivals" | "stars" | "moves" | "offseason" | "local" | "wire";
 export interface Story {
@@ -193,26 +193,35 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
   const gone = save.dyn?.retired ?? [];
   if (gone.length && (save.phase === "build" || played < 10)) out.push({ id: "retired", section: "offseason", clubs: [], head: `${plural(gone.length, "player")} retire`, deck: `${gone.slice(0, 6).join("; ")}${gone.length > 6 ? `; and ${gone.length - 6} more` : ""}.` });
 
-  // --- Rivalries (D-183): the next rivalry series, the last rivalry game, the hottest feud ---
-  const hotList = rivalries(save).filter((r) => r.tier);
+  // --- Rivalries (D-183): the next rivalry series, the last rivalry game, the hottest feud. One story a pair, two managers' clubs first (D-204) ---
+  const hotList = rivalries(save).filter((r) => r.tier).sort((x, y) => pull(save, y) - pull(save, x));
   if (hotList.length) {
-    const isRival = (a: string, b: string) => rivalryOf(save, a, b);
+    const told = new Set<string>();
+    const isRival = (x: { away: string; home: string }) => rivalryOf(save, x.home, x.away);
+    const pickOf = <T extends { away: string; home: string }>(xs: T[]): T | undefined => {
+      const fresh = xs.filter((x) => { const r = isRival(x); return !!r && !told.has(r.key); });
+      return fresh.find((x) => clubs.get(x.away)?.human && clubs.get(x.home)?.human) ?? fresh[0];
+    };
     const sched = st && save.phase === "season" ? st.schedule.slice(st.next, st.next + save.clubs.length * 3).map((x) => ({ day: x.day, away: st.clubs[x.away]!, home: st.clubs[x.home]! })) : [];
-    const up = sched.find((x) => isRival(x.away, x.home));
+    const up = pickOf(sched);
     if (up) {
-      const r = isRival(up.home, up.away)!;
-      out.push({ id: `rv-up-${up.home}-${up.away}`, section: "rivals", clubs: [up.home, up.away], head: say(`Rivalry week: the ${nm(up.home)} host the ${nm(up.away)}`, `${r.name} resumes on day ${up.day + 1}`), deck: `${r.tier}. All time, the ${nm(up.home)} are ${r.all.w}-${r.all.l} against them.${r.reasons[0] ? ` ${r.reasons[0]}.` : ""}` });
+      const r = isRival(up)!, met = r.all.w + r.all.l > 0;
+      told.add(r.key);
+      out.push({ id: `rv-up-${up.home}-${up.away}`, section: "rivals", clubs: [up.home, up.away], head: say(`Rivalry week: the ${nm(up.home)} host the ${nm(up.away)}`, `${r.name} ${met ? "resumes" : "opens"} on day ${up.day + 1}`), deck: `${r.tier}. ${met ? `All time, the ${nm(up.home)} are ${r.all.w}-${r.all.l} against them.` : "They've never met."}${r.reasons[0] ? ` ${r.reasons[0]}.` : ""}` });
     }
-    const last = [...(st?.games ?? []), ...(post?.state.games ?? [])].reverse().slice(0, save.clubs.length).find((x) => x.homeRuns !== x.awayRuns && isRival(x.away, x.home));
+    const last = pickOf([...(st?.games ?? []), ...(post?.state.games ?? [])].reverse().slice(0, save.clubs.length).filter((x) => x.homeRuns !== x.awayRuns));
     if (last) {
       const hw = last.homeRuns > last.awayRuns;
       const [w, l] = hw ? [last.home, last.away] : [last.away, last.home];
-      const r = isRival(w, l)!;
-      out.push({ id: `rv-last-${last.day}-${w}`, section: "rivals", clubs: [w, l], head: say(`${nm(w)} take one in ${inLine(r.name)}`, `${nm(w)} ${Math.max(last.homeRuns, last.awayRuns)}, ${nm(l)} ${Math.min(last.homeRuns, last.awayRuns)}`), deck: `${walkOff(last) ? "A walk-off. " : ""}${r.now.w}-${r.now.l} for the ${nm(w)} against them this season.` });
+      const r = rivalryOf(save, w, l)!;
+      told.add(r.key);
+      out.push({ id: `rv-last-${last.day}-${w}`, section: "rivals", clubs: [w, l], head: say(`${nm(w)} take one in ${inLine(r.name)}`, `${nm(w)} ${Math.max(last.homeRuns, last.awayRuns)}, ${nm(l)} ${Math.min(last.homeRuns, last.awayRuns)}`), deck: `${walkOff(last) ? "A walk-off. " : ""}${r.now.w}-${r.now.l} against the ${nm(l)} this season.` });
     }
-    const top = hotList[0]!;
-    const A = save.clubs[top.a]!, B = save.clubs[top.b]!;
-    out.push({ id: `rv-top-${top.key}`, section: "rivals", clubs: [A.id, B.id], head: `${top.name}: ${top.tier!.toLowerCase()}`, deck: `${top.reasons.slice(0, 2).join(". ")}. All time, ${A.name} ${top.all.w}, ${B.name} ${top.all.l}.` });
+    const top = hotList.find((r) => !told.has(r.key));
+    if (top) {
+      const A = save.clubs[top.a]!, B = save.clubs[top.b]!;
+      out.push({ id: `rv-top-${top.key}`, section: "rivals", clubs: [A.id, B.id], head: `${top.name}: ${top.tier!.toLowerCase()}`, deck: `${top.reasons.slice(0, 2).join(". ")}. ${top.all.w + top.all.l ? `All time, ${A.name} ${top.all.w}, ${B.name} ${top.all.l}.` : "They've yet to meet."}` });
+    }
   }
 
   // --- Around the league: every club's local paper ------------------------------

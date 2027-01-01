@@ -118,7 +118,8 @@ export function Join() {
       history.replaceState(null, "", location.pathname + (s.phase === "build" ? "#draft" : "#season"));
       await g.open(s.id);
       const club = s.clubs.find((c) => c.uid === me.id);
-      g.toast(already ? `Welcome back to ${s.name}.` : club ? `You're in. The ${club.name} are yours.` : `You're in. Follow ${s.name} here.`);
+      // A club just taken has its own welcome on the page that opens.
+      if (already || !club) g.toast(already ? `Welcome back to ${s.name}.` : `You're in. Follow ${s.name} here.`);
     } catch (e) {
       // Two people, one club (D-192): the first one has it, so say so and show what's left.
       const lost = follow ? undefined : peek.clubs.find((c) => c.id === pick);

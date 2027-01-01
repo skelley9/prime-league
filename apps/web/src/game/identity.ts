@@ -57,12 +57,14 @@ export interface PressSituation {
   october?: "alive" | "beaten";
 }
 
-type Mood = "pre" | "hot" | "mid" | "cold" | "alive" | "beaten" | "missed" | "champ";
+type Mood = "pre" | "early" | "hot" | "mid" | "cold" | "alive" | "beaten" | "missed" | "champ";
 const moodOf = (s: PressSituation): Mood => {
   if (s.champion) return "champ";
   if (s.october) return s.october;
   if (s.phase === "post" || s.phase === "done") return "missed";
-  if (s.phase === "pre" || s.w + s.l < 6) return "pre";
+  if (s.phase === "pre" || s.w + s.l === 0) return "pre";
+  // The first week says nothing yet, but camp is over (D-204).
+  if (s.w + s.l < 6) return "early";
   const pct = s.w / (s.w + s.l);
   if (pct >= 0.56 || (s.place === 1 && s.gb === 0)) return "hot";
   if (pct < 0.45) return "cold";
@@ -72,10 +74,18 @@ const moodOf = (s: PressSituation): Mood => {
 // {C} club name, {N} nickname, {T} town, {R} record.
 const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   none: {
-    pre: ["{C} open camp with questions and a new roster", "Fresh paint, fresh faces: {C} ready for the opener", "{T} waits to meet the new {N}", "Spring hope in {T} as {C} report", "Who starts for {C}? Camp will tell"],
-    hot: ["{C} keep rolling at {R}", "Nobody can cool off the {C}", "{T} is buzzing: {C} at {R}", "The {N} make it look easy", "Hot ticket in {T}: {C} win again"],
-    mid: ["{C} in the pack at {R}", "Up and down, {C} still in it", "{C} at {R}: a club still finding itself", "Good week, bad week for the {N}", "{T} waits for the {N} to get going"],
-    cold: ["{C} sink to {R}", "Long faces in the {C} clubhouse", "Rough summer in {T}: {C} at {R}", "The {N} can't buy a win", "Changes coming for {C}?"],
+    pre: ["{C} open camp with questions and a new roster", "Fresh paint, fresh faces: {C} ready for the opener", "{T} waits to meet the new {N}", "Spring hope in {T} as {C} report", "Who starts for {C}? Camp will tell",
+      "{C} say they like what they have", "{T} paints the seats and waits for the {N}", "New caps, same old hope in {T}", "The {N} break camp, mostly in one piece", "Bags packed, bats counted: {C} are on their way",
+      "Rookies, old hands and a long list of maybes for {C}", "Somebody has to bat ninth, say the {N}"],
+    early: ["{R} out of the gate for {C}", "Small sample in {T}: {C} at {R}", "{C} are {R}. It's early, says everyone", "A few games in, {T} already has opinions", "First looks at the {N}: {R}, with plenty to argue about",
+      "Nobody wins a pennant in April, say the {N} at {R}", "{C} at {R}, and the chalk is still fresh", "The {N} unpack at {R}", "Scorecards out in {T}: the {N} are {R}", "The {N} shake off the winter: {R} so far",
+      "{C} open at {R}, and {T} checks the standings twice", "Coats on in {T} for a {R} start"],
+    hot: ["{C} keep rolling at {R}", "Nobody can cool off the {C}", "{T} is buzzing: {C} at {R}", "The {N} make it look easy", "Hot ticket in {T}: {C} win again",
+      "{T} has stopped pretending to be calm about the {N}", "The standings look good from {T}: {C} at {R}", "The scoreboard man in {T} has earned a rest"],
+    mid: ["{C} in the pack at {R}", "Up and down, {C} still in it", "{C} at {R}: a club still finding itself", "Good week, bad week for the {N}", "{T} waits for the {N} to get going",
+      "{C} win one, lose one, and call it {R}", "At {R}, the {N} keep everyone guessing", "Neither here nor there: {C} at {R}"],
+    cold: ["{C} sink to {R}", "Long faces in the {C} clubhouse", "Rough summer in {T}: {C} at {R}", "The {N} can't buy a win", "Changes coming for {C}?",
+      "{T} turns to the crossword: {C} at {R}", "The {N} hold a meeting. Then another", "Even the peanuts are stale in {T}: {C} at {R}"],
     alive: ["October in {T}: {C} play on", "All of {T} is watching the {N}", "Bunting on Main Street: {C} in the playoffs", "{T} can't sleep: the {N} are still alive"],
     beaten: ["The ride is over for {C}", "So close: {C} go home", "{C} fall in October", "One round short for the {N}"],
     missed: ["{C} pack up at {R}", "Wait till next year, {T}", "{C} clean out their lockers at {R}", "What went wrong? {C} finish {R}", "{R} and done: the {N} look to spring", "October without {C}", "The {N} watch the playoffs from {T}", "{C} close the books at {R}"],
@@ -83,6 +93,7 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   },
   upstart: {
     pre: ["Who are {C}? The town is about to find out", "Expansion-grade expectations for {C}"],
+    early: ["{C} get their feet wet at {R}", "So these are {C}: {R} to start"],
     hot: ["{R} and nobody saw it coming: {N} are for real", "Upstart {C} crash the party"],
     mid: ["{C} learning on the job at {R}", "Growing pains, flashes of more for {C}"],
     cold: ["Rookie mistakes pile up for {C}", "{C} take their lumps at {R}"],
@@ -93,6 +104,7 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   },
   lovable: {
     pre: ["Hope springs eternal again for {C}", "This is the year, {T} says. Again."],
+    early: ["{R}, and {T} is already in love", "{C} are {R}; the bleachers haven't stopped singing"],
     hot: ["Pinch yourself, {T}: {C} are {R}", "The {N} are winning and the whole town is nervous"],
     mid: ["{C} at {R}, and the bleachers are full anyway", "Same old {N}, same old full house"],
     cold: ["{C} lose again; the bleachers sing anyway", "{R}, and {T} wouldn't trade them"],
@@ -103,6 +115,7 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   },
   cursed: {
     pre: ["Is this the year the curse lifts for {C}?", "{C} report to camp, and so does the curse"],
+    early: ["{C} at {R}, and {T} is counting omens", "{R}, and nobody in {T} will say the word out loud"],
     hot: ["{C} at {R}; {T} refuses to say it out loud", "Don't jinx it: {C} in command"],
     mid: ["{C} stuck at {R}; the old-timers saw it coming", "Signs and omens: a muddled start for {C}"],
     cold: ["The curse strikes again: {C} fall to {R}", "Here we go again, {T}"],
@@ -113,6 +126,7 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   },
   powerhouse: {
     pre: ["Pennant or bust for the {N}", "The payroll is set; now {C} have to win"],
+    early: ["{C} open at {R}, and {T} is keeping count", "{R} to start: the {N} know what's expected"],
     hot: ["{C} flex at {R}, as advertised", "The machine rolls: {C} in front"],
     mid: ["{R} isn't good enough, says {T}", "Talk radio wants answers from {C}"],
     cold: ["Heads will roll: {C} at {R}", "The most expensive mess in baseball: {C}"],
@@ -123,6 +137,7 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   },
   dynasty: {
     pre: ["{C} chase another banner", "The champs are back: same {C}, same goal"],
+    early: ["Same club, new season: {C} at {R}", "{C} begin again at {R}"],
     hot: ["Here we go again: {C} at {R}", "Dynasty rolls on: {C} in charge"],
     mid: ["Is the dynasty showing its age? {C} at {R}", "{C} not quite themselves at {R}"],
     cold: ["The end of an era? {C} sink to {R}", "Dynasty in danger: {C} at {R}"],
@@ -133,6 +148,7 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   },
   bluecollar: {
     pre: ["{C} punch the clock on a new season", "No stars, no excuses: {C} ready to grind"],
+    early: ["{C} clock in at {R}", "First shift done: {C} at {R}"],
     hot: ["Hustle pays: {C} grind out a {R} start", "Dirty uniforms, clean record for {C}"],
     mid: ["{C} scrapping along at {R}", "Nothing pretty about it: {C} hanging in"],
     cold: ["{C} keep working at {R}", "A long shift for {C}"],
@@ -143,6 +159,7 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   },
   glamour: {
     pre: ["Lights, camera: {C} unveil their new stars", "{T}'s hottest ticket is back"],
+    early: ["The first reviews are in: {C} at {R}", "Opening nights in {T}: {C} at {R}"],
     hot: ["{C} are the show in town at {R}", "Red carpet, {R}: {C} are box office"],
     mid: ["The stars are out but {C} sit at {R}", "Big names, middling {R} for {C}"],
     cold: ["Empty seats behind the dugout: {C} at {R}", "The glitter fades for {C}"],
@@ -153,6 +170,7 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
   },
   mavericks: {
     pre: ["Nobody knows what {C} will try this year", "Expect the unexpected from {C}"],
+    early: ["{C} at {R}, by means unknown", "First returns on the {N} way: {R}"],
     hot: ["Crazy like a fox: {C} at {R}", "The {N} way is working"],
     mid: ["{C} at {R}, and never dull", "Wild nights and a {R} record for {C}"],
     cold: ["The experiment sputters: {C} at {R}", "Too clever by half? {C} at {R}"],
@@ -165,6 +183,7 @@ const LINES: Record<Persona | "none", Record<Mood, string[]>> = {
 
 const FANS: Record<Mood, string> = {
   pre: "Season tickets are moving.",
+  early: "Blankets in the bleachers.",
   hot: "Standing room only.",
   mid: "The die-hards are here.",
   cold: "Plenty of good seats left.",

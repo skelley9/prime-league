@@ -96,13 +96,15 @@ ball: a big head, a small body, a hard ink outline, no anti-aliasing
   glove for a +12-run fielder, a flame on an ace's glove (high K/9 for the era),
   closer's shades (25 saves), a gold star for a 6-WAR pace, and for a modern
   star a chain and sometimes gold cleats. The card's "Look" line says which.
-- **One face per person.** Skin, hair and features are dealt from the
-  person's id, so a player looks the same in every season. Nothing about the
-  individual is inferred. The tone palette follows only the documented makeup
-  of the leagues he played in: Negro Leagues players are dealt from the
-  darker half, players whose careers began in the segregated majors (before
-  1947) from the lighter half, everyone else from all six tones. Hair goes
-  gray at 37.
+- **One face per person.** Hair and features are dealt from the person's id,
+  so a player looks the same in every season and every league. Skin comes from
+  what is on record, never from a name or a birthplace (D-204): anyone who
+  played in the Negro Leagues, and the 608 players written down by hand in
+  [apps/web/src/game/looks.ts](../apps/web/src/game/looks.ts), is drawn from
+  the darker half of the palette; players whose careers began in the
+  segregated majors (before 1947) from the lighter half; everyone else gets a
+  tone from the middle, which claims nothing. Made-up players use all of it.
+  Hair goes gray at 37.
 - **The kit is the club's.** On a league club he wears its uniform (home
   whites or road grays, cap, brim, trim, letters, pinstripes); otherwise a
   period kit dealt from his real club's id (no real club colors).
@@ -115,4 +117,10 @@ ball: a big head, a small body, a hard ink outline, no anti-aliasing
   batter in the box with a helmet from 1956 on, and runners who run the
   bases on each play ([apps/web/src/game/runners.ts](../apps/web/src/game/runners.ts)
   rebuilds who is on which base from the play-by-play).
+
+**The live game's page (D-204).** The line score, the park, the last play in
+words and the controls fit one phone screen, in that order, and the site's menu
+steps aside until the game is left (✕). The words sit right under the field, where
+the eyes are. Turned sideways the park takes the left half; on a desktop the
+controls sit beside the line score. Plays are listed newest first by half inning.
 

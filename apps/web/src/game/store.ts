@@ -344,6 +344,16 @@ class MemoryStore implements SaveStore {
 
 export let persistent = true;
 
+/**
+ * Ask the browser not to clear this site's saves when it runs short of room
+ * (D-203). Asked when a league is made. Firefox would put up a question of its
+ * own, so it isn't asked; Safari keeps its rule of a week without a visit.
+ */
+export function keepSaves(): void {
+  if (/firefox/i.test(navigator.userAgent)) return;
+  void navigator.storage?.persist?.().catch(() => { /* its own choice */ });
+}
+
 export async function makeStore(): Promise<SaveStore> {
   try {
     if (typeof indexedDB === "undefined") throw new Error("no IndexedDB");

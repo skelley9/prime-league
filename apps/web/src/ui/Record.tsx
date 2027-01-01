@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { cardIdOf, clubRecords, pythag, type RecordRow, type SeasonState } from "@prime/season";
 import type { Pool } from "@prime/draft";
+import { whole } from "../game/format.js";
 
 const GROUPS: [RecordRow["group"], string][] = [
   ["site", "Home and away"], ["hand", "Against the starter"], ["game", "Kind of game"],
@@ -29,7 +30,7 @@ export function RecordSplits({ st, club, pool, names }: { st: SeasonState; club:
       <div className="groupname">Record splits</div>
       <Path games={path.games} lit={pick === "all" ? null : lit} label={sel.label} />
       <p className="help" style={{ marginTop: 4 }}>
-        Streak {path.streak || "–"} · longest winning streak {path.longestW}, losing {path.longestL} · last 10: {(() => { const t = path.games.slice(-10); const w = t.filter((g) => g.rs > g.ra).length; return `${w}-${t.length - w}`; })()}
+        Streak {path.streak || "–"} · longest winning streak {path.longestW}, losing {path.longestL} · last 10: {(() => { const t = path.games.slice(-10); const w = t.filter((g) => g.rs > g.ra).length; return whole(`${w}-${t.length - w}`); })()}
         {pick !== "all" && <> · showing <b>{sel.label}</b>: {sel.w}-{sel.l}</>}
       </p>
       <div className="scroll">

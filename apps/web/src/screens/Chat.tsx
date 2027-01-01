@@ -57,7 +57,7 @@ export function Chat() {
   return (
     <div className="wrap section narrow chatpage">
       <h1>Clubhouse chat</h1>
-      <p className="muted small" style={{ marginTop: -8 }}>Everyone in {save.name} sees this. Be a good sport.</p>
+      <p className="muted small" style={{ marginTop: 2 }}>Everyone in {save.name} sees this. Be a good sport.</p>
       <div className="chatlog" aria-live="polite">
         {msgs === null && !err && !error && <p className="muted">Loading…</p>}
         {msgs?.length === 0 && <p className="muted">No messages yet. Talk some trash.</p>}

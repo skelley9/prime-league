@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { cardIdOf } from "@prime/season";
 import { useGame } from "../App.js";
+import { whole } from "../game/format.js";
 import type { LeagueSave } from "../game/model.js";
 import { missed, saw, starOf, startFrom, visitOf, type Star } from "../game/since.js";
 import { gameAt } from "../online/games.js";
@@ -34,8 +35,8 @@ export function Since({ save, name, onBox }: { save: LeagueSave; name: (id: stri
   return (
     <section className="board since" aria-label="What you missed">
       <div className="spread"><span className="px">{visit.how === "played" ? "Just played" : "Since your last look"}</span><span className="muted small">{x.days[0] === x.days[1] ? `Day ${x.days[0] + 1}` : `Days ${x.days[0] + 1} to ${x.days[1] + 1}`}</span></div>
-      <h2>The {x.club} {head}</h2>
-      <p>{x.stand}</p>
+      <h2>The {x.club} {whole(head)}</h2>
+      <p>{whole(x.stand)}</p>
       <div className="gms">
         {shown.map((y) => {
           const f = vs(y.vs), r = y.us > y.them ? "W" : y.us < y.them ? "L" : "T";
@@ -51,7 +52,7 @@ export function Since({ save, name, onBox }: { save: LeagueSave; name: (id: stri
         <div className="best"><Avatar card={card} kit={kitFor(save, card)} size={54} mug title="" /><p><span className="px">{x.games.length > WEEK ? "Star of the last week" : good ? "Star of the stretch" : "One bright spot"}</span><b>{name(star.id)}</b> {star.line}</p></div>
       )}
       {x.friends.length > 0 && <p className="fr"><span className="px">Friends</span>{x.friends.map((y) => <span key={y.who}><b>{y.who}</b> {y.w}-{y.l}</span>)}</p>}
-      {x.lines.length > 0 && <ul>{x.lines.slice(0, 4).map((y) => <li key={y}>{y}</li>)}</ul>}
+      {x.lines.length > 0 && <ul>{x.lines.slice(0, 4).map((y) => <li key={y}>{whole(y)}</li>)}</ul>}
       <button className="btn small" onClick={() => { startFrom(save, "away"); saw(save); done(); }}>Got it</button>
     </section>
   );

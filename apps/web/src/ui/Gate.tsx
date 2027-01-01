@@ -26,7 +26,7 @@ export function Gate({ save, st, club, rec }: { save: LeagueSave; st?: SeasonSta
   return (
     <section style={{ marginTop: 16 }}>
       <div className="groupname">At the gate</div>
-      <dl className="lineitems">
+      <dl className="lineitems onpaper">
         <div><dt>Market</dt><dd>{club.home ? `${marketWord(pop)}` : "No town"}</dd></div>
         {club.home && <div><dt>Town</dt><dd>{pop ? `${n0(pop)} people` : placeLabel(club.home)}</dd></div>}
         <div><dt>Fan fervor</dt><dd>{fv}</dd></div>

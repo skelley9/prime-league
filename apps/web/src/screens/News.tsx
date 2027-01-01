@@ -6,6 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { useGame } from "../App.js";
+import { whole } from "../game/format.js";
 import { edition, SECTION_NAME, type Section, type Story } from "../game/media.js";
 import { runs } from "../online/merge.js";
 import { Pennant, Seg } from "../ui/kit.js";
@@ -35,8 +36,8 @@ export function News() {
         {mine.size > 0 && <Seg label="Which stories" value={only} onChange={setOnly} options={[{ value: "all", label: "Every story" }, { value: "mine", label: "My club" }]} />}
         {front && (
           <section className="paper-front">
-            <h2>{front.head}</h2>
-            {front.deck && <p>{front.deck}</p>}
+            <h2>{whole(front.head)}</h2>
+            {front.deck && <p>{whole(front.deck)}</p>}
           </section>
         )}
         {ORDER.filter((x) => x !== "front").map((sec) => {
@@ -46,14 +47,14 @@ export function News() {
             <section key={sec} className={`paper-sec in-${sec}`}>
               <h3>{SECTION_NAME[sec]}</h3>
               {sec === "wire" ? (
-                <ul className="news">{list.map((s) => <li key={s.id} className={s.kind}><small>Day {(s.day ?? 0) + 1}</small>{s.head}</li>)}</ul>
+                <ul className="news">{list.map((s) => <li key={s.id} className={s.kind}><small>Day {(s.day ?? 0) + 1}</small>{whole(s.head)}</li>)}</ul>
               ) : (
                 <div className="paper-cols">
                   {list.map((s) => (
                     <div key={s.id} className={`story${s.clubs.some((c) => mine.has(c)) ? " me" : ""}`}>
                       {s.byline && <small className="byline">{s.byline}</small>}
-                      <h4>{mark(s)}{s.head}</h4>
-                      {s.deck && <p>{s.deck}</p>}
+                      <h4>{mark(s)}{whole(s.head)}</h4>
+                      {s.deck && <p>{whole(s.deck)}</p>}
                       {s.day !== undefined && sec === "moves" && <small className="muted">Day {s.day + 1}</small>}
                     </div>
                   ))}

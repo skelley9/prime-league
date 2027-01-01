@@ -117,7 +117,7 @@ export function Saves() {
       {!g.summaries.length && (
         <div className="card empty-hub">
           <h2>No leagues yet</h2>
-          <p>A league is a set of clubs, a salary cap and a schedule. Start one in about a minute: pick Standard, name your club, and the CPU fills the rest of the league. Every league you make is kept here, saved after every move.</p>
+          <p>A league is a set of clubs, a salary cap and a schedule. Start one in about a minute: pick Sim League, name your club, and the CPU fills the rest of the league. Every league you make is kept here, saved after every move.</p>
           <button className="btn go" onClick={() => g.go("new")}>Start a league</button>
         </div>
       )}
@@ -161,7 +161,7 @@ export function Saves() {
         {g.online && (g.account
           ? <div className="note ok" style={{ marginTop: 12 }}><b>Backed up.</b> Every league here is saved to your account a few seconds after each change, and comes back on any device, or after you clear this browser's history, when you sign in.</div>
           : <>
-              <div className="note warn" style={{ marginTop: 12 }}><b>These leagues live only in this browser.</b> Clearing your history or site data deletes them. Sign in (free: an email and a password) and every league is backed up to your account and comes back on any device.</div>
+              <div className="note warn" style={{ marginTop: 12 }}><b>These leagues live only in this browser.</b> Clearing your history or site data deletes them, and Safari does that by itself after a week without a visit. Sign in (free: an email and a password) and every league is backed up to your account and comes back on any device.</div>
               <div style={{ marginTop: 12 }}><AccountBox /></div>
             </>)}
       </div>

@@ -666,7 +666,7 @@ function TopBar() {
       ]
     : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["room", "Trophy room"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
   return (
-    <header className="top" ref={headRef}>
+    <header className={`top${g.view === "live" ? " at-live" : ""}`} ref={headRef}>
       <div className="wrap">
         <button className="brand" onClick={() => g.go("title")} aria-label={`${APP_NAME}: main menu`}><i />{APP_NAME}</button>
         {l && <span className="leaguebar">{l.name}</span>}

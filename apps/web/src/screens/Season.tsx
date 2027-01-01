@@ -17,6 +17,7 @@ import { cpuBuildAsync, cpuDraftsLast, nameOf, nextPostGames, roundLabel, simPos
 import { clubGame, playAndWatch, watchReplay } from "./Live.js";
 import { seasonNews, type LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
+import { whole } from "../game/format.js";
 import { deadlineDay } from "../game/moves.js";
 import { inbox, onClock, type Trade } from "../game/inbox.js";
 import { cardLabel } from "../game/rules.js";
@@ -385,7 +386,7 @@ export function Season() {
           <section>
             <h2 style={{ fontSize: 24 }}>The wire</h2>
             <ul className="news">
-              {seasonNews(save).slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day + 1}</small>{n.text}</li>)}
+              {seasonNews(save).slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day + 1}</small>{whole(n.text)}</li>)}
             </ul>
             {save.settings.social.newspaper !== false && <button className="btn small" style={{ marginTop: 10 }} onClick={() => g.go("news")}>Read the paper</button>}
           </section>
