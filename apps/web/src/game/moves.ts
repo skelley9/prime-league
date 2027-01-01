@@ -48,8 +48,20 @@ export function gameDay(save: LeagueSave): number {
 }
 const lastDay = (save: LeagueSave) => save.season?.schedule.at(-1)?.day ?? 0;
 
-/** The last game day trades may be made. */
-export const deadlineDay = (save: LeagueSave) => Math.floor(save.settings.moves.tradeDeadline * lastDay(save));
+/** The last game day trades may be made: the last one with games on it, or "play to the deadline" stopped a day after trades had closed (D-205). */
+export function deadlineDay(save: LeagueSave): number {
+  const day = Math.floor(save.settings.moves.tradeDeadline * lastDay(save)), sched = save.season?.schedule ?? [];
+  for (let i = sched.length - 1; i >= 0; i--) if (sched[i]!.day <= day) return sched[i]!.day;
+  return day;
+}
+
+/** Game days left on which trades can be made, the next one included; 0 once they are closed. */
+export function tradeDays(save: LeagueSave): number {
+  const st = save.season;
+  if (!st || save.phase !== "season" || !save.settings.moves.trades) return 0;
+  const dl = deadlineDay(save);
+  return new Set(st.schedule.slice(st.next).filter((x) => x.day <= dl).map((x) => x.day)).size;
+}
 
 /** Whether trades are open now, and if not, why. */
 export function tradeWindow(save: LeagueSave): { open: boolean; why: string } {

@@ -5,10 +5,10 @@ interface Club { id: string; abbr: string; name: string }
 
 /**
  * The pennant race: each club's games over .500 after every day it played.
- * Your clubs are drawn bold in red, the rest thin; each line ends in its abbreviation.
+ * Your clubs are drawn bold in red, your friends' in black, the rest thin; each line ends in its abbreviation.
  * Tap a club (its chip or its line's label) to light its line and read its high and low.
  */
-export function RaceChart({ games, clubs, mine }: { games: GameSummary[]; clubs: Club[]; mine: Set<string> }) {
+export function RaceChart({ games, clubs, mine, friends }: { games: GameSummary[]; clubs: Club[]; mine: Set<string>; friends?: Set<string> }) {
   const [pick, setPick] = useState<string | null>(null);
   const ids = new Set(clubs.map((c) => c.id));
   const diff = new Map<string, number>();
@@ -46,7 +46,10 @@ export function RaceChart({ games, clubs, mine }: { games: GameSummary[]; clubs:
   if (over > 0) for (const e of ends) e.y -= over;
   for (let i = ends.length - 2; i >= 0; i--) ends[i]!.y = Math.min(ends[i]!.y, ends[i + 1]!.y - gap);
 
-  const order = [...clubs].sort((a, b) => Number(mine.has(a.id)) - Number(mine.has(b.id)) || Number(a.id === pick) - Number(b.id === pick));
+  const kind = (id: string) => (mine.has(id) ? "mine" : friends?.has(id) ? "pal" : "other"), rank = (id: string) => ["other", "pal", "mine"].indexOf(kind(id));
+  // Only what this chart shows: a division may hold none of yours (D-205).
+  const ours = [clubs.some((c) => kind(c.id) === "mine") && "yours in red", clubs.some((c) => kind(c.id) === "pal") && "friends' in black"].filter(Boolean).join(", ");
+  const order = [...clubs].sort((a, b) => rank(a.id) - rank(b.id) || Number(a.id === pick) - Number(b.id === pick));
   const toggle = (id: string) => setPick((p) => (p === id ? null : id));
   const picked = pick ? clubs.find((c) => c.id === pick) : undefined;
   const pp = pick ? pts.get(pick) ?? [] : [];
@@ -67,10 +70,10 @@ export function RaceChart({ games, clubs, mine }: { games: GameSummary[]; clubs:
         <text x={L} y={H - 5} className="tick">Day 1</text>
         <text x={W - R} y={H - 5} textAnchor="end" className="tick">Day {lastDay}</text>
         {order.map((c) => (
-          <polyline key={c.id} className={`${mine.has(c.id) ? "mine" : "other"}${c.id === pick ? " pick" : pick ? " dim" : ""}`} points={pts.get(c.id)!.map(([d, v]) => `${x(d).toFixed(1)},${y(v).toFixed(1)}`).join(" ")} />
+          <polyline key={c.id} className={`${kind(c.id)}${c.id === pick ? " pick" : pick ? " dim" : ""}`} points={pts.get(c.id)!.map(([d, v]) => `${x(d).toFixed(1)},${y(v).toFixed(1)}`).join(" ")} />
         ))}
         {ends.map((e) => (
-          <text key={e.c.id} x={W - R + 6} y={e.y + 4} className={`end${mine.has(e.c.id) ? " mine" : ""}${e.c.id === pick ? " pick" : ""}`} onClick={() => toggle(e.c.id)} style={{ cursor: "pointer" }}>{e.c.abbr.slice(0, 3)}</text>
+          <text key={e.c.id} x={W - R + 6} y={e.y + 4} className={`end ${kind(e.c.id)}${e.c.id === pick ? " pick" : ""}`} onClick={() => toggle(e.c.id)} style={{ cursor: "pointer" }}>{e.c.abbr.slice(0, 3)}</text>
         ))}
         {picked && pp.length > 1 && [hi, lo].map(([d, v], k) => (
           <g key={k}><circle cx={x(d)} cy={y(v)} r={3.5} className="mark" /><text x={x(d)} y={y(v) + (k && y(v) < H - B - 12 ? 14 : -7)} textAnchor="middle" className="tick">{sg(v)}</text></g>
@@ -80,7 +83,7 @@ export function RaceChart({ games, clubs, mine }: { games: GameSummary[]; clubs:
         {clubs.map((c) => <button key={c.id} className="chip" aria-pressed={c.id === pick} onClick={() => toggle(c.id)}>{c.abbr}</button>)}
       </div>
       <figcaption className="small muted">
-        {picked && pp.length > 1 ? <>{picked.name}: {(diff.get(picked.id) ?? 0) === 0 ? "at .500" : `${sg(diff.get(picked.id)!)}`} now; best {sg(hi[1])} on day {hi[0]}, low {sg(lo[1])} on day {lo[0]}.</> : <>Games over .500 by day{mine.size ? "; yours in red" : ""}. Tap a club to follow its line.</>}
+        {picked && pp.length > 1 ? <>{picked.name}: {(diff.get(picked.id) ?? 0) === 0 ? "at .500" : `${sg(diff.get(picked.id)!)}`} now; best {sg(hi[1])} on day {hi[0]}, low {sg(lo[1])} on day {lo[0]}.</> : <>Games over .500 by day{ours ? `; ${ours}` : ""}. Tap a club to follow its line.</>}
       </figcaption>
     </figure>
   );

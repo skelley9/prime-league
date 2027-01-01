@@ -21,6 +21,7 @@ import { cardIdOf, table, type BatTotals, type PitTotals, type SeasonState, type
 import { fmtIp, rate3 } from "./format.js";
 import type { LeagueSave } from "./model.js";
 import { divOf } from "./rivals.js";
+import { veterans } from "./rookies.js";
 
 /** Absolute run values of each event; the out's value is fit to the league. */
 const LW = { BB: 0.33, HBP: 0.34, B1: 0.47, B2: 0.78, B3: 1.09, HR: 1.4 };
@@ -98,7 +99,11 @@ export interface RaceCtx {
   progress: number;
 }
 
-export interface Analytics { lg: LeagueCtx; bat: BatRow[]; pit: PitRow[]; teams: TeamRow[]; race: RaceCtx }
+export interface Analytics {
+  lg: LeagueCtx; bat: BatRow[]; pit: PitRow[]; teams: TeamRow[]; race: RaceCtx;
+  /** People who made their mark in an earlier season of this league, so nobody is its rookie of the year twice (D-205). */
+  seen: Set<string>;
+}
 
 const clubOf = (id: string) => id.slice(id.indexOf("@") + 1);
 const singles = (b: BatTotals) => b.H - b["2B"] - b["3B"] - b.HR;
@@ -260,7 +265,7 @@ export function analyze(save: LeagueSave, st: SeasonState, pool: Pool): Analytic
   if (save.post) playoff = new Set(save.post.seeds.map((i) => save.clubs[i]!.id));
   const board = table(st), best = board[0]?.club;
   const progress = Math.min(1, lg.teamGames / Math.max(1, save.settings.season.games || lg.teamGames));
-  return { lg, bat, pit, teams, race: { playoff, best, progress, out: gamesOut(save, board, playoff), over: save.phase === "post" || save.phase === "done" } };
+  return { lg, bat, pit, teams, race: { playoff, best, progress, out: gamesOut(save, board, playoff), over: save.phase === "post" || save.phase === "done" }, seen: veterans(save) };
 }
 
 /** How far each club without a playoff spot is from one: its division's lead, or the last spot that goes by record. */
@@ -381,8 +386,8 @@ export function races(a: Analytics, n = 5): Race[] {
   out.push({ title: "Cy Young", blurb: "Half FIP-based WAR, half runs-allowed WAR, and a quarter win for pitching in a pennant race.", rows: cy.map((p) => ({ id: p.id, club: p.club, score: cyPts(p), scoreLabel: fmtW(cyScore(p)), line: pitLine(p), team: teamLine(p.club) })) });
   const pen = a.pit.filter((p) => p.role === "RP" && p.t.G >= 5).sort((p, q) => cyScore(q) + q.t.SV * 0.03 - (cyScore(p) + p.t.SV * 0.03)).slice(0, n);
   out.push({ title: "Reliever of the Year", blurb: "Best relief WAR, with a little credit for saves.", rows: pen.map((p) => ({ id: p.id, club: p.club, score: cyScore(p), scoreLabel: fmtW(cyScore(p)), line: pitLine(p) })) });
-  const rookies = all.filter((x) => isRookie((x.bat ?? x.pit)?.card)).sort((p, q) => q.war - p.war).slice(0, n);
-  if (rookies.length) out.push({ title: "Rookie of the Year", blurb: "Best WAR from a card of a player's first season (in a dynasty, a prospect in the season he was drafted).", rows: rookies.map((x) => ({ id: x.id, club: clubOfId(x.id), score: x.war, scoreLabel: fmtW(x.war), line: line(x) })) });
+  const rookies = all.filter((x) => { const c = (x.bat ?? x.pit)?.card; return isRookie(c) && !a.seen.has(c!.person); }).sort((p, q) => q.war - p.war).slice(0, n);
+  if (rookies.length) out.push({ title: "Rookie of the Year", blurb: "Best WAR from a card of a player's first season (in a dynasty, a prospect in the season he was drafted). Once he has had a season in this league, he's a veteran.", rows: rookies.map((x) => ({ id: x.id, club: clubOfId(x.id), score: x.war, scoreLabel: fmtW(x.war), line: line(x) })) });
   // A dynasty's grown players (D-163) aren't from their card's year any more.
   const old = all.filter((x) => { const c = (x.bat ?? x.pit)?.card; return !!c && !c.dyn && c.year < 1920; }).sort((p, q) => q.war - p.war).slice(0, n);
   if (old.length) out.push({ title: "Time Traveler Award", blurb: "Best WAR from a card of 1919 or before.", rows: old.map((x) => ({ id: x.id, club: clubOfId(x.id), score: x.war, scoreLabel: fmtW(x.war), line: line(x) })) });

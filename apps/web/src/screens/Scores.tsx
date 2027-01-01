@@ -151,7 +151,7 @@ export function Scores() {
           return (
             <button key={r.key} className={`sgame${club && (r.g.home === club ? r.g.homeRuns > r.g.awayRuns : awayWon) ? " won" : club ? " lost" : ""}`} onClick={() => show(r)} aria-label={`${A.name} ${r.g.awayRuns}, ${H.name} ${r.g.homeRuns}. Open the box score`}>
               <div className="sg-top"><span>{club || phase === "p" ? `Day ${r.g.day + 1}` : "Final"}{r.g.innings !== 9 ? ` · ${r.g.innings} inn` : ""}</span>{r.tag && <span className="sg-tag">{r.tag}</span>}<RivalTag save={save} away={r.g.away} home={r.g.home} /></div>
-              <table className="linescore mini">
+              <table className={`linescore mini${n > 9 ? " long" : ""}`}>
                 <thead><tr><th />{Array.from({ length: n }, (_, k) => <th key={k}>{more && k === 9 ? `10-${r.g.innings}` : k + 1}</th>)}<th>R</th><th>H</th><th>E</th></tr></thead>
                 <tbody>{line(0, A, r.g.awayRuns, awayWon, r.rec[0])}{line(1, H, r.g.homeRuns, !awayWon, r.rec[1])}</tbody>
               </table>

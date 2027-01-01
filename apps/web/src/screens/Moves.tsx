@@ -24,10 +24,12 @@ import { PlayerCard } from "../ui/PlayerCard.js";
 import { analyze, playerWar } from "../game/analytics.js";
 import { seasonLine } from "../game/stats.js";
 import { RatingChips } from "../ui/Ratings.js";
+import { swapTime } from "../ui/PlayingTime.js";
 
 type Trade = Extract<Tx, { kind: "trade" }>;
 const short = (c: Card) => `${cardLabel(c)}`;
-const posOf = (c: Card) => (isPitcher(c) && c.pos === "P" ? "P" : c.pos);
+const isArm = (c: Card) => isPitcher(c) && c.pos === "P";
+const posOf = (c: Card) => (isArm(c) ? (isStarter(c) ? "SP" : "RP") : c.pos);
 
 type Tab = "free" | "trade" | "log";
 /** The tab this person was on, while the game stays open. */
@@ -300,7 +302,7 @@ function Roster({ title, club: c, picked, onPick, onCard }: { title: string; clu
                 <tr key={k.id} className={picked.includes(k.id) ? "me" : ""}>
                   <td className="tick"><label><input type="checkbox" aria-label={`Trade ${k.name}`} checked={picked.includes(k.id)} onChange={() => onPick(k.id)} /></label></td>
                   <td className="l">{posOf(k)}</td>
-                  <td className="name"><button className="rowname" onClick={() => onCard(k)}><Hand est={k.handEst} bats={k.bats} throws={k.throws} role={posOf(k) === "P" ? "pit" : "bat"} />{short(k)}</button> <RatingChips card={k} keys={false} />{hurt ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }}>IL</span> : null}</td>
+                  <td className="name"><button className="rowname" onClick={() => onCard(k)}><Hand est={k.handEst} bats={k.bats} throws={k.throws} role={isArm(k) ? "pit" : "bat"} />{short(k)}</button> <RatingChips card={k} keys={false} />{hurt ? <span className="tag" style={{ marginLeft: 6, color: "var(--seam)" }}>IL</span> : null}</td>
                   <td>{money(k.salary)}</td>
                 </tr>
               );
@@ -317,7 +319,6 @@ const FA_POS: { value: FaPos; label: string }[] = [
   { value: "all", label: "All" }, { value: "C", label: "C" }, { value: "1B", label: "1B" }, { value: "2B", label: "2B" }, { value: "3B", label: "3B" },
   { value: "SS", label: "SS" }, { value: "OF", label: "OF" }, { value: "SP", label: "SP" }, { value: "RP", label: "RP" },
 ];
-const isArm = (c: Card) => isPitcher(c) && c.pos === "P";
 const inPos = (c: Card, p: FaPos) =>
   p === "all" ? true : p === "SP" ? isArm(c) && isStarter(c) : p === "RP" ? isArm(c) && !isStarter(c) : p === "OF" ? ["LF", "CF", "RF"].includes(c.pos) : c.pos === p;
 /** The real season in one short line: what a box score shows, at every scouting level. */
@@ -372,7 +373,7 @@ function DropWho({ save, fit, card, ask, yes, onYes }: { save: LeagueSave; fit: 
         {outs.map((r) => { const ok = fit.capOk(card, r); return <option key={r.id} value={r.id} disabled={!ok}>{fit.slotOf(r.id)?.label} · {short(r)} · {money(r.salary)}{ok ? "" : " · over the cap"}</option>; })}
       </select>
       <button className="btn small go" disabled={!out} onClick={() => onYes(out!)}>{yes}</button>
-      {out && <p className="help">{goodbye(save, out, fit.dead(out))} Payroll after: {money(fit.payroll(card, out))} of {money(fit.bk.cap)}.</p>}
+      {out && <p className="help">{goodbye(save, out, fit.dead(out))} Payroll after: {money(fit.payroll(card, out))} of {money(fit.bk.cap)}. {swapTime(save.settings, fit.roster, card, out)}</p>}
     </div>
   );
 }
@@ -474,7 +475,7 @@ function Signings({ save, me, onCard, onDone }: { save: LeagueSave; me: ClubSave
         <div className="row">
           <input aria-label="Search free agents" placeholder="Search: name, year, team" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 240 }} />
           <select aria-label="Sort free agents" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} style={{ width: "auto" }}>
-            <option value="plus">Best real OPS+ / ERA+ (300+ PA, 70+ IP)</option>
+            <option value="plus">Best OPS+ or ERA+ (300 PA, 70 IP)</option>
             <option value="work">Most playing time</option>
             <option value="salary">Highest salary</option>
             {full && <option value="value">Sim value</option>}
@@ -490,8 +491,8 @@ function Signings({ save, me, onCard, onDone }: { save: LeagueSave; me: ClubSave
                 return (
                   <Fragment key={c.id}>
                     <tr className={choose ? "me" : undefined}>
-                      <td className="name"><button className="rowname" onClick={() => onCard(c)}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={isArm(c) ? "pit" : "bat"} />{short(c)}</button><span className="under">{isArm(c) ? (isStarter(c) ? "SP" : "RP") : c.pos} · {realLine(c).replace(/ (?=[A-Z])/g, "\u00a0")}</span></td>
-                      <td className="wide">{isArm(c) ? (isStarter(c) ? "SP" : "RP") : c.pos}</td>
+                      <td className="name"><button className="rowname" onClick={() => onCard(c)}><Hand est={c.handEst} bats={c.bats} throws={c.throws} role={isArm(c) ? "pit" : "bat"} />{short(c)}</button><span className="under">{posOf(c)} · {realLine(c).replace(/ (?=[A-Z])/g, "\u00a0")}</span></td>
+                      <td className="wide">{posOf(c)}</td>
                       <td className="l mono small wide">{realLine(c)}</td>
                       <td>{plus(c) ?? "–"}</td>
                       {full && <td>{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)}</td>}

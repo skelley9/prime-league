@@ -116,7 +116,7 @@ const TERMS: { t: string; d: string; k?: string }[] = [
   { t: "Free agent", d: "A player no club has. With free agents on, sign one mid-season into an open roster spot, or in place of a player you let go, within the cap." },
   { t: "Cash in a trade", d: "Cap room sent with a trade: the club that sends $3M can spend $3M less, the other $3M more. The game fills in what a deal needs to fit under the cap." },
   { t: "IL (injured list)", d: "Players who are hurt and can't play until they heal. Only in leagues with injuries on." },
-  { t: "Hall of Fame", d: "Great league careers with one club, inducted when a season ends. See the Record book." },
+  { t: "Hall of Fame", d: "Great league careers with one club, inducted when a season ends. See Records, under Stats." },
   { t: "Game log", d: "A player's line in every game this season. Tap a player on your roster or in the leaders to see it." },
   { t: "Rookie moment", d: "A rookie's first hit, home run, win or strikeout for your club, and his call-up in a dynasty. They go in the paper and on the Rookie moments shelf of the trophy room." },
   { t: "Scout's take", d: "One line on a player from one of six made-up scouts. They're right most of the time, not always; once the season says enough, the player's season page shows whether he called it. No effect on games." },

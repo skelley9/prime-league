@@ -17,6 +17,15 @@ describe("rookie moments (D-185)", () => {
     expect(isRookie(vet, save)).toBe(false);
   });
 
+  it("is a rookie once: a season here makes him a veteran (D-205)", () => {
+    const line = { person: rookie.person, card: rookie.id, name: rookie.name, club: "c0", war: 3, line: "" };
+    const kept = (n: number, players: unknown[]) => ({ ...save, seasonNo: n, history: [{ n: 1, players }] }) as unknown as LeagueSave;
+    expect(isRookie(rookie, kept(2, [line]))).toBe(false);
+    // Somebody else's season, or his own while it is still this one (the archive is written before the next begins), takes nothing away.
+    expect(isRookie(rookie, kept(2, [{ ...line, person: vet.person }]))).toBe(true);
+    expect(isRookie(rookie, kept(1, [line]))).toBe(true);
+  });
+
   it("finds a people's rookie's first hit and first homer, once", () => {
     const before = st({});
     const after = st({ [`${rookie.id}@c0`]: { H: 2, HR: 1 }, [`${vet.id}@c0`]: { H: 1, HR: 0 } });

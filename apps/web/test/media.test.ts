@@ -80,6 +80,12 @@ describe.skipIf(!dir)("an edition from a real league", () => {
     const leader = save.clubs.find((c) => c.id === front.clubs[0]);
     expect(leader).toBeDefined();
     expect(front.head).toContain(leader!.name);
+    // One story for every race, with who is chasing, and nothing on the wire that the front page already says (D-205).
+    const lead = paper.stories.filter((s) => s.id.startsWith("race-")), led = paper.stories.find((s) => s.id === "big");
+    expect(lead).toHaveLength(Math.max(1, settings.basics.divisions));
+    for (const s of lead) expect(`${s.head}. ${s.deck}`).toMatch(/(lead|up|level|win) .+\d+-\d+/);
+    expect(lead.filter((s) => s.section === "front")).toHaveLength(led ? 0 : 1);
+    if (led) expect(paper.stories.some((s) => s.section === "wire" && s.head.replace(/\.$/, "") === led.head)).toBe(false);
     const stars = paper.stories.filter((s) => s.section === "stars");
     expect(stars.some((s) => s.id === "mvp")).toBe(true);
     expect(stars.some((s) => s.id === "leaders" && /HR: .+, \d+/.test(s.deck ?? ""))).toBe(true);
@@ -91,6 +97,12 @@ describe.skipIf(!dir)("an edition from a real league", () => {
     // October: the series lead the paper, the clubs that missed it are done, and nobody is "still in it" (D-200).
     save = simulate(save, pool, data, 999).save;
     expect(save.phase).toBe("post");
+    // What the wire said was settled turned out so (D-205).
+    const inIt = new Set(save.post!.seeds.map((i) => save.clubs[i]!.name)), lines = save.news.map((x) => x.text);
+    const clinched = lines.flatMap((t) => t.match(/^The (.+) clinch /)?.[1] ?? []), out = lines.flatMap((t) => t.match(/^The (.+) are out of the race /)?.[1] ?? []);
+    for (const c of clinched) expect([...inIt]).toContain(c);
+    for (const c of out) expect([...inIt]).not.toContain(c);
+    expect(clinched.length + out.length).toBeGreaterThan(0);
     const front1 = edition(save, pool).stories.find((s) => s.section === "front")!;
     expect(front1.deck).toMatch(/^No\. 4 .+ at No\. 1 .+; No\. 3 .+ at No\. 2 .+\. Best of 7\.$/);
     expect(awards(save, pool).map((a) => a.why).join(" ")).not.toMatch(/in the hunt|games out|playoff spot/);
@@ -101,6 +113,11 @@ describe.skipIf(!dir)("an edition from a real league", () => {
     for (const s of said) { expect(s.head).toMatch(/^.+ \d+, .+ \d+$/); expect(s.deck).toMatch(/The .+ lead the semifinal, 1-0\. Game 2 is at .+\.$/); }
     expect(oct.stories.some((s) => s.section === "race")).toBe(false);
     save = simPostAll(save, pool, data).save;
+    // Every playoff game is on the wire, with where its series stood; a series' last game is followed by who won it (D-205).
+    const day0 = Math.min(...save.post!.state.games.map((x) => x.day)), told = save.news.filter((x) => x.day >= day0);
+    expect(told.filter((x) => x.kind === "game" && x.clubs.length === 2)).toHaveLength(save.post!.state.games.length);
+    expect(told.filter((x) => / win the (semifinal|championship series) over the .+, 4-\d\.$/.test(x.text))).toHaveLength(save.post!.series.length);
+    expect(told[0]!.text).toMatch(/^CHAMPIONS!/);
     const last = edition(save, pool), champ = save.clubs[save.post!.champion!]!;
     expect(last.stories[0]!.head).toBe(`${champ.name.toUpperCase()} WIN IT ALL`);
     expect(last.stories[0]!.deck).toMatch(/They beat the .+ 4-\d and the .+ 4-\d to take season 1 of Paper League\.$/);

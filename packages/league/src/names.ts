@@ -73,12 +73,22 @@ function fitting(h: HomeHint): string[] {
 
 const KNOWN_NICKS = [...PAIRS.map(([, k]) => k), ...ANYWHERE, ...fitting({ town: "", elev: 9999, temp: 99, windMph: 99, humidity: 99 }), ...fitting({ town: "", temp: 0 })];
 
-/** A club name's nickname: a known one, even of two words ("Bleacher Bums"), else the last word. */
+/** Real clubs' nicknames of two words, so "Boston Red Sox" is the Red Sox and never the Sox (D-205). Labels for historical clubs only. */
+const REAL_TWO = [
+  "Red Sox", "White Sox", "Black Sox", "Grey Sox", "Blue Jays", "Devil Rays", "Red Stockings", "White Stockings", "Brown Stockings", "Blue Stockings",
+  "Red Caps", "White Caps", "Black Caps", "Forest Citys", "Elm Citys", "Mountain City", "Dark Blues", "Blue Legs", "Ruby Legs", "Blue Birds", "Outlaw Reds", "Colt .45's",
+  "Ward's Wonders", "Kelly's Killers", "Elite Giants", "Royal Giants", "American Giants", "Bacharach Giants", "Lincoln Giants", "Leland Giants", "Columbia Giants",
+  "Quaker Giants", "Mohawk Giants", "Fence Giants", "X Giants", "Lincoln Stars", "Tate Stars", "Cuban Stars", "Black Barons", "Black Yankees", "Black Crackers", "Black Senators",
+];
+
+/** Every nickname of more than one word a club can have, longest first, folded once: names are read for every game of a season. */
+const MANY_WORDS = [...KNOWN_NICKS, ...REAL_TWO].filter((k) => k.includes(" ")).map((k) => ({ k: fold(k), n: k.length })).sort((a, b) => b.n - a.n);
+
+/** A club name's nickname: a known one of two words ("Bleacher Bums", "Red Sox"), else the last word. A place after "of" isn't it ("Los Angeles Angels of Anaheim"). */
 export function nicknameOf(name: string): string {
-  const n = name.trim();
-  const known = KNOWN_NICKS.filter((k) => fold(n).endsWith(` ${fold(k)}`) || fold(n) === fold(k)).sort((a, b) => b.length - a.length)[0];
-  if (known) return n.slice(n.length - known.length);
-  return n.split(/\s+/).slice(-1)[0] ?? n;
+  const n = name.trim().replace(/(\S+ \S+) of \S+$/, "$1"), f = fold(n);
+  const known = MANY_WORDS.find((x) => f === x.k || f.endsWith(` ${x.k}`));
+  return known ? n.slice(n.length - known.n) : n.split(/\s+/).slice(-1)[0] ?? n;
 }
 const nickOf = nicknameOf;
 

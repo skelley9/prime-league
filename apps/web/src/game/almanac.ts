@@ -19,12 +19,12 @@ export interface AlmanacNote {
   t: string;
   /** feat: a player's day; game: the day's best game; post: a playoff game. */
   k: "feat" | "game" | "post";
-  /** How memorable a game was (games only), for picking a season's best. */
+  /** How memorable it was, for picking a season's best. */
   s?: number;
 }
 
-/** A day's feats from its news (no-hitters, three homers, 14 strikeouts, rookies' firsts). */
-export const featsOf = (news: NewsItem[]): AlmanacNote[] => news.filter((x) => x.kind === "milestone").map((x) => ({ d: x.day, t: x.text, k: "feat" as const }));
+/** A day's feats for the archive (no-hitters, three homers, 14 strikeouts, rookies' firsts), each with what it was worth when that is known (D-205). */
+export const featsOf = (days: (NewsItem & { s?: number })[]): AlmanacNote[] => days.filter((x) => x.kind === "milestone").map((x) => ({ d: x.day, t: x.text, k: "feat" as const, ...(x.s !== undefined ? { s: x.s } : {}) }));
 
 /** How much a game is worth remembering, and why, in a few words. */
 export function gameStory(g: GameSummary): { score: number; why: string } {
@@ -100,6 +100,6 @@ export function onThisDate(save: LeagueSave, day = todayOf(save)): OnThisDate | 
 
 /** A season's top storylines for the almanac page: its feats and its best games, best first. */
 export function bestOf(rec: SeasonRecord, n = 8): AlmanacNote[] {
-  const days = rec.days ?? [];
-  return [...days.filter((x) => x.k === "feat"), ...days.filter((x) => x.k === "post"), ...days.filter((x) => x.k === "game").sort((a, b) => (b.s ?? 0) - (a.s ?? 0))].slice(0, n);
+  const days = rec.days ?? [], best = (k: AlmanacNote["k"]) => days.filter((x) => x.k === k).sort((a, b) => (b.s ?? 0) - (a.s ?? 0));
+  return [...best("feat"), ...days.filter((x) => x.k === "post"), ...best("game")].slice(0, n);
 }

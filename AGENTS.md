@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-204 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-205 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -316,6 +316,12 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   `game/looks.ts`, never from chance; records in running text go through
   `whole()` so they can't break over two lines. On screen the main game has one
   name, Sim League (preset id `standard`).
+- **Two whole seasons with friends (D-205).** The wire scores every day's games and
+  runs the best lines (`game/wire.ts`); clinching, elimination and magic numbers come
+  from `game/race.ts`; CPU clubs have made-up skippers (`game/skippers.ts`, never
+  stored); the Rivalry tag is for `flagged` pairs only; a player is a rookie once
+  (`veterans()` in `game/rookies.ts`); `deadlineDay` is always a day with games.
+  Tables with a pick in them use `table.t.plan-t`, which fits a phone.
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

@@ -8,11 +8,15 @@ import { useEffect, useMemo, useState } from "react";
 import type { Pool } from "@prime/draft";
 import type { LeagueSave } from "../game/model.js";
 import { analyze, races } from "../game/analytics.js";
+import { whole } from "../game/format.js";
 import { awards, playoffMvp, type Award } from "../game/stats.js";
 import { Pennant } from "./kit.js";
 import { useBack } from "./back.js";
 import { Trophy, trophyFor } from "./Trophy.js";
 import { cardLabel } from "../game/rules.js";
+import { runBy } from "../game/skippers.js";
+import { useGame } from "../App.js";
+import { mineIds } from "../online/merge.js";
 
 const seenKey = (save: LeagueSave, what: string) => `pl-seen:${save.id}:${save.seasonNo ?? 1}:${what}`;
 export function seen(save: LeagueSave, what: string): boolean {
@@ -30,6 +34,17 @@ function Stage({ children, onClose, label }: { children: React.ReactNode; onClos
     return () => { window.removeEventListener("keydown", key); document.body.style.overflow = prev; };
   }, [onClose]);
   return <div className="stage-x" role="dialog" aria-modal="true" aria-label={label}><div className="stage-in">{children}</div></div>;
+}
+
+/** An award with a winner at every position (D-205), one row each; your own players stand out. */
+export function AwardList({ save, list }: { save: LeagueSave; list: NonNullable<Award["list"]> }) {
+  const g = useGame();
+  const mine = mineIds(save, g.account?.id), own = new Set(save.clubs.filter((c) => mine.has(c.id)).map((c) => c.name));
+  return (
+    <ol className="award-list">
+      {list.map(([pos, who, club]) => <li key={pos} className={own.has(club) ? "own" : ""}><span className="px">{pos}</span><span><b>{who}</b> <small>{club}</small></span></li>)}
+    </ol>
+  );
 }
 
 /** Awards Night: one award at a time, with the ballot behind it. */
@@ -53,10 +68,10 @@ export function AwardsNight({ save, pool, onClose }: { save: LeagueSave; pool: P
       <div className="cer-card" key={a.title}>
         <div className="cer-trophy"><Trophy kind={trophyFor(a.title)} size={112} /></div>
         <div className="px cer-award">{a.title}</div>
-        <div className="cer-name">{a.who}</div>
+        {a.list ? <AwardList save={save} list={a.list} /> : <div className="cer-name">{a.who}</div>}
         {a.club && <div className="cer-club">{club && <Pennant color={club.color} abbr={club.abbr} logo={club.logo} />}{a.club}</div>}
-        {a.line && <div className="cer-line">{a.line}</div>}
-        <p className="cer-why">{a.why}</p>
+        {a.line && <div className="cer-line">{whole(a.line)}</div>}
+        <p className="cer-why">{whole(a.why)}</p>
         {others.length > 0 && (
           <div className="cer-ballot">
             <span className="px">Also on the ballot</span>
@@ -94,7 +109,7 @@ export function Champions({ save, pool, onClose }: { save: LeagueSave; pool: Poo
         <div className="px cer-award">World champions</div>
         <div className="cer-club big"><Pennant color={champ.color} abbr={champ.abbr} logo={champ.logo} /></div>
         <div className="cer-name">{champ.name}</div>
-        <div className="cer-line">{champ.manager}{st ? ` · ${st.w}-${st.l} in the regular season` : ""}{titles > 1 ? ` · title number ${titles}` : " · the club's first title"}</div>
+        <div className="cer-line">{runBy(save, champ, pool)}{st ? ` · ${st.w}-${st.l} in the regular season` : ""}{titles > 1 ? ` · title number ${titles}` : " · the club's first title"}</div>
         {last && loser && wins && <p className="cer-why">Beat the {loser.name} {wins[0]} games to {wins[1]} in the final.</p>}
         {mvp && (
           <div className="cer-ballot">

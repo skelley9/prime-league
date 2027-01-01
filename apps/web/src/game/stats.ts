@@ -9,6 +9,7 @@ import { cardIdOf, table, type BatTotals, type PitTotals } from "@prime/season";
 import type { LeagueSave } from "./model.js";
 import { fmtIp, rate3 } from "./format.js";
 import { cardLabel } from "./rules.js";
+import { runBy, skipperOf } from "./skippers.js";
 
 export const avg = (b: BatTotals) => (b.AB ? b.H / b.AB : 0);
 export const obp = (b: BatTotals) => { const d = b.AB + b.BB + b.HBP + b.SF; return d ? (b.H + b.BB + b.HBP) / d : 0; };
@@ -34,7 +35,11 @@ export function clubWords(team: string): string {
   return `on ${an} ${rec} club ${where}`.trim();
 }
 
-export interface Award { title: string; who: string; club: string; line: string; why: string }
+export interface Award {
+  title: string; who: string; club: string; line: string; why: string;
+  /** An award with a winner at every position (D-205): [position, player, club]. */
+  list?: [string, string, string][];
+}
 
 /** Awards at the end of the regular season, from our own analytics (D-100). */
 export function awards(save: LeagueSave, pool: Pool): Award[] {
@@ -58,16 +63,19 @@ export function awards(save: LeagueSave, pool: Pool): Award[] {
   const ba = lead(q, (b) => b.avg), hr = lead(a.bat, (b) => b.t.HR), rbi = lead(a.bat, (b) => b.t.RBI);
   if (ba && ba === hr && ba === rbi) out.push({ title: "Triple Crown", who: name(ba.id), club: club(ba.club).name, line: batLine(ba), why: "First in batting average, home runs and runs batted in." });
   const ss = silverSluggers(a);
-  if (ss.length) out.push({ title: "Silver Sluggers", who: ss.map((x) => `${x.pos} ${name(x.row.id)}`).join(" · "), club: "", line: "", why: "Most batting runs at each position." });
+  if (ss.length) out.push({ title: "Silver Sluggers", who: ss.map((x) => `${x.pos} ${name(x.row.id)}`).join(" · "), club: "", line: "", why: "Most batting runs at each position.", list: ss.map((x) => [x.pos, name(x.row.id), club(x.row.club).name]) });
   const t = table(st);
+  // A CPU club's prize goes to its made-up skipper, and says whose it is (D-205).
+  const boss = (id: string) => { const c = club(id); return c.human ? c.manager : skipperOf(save, c, pool) ?? c.name; };
+  const cpu = (id: string) => (club(id).human ? "" : " (CPU club)");
   const skipper = managerRace(save, pool)[0];
-  if (skipper) out.push({ title: "Manager of the Year", who: skipper.manager, club: skipper.name, line: `${skipper.w}-${skipper.l}`, why: skipper.why });
+  if (skipper) out.push({ title: "Manager of the Year", who: boss(skipper.club), club: skipper.name, line: `${skipper.w}-${skipper.l}${cpu(skipper.club)}`, why: skipper.why });
   const pay = (id: string) => Object.values(club(id).slots).reduce((s, cid) => s + (pool.byId.get(cid)?.salary ?? 0), 0);
   const meanPay = t.reduce((s, r) => s + pay(r.club), 0) / t.length;
   // Wins above what the payroll buys: a club at the average payroll is expected to play .500.
   const overPay = (r: (typeof t)[number]) => r.w - ((r.w + r.l) / 2) * (pay(r.club) / meanPay);
   const exec = [...t].sort((a, b) => overPay(b) - overPay(a))[0];
-  if (exec) out.push({ title: "Executive of the Year", who: club(exec.club).manager, club: club(exec.club).name, line: `${exec.w}-${exec.l} on a $${pay(exec.club).toFixed(0)}M payroll`, why: "Most wins for the money." });
+  if (exec) out.push({ title: "Executive of the Year", who: boss(exec.club), club: club(exec.club).name, line: `${exec.w}-${exec.l} on a $${pay(exec.club).toFixed(0)}M payroll${cpu(exec.club)}`, why: "Most wins for the money." });
   return out;
 }
 
@@ -123,7 +131,7 @@ export function managerRace(save: LeagueSave, pool: Pool): ManagerRow[] {
     const o = one.get(r.club) ?? [0, 0];
     const sg = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}`;
     const why = `Projected ${proj.toFixed(0)} wins, won ${r.w} (${sg(r.w - proj)}); ${sg(r.w - py)} against the run differential; ${o[0]}-${o[1]} in one-run games${last !== undefined ? `; ${sg(r.w - last)} on last season's pace` : ""}.`;
-    return { club: r.club, name: c.name, manager: c.manager, w: r.w, l: r.l, proj, pyth: py, oneRun: o, last, score, why };
+    return { club: r.club, name: c.name, manager: runBy(save, c, pool), w: r.w, l: r.l, proj, pyth: py, oneRun: o, last, score, why };
   });
   return rows.sort((a, b) => b.score - a.score);
 }

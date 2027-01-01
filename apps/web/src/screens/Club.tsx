@@ -14,6 +14,7 @@ import { placeLabel } from "../data/places.js";
 import { whole } from "../game/format.js";
 import { fits, payroll, clubCards, slotsFor, usageOf, yearTag } from "../game/rules.js";
 import { avg, era, fmtIp, obp, rate3, slg, whip } from "../game/stats.js";
+import { runLine } from "../game/skippers.js";
 import { Hand, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
 import { mergeSides, SplitsTable } from "../ui/Splits.js";
 import { Gate } from "../ui/Gate.js";
@@ -38,7 +39,11 @@ export function Club() {
   const club = save.clubs[idx]!;
   const s = save.settings;
   const slots = useMemo(() => slotsFor(s, club), [s, club]);
-  const st = save.post?.state && save.phase !== "season" ? save.post.state : save.season;
+  // October has numbers of its own (D-205): a club that plays in it can look at either. The page used to change over for
+  // everyone, so a club that missed the playoffs saw zeros from the last game of the season to the next Opening Day.
+  const [oct, setOct] = useState(false);
+  const inPost = !!save.season?.games.length && !!save.post?.state.games.some((x) => x.home === club.id || x.away === club.id);
+  const st = save.post && ((oct && inPost) || !save.season?.games.length) ? save.post.state : save.season;
   const reg = save.season;
   const usage = usageOf(s);
   const canMove = runs(save, club, g.account?.id) && save.phase !== "done";
@@ -69,7 +74,7 @@ export function Club() {
           <Pennant color={club.color} abbr={club.abbr} logo={club.logo} />
           <div>
             <h1 style={{ fontSize: "clamp(28px,5vw,44px)" }}>{club.name}</h1>
-            <div className="muted small">{club.manager}{club.home ? ` · ${placeLabel(club.home)}` : ""} · {parkName(club.park)} · payroll {money(payroll(cards))}{rec ? whole(` · ${rec.w}-${rec.l}, ${rec.rs} RS ${rec.ra} RA`) : ""}</div>
+            <div className="muted small">{runLine(save, club, pool)}{club.home ? ` · ${placeLabel(club.home)}` : ""} · {parkName(club.park)} · payroll {money(payroll(cards))}{rec ? whole(` · ${rec.w}-${rec.l}, ${rec.rs} RS ${rec.ra} RA`) : ""}</div>
           </div>
         </div>
         {save.phase !== "build" && save.season && runs(save, club, g.account?.id) && <KeepButton key={club.id} make={() => clubSeason(save, pool, club.id)} />}
@@ -82,6 +87,10 @@ export function Club() {
       {canMove && <p className="muted">{move ? `Moving ${slots.find((x) => x.id === move)?.label}: tap the spot he goes to, or his own spot again to leave him there.` : "To swap two players, tap one's spot (C, SS, SP1), then the other's: bench to lineup, bullpen to rotation, closer and setup."}</p>}
       {usage && <p className="help">Playing time: each card can play about {Math.round(usage.cap * 100)}% of his real season's PA or innings, at a 162-game pace (short old schedules scale up; at most 750 PA or 260 IP before the cap). The tick on each bar is where he'd be on an even pace; past it, he's running hot and the manager rests him more.</p>}
 
+      {inPost && <div className="seg" role="group" aria-label="Which games the numbers are from" style={{ marginTop: 12 }}>
+        <button type="button" aria-pressed={!oct} onClick={() => setOct(false)}>Season</button>
+        <button type="button" aria-pressed={oct} onClick={() => setOct(true)}>Playoffs</button>
+      </div>}
       {(["lineup", "bench", "rotation", "closer", "bullpen"] as const).map((grp) => {
         const list = slots.filter((x) => x.group === grp);
         if (!list.length) return null;

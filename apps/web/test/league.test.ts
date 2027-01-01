@@ -163,6 +163,11 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     expect(mvp.score).toBeGreaterThan(3);
     expect(mvp.score).toBeLessThan(16);
     expect(awards(save, pool).map((x) => x.title)).toContain("Most Valuable Player");
+    // Nobody is the rookie of the year twice (D-205).
+    const roy = (x: typeof a) => races(x).find((r0) => r0.title === "Rookie of the Year")?.rows[0]?.id;
+    const won = roy(a);
+    expect(won).toBeDefined();
+    expect(roy({ ...a, seen: new Set([pool.byId.get(won!.split("@")[0]!)!.person]) })).not.toBe(won);
     // The playoffs a game day, a round or the rest at a time (D-179).
     const first = nextPostGames(save);
     expect(first.length).toBe(save.post!.series.filter((x) => x.round === 0).length);
