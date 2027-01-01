@@ -8,7 +8,7 @@ import { loadParkCatalog } from "@prime/parks/node";
 import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { applyDepth, cpuBuild, newLeague, simPostAll, simulate, startSeason, swapSlots } from "../src/game/league.js";
-import { addDrop, answer, claim, cpuView, deadlineDay, evenCash, freeAgents, gameDay, weekLimit, onWaivers, propose, release, reslot, settle, sign, suggestDeal, tradeProblem, unclaim } from "../src/game/moves.js";
+import { addDrop, answer, claim, cpuView, deadlineDay, evenCash, freeAgents, gameDay, weekLimit, onWaivers, propose, release, reslot, settle, sign, suggestDeal, tradeDays, tradeProblem, tradeWindow, unclaim } from "../src/game/moves.js";
 import { markOf, missed, starOf } from "../src/game/since.js";
 import { arrivals } from "../src/game/inbox.js";
 import { nextSeason } from "../src/game/history.js";
@@ -447,6 +447,17 @@ describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)
     const late = open.season!.schedule.findIndex((g) => g.day > deadlineDay(open));
     const after = settle({ ...open, season: { ...open.season!, next: late } }, pool).tx![0]!;
     expect(after).toMatchObject({ status: "failed", note: "Nobody answered before the trade deadline." });
+  });
+
+  it("the deadline is a day with games on it, so playing up to it leaves one more day to trade (D-205)", () => {
+    const { save } = setup(), all = save.season!.schedule, raw = Math.floor(save.settings.moves.tradeDeadline * all.at(-1)!.day);
+    // The day the setting falls on is a day off in this schedule.
+    const off: LeagueSave = { ...save, season: { ...save.season!, schedule: all.filter((g) => g.day !== raw) } }, dl = deadlineDay(off), at = (next: number): LeagueSave => ({ ...off, season: { ...off.season!, next } });
+    expect(dl).toBeLessThan(raw);
+    expect(off.season!.schedule.some((g) => g.day === dl)).toBe(true);
+    const there = at(off.season!.schedule.findIndex((g) => g.day >= dl)), past = at(off.season!.schedule.findIndex((g) => g.day > dl));
+    expect([tradeWindow(there).open, tradeDays(there)]).toEqual([true, 1]);
+    expect([tradeWindow(past).open, tradeDays(past)]).toEqual([false, 0]);
   });
 
   it("an offer to a friend waits for their answer; two copies that meet keep the trade and carry it out once", () => {

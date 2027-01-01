@@ -16,6 +16,7 @@
  * the paper, never changes a game.
  */
 import type { GameSummary, SeasonState } from "@prime/season";
+import { nicknameOf } from "@prime/league";
 import { table } from "@prime/season";
 import { sameManager, type ClubSave, type LeagueSave, type Place } from "./model.js";
 import type { SeasonRecord } from "./history.js";
@@ -164,13 +165,27 @@ export interface Rivalry {
 /** What people in the league care about first: the hotter the better, and two managers' clubs over two of the CPU's (D-204). */
 export const pull = (save: LeagueSave, r: Rivalry) => r.heat + (save.clubs[r.a]!.human && save.clubs[r.b]!.human ? 30 : 0);
 
+/** How many different people run clubs. */
+const managers = (clubs: ClubSave[], save: LeagueSave) => clubs.filter((c, i) => c.human && !clubs.slice(0, i).some((x) => sameManager(save, x, c))).length;
+
+/**
+ * Worth calling a rivalry on a scoreboard or in the paper (D-205): heated or
+ * hotter, picked by a manager, or two people's clubs in a league with a few of
+ * them. Every pair in a division simmers by summer, and a tag on every game
+ * says nothing.
+ */
+export function flagged(save: LeagueSave, r: Rivalry): boolean {
+  const A = save.clubs[r.a]!, B = save.clubs[r.b]!;
+  return r.picked || r.heat >= 35 || (!!r.tier && A.human && B.human && !sameManager(save, A, B) && managers(save.clubs, save) <= 4);
+}
+
 /** A rivalry name inside a sentence: "a win in the Akron-Canton Series". */
 export const inLine = (name: string) => name.replace(/^The /, "the ");
 
-const nick = (c: ClubSave) => c.name.split(" ").slice(-1)[0] ?? c.name;
+const nick = (c: ClubSave) => nicknameOf(c.name);
 
 /** The rivalry's name: a manager's own, or one the league gives it from where the clubs are and what happened. */
-function nameFor(A: ClubSave, B: ClubSave, ai: number, bi: number, dist: number | undefined, met: boolean, divTitle: string | null): string {
+function nameFor(A: ClubSave, B: ClubSave, ai: number, bi: number, dist: number | undefined, met: boolean, war: boolean): string {
   const own = (ai < bi ? [A.rivalry?.names?.[B.id], B.rivalry?.names?.[A.id]] : [B.rivalry?.names?.[A.id], A.rivalry?.names?.[B.id]]).find((x) => !!x?.trim());
   if (own) return own.trim();
   const [w, e] = A.home && B.home && A.home.lon > B.home.lon ? [B, A] : [A, B];
@@ -182,7 +197,7 @@ function nameFor(A: ClubSave, B: ClubSave, ai: number, bi: number, dist: number 
     if (A.home.state && A.home.state === B.home.state) return `The Battle of ${STATE_NAMES[A.home.state] ?? A.home.state}`;
   }
   if (met) return `The ${nick(w)}-${nick(e)} October Grudge`;
-  return divTitle ? `The ${nick(w)}-${nick(e)} War` : `The ${nick(w)}-${nick(e)} Rivalry`;
+  return `The ${nick(w)}-${nick(e)} ${war ? "War" : "Rivalry"}`;
 }
 
 const pct = (x: number) => Math.round(x);
@@ -208,8 +223,7 @@ export function rivalries(save: LeagueSave): Rivalry[] {
   const d = save.settings.basics.divisions;
   const dist = new Map<string, number>();
   // People against people (D-204): friends are rivals before a pitch is thrown. In a league full of them, less so.
-  const bosses = clubs.filter((c, i) => c.human && !clubs.slice(0, i).some((x) => sameManager(save, x, c))).length;
-  const duel = 24 * Math.min(1, 3 / Math.max(1, bosses - 1));
+  const duel = 24 * Math.min(1, 3 / Math.max(1, managers(clubs, save) - 1));
 
   // Geography and divisions: there before a pitch is thrown.
   for (let i = 0; i < clubs.length; i++) for (let j = i + 1; j < clubs.length; j++) {
@@ -313,10 +327,10 @@ export function rivalries(save: LeagueSave): Rivalry[] {
     const nowR = flip(nowH2h[k]);
     const pastR = flip(allH2h.get(k));
     const met = (seriesOf.get(k)?.length ?? 0) > 0 || (save.post?.series ?? []).some((s) => pairKey(clubs[s.a]!.id, clubs[s.b]!.id) === k);
-    const sameDiv = d > 0 && divOf(save, ai) === divOf(save, bi) ? divName(save, divOf(save, ai)) : null;
+    const sameDiv = d > 0 && divOf(save, ai) === divOf(save, bi);
     out.push({
       a: ai, b: bi, key: k, heat, base: pct(Math.min(100, a.base)), tier: picked ? tierOf(Math.max(heat, 35)) : tierOf(heat),
-      name: nameFor(A, B, ai, bi, dist.get(k), met, sameDiv), reasons: [...a.pts].sort((p, q) => q[0] - p[0]).map((p) => p[1]), picked,
+      name: nameFor(A, B, ai, bi, dist.get(k), met, sameDiv && heat >= 55), reasons: [...a.pts].sort((p, q) => q[0] - p[0]).map((p) => p[1]), picked,
       ...(dist.has(k) ? { dist: dist.get(k)! } : {}),
       all: { w: pastR.w + nowR.w, l: pastR.l + nowR.l, close: pastR.close + nowR.close }, now: nowR, series: seriesOf.get(k) ?? [],
     });

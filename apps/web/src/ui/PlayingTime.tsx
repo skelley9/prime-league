@@ -4,7 +4,7 @@
  * cap, what a season takes, and the minimum to start, on one gauge each, with
  * a one-line verdict in plain words.
  */
-import { isHitter, isPitcher, outsBudget, paBudget, paceOuts, pacePa, type Card } from "@prime/draft";
+import { isHitter, isPitcher, MAX_OUTS_162, MAX_PA_162, outsBudget, paBudget, paceOuts, pacePa, type Card } from "@prime/draft";
 import type { LeagueSettings } from "@prime/league";
 import { usageOf } from "../game/rules.js";
 
@@ -42,18 +42,40 @@ function Gauge({ label, unit, real, can, need, min }: { label: string; unit: str
   );
 }
 
-export function PlayingTime({ settings, cards }: { settings: LeagueSettings; cards: Card[] }) {
-  const usage = usageOf(settings);
-  const games = Math.max(1, settings.season.games || 162);
+/**
+ * What a roster brings and can play, hitters in PA and pitchers in innings, and what the league's season takes. One man
+ * never counts for more than one man's work (750 PA, 260 innings): a catcher who may bat 900 times has one spot to do it in.
+ */
+function covers(settings: LeagueSettings, cards: Card[]) {
+  const usage = usageOf(settings), part = Math.max(1, settings.season.games || 162) / 162;
   const bats = cards.filter(isHitter), arms = cards.filter(isPitcher);
-  const realPa = bats.reduce((t, c) => t + pacePa(c), 0);
-  const realIp = arms.reduce((t, c) => t + paceOuts(c), 0) / 3;
-  const canPa = usage ? bats.reduce((t, c) => t + paBudget(c, usage), 0) : Infinity;
-  const canIp = usage ? arms.reduce((t, c) => t + outsBudget(c, usage), 0) / 3 : Infinity;
+  const sum = (list: Card[], f: (c: Card) => number) => list.reduce((t, c) => t + f(c), 0);
+  return {
+    bats: { real: sum(bats, pacePa), can: usage ? sum(bats, (c) => Math.min(paBudget(c, usage), MAX_PA_162 * part)) : Infinity, need: SEASON_PA * part },
+    arms: { real: sum(arms, paceOuts) / 3, can: usage ? sum(arms, (c) => Math.min(outsBudget(c, usage), MAX_OUTS_162 * part)) / 3 : Infinity, need: SEASON_IP * part },
+  };
+}
+
+/**
+ * What a signing does to the club's playing time, said before it's made
+ * (D-205): a .355 hitter who batted 332 times can't play where a man with 610
+ * did. Nothing when the league has no playing-time limit.
+ */
+export function swapTime(settings: LeagueSettings, roster: Card[], card: Card, out: Card): string {
+  const arm = card.pos === "P", side = arm ? "arms" : "bats", unit = arm ? "IP" : "PA";
+  const one = (c: Card) => covers(settings, [c])[side].can, after = covers(settings, [...roster.filter((c) => c.id !== out.id), card])[side];
+  if (!Number.isFinite(after.can)) return "";
+  const short = after.need - after.can, who = arm ? "pitchers" : "hitters", same = (out.pos === "P") === arm;
+  const each = `He can ${arm ? "pitch" : "take"} about ${n0(one(card))} ${unit} a season${same ? `, against ${n0(one(out))} for ${out.name}` : ""}.`;
+  return short < after.need * 0.01 ? `${each} Your ${who} still cover the season.` : `${each} Your ${who} would be about ${n0(short)} ${unit} short of a full season, and tired players fill the gap, about 10% worse.`;
+}
+
+export function PlayingTime({ settings, cards }: { settings: LeagueSettings; cards: Card[] }) {
+  const { bats, arms } = covers(settings, cards);
   return (
     <div className="ptgs" aria-label="Playing time">
-      <Gauge label="Hitters" unit="PA" real={realPa} can={canPa} need={(SEASON_PA * games) / 162} min={settings.roster.minRealPa} />
-      <Gauge label="Pitchers" unit="IP" real={realIp} can={canIp} need={(SEASON_IP * games) / 162} min={settings.roster.minRealIp} />
+      <Gauge label="Hitters" unit="PA" {...bats} min={settings.roster.minRealPa} />
+      <Gauge label="Pitchers" unit="IP" {...arms} min={settings.roster.minRealIp} />
     </div>
   );
 }

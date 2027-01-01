@@ -5,8 +5,9 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
-import { pull, rivalries, rivalryOf, rivalsOf, setRivalry, tierOf, type Rivalry, type Tier } from "../game/rivals.js";
+import { flagged, pull, rivalries, rivalryOf, rivalsOf, setRivalry, tierOf, type Rivalry, type Tier } from "../game/rivals.js";
 import { updateClub } from "../game/league.js";
+import { whole } from "../game/format.js";
 import { townOpen } from "../game/homes.js";
 import { placeLabel } from "../data/places.js";
 import { MAP_H, MAP_W, project } from "./usmap.js";
@@ -102,7 +103,7 @@ function RivalRow({ save, r, side }: { save: LeagueSave; r: Rivalry; side?: bool
     <li className="rv">
       <div className="rv-top">
         {!side && <Pennant color={A.color} abbr={A.abbr} logo={A.logo} />}
-        <span className="rv-vs">{side ? "vs." : "vs."}</span>
+        <span className="rv-vs">vs.</span>
         <Pennant color={B.color} abbr={B.abbr} logo={B.logo} />
         <div className="rv-name">
           <b>{r.name}</b>
@@ -111,12 +112,13 @@ function RivalRow({ save, r, side }: { save: LeagueSave; r: Rivalry; side?: bool
       </div>
       <div className="rv-heat"><Heat heat={r.heat} tier={r.tier} /><TierChip tier={r.tier} picked={r.picked} /></div>
       <div className="rv-rec">
-        {r.all.w + r.all.l > 0 ? <span><small>All time</small> {side ? rec(r.all) : led(r.all, A.abbr, B.abbr)}</span> : <span><small>All time</small> yet to meet</span>}
+        {/* In a first season both records are the same one (D-205). */}
+        {r.all.w + r.all.l === 0 ? <span><small>All time</small> yet to meet</span> : r.all.w + r.all.l > r.now.w + r.now.l && <span><small>All time</small> {side ? rec(r.all) : led(r.all, A.abbr, B.abbr)}</span>}
         {r.now.w + r.now.l > 0 && <span><small>This season</small> {side ? rec(r.now) : led(r.now, A.abbr, B.abbr)}</span>}
         {r.all.close > 0 && <span><small>Close games</small> {r.all.close}</span>}
         {r.series.length > 0 && <span><small>October</small> {r.series.map((s) => `S${s.season} ${save.clubs[s.winner]?.abbr ?? "?"} ${s.wins}`).join(", ")}</span>}
       </div>
-      <p className="rv-why">{r.reasons.slice(0, side ? 4 : 2).join(" · ")}</p>
+      <p className="rv-why">{whole(r.reasons.slice(0, side ? 4 : 2).join(" · "))}</p>
     </li>
   );
 }
@@ -190,7 +192,7 @@ export function MyRivals({ save, ci, edit, onSave }: { save: LeagueSave; ci: num
 /** "RIVALRY" on a game between rivals. */
 export function RivalTag({ save, away, home }: { save: LeagueSave; away: string; home: string }) {
   const r = rivalryOf(save, away, home);
-  if (!r) return null;
+  if (!r || !flagged(save, r)) return null;
   const tier = r.tier ?? "Heated";
   return <span className="rvtag" style={{ background: TIER_COLOR[tier] }} title={`${r.name}: ${tier}, heat ${r.heat}`}>Rivalry</span>;
 }

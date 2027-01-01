@@ -15,6 +15,7 @@ import { books, nextBonus } from "./money.js";
 import { clubCards, cardLabel } from "./rules.js";
 import { rivalArchive } from "./rivals.js";
 import { almanacDays, type AlmanacNote } from "./almanac.js";
+import { letGo, runBy, skipperOf } from "./skippers.js";
 
 const fmtM = (x: number) => `$${x.toFixed(1)}M`;
 
@@ -100,7 +101,7 @@ export function seasonRecord(save: LeagueSave, pool: Pool): SeasonRecord {
   const standings: ClubLine[] = t.map((r) => {
     const { c, i } = byId.get(r.club)!;
     const seed = seeds.indexOf(i);
-    return { club: c.id, name: c.name, abbr: c.abbr, manager: c.manager, human: c.human, color: c.color, ...(c.logo ? { logo: c.logo } : {}), w: r.w, l: r.l, rs: r.rs, ra: r.ra, ...(seed >= 0 ? { seed: seed + 1 } : {}) };
+    return { club: c.id, name: c.name, abbr: c.abbr, manager: runBy(save, c, pool), human: c.human, color: c.color, ...(c.logo ? { logo: c.logo } : {}), w: r.w, l: r.l, rs: r.rs, ra: r.ra, ...(seed >= 0 ? { seed: seed + 1 } : {}) };
   });
   const a = analyze(save, st, pool);
   const champ = save.post?.champion;
@@ -157,12 +158,18 @@ export function nextSeason(save: LeagueSave, pool: Pool, opts: { rebuildCpu: boo
   const moneyNews = money.map((text) => ({ day: 0, kind: "league" as const, clubs: [], text }));
   const { season: _s, post: _p, clock: _c, notes: _n, tx: _t, done: _d, ...rest } = save;
   const history = [...(save.history ?? []), rec];
+  // A CPU club that had that kind of season has somebody new in the dugout (D-205).
+  const hires = clubs.flatMap((c) => {
+    const r = rec.standings.find((x) => x.club === c.id);
+    const was = r && letGo(rec, c.id) ? skipperOf(save, c, pool) : null, now = was ? skipperOf({ seed: save.seed, seasonNo: n, history }, c, pool) : null;
+    return r && was && now ? [{ day: 0, kind: "league" as const, clubs: [c.id], text: `The ${c.name} let skipper ${was} go after a ${r.w}-${r.l} season. ${now} takes over.` }] : [];
+  });
   const inducted = inductions(save, history);
   const hallNews = inducted.map((h) => ({ day: 0, kind: "league" as const, clubs: [], text: `HALL OF FAME: ${h.name} (${h.clubs.join(", ")}) is inducted. ${h.line}` }));
   return {
     ...rest, clubs, phase: "build", seasonNo: n, seed: `${base}#${n}`, history, updated: Date.now(),
     ...(inducted.length ? { hall: [...(save.hall ?? []), ...inducted] } : {}),
-    news: [{ day: 0, kind: "league" as const, clubs: [], text: `${openLine(n, save.name)}${champ ? `. The ${champ} are the champions to beat` : ""}.` }, ...moneyNews, ...hallNews, ...save.news].slice(0, 300),
+    news: [{ day: 0, kind: "league" as const, clubs: [], text: `${openLine(n, save.name)}${champ ? `. The ${champ} are the champions to beat` : ""}.` }, ...hires, ...moneyNews, ...hallNews, ...save.news].slice(0, 300),
   };
 }
 

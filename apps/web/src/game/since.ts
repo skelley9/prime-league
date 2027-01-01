@@ -11,7 +11,7 @@ import { homeClub, mineIds } from "../online/merge.js";
 import { roundLabel, type StoredGame } from "./league.js";
 import { seasonNews, type LeagueSave } from "./model.js";
 import { gameDay, TAKEN_BACK } from "./moves.js";
-import { fmtIp } from "./format.js";
+import { fmtIp, nth } from "./format.js";
 import { theDiv, divOf, walkOff } from "./rivals.js";
 
 /** How far a league had been followed: the season, its games, its playoff games and the newest line on the wire. */
@@ -35,8 +35,6 @@ export interface Missed {
   lines: string[];
 }
 
-const ORD = ["th", "st", "nd", "rd"];
-const nth = (n: number) => `${n}${(n % 100 > 10 && n % 100 < 14 ? "th" : ORD[n % 10]) ?? "th"}`;
 /** Games back, the way a paper prints it: 4½. */
 const half = (x: number) => (x % 1 ? `${Math.floor(x) || ""}½` : String(x));
 const back = (lead: { w: number; l: number }, me: { w: number; l: number }) => ((lead.w - me.w) + (me.l - lead.l)) / 2;

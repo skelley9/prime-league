@@ -3,7 +3,7 @@ import { fromPreset } from "@prime/league";
 import type { GameSummary } from "@prime/season";
 import type { ClubSave, LeagueSave, Place } from "../src/game/model.js";
 import type { SeasonRecord } from "../src/game/history.js";
-import { divOf, geoDivisions, headToHead, miles, pairKey, rivalries, rivalryOf, rivalsOf, seasonDivisions, setRivalry, walkOff } from "../src/game/rivals.js";
+import { divOf, flagged, geoDivisions, headToHead, miles, pairKey, rivalries, rivalryOf, rivalsOf, seasonDivisions, setRivalry, walkOff } from "../src/game/rivals.js";
 import { homeless, homesFor, townOpen, townsForOpeningDay, unplaced, whereabouts } from "../src/game/homes.js";
 import { mergeLeague } from "../src/online/merge.js";
 import type { Places, RealPlace } from "../src/data/places.js";
@@ -101,6 +101,30 @@ describe("rivalries (D-183)", () => {
     // The same meeting four seasons ago counts for less.
     const old = { ...save, history: [meet(1), ...[2, 3, 4, 5].map((n) => ({ ...meet(n), h2h: {}, meetings: [], standings: [] }))] };
     expect(rivalries(old).find((x) => x.key === pairKey("c3", "c4"))!.heat).toBeLessThan(r.heat / 2);
+  });
+
+  it("calls it a War only once there is bad blood inside a division (D-205)", () => {
+    // Two clubs of the east, too far apart for a neighbors' name.
+    const save = league(6, TOWNS, 2), k = pairKey("c4", "c5"), of = (s: LeagueSave) => rivalries(s).find((x) => x.key === k)!;
+    expect(of(save).name).toBe("The Nick5-Nick4 Rivalry");
+    const year = (n: number): SeasonRecord => ({ n, ended: 0, games: 162, pennant: "c4", awards: [], leaders: [], lg: { rpg: 4.5, avg: 0.25, era: 4 }, h2h: { [k]: [10, 9, 12] },
+      standings: ["c4", "c5"].map((club, i) => ({ club, name: "", abbr: "", manager: "", human: false, color: 0, w: 95 - i, l: 67 + i, rs: 0, ra: 0 })) });
+    const sore = { ...save, history: [1, 2, 3, 4, 5].map(year) };
+    expect(of(sore).heat).toBeGreaterThanOrEqual(55);
+    expect(of(sore).name).toBe("The Nick5-Nick4 War");
+  });
+
+  it("calls few games a rivalry: hot ones, picked ones, and friends' clubs (D-205)", () => {
+    const tags = (s: LeagueSave) => rivalries(s).filter((r) => flagged(s, r)).map((r) => r.key);
+    // Neighbors in a division are; a division's other pairs only simmer after a year of close games.
+    const save = { ...league(6, TOWNS, 2), history: [{ n: 1, standings: [], h2h: { [pairKey("c0", "c2")]: [7, 7, 10], [pairKey("c3", "c4")]: [6, 8, 10] } } as unknown as SeasonRecord] };
+    expect(tags(save)).toEqual([pairKey("c0", "c1")]);
+    expect(rivalryOf(save, "c0", "c2")!.tier).toBe("Simmering");
+    expect(tags({ ...save, clubs: save.clubs.map((c, i) => (i ? c : setRivalry(c, { pick: "c5" }))) })).toContain(pairKey("c0", "c5"));
+    // Two people's clubs are, unless the league is full of people.
+    const people = (k: number) => ({ ...save, clubs: save.clubs.map((c, i): ClubSave => (i < k ? { ...c, human: true, manager: `M${i}` } : c)) });
+    expect(tags(people(3))).toEqual(expect.arrayContaining([pairKey("c0", "c2"), pairKey("c1", "c2")]));
+    expect(tags(people(6)).length).toBeLessThan(6);
   });
 
   it("lets a manager pick, name, or keep only their own rivals", () => {

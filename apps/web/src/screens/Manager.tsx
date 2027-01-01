@@ -156,8 +156,8 @@ function Strategy({ t, setT, threeBatter }: { t: Tactics; setT: (p: Partial<Tact
       <Section title="On defense">
         <Dial label="Defensive replacements" help="Late with a one-to-three-run lead, a better glove takes over. Fielding counts in this sim: a great defender turns hits into outs." value={v("defSubs")} onChange={(x) => setT({ defSubs: x })} />
         <Dial label="Intentional walks" help="Late and close with first base open, walk a slugger to face a much weaker hitter." value={v("ibb")} onChange={(x) => setT({ ibb: x })} />
-        <label className="row" style={{ gap: 10, marginTop: 8 }}>
-          <input type="checkbox" checked={v("keepBackupC")} onChange={(e) => setT({ keepBackupC: e.target.checked })} style={{ width: 22, height: 22 }} />
+        <label className="row" style={{ gap: 10, marginTop: 8, flexWrap: "nowrap", alignItems: "flex-start" }}>
+          <input type="checkbox" checked={v("keepBackupC")} onChange={(e) => setT({ keepBackupC: e.target.checked })} style={{ width: 22, height: 22, flex: "none" }} />
           <span><b>Save the last catcher</b><br /><span className="help" style={{ margin: 0 }}>Don't pinch-hit or pinch-run with your only bench catcher before the ninth.</span></span>
         </label>
       </Section>
@@ -237,8 +237,8 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
       <Section title="Platoons" auto={!plan.platoons?.length} onReset={() => setPlan({ platoons: undefined })}
         help="Pick who starts at a position against left-handed starters. Lefty bats hit righties better, and the other way round. Recommended: the sim benches a starter for a clearly better bat that day.">
         <div className="scroll">
-          <table className="t">
-            <thead><tr><th className="l">Pos</th><th className="l">vs RHP</th><th className="l">vs LHP</th></tr></thead>
+          <table className="t plan-t">
+            <thead><tr><th className="l">vs RHP</th><th className="l pick">vs LHP</th></tr></thead>
             <tbody>
               {lineup.map((l) => {
                 const pair = plan.platoons?.find((p) => p.pos === l.pos);
@@ -246,11 +246,10 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
                 const tip = !pair ? suggest(l) : undefined;
                 return (
                   <tr key={l.slot}>
-                    <td className="l">{l.pos}</td>
-                    <td className="l txt"><Hand est={l.c.handEst} bats={l.c.bats} />{l.c.name}</td>
+                    <td className="l txt"><Hand est={l.c.handEst} bats={l.c.bats} />{l.c.name} <span className="muted">{l.pos}</span></td>
                     <td className="l txt">
-                      <select aria-label={`${l.pos} against left-handers`} value={pair?.vsL ?? l.c.id} onChange={(e) => setPair(l.pos, l.c.id, e.target.value)} style={{ width: "auto", maxWidth: 220 }}>
-                        {options.map((o) => <option key={o.id} value={o.id}>{o.id === l.c.id ? `Same (${o.name})` : `${o.name} (bats ${o.bats === "B" ? "S" : o.bats})`}</option>)}
+                      <select aria-label={`${l.pos} against left-handers`} value={pair?.vsL ?? l.c.id} onChange={(e) => setPair(l.pos, l.c.id, e.target.value)}>
+                        {options.map((o) => <option key={o.id} value={o.id}>{o.id === l.c.id ? "Same man" : `${o.name} (${o.bats === "B" ? "S" : o.bats})`}</option>)}
                       </select>
                       {tip && <div className="help" style={{ margin: "2px 0 0" }}>Idea: {tip.name} bats {tip.bats === "B" ? "both ways" : "right"}.</div>}
                     </td>
@@ -264,6 +263,9 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
     </>
   );
 }
+
+/** The sim's speed in words: the top twentieth, fifth, the middle, and the bottom third and fifth of real hitters (D-205). "+0.1" told nobody anything. */
+const speedWord = (n: number) => (n >= 1 ? "very fast" : n >= 0.45 ? "fast" : n >= -0.2 ? "average speed" : n >= -0.4 ? "a step slow" : "slow");
 
 /** A reorderable list of ids. */
 function Order(p: { label: string; ids: string[]; cards: Map<string, Card>; extra?: (c: Card) => string; onChange: (ids: string[]) => void }) {
@@ -305,29 +307,28 @@ function Bench({ lineup, bench, plan, setPlan }: { lineup: { slot: string; pos: 
         <Order label="Pinch hitters" ids={ph} cards={cards} extra={(c) => `${r3(c.line?.obp)}/${r3(c.line?.slg)}`} onChange={(ids) => setSubs("ph", ids)} />
       </Section>
       <Section title="Pinch runners" auto={!plan.subs?.pr} onReset={() => setPlan({ subs: { ...plan.subs, pr: undefined } })} help="Only someone much faster than the runner goes in. Recommended: the fastest.">
-        <Order label="Pinch runners" ids={pr} cards={cards} extra={(c) => `speed ${speed(c) >= 0 ? "+" : ""}${speed(c).toFixed(1)}`} onChange={(ids) => setSubs("pr", ids)} />
+        <Order label="Pinch runners" ids={pr} cards={cards} extra={(c) => speedWord(speed(c))} onChange={(ids) => setSubs("pr", ids)} />
       </Section>
       <Section title="Defensive replacements" auto={!plan.subs?.def} onReset={() => setPlan({ subs: { ...plan.subs, def: undefined } })} help="Late with a lead. Only a clearly better glove at that position goes in. Recommended: the best glove.">
         <Order label="Defensive replacements" ids={def} cards={cards} extra={(c) => fieldPositions(c).join(" ")} onChange={(ids) => setSubs("def", ids)} />
       </Section>
       <Section title="Who fills in on a rest day" auto={!plan.backups} onReset={() => setPlan({ backups: undefined })} help="When a starter rests, his first-choice backup plays. Recommended: the best available at that position.">
         <div className="scroll">
-          <table className="t">
-            <thead><tr><th className="l">Pos</th><th className="l">Starter</th><th className="l">First backup</th></tr></thead>
+          <table className="t plan-t">
+            <thead><tr><th className="l">Starter</th><th className="l pick">First backup</th></tr></thead>
             <tbody>
               {lineup.map((l) => {
                 const can = bench.filter((b) => l.pos === "DH" || fieldPositions(b).includes(l.pos));
                 const cur = plan.backups?.[l.pos]?.[0] ?? "";
                 return (
                   <tr key={l.slot}>
-                    <td className="l">{l.pos}</td>
-                    <td className="l txt">{l.c.name}</td>
+                    <td className="l txt">{l.c.name} <span className="muted">{l.pos}</span></td>
                     <td className="l txt">
-                      <select aria-label={`Backup at ${l.pos}`} value={cur} onChange={(e) => { const b = { ...plan.backups }; if (e.target.value) b[l.pos] = [e.target.value]; else delete b[l.pos]; setPlan({ backups: Object.keys(b).length ? b : undefined }); }} style={{ width: "auto", maxWidth: 220 }}>
-                        <option value="">Recommended</option>
+                      <select aria-label={`Backup at ${l.pos}`} value={cur} onChange={(e) => { const b = { ...plan.backups }; if (e.target.value) b[l.pos] = [e.target.value]; else delete b[l.pos]; setPlan({ backups: Object.keys(b).length ? b : undefined }); }}>
+                        <option value="">Best fit</option>
                         {can.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                       </select>
-                      {!can.length && FIELD.includes(l.pos) && <div className="help" style={{ margin: "2px 0 0" }}>Nobody on the bench plays {l.pos}: a regular moves over, out of position.</div>}
+                      {!can.length && FIELD.includes(l.pos) && <div className="help" style={{ margin: "2px 0 0" }}>Nobody on the bench plays {l.pos}, so a regular moves over.</div>}
                     </td>
                   </tr>
                 );
@@ -347,23 +348,22 @@ function Rest({ lineup, plan, setPlan, save, club, fatigue }: { lineup: { slot: 
     <Section title="Days off" auto={!plan.restAfter} onReset={() => setPlan({ restAfter: undefined })}
       help="Recommended: a catcher sits after six starts in a row, everyone else after eighteen (an off day counts as rest). Push a star harder and he wears down: past those marks each start in a row costs a little hitting, a catcher more. Never resting is a real cost by August.">
       <div className="scroll">
-        <table className="t">
-          <thead><tr><th className="l">Player</th><th className="l">Rest after</th><th>Now</th></tr></thead>
+        <table className="t plan-t">
+          <thead><tr><th className="l">Player</th><th className="l pick">Rest after</th></tr></thead>
           <tbody>
             {lineup.map((l) => {
               const id = l.c.id, def = l.pos === "C" ? 6 : 18, n = plan.restAfter?.[id];
               const streak = save.season?.use[`${id}@${club.id}`]?.streak;
               return (
                 <tr key={l.slot}>
-                  <td className="l txt"><Hand est={l.c.handEst} bats={l.c.bats} />{l.c.name} <span className="muted">{l.pos}</span></td>
-                  <td className="l">
-                    <select aria-label={`Rest plan for ${l.c.name}`} value={n === undefined ? "" : String(n)} onChange={(e) => set(id, e.target.value === "" ? null : Number(e.target.value))} style={{ width: "auto" }}>
-                      <option value="">Recommended ({def} in a row)</option>
-                      {[3, 4, 5, 6, 8, 10, 12, 15, 18, 25, 40].map((k) => <option key={k} value={k}>{k} starts in a row{k > def ? " (wears down)" : ""}</option>)}
-                      <option value="0">Never rests (wears down)</option>
+                  <td className="l txt"><Hand est={l.c.handEst} bats={l.c.bats} />{l.c.name} <span className="muted">{l.pos}</span>{streak !== undefined && <span className="under">{streak ? `${streak} straight now` : "just rested"}</span>}</td>
+                  <td className="l txt">
+                    <select aria-label={`Rest plan for ${l.c.name}`} value={n === undefined ? "" : String(n)} onChange={(e) => set(id, e.target.value === "" ? null : Number(e.target.value))}>
+                      <option value="">Usual ({def})</option>
+                      {[3, 4, 5, 6, 8, 10, 12, 15, 18, 25, 40].filter((k) => k !== def).map((k) => <option key={k} value={k}>{k} starts{k > def ? " (tires)" : ""}</option>)}
+                      <option value="0">Never (tires)</option>
                     </select>
                   </td>
-                  <td className="mono">{streak !== undefined ? `${streak} straight` : "–"}</td>
                 </tr>
               );
             })}
@@ -401,8 +401,8 @@ function Pitching({ rotation, pen, plan, setPlan, swap }: {
             <span className="label">Starter's rest</span>
             <Seg label="Days of rest" value={plan.starterRest ?? 4} onChange={(x) => setPlan({ starterRest: x === 4 ? undefined : x })} options={[{ value: 3, label: "3 days" }, { value: 4, label: "4 (normal)" }, { value: 5, label: "5 days" }]} />
           </div>
-          <label className="row" style={{ gap: 10 }}>
-            <input type="checkbox" checked={!!plan.skipFifth} onChange={(e) => setPlan({ skipFifth: e.target.checked || undefined })} style={{ width: 22, height: 22 }} />
+          <label className="row" style={{ gap: 10, flexWrap: "nowrap", alignItems: "flex-start" }}>
+            <input type="checkbox" checked={!!plan.skipFifth} onChange={(e) => setPlan({ skipFifth: e.target.checked || undefined })} style={{ width: 22, height: 22, flex: "none" }} />
             <span><b>Skip the fifth starter</b><br /><span className="help" style={{ margin: 0 }}>After an off day, the ace takes the fifth man's turn if he's rested.</span></span>
           </label>
         </div>
@@ -410,16 +410,14 @@ function Pitching({ rotation, pen, plan, setPlan, swap }: {
       </Section>
       <Section title="Bullpen roles" auto={!plan.roles} onReset={() => setPlan({ roles: undefined })} help="Closer: the ninth with a lead. Setup: the late innings of close games. Middle: the sixth and seventh. Long: early relief and blowouts.">
         <div className="scroll">
-          <table className="t">
-            <thead><tr><th className="l">Reliever</th><th>ERA</th><th>IP</th><th className="l">Role</th></tr></thead>
+          <table className="t plan-t">
+            <thead><tr><th className="l">Reliever</th><th className="l pick">Role</th></tr></thead>
             <tbody>
               {pen.map((p, i) => (
                 <tr key={p.slot}>
-                  <td className="l txt"><Hand est={p.c.handEst} throws={p.c.throws} role="pit" />{p.c.name} <RatingChips card={p.c} role="pit" keys={false} /></td>
-                  <td>{p.c.pline?.era?.toFixed(2) ?? "–"}</td>
-                  <td>{Math.round(p.c.ip ?? 0)}</td>
-                  <td className="l">
-                    <select aria-label={`Role for ${p.c.name}`} value={plan.roles?.[p.c.id] ?? defRole(i)} onChange={(e) => setPlan({ roles: { ...Object.fromEntries(pen.map((x, k) => [x.c.id, plan.roles?.[x.c.id] ?? defRole(k)])), [p.c.id]: e.target.value as BullpenRole } })} style={{ width: "auto" }}>
+                  <td className="l txt"><Hand est={p.c.handEst} throws={p.c.throws} role="pit" />{p.c.name} <RatingChips card={p.c} role="pit" keys={false} /><span className="under">{p.c.pline?.era?.toFixed(2) ?? "–"} ERA · {Math.round(p.c.ip ?? 0)} IP</span></td>
+                  <td className="l txt">
+                    <select aria-label={`Role for ${p.c.name}`} value={plan.roles?.[p.c.id] ?? defRole(i)} onChange={(e) => setPlan({ roles: { ...Object.fromEntries(pen.map((x, k) => [x.c.id, plan.roles?.[x.c.id] ?? defRole(k)])), [p.c.id]: e.target.value as BullpenRole } })}>
                       {(Object.keys(ROLE_NAME) as BullpenRole[]).map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}
                     </select>
                   </td>

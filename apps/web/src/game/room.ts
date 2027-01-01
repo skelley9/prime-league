@@ -127,6 +127,11 @@ export function collect(save: LeagueSave, pool: Pool, mine: (clubId: string) => 
     if (k && auto({ ...k, id: `pennant:${save.id}:${n}`, kind: "pennant", title: save.settings.playoffs.teams < 2 ? "Pennant winners" : "Best record" })) added++;
   }
   for (const a of awards(save, pool)) {
+    // One winner at every position (D-205): each of this person's clubs keeps its own.
+    for (const c of a.list ? save.clubs.filter((x) => mine(x.id)) : []) {
+      const won = a.list!.filter((x) => x[2] === c.name);
+      if (won.length && auto({ ...base, id: `award:${save.id}:${n}:${a.title}:${c.id}`, kind: "award", title: won.length > 1 ? a.title : a.title.replace(/s$/, ""), who: won.map((x) => x[1]).join(", "), club: { name: c.name, abbr: c.abbr, color: c.color }, line: won.map((x) => x[0]).join(", "), detail: [a.why] })) added++;
+    }
     const c = save.clubs.find((x) => x.name === a.club);
     if (!c || !mine(c.id)) continue;
     if (auto({ ...base, id: `award:${save.id}:${n}:${a.title}`, kind: "award", title: a.title, who: a.who, club: { name: c.name, abbr: c.abbr, color: c.color }, line: a.line, detail: [a.why] })) added++;

@@ -294,6 +294,8 @@ export interface NewsItem {
   /** Club ids the item is about. */
   clubs: string[];
   kind: "game" | "milestone" | "league";
+  /** Front-page news: the paper leads with it for a few days (D-205). */
+  big?: true;
 }
 /** The line a new season opens with. */
 export const openLine = (n: number, league: string) => `Season ${n} of ${league} is open for building`;

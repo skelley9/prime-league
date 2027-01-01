@@ -83,8 +83,8 @@ export function Leaders() {
         {save.post && <Seg label="Season part" value={which} onChange={setWhich} options={[{ value: "reg", label: "Regular season" }, { value: "post", label: "Playoffs" }]} />}
       </div>
       <p className="help">{st.games.length.toLocaleString("en-US")} games · league {r3(a.lg.avg)}/{r3(a.lg.obp)}/{r3(a.lg.slg)}, {f2(a.lg.era)} ERA, {f2((a.lg.runs / Math.max(1, st.games.length)) / 2)} runs per team game · {f1(a.lg.rpw)} runs per win. All analytics are measured against this league and its parks; see <i>How the numbers work</i> below.</p>
-      <div className="viewtabs" role="tablist" aria-label="Stats" style={{ marginTop: 8 }}>
-        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["splits", "Splits"], ["teams", "Team stats"], ["awards", "Award races"], ["book", "Record book"], ...(hasBook ? [["almanac", "Almanac"]] : [])] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
+      <div className="viewtabs all" role="tablist" aria-label="Stats" style={{ marginTop: 8 }}>
+        {([["leaders", "Leaders"], ["bat", "Batting"], ["pit", "Pitching"], ["splits", "Splits"], ["teams", "Teams"], ["awards", "Awards"], ["book", "Records"], ...(hasBook ? [["almanac", "Almanac"]] : [])] as [Tab, string][]).map(([v, l]) => <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}>{l}</button>)}
       </div>
       {(tab === "bat" || tab === "pit" || tab === "splits") && (
         <div className="row" style={{ margin: "10px 0" }}>

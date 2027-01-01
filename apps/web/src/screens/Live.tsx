@@ -8,7 +8,7 @@
  * page is opened with nothing asked (a reload, a friend), the last game your
  * club played. So opening this page never moves the league by accident.
  */
-import { rivalryOf } from "../game/rivals.js";
+import { flagged, rivalryOf } from "../game/rivals.js";
 import { RivalTag } from "../ui/Rivals.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PbpEvent } from "@prime/engine";
@@ -234,7 +234,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     halves[0]!.runs += e.runs;
   });
 
-  const rival = rivalryOf(save, A.id, H.id);
+  const pair = rivalryOf(save, A.id, H.id), rival = pair && flagged(save, pair) ? pair : undefined;
   const backTo = save.phase === "post" || series ? "Back to the playoffs" : "Back to the season";
   return (
     <div className="wrap">

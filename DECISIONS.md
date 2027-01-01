@@ -1371,3 +1371,50 @@ Everything worked. This is what still got in the way.
   pennants get an edge on the scoreboard; a record such as 3-4 no longer breaks
   over two lines; a 16-inning walk-off is one line on the wire, not two; a pop-up
   no longer covers the welcome.
+
+## D-205: Two whole seasons with three friends
+
+The three friends of D-204 played on, from week 3 through the trade deadline, a
+pennant race, awards night, two Octobers and two winters. Nothing broke. What
+was missing was the story of the season, and a few pages that stopped making
+sense once it got long.
+
+- **A wire that reports the day.** It printed every walk-off and little else.
+  Each game now puts forward what happened in it (`apps/web/src/game/wire.ts`):
+  a no-hitter, a three-homer day, a comeback, how the last run scored. The day
+  adds races, streaks and round numbers, and the three best lines run, plus
+  anything too big to leave out. A person's club counts for a little more.
+  Replaying the friends' season gives 183 lines over 162 game days.
+- **The race, worked out** (`apps/web/src/game/race.ts`). The standings mark who
+  has won a division (y-), is in (x-) or is out (e-), and the leader's magic
+  number is given in words ("any mix of 13 Prospectors wins and Anglers losses").
+  Nothing is marked while a tie could still undo it. The front page is the
+  biggest news of the last three days, or else the best race.
+- **"Rivalry" has to be earned.** Every second game carried the tag. It now
+  shows for a pair a manager picked, a pair at Heated or above, and two friends'
+  clubs in a small league (`flagged()` in `apps/web/src/game/rivals.ts`).
+- **CPU clubs have skippers** (`apps/web/src/game/skippers.ts`). "CPU · Bat
+  control" won Manager of the Year. Each CPU club has a made-up skipper, worked
+  out from the league's seed, never a real player's name; one who loses 60% of
+  his games, or finishes alone in last, is let go over the winter.
+- **A rookie once.** The same card was Rookie of the Year in both seasons. A
+  player with a season behind him in this league is a veteran.
+- **The trade deadline is announced**: on the calendar three weeks out, and on the
+  wire the day it passes. It is always a day with games on it; "play ahead to the
+  trade deadline" stopped one day too late when it fell on a day off.
+- **My club in October** still shows the season, with a switch to the playoffs.
+  It showed zeros to everyone who had missed them, until the next Opening Day.
+- **What a signing does to playing time** is said before the swap ("He can take
+  about 540 PA a season, against 610 for" the man he replaces, and whether the club
+  still covers the season).
+- **Phones.** Every Stats tab is in sight (four of the eight were past the edge),
+  a roster row is three lines instead of five, the manager's tables fit, an
+  extra-inning line score stays on its card, and a bench player's speed is a word
+  instead of "+0.1".
+- **Small ones**: Silver Sluggers are a list by position; friends' clubs are
+  black in the race chart; "until we're in first" means first in our division; a
+  club in last place on a losing streak is one story, not two; in spring the paper
+  starts from the champions.
+- **Four aces finished 27-48: luck, not prices.** The same 12 clubs, replayed for 56
+  seasons, average 77.4 to 84.8 wins, and the club that spent $160M on pitching
+  averages 79.6 (`docs/BALANCE.md`). No price changed.

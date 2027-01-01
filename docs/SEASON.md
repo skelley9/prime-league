@@ -218,6 +218,30 @@ Seeds: division winners first, best record first, then the best of the rest.
 (Until D-200 the winner of the first-listed division was always seed 1,
 whatever its record.)
 
+**What is settled (D-205).** [`apps/web/src/game/race.ts`](../apps/web/src/game/race.ts)
+works out what no result left on the schedule can change. In the standings `y-`
+has won its division (or the league, without divisions), `x-` is sure of a playoff
+spot and `e-` can't get one any more. Clubs that could still finish level are left
+open, since a tie goes to the tiebreaker. The magic number is how many more of the
+leader's wins and the runner-up's losses, in any mix, settle the race.
+
+## The wire and the paper (D-164, D-205)
+
+After each game day [`wire.ts`](../apps/web/src/game/wire.ts) scores what the
+box scores and the play-by-play hold: each game puts forward its best line, and the
+day adds races won and lost, streaks and round numbers. The best three run, and
+anything worth 85 or more always does; a person's club is worth 15 more. Players'
+days worth 50 or more go in the almanac whether they were printed or not. The
+paper's front page is the biggest news of the last three days, or the closest story
+in the best race. The day trades close is news too; the calendar counts down to it
+from three weeks out, and `deadlineDay` is always a day with games on it.
+
+**Skippers.** Every CPU club has a made-up skipper (`skippers.ts`), worked out from
+the league's seed and the club, so every device agrees and nothing is stored. A
+skipper who loses more than 60% of the games, or finishes alone at the bottom of the
+league, is gone by the next season. They can win Manager of the Year; nothing in the
+games depends on them.
+
 ## The playoffs (D-179)
 
 The playoffs play one game day at a time: every live series plays its next
@@ -271,7 +295,8 @@ Past seasons count 0.75 times as much for every season since. Tiers:
 Simmering (20), Heated (35), Bad blood (55), Blood feud (80). A rivalry is
 named for its towns (the Seattle-Tacoma Series, the Springfield Crosstown
 Classic, the Battle of Texas), for October (an October Grudge), or the
-nicknames; a manager can rename it.
+nicknames (a War inside a division once there is bad blood); a manager can
+rename it.
 
 **Divisions by geography** (`basics.divisionsBy`, default "geography"): at
 Opening Day clubs are sorted west to east and cut into equal groups (West and
@@ -293,8 +318,10 @@ friends against friends, then the hottest of the rest, four at a time; the
 paper prefers two people's clubs the same way and tells one story a pair.
 
 Heat is color, never a game effect: rivalry games draw up to 25% more fans
-(by the heat at Opening Day), carry a tag on the scoreboard and in the live
-game, and make the paper's Rivalries section. The archive keeps each
+(by the heat at Opening Day) and make the paper's Rivalries section. The
+"Rivalry" tag on the scoreboard and in the live game is for a pair a manager
+picked, a pair at Heated or above, and two people's clubs in a league with at most
+four of them (`flagged`, D-205): a tag on every second game said nothing. The archive keeps each
 season's head to head, playoff meetings and divisions.
 
 ## Injuries (D-113)

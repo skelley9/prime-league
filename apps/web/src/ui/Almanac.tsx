@@ -11,6 +11,7 @@ import type { LeagueSave } from "../game/model.js";
 import { Pennant } from "./kit.js";
 import { RecapButton } from "./Recap.js";
 import { mineIds } from "../online/merge.js";
+import { AwardList } from "./Ceremony.js";
 import { useGame } from "../App.js";
 
 const pct = (w: number, l: number) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, "") : "–");
@@ -42,9 +43,9 @@ export function Almanac({ save, current }: { save: LeagueSave; current?: SeasonR
 
   return (
     <div className="stack almanac" style={{ marginTop: 12 }}>
-      <div className="seg almanac-years" role="group" aria-label="Season">
+      {seasons.length > 1 && <div className="seg almanac-years" role="group" aria-label="Season">
         {seasons.map((r) => <button key={r.n} aria-pressed={r.n === rec.n} onClick={() => setN(r.n)}>Season {r.n}{r === current ? "*" : ""}</button>)}
-      </div>
+      </div>}
 
       <section className="board almanac-head">
         <div className="px">Season {rec.n} · {rec.games.toLocaleString("en-US")} games · {new Date(rec.ended).toLocaleDateString()}</div>
@@ -97,7 +98,7 @@ export function Almanac({ save, current }: { save: LeagueSave; current?: SeasonR
             </ul>
           </>}
           <h2 style={{ fontSize: 24, marginTop: rounds ? 10 : 0 }}>Awards</h2>
-          <ul className="plain">{rec.awards.map((a) => <li key={a.title}><b>{a.title}:</b> {a.who}{a.club ? ` (${a.club})` : ""}{a.line ? ` · ${a.line}` : ""}</li>)}</ul>
+          <ul className="plain">{rec.awards.map((a) => <li key={a.title}><b>{a.title}:</b> {a.list ? <AwardList save={save} list={a.list} /> : <>{a.who}{a.club ? ` (${a.club})` : ""}{a.line ? ` · ${a.line}` : ""}</>}</li>)}</ul>
           {feud && feud.v[0] + feud.v[1] > 0 && <>
             <h2 style={{ fontSize: 24, marginTop: 10 }}>Rivalry of the year</h2>
             <p>{club(feud.ids[0])?.name ?? feud.ids[0]} {feud.v[0]}, {club(feud.ids[1])?.name ?? feud.ids[1]} {feud.v[1]}{feud.v[2] ? `, ${feud.v[2]} of them close` : ""}.</p>
@@ -131,7 +132,7 @@ export function Almanac({ save, current }: { save: LeagueSave; current?: SeasonR
       )}
       {!days.length && <p className="muted small">Seasons played before the almanac (D-186) have no day-by-day log.</p>}
       <div><RecapButton save={save} rec={rec} mine={[...me][0]} /></div>
-      {rec === current && <p className="muted small">* This season is finished but not yet archived; it goes in for good when the next season starts.</p>}
+      {rec === current && <p className="muted small">{seasons.length > 1 ? "* " : ""}This season is finished but not yet archived; it goes in for good when the next season starts.</p>}
     </div>
   );
 }

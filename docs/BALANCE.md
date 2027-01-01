@@ -161,6 +161,12 @@ At wildness 0.7 (more random fills), run 5's pricing puts all of By the Book
   .531 out); new price 18 of 19, spread .057 (Power Bats .530, just over the line;
   Speed Kills .486 to .492). Next: the engine's run value of a pitcher's walk
   and strikeout, then reliever leverage.
+- **Pitching or hitting, D-205.** One friends' league, its 12 clubs replayed for 56
+  seasons: they average 77.4 to 84.8 wins. The club with $160M in pitching and $38M
+  in hitting averages 79.6; the one with $194M in hitting and $7M in pitching, 79.9.
+  A priced batting win buys 0.76 wins of runs scored (r .87), a priced pitching win
+  0.64 wins of runs saved (r .85). Its four aces' 27-48 season was luck. No price
+  changed.
 - **Price audit, D-159 (`packages/season/bench/price-audit.ts --seeds 12`).**
   Each drafted card's WPA in calibrated seasons against his priced wins, by
   roster part. Relievers bought 1.80 wins per priced win (starters 0.69,

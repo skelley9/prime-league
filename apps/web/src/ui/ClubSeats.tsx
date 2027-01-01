@@ -7,6 +7,7 @@ import { table } from "@prime/season";
 import { PENNANTS, whose, type LeagueSave } from "../game/model.js";
 import { cpuDraftsLast } from "../game/league.js";
 import { slotsFor } from "../game/rules.js";
+import { runLine } from "../game/skippers.js";
 import { useState } from "react";
 import { useGame } from "../App.js";
 import { releaseClub, runs } from "../online/merge.js";
@@ -77,7 +78,7 @@ export function ClubSeats({ save, uid, compact, manage }: { save: LeagueSave; ui
             <i className="sw" style={{ background: PENNANTS[save.clubs[x.idx]!.color % PENNANTS.length]![0] }} aria-hidden="true" />
             <span className="who">
               <b>{x.name}</b>
-              {!compact && <small>{x.kind === "open" ? "Anyone with the invite code" : x.manager}{save.online && save.clubs[x.idx]!.uid === save.online.owner ? " · commissioner" : ""}</small>}
+              {!compact && <small>{x.kind === "open" ? "Anyone with the invite code" : runLine(save, save.clubs[x.idx]!, g.pool)}{save.online && save.clubs[x.idx]!.uid === save.online.owner ? " · commissioner" : ""}</small>}
             </span>
             <span className={`tag k-${x.kind}`}>{WHO[x.kind]}</span>
             {x.rec ? <span className="stage rec">{x.rec}</span> : (

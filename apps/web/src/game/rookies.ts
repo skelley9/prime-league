@@ -7,7 +7,8 @@
  *
  * A rookie: a real card from his debut season, or a dynasty player in his
  * first year with the club (a drafted prospect or a made-up player) who has
- * no moment of that kind in this league yet.
+ * no moment of that kind in this league yet. A season here makes him a veteran
+ * (D-205): a card kept for season 2 was "rookie" again.
  */
 import type { Card, Pool } from "@prime/draft";
 import type { GameResult } from "@prime/engine";
@@ -35,10 +36,16 @@ export interface Moment {
 
 export const MOMENT_TITLE: Record<MomentKind, string> = { callup: "Called up", hit: "First hit", hr: "First home run", win: "First win", k: "First strikeout" };
 
+/** Everyone with a line in an earlier season of this league (`playerLines` keeps those worth half a win or more). */
+export function veterans(save: LeagueSave): Set<string> {
+  const now = save.seasonNo ?? 1;
+  return new Set((save.history ?? []).filter((h) => h.n < now).flatMap((h) => (h.players ?? []).map((p) => p.person)));
+}
+
 export function isRookie(card: Card | undefined, save: LeagueSave): boolean {
   if (!card) return false;
-  if (card.dyn) return !!card.dyn.gen && (card.age ?? 99) <= 26 && !(save.history ?? []).some((h) => h.players?.some((p) => p.person === card.person));
-  return !!card.bio?.debut && card.bio.debut === card.year;
+  const first = card.dyn ? !!card.dyn.gen && (card.age ?? 99) <= 26 : !!card.bio?.debut && card.bio.debut === card.year;
+  return first && !veterans(save).has(card.person);
 }
 
 const momentId = (save: LeagueSave, person: string, kind: MomentKind) => `${save.id}:${person}:${kind}`;

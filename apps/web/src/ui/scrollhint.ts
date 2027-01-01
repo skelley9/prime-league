@@ -1,10 +1,10 @@
 /**
- * Sideways scrollers (wide stat tables, the phone menu's day strip) fade the
- * edge that has more past it, so a cut-off column reads as "scroll for more".
- * One listener for the whole app: scroll events (captured), resizes and DOM
- * changes mark every `.scroll` element with data-more="left|right|both".
+ * Sideways scrollers (wide stat tables, the phone menu's day strip, a strip of
+ * tabs) fade the edge that has more past it, so a cut-off column reads as
+ * "scroll for more". One listener for the whole app: scroll events (captured),
+ * resizes and DOM changes mark every one with data-more="left|right|both".
  */
-const SEL = ".scroll";
+const SEL = ".scroll,.viewtabs";
 
 function mark(el: HTMLElement) {
   const left = el.scrollLeft > 4, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;

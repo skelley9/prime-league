@@ -6,6 +6,7 @@
  */
 import { featsOf } from "./almanac.js";
 import { firstsOfDay } from "./rookies.js";
+import { dayNews, postNews } from "./wire.js";
 import { divOf, seasonDivisions, theDiv } from "./rivals.js";
 import { autoFill, eligible, FIELD_POSITIONS, isHitter, isPitcher, isStarter, leagueFamily, pacePa, paceOuts, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
 import { Rng, type GameResult } from "@prime/engine";
@@ -17,7 +18,7 @@ import { enginePark } from "./parks.js";
 import { clubCards, defaultShape, environment, legality, personOf, rosterRules, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, inRookieDraft, isLegal, REAL_CAP } from "./rules.js";
 import { books } from "./money.js";
 import type { GameData } from "../data/load.js";
-import { fillOpenSpots, settle } from "./moves.js";
+import { deadlineDay, fillOpenSpots, settle } from "./moves.js";
 import { growInSeason } from "./dynasty.js";
 import { formCard } from "./form.js";
 import { applyReal, findLeague, mainClubs, realFilter, realMode, realTargets, seatReal } from "./real.js";
@@ -604,32 +605,6 @@ export interface StoredGame {
   pbp?: GameResult["pbp"];
 }
 
-/** Headlines from one game, in plain words. */
-function headlines(g: GameSummary, r: GameResult, save: LeagueSave, cardName: (id: string) => string): NewsItem[] {
-  const out: NewsItem[] = [];
-  const club = (id: string) => save.clubs.find((c) => c.id === id)!;
-  const A = club(g.away), H = club(g.home);
-  const winner = g.homeRuns > g.awayRuns ? H : A, loser = winner === H ? A : H;
-  const ws = Math.max(g.homeRuns, g.awayRuns), ls = Math.min(g.homeRuns, g.awayRuns);
-  const ids = [A.id, H.id];
-  // A walk-off: the home club was tied or behind when it came to bat in its last half-inning, and won in it.
-  const lastHalf = r.home.lineScore.length === r.innings ? r.home.lineScore[r.innings - 1] ?? 0 : 0;
-  const walk = winner === H && r.innings >= 9 && lastHalf > 0 && g.homeRuns - lastHalf <= g.awayRuns;
-  if (walk) out.push({ day: g.day, kind: "game", clubs: ids, text: `Walk-off! The ${H.name} beat the ${A.name} ${ws}-${ls}${r.innings > 9 ? ` in ${r.innings} innings` : ""}.` });
-  for (const [side, opp, me] of [[r.away, r.home, A], [r.home, r.away, H]] as const) {
-    if (side.hits === 0) {
-      const p = opp.pitching.length === 1 ? cardName(opp.pitching[0]!.id) : "a combined staff";
-      out.push({ day: g.day, kind: "milestone", clubs: ids, text: `No-hitter! ${p} holds the ${me.name} hitless.` });
-    }
-    for (const b of side.batting) if (b.HR >= 3) out.push({ day: g.day, kind: "milestone", clubs: ids, text: `${cardName(b.id)} hits ${b.HR} home runs for the ${me.name}.` });
-    for (const p of side.pitching) if (p.SO >= 14) out.push({ day: g.day, kind: "milestone", clubs: ids, text: `${cardName(p.id)} strikes out ${p.SO} for the ${me.name}.` });
-  }
-  if (ws - ls >= 12) out.push({ day: g.day, kind: "game", clubs: ids, text: `Rout: the ${winner.name} pound the ${loser.name} ${ws}-${ls}.` });
-  // A long one that ended on a walk-off is already told (D-204).
-  if (r.innings >= 14 && !walk) out.push({ day: g.day, kind: "game", clubs: ids, text: `Marathon: the ${winner.name} outlast the ${loser.name} ${ws}-${ls} in ${r.innings} innings.` });
-  return out;
-}
-
 export const nameOf = (pool: Pool) => (id: string) => {
   const c = pool.byId.get(cardIdOf(id));
   return c ? `${cardLabel(c)}` : id;
@@ -658,16 +633,20 @@ export function simulate(save: LeagueSave, pool: Pool, data: GameData, days: num
       onGame: (g, r) => {
         const keep = humanIds.has(g.away) || humanIds.has(g.home);
         games.push({ key: `${save.id}:r:${st.games.length - 1}`, summary: g, box: { away: r.away, home: r.home, innings: r.innings, winner: r.winner, winningPitcher: r.winningPitcher, losingPitcher: r.losingPitcher, savePitcher: r.savePitcher }, pbp: keep ? r.pbp : undefined });
-        news.push(...headlines(g, r, cur, name));
         dayGames.push({ g, r });
       },
     });
+    const told = dayNews(cur, cur.season!, st, dayGames, name);
+    news.push(...told.news);
     // Rookie moments (D-185): firsts for people's rookies.
     const firsts = firstsOfDay(cur, pool, cur.season!, st, dayGames);
     news.push(...firsts.news);
     if (firsts.moments.length) cur = { ...cur, moments: [...(cur.moments ?? []), ...firsts.moments] };
+    // The trade deadline is news the day it passes (D-205): it used to go by without a word.
+    const from = cur.season!.schedule[cur.season!.next]?.day ?? 0, to = st.schedule[st.next]?.day, dl = deadlineDay(cur);
+    if (cur.settings.moves.trades && to !== undefined && from <= dl && to > dl) news.push({ day: from, kind: "league", clubs: [], text: `The trade deadline passes.${cur.settings.moves.freeAgency ? " Clubs can still sign free agents." : ""}` });
     // The almanac (D-186) keeps the day's feats for the archive.
-    const feats = featsOf(news);
+    const feats = featsOf([...told.feats, ...firsts.news]);
     if (feats.length) cur = { ...cur, notes: [...(cur.notes ?? []), ...feats] };
     for (const x of (st.injuries ?? []).slice(hurtBefore)) {
       const c = cur.clubs.find((k) => k.id === x.club);
@@ -813,15 +792,15 @@ export function simPostDay(save: LeagueSave, pool: Pool, data: GameData): SimRes
     const home = higherHome(x.bestOf, g) ? x.a : x.b;
     st.schedule.push({ day, away: home === x.a ? x.b : x.a, home });
   }
-  const games: StoredGame[] = [];
+  const games: StoredGame[] = [], played: GameResult[] = [];
   const news: NewsItem[] = [];
   const name = nameOf(pool);
-  const roundName = roundLabel(save.settings.playoffs.rounds.length, post.round);
+  const roundName = roundLabel(save.settings.playoffs.rounds.length, post.round).toLowerCase();
   simDays(st, {
     clubs, context: env.ctx, days: 1, recordPlayByPlay: true,
     onGame: (g, r) => {
       games.push({ key: `${save.id}:p:${st.games.length - 1}`, summary: g, box: { away: r.away, home: r.home, innings: r.innings, winner: r.winner, winningPitcher: r.winningPitcher, losingPitcher: r.losingPitcher, savePitcher: r.savePitcher }, pbp: r.pbp });
-      news.push(...headlines(g, r, save, name));
+      played.push(r);
     },
   });
   for (let k = start; k < st.games.length; k++) {
@@ -835,10 +814,14 @@ export function simPostDay(save: LeagueSave, pool: Pool, data: GameData): SimRes
     x.games.push(k);
     const need = Math.ceil(x.bestOf / 2);
     const A = save.clubs[x.a]!, B = save.clubs[x.b]!;
-    if (x.winsA >= need || x.winsB >= need) {
+    // Every playoff game is told, with where its series stands; the line after a last game says who won it (D-205).
+    const over = x.winsA >= need || x.winsB >= need, ahead = x.winsA > x.winsB ? A : B;
+    const state = over || x.bestOf === 1 ? "" : x.winsA === x.winsB ? `The ${roundName} is tied at ${x.winsA}.` : `The ${ahead.name} lead the ${roundName} ${Math.max(x.winsA, x.winsB)}-${Math.min(x.winsA, x.winsB)}.`;
+    news.push(...postNews(g, played[k - start]!, save, name, state));
+    if (over) {
       x.winner = x.winsA >= need ? x.a : x.b;
       const W = save.clubs[x.winner]!, L = x.winner === x.a ? B : A;
-      news.push({ day, kind: "league", clubs: [A.id, B.id], text: `${W.name} win the ${roundName} over the ${L.name}, ${Math.max(x.winsA, x.winsB)}-${Math.min(x.winsA, x.winsB)}.` });
+      news.push({ day, kind: "league", clubs: [A.id, B.id], text: `The ${W.name} win the ${roundName} over the ${L.name}, ${Math.max(x.winsA, x.winsB)}-${Math.min(x.winsA, x.winsB)}.` });
     }
   }
   let phase: LeagueSave["phase"] = "post";

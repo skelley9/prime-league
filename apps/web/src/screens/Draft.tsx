@@ -11,6 +11,7 @@ import { runs, commissioner, homeClub } from "../online/merge.js";
 import { inviteLink } from "../online/cloud.js";
 import { canStart, cpuBuildAsync, cpuDraftsLast, fillClub, fillSplit, readyPeople, setSlot, startSeason, updateClub } from "../game/league.js";
 import { whose, type ClubSave } from "../game/model.js";
+import { runLine } from "../game/skippers.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
 import { forSlot, remedy, type Query } from "../game/browse.js";
@@ -286,7 +287,7 @@ export function Draft() {
           <Pennant color={club.color} abbr={club.abbr} logo={club.logo} />
           <div style={{ minWidth: 0 }}>
             <h1 style={{ fontSize: "clamp(26px,5vw,44px)" }}>{club.name}</h1>
-            <div className="muted small">{club.manager} · {parkName(club.park)}{club.home ? ` · ${club.home.name}${club.home.state ? `, ${club.home.state}` : ""}` : ""}</div>
+            <div className="muted small">{runLine(save, club, g.pool)} · {parkName(club.park)}{club.home ? ` · ${club.home.name}${club.home.state ? `, ${club.home.state}` : ""}` : ""}</div>
           </div>
         </div>
         <div className="row dr-tools">

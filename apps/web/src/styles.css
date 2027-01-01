@@ -34,9 +34,9 @@ p{margin:0 0 .6em}
 .small{font-size:14px}
 .wrap{width:100%;max-width:1240px;margin:0 auto;padding:0 max(16px,3vw,var(--sar)) 0 max(16px,3vw,var(--sal))}
 .scroll{overflow-x:auto}
-.scroll[data-more=right]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25))}
-.scroll[data-more=left]{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px);mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px)}
-.scroll[data-more=both]{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px,#000 calc(100% - 28px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px,#000 calc(100% - 28px),rgba(0,0,0,.25))}
+.scroll[data-more=right],.viewtabs[data-more=right]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25))}
+.scroll[data-more=left],.viewtabs[data-more=left]{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px);mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px)}
+.scroll[data-more=both],.viewtabs[data-more=both]{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px,#000 calc(100% - 28px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px,#000 calc(100% - 28px),rgba(0,0,0,.25))}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .spread{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
 .grid2{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
@@ -125,6 +125,12 @@ table.t th.l,table.t td.l{text-align:left}
 table.t td{padding:5px 6px;border-bottom:1px solid var(--rule);text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
 table.t td.name{font-family:var(--read);font-weight:600;text-align:left;white-space:normal;min-width:9em}
 table.t tbody tr:hover{background:var(--paper2)}
+/* The manager's tables fit a phone (D-205): a pick fills its column, a player's line sits under his name. */
+table.plan-t td{font-family:var(--read);white-space:normal;vertical-align:middle}
+table.plan-t .under{display:block;font:400 13px var(--mono);color:var(--ink2);white-space:nowrap}
+table.plan-t select{width:100%;max-width:240px;min-width:0;text-overflow:ellipsis}
+table.plan-t .help{white-space:normal}
+@media(max-width:480px){table.plan-t{table-layout:fixed}table.plan-t th.pick{width:48%}}
 table.t tr.me{background:rgba(242,181,58,.22)}
 table.t th button{all:unset;cursor:pointer}
 /* Touch screens: a sort header or a name in a table is a real tap target (at least 36px tall), without widening the columns. */
@@ -199,6 +205,9 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .slot .who b{font-weight:600}
 .slot .who span{font-size:13px;color:var(--ink3)}
 .slot .end{display:flex;gap:6px;align-items:center}
+/* On a phone the price sits over the two buttons, so a name and his line fit on one row each (D-205): a 26-man roster was five lines a man. */
+@media(max-width:480px){.slot .end:has(.btn){display:grid;grid-template-columns:auto auto;gap:3px 6px;justify-items:center}
+.slot .end:has(.btn) .price{grid-column:1/-1;font-size:13px;line-height:1}}
 .price{font:600 14px var(--mono)}
 .groupname{font:400 13px var(--pixel);text-transform:uppercase;color:var(--ink3);margin:12px 0 4px}
 .results{max-height:70vh;overflow:auto;border:2px solid var(--ink)}
@@ -206,6 +215,9 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .tabs{display:flex;gap:0;border-bottom:2px solid var(--ink);margin-bottom:12px;flex-wrap:wrap}
 .tabs button{all:unset;cursor:pointer;font:900 18px var(--display);text-transform:uppercase;padding:10px 14px;min-height:24px;border:2px solid transparent;border-bottom:0;margin-bottom:-2px}
 .tabs button[aria-selected=true]{border-color:var(--ink);background:var(--input)}
+/* Five tabs fit one row of a phone (D-205). */
+@media(max-width:480px){.tabs button{font-size:17px;padding:11px 9px;min-height:22px}}
+@media(max-width:379px){.tabs button{font-size:16px;padding:11px 6px}}
 
 /* --- Player card --- */
 .pcard{display:grid;gap:14px}
@@ -377,6 +389,8 @@ table.t tbody tr[style*="cursor"]:hover{background:rgba(242,181,58,.12)}
 .viewtabs{display:flex;gap:0;overflow-x:auto;border-bottom:2px solid var(--ink);scrollbar-width:thin}
 .viewtabs button{flex:none;font:400 13px var(--pixel);text-transform:uppercase;letter-spacing:.03em;min-height:40px;padding:6px 12px;background:transparent;color:var(--ink2);border:2px solid transparent;border-bottom:0;cursor:pointer;margin-bottom:-2px}
 .viewtabs button[aria-selected=true]{background:var(--board);color:var(--amber);border-color:var(--ink)}
+/* On a phone every Stats tab shows, four to a row (D-205): the last four were past the edge. */
+@media(max-width:560px){.viewtabs.all{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.viewtabs.all button{font-size:12px;padding:6px 2px;letter-spacing:0;margin-bottom:0}}
 .vt-table{height:min(70vh,760px);max-height:none;contain:strict;overscroll-behavior:contain}
 .vt-table table.t td{height:36px;padding-top:0;padding-bottom:0}
 .vt-table table.t td.name{white-space:nowrap;max-width:13em;overflow:hidden;text-overflow:ellipsis}
@@ -706,9 +720,12 @@ table.t td.est{color:var(--ink3);font-style:italic}
 .race .tick{font:11px var(--mono);fill:var(--ink3)}
 .race polyline{fill:none;stroke-linejoin:round;stroke-linecap:round}
 .race polyline.other{stroke:var(--ink3);stroke-width:1.5;opacity:.55}
+.race polyline.pal{stroke:var(--ink);stroke-width:2;opacity:.9}
 .race polyline.mine{stroke:var(--seam);stroke-width:3}
 .race .end{font:600 11px var(--read);fill:var(--ink2)}
+.race .end.pal{fill:var(--ink);font-weight:800}
 .race .end.mine{fill:var(--seam);font-weight:800}
+.calendar .due{color:var(--amber)}
 .ladder{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
 .ladder li{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border:2px solid var(--ink);background:var(--paper)}
 .ladder li.off{border-style:dashed;border-color:var(--rule);color:var(--ink3)}
@@ -778,6 +795,9 @@ ol.bigplays .neg{color:var(--seam)}
 .linescore.mini .team small{font:400 10px var(--pixel);color:#b9b29c}
 .linescore.mini .team .pennant{transform:scale(.8)}
 .linescore.mini td.r{border-left:2px solid #000;color:#fff}
+/* Extra innings on a phone (D-205): the record gives way, or the hits and errors ran off the card. */
+@media(max-width:480px){.linescore.mini.long th,.linescore.mini.long td{padding:1px 2px}.linescore.mini.long .team small{display:none}}
+@media(max-width:379px){.linescore.mini th,.linescore.mini td{padding:1px 2px}}
 .linescore.mini tr.lose td,.linescore.mini tr.lose .team span{opacity:.6}
 .sg-dec{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#d8d1bd}
 .sg-dec b{font:400 10px var(--pixel);color:var(--amber);margin-right:2px}
@@ -848,6 +868,15 @@ table.t tfoot td{border-top:2px solid var(--ink);font-weight:700}
 .trophy-row{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end}
 .award-card{position:relative;padding-right:56px}
 .award-card .trophy{position:absolute;right:10px;top:10px}
+/* One winner at every position (D-205): on the page and on awards night. */
+.award-list{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px;text-align:left}
+.award-list li{display:grid;grid-template-columns:2.4em 1fr;gap:8px;align-items:baseline;line-height:1.3}
+.award-list .px{font-size:11px;color:var(--ink3)}
+.award-list small{color:var(--ink3);white-space:nowrap}
+.award-list .own b{color:var(--seam)}
+.cer-card .award-list{width:100%;max-width:30em}
+.cer-card .award-list .px,.cer-card .award-list small{color:#b9b29c}
+.cer-card .award-list .own b{color:var(--amber)}
 .stage-x .muted{color:#c4bda8}
 
 /* The trophy room (D-144) */
@@ -1300,7 +1329,7 @@ table.fa th.wrap2{white-space:normal}
 /* D-186: the almanac and "on this date". */
 .otd{margin:6px 0 0;font-size:14px;max-width:62ch;border-left:3px solid var(--amber);padding:2px 0 2px 8px}
 .otd .px{display:block;font-size:11px;color:var(--ink3);margin-bottom:2px}
-.almanac-years{max-width:100%}
+.almanac-years{max-width:100%;display:inline-flex}
 .almanac-years button{flex:0 0 auto}
 .almanac-head{padding:14px}
 .almanac-champ{font:900 clamp(28px,6vw,48px)/1 var(--display);text-transform:uppercase;color:var(--amber)}
@@ -1400,6 +1429,10 @@ button.ng-sp:hover{background:var(--paper)}
 .welcome .linkish{color:var(--amber);font-weight:600}
 /* Who runs a club, under its name in the standings of an online league. */
 .who-runs{display:block;font:600 12px/1.2 var(--read);color:var(--ink3)}
+/* What is settled in the standings, as a paper marks it (D-205): "y-", "x-" or "e-" before the club. */
+.fate{font:700 14px/1 var(--mono);color:var(--ink3)}
+.fate.won,.fate.in{color:var(--good)}
+.fates{display:flex;flex-wrap:wrap;gap:2px 14px}
 tr.me .who-runs{color:inherit}
 /* The league server's sign in the header: live, sending, or waiting. */
 .syncsign{display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:#d9d2bd;font:400 12px var(--pixel);text-transform:uppercase;cursor:pointer;min-height:32px;padding:0 4px;white-space:nowrap}
