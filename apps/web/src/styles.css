@@ -9,14 +9,19 @@
 --g20:#E39A6B;--g30:#EDB894;--g40:#F3D5BE;--g50:#E2DDCF;--g60:#C4D6EC;--g70:#95B5DC;--g80:#6E97CB;
 --display:"Big Shoulders Display",Impact,"Arial Narrow",sans-serif;--pixel:Silkscreen,"Courier New",monospace;
 --read:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;--vt:VT323,"Courier New",monospace}
+/* The room a phone's home bar and notch take (D-203; the page draws under them): bars at the bottom edge and text at the sides keep clear of it. */
+:root{--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
 /* light-dark() is written out for older phones by the build. color-mix() can't be, so tints are written as rgba() (D-193). */
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-html{scrollbar-gutter:stable}
+html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{background:var(--paper);color:var(--ink);font:16px/1.5 var(--read);overflow-x:clip;-webkit-font-smoothing:antialiased}
 #root{min-height:100vh;display:flex;flex-direction:column}
-button,input,select,textarea{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit;border-radius:0}
+/* iPhones (D-203): fields and buttons keep their square corners, a quick second tap presses again instead of zooming, and turning the phone doesn't blow up the text. */
+input[type=search]{-webkit-appearance:textfield;appearance:textfield}
+button,a,select,label,summary{touch-action:manipulation}
 a{color:var(--above)}
 h1,h2,h3{font-family:var(--display);text-transform:uppercase;line-height:1.05;margin:0;letter-spacing:.01em}
 h1{font-weight:900;font-size:clamp(32px,6vw,52px)}
@@ -27,7 +32,7 @@ p{margin:0 0 .6em}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .muted{color:var(--ink3)}
 .small{font-size:14px}
-.wrap{width:100%;max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
+.wrap{width:100%;max-width:1240px;margin:0 auto;padding:0 max(16px,3vw,var(--sar)) 0 max(16px,3vw,var(--sal))}
 .scroll{overflow-x:auto}
 .scroll[data-more=right]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25))}
 .scroll[data-more=left]{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px);mask-image:linear-gradient(90deg,rgba(0,0,0,.25),#000 28px)}
@@ -138,12 +143,15 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 
 /* --- Sheets (dialogs and drawers) --- */
 .scrim{position:fixed;inset:0;background:rgba(15,18,16,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
-.sheet{background:var(--paper);color:var(--ink);text-align:left;border:2px solid var(--ink);box-shadow:6px 6px 0 #000;width:min(760px,100%);max-height:92vh;overflow:auto;padding:18px;position:relative;animation:rise .18s ease-out}
-@media(min-width:760px){.scrim{align-items:center}.sheet{max-height:88vh}}
-.sheet .x{position:absolute;right:10px;top:10px}
+.sheet{background:var(--paper);color:var(--ink);text-align:left;border:2px solid var(--ink);box-shadow:6px 6px 0 #000;width:min(760px,100%);max-height:92%;overflow:auto;overscroll-behavior:contain;padding:18px 18px calc(18px + var(--sab));position:relative;animation:rise .18s ease-out}
+@media(min-width:760px){.scrim{align-items:center}.sheet{max-height:88%}}
+/* The page behind a sheet stays where it was. */
+body:has(.sheet,.stage-x){overflow:hidden}
+/* Close stays in reach however far a sheet is scrolled; it takes no room of its own. */
+.sheet>.x{display:flex;position:sticky;top:-8px;z-index:6;margin:-8px -8px -36px auto}
 @keyframes fade{from{opacity:0}}
 @keyframes rise{from{transform:translateY(24px);opacity:.4}}
-.toast{pointer-events:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--board);color:var(--chalk);border:2px solid #000;box-shadow:4px 4px 0 #000;padding:10px 16px;z-index:60;width:max-content;max-width:min(92vw,560px);animation:toast .2s}
+.toast{pointer-events:none;position:fixed;left:50%;bottom:calc(18px + var(--sab));transform:translateX(-50%);background:var(--board);color:var(--chalk);border:2px solid #000;box-shadow:4px 4px 0 #000;padding:10px 16px;z-index:60;width:max-content;max-width:min(92vw,560px);animation:toast .2s}
 @keyframes toast{from{transform:translate(-50%,24px);opacity:.4}}
 /* With a sheet open, its buttons sit where a toast would: it shows at the top instead. */
 body:has(.sheet) .toast{bottom:auto;top:14px}
@@ -160,7 +168,8 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .title .menu{flex:1}
 .menu{display:grid;justify-content:center;gap:6px;padding:22px 16px 26px;align-content:start}
 .menu button{all:unset;cursor:pointer;font:900 clamp(24px,4vw,34px)/1.1 var(--display);text-transform:uppercase;color:var(--chalk);padding:4px 10px 4px 34px;position:relative;min-height:44px;display:flex;align-items:center;gap:10px}
-.menu button small{font:400 15px var(--read);text-transform:none;color:#b9b29c}
+.menu button{white-space:nowrap}
+.menu button small{font:400 15px var(--read);text-transform:none;color:#b9b29c;white-space:normal}
 .menu button:focus-visible,.menu button:hover,.menu button[data-on=true]{color:var(--amber)}
 .menu button[data-on=true]::before,.menu button:focus-visible::before{content:"";position:absolute;left:6px;top:50%;width:0;height:0;margin-top:-9px;border:9px solid transparent;border-left:14px solid var(--amber);animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:.2}}
@@ -171,7 +180,7 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 @keyframes tick{to{transform:translateX(-100%)}}
 
 /* --- Footer --- */
-.foot{margin-top:auto;border-top:2px solid var(--ink);background:var(--paper2);font-size:13px;color:var(--ink2);padding:14px 0}
+.foot{margin-top:auto;border-top:2px solid var(--ink);background:var(--paper2);font-size:13px;color:var(--ink2);padding:14px 0 calc(14px + var(--sab))}
 .foot p{margin:0 0 4px;max-width:900px}
 
 /* --- Draft room --- */
@@ -239,16 +248,24 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .news li.milestone{border-color:var(--amber)}
 .news li.league{border-color:var(--board)}
 .news li small{display:block;color:var(--ink3);font-size:12px}
+.pen{display:inline-flex;flex:none}
+.board .pen,.linescore .pen,.linescore .team svg{--edge:rgba(243,238,226,.6);filter:drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge)) drop-shadow(0 1px 0 var(--edge)) drop-shadow(0 -1px 0 var(--edge))}
 .pennant{display:inline-flex;align-items:center;justify-content:center;clip-path:polygon(0 0,100% 50%,0 100%);width:34px;height:22px;font:900 9px var(--display);padding-right:10px;flex:none}
 
 /* --- Live game --- */
-.live{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:16px 0}
-@media(max-width:900px){.live{grid-template-columns:minmax(0,1fr)}}
+.live{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:"board tools" "field plays" "match plays";padding:0 0 16px}
+.live-board{grid-area:board;padding:8px 10px}.live-field{grid-area:field}.live-tools{grid-area:tools;align-self:end}.live .matchup{grid-area:match;align-self:start}.live-plays{grid-area:plays}
+@media(max-width:900px){.live{gap:12px;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"board" "field" "tools" "match" "plays"}}
+/* A phone on its side: the park on the left, everything else beside it. */
+@media(max-height:480px) and (min-width:600px){.live{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr;grid-template-areas:"field board" "field tools" "field match" "field plays"}}
 .diamond{display:block;width:100%;max-width:420px;margin:0 auto}
-.pbp{list-style:none;margin:0;padding:0;max-height:52vh;overflow:auto;display:flex;flex-direction:column-reverse;gap:4px}
+.pbp{max-height:max(260px,52vh);overflow:auto}
+.pbp h3{display:flex;gap:10px;align-items:baseline;margin:0;padding:10px 8px 4px;font:400 12px var(--pixel);text-transform:uppercase;color:var(--ink3)}
+.pbp section:first-child h3{padding-top:0}
+.pbp h3 b{font-weight:400;color:var(--seam)}
+.pbp ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .pbp li{padding:4px 8px;border-left:3px solid var(--rule);font-size:15px}
 .pbp li.run{border-color:var(--amber);background:rgba(242,181,58,.14)}
-.pbp li.inn{border:0;font:400 12px var(--pixel);text-transform:uppercase;color:var(--ink3);padding-top:10px}
 
 /* --- Wizard --- */
 .steps{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
@@ -263,6 +280,7 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .preset .tagline{font-weight:600}
 .fields{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
 .fieldbox{border-top:1px dashed var(--rule);padding-top:10px}
+.fieldbox:first-child{border-top:0;padding-top:0}
 .fieldbox.changed .label::after{content:" · changed";color:var(--above)}
 .fieldbox>.help{margin:0 0 8px}
 .fieldbox .seg+.means,.fieldbox select+.means,.fieldbox .sl+.means{margin-top:8px}
@@ -395,8 +413,8 @@ table.career td,table.career th{padding-left:6px;padding-right:6px}
 .two .rowbtn .hand{flex:none}
 .two .rowbtn>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
 .two .rowbtn small{display:block;font:400 12px/1.25 var(--mono);color:var(--ink3);overflow:hidden;text-overflow:ellipsis}
-/* Phones: the menu scrolls away; the payroll bar stays, compact (D-100). */
-@media(max-width:640px){
+/* Phones, upright or sideways: the menu scrolls away; the payroll bar stays, compact (D-100). */
+@media(max-width:640px),(max-height:480px){
 .top{position:static}
 .top nav{flex-wrap:nowrap;overflow-x:auto;margin-left:0;width:100%;scrollbar-width:none}
 .top nav button{flex:none}
@@ -565,6 +583,9 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 .lf-hud i{width:10px;height:10px;border:1.5px solid #000;background:#0f1e18}
 .lf-hud i.on{background:var(--amber)}
 .lf-park-name{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);color:var(--chalk);padding:2px 6px;font-size:10px;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The last play in words, right under the field: two lines kept for it, so the page never moves (D-204). */
+.lf-call{display:flex;align-items:center;min-height:62px;margin:0;padding:8px 12px;background:#163126;color:var(--chalk);border:2px solid #000;border-top:0;box-shadow:5px 5px 0 var(--shadow);font:500 18px/1.3 var(--read)}
+.lf-call.run{color:var(--amber)}
 .lf-pop{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:400 clamp(28px,6vw,54px)/1 var(--vt);color:var(--chalk);text-shadow:3px 3px 0 #000,-1px -1px 0 #000;letter-spacing:.06em;white-space:nowrap;pointer-events:none;animation:lfpop .9s steps(6) both}
 .lf-pop.big{color:var(--amber);font-size:clamp(40px,9vw,84px)}
 .lf-pop.out{color:#f3d5be}
@@ -607,6 +628,8 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 .lineitems div{display:flex;flex-direction:column;align-items:center;min-width:38px}
 .lineitems dt{font:11px var(--pixel);text-transform:uppercase;color:#b9c4b5}
 .lineitems dd{margin:0;font:28px/1 var(--vt);color:var(--amber);font-variant-numeric:tabular-nums}
+/* The scoreboard's amber needs its green: on the page itself the same numbers are ink (D-204). */
+.lineitems.onpaper{gap:10px 20px;margin:6px 0 10px}.lineitems.onpaper div{align-items:flex-start}.lineitems.onpaper dt{color:var(--ink2)}.lineitems.onpaper dd{color:var(--ink)}
 .strip{margin:4px 0 0;color:var(--ink)}
 .strip svg{display:block;border:2px solid var(--ink);background:var(--input)}
 /* --- Hall of Fame plaques (D-115) --- */
@@ -630,7 +653,7 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 .park-picker td.pf-down{color:#2f5d8a;font-weight:600}
 .park-picker details.help summary{cursor:pointer;font-weight:600;color:var(--ink2);min-height:32px;line-height:32px}
 .park-picker details.help p{margin:6px 0}
-.pick-bar{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:10px 18px;background:var(--paper2);border-top:2px solid var(--ink);display:flex;gap:12px;align-items:center;justify-content:space-between;z-index:4}
+.pick-bar{position:sticky;bottom:calc(-18px - var(--sab));margin:0 -18px calc(-18px - var(--sab));padding:10px 18px calc(10px + var(--sab));background:var(--paper2);border-top:2px solid var(--ink);display:flex;gap:12px;align-items:center;justify-content:space-between;z-index:4}
 .pick-what{display:flex;flex-direction:column;min-width:0}
 .pick-what b{font-family:var(--read);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pick-what small{font:400 12px var(--mono);color:var(--ink3)}
@@ -750,7 +773,7 @@ ol.bigplays .neg{color:var(--seam)}
 .sg-top{display:flex;justify-content:space-between;gap:8px;font:400 11px var(--pixel);text-transform:uppercase;color:#b9b29c}
 .sg-tag{color:var(--amber);text-align:right}
 .linescore.mini{font-size:20px}
-.linescore.mini th,.linescore.mini td{padding:1px 3px;text-align:center}
+.linescore.mini th,.linescore.mini td{padding:1px 3px;text-align:center;white-space:nowrap}
 .linescore.mini .team{text-align:left;white-space:nowrap;display:flex;align-items:center;gap:6px;font:600 15px var(--read);color:var(--chalk)}
 .linescore.mini .team small{font:400 10px var(--pixel);color:#b9b29c}
 .linescore.mini .team .pennant{transform:scale(.8)}
@@ -773,7 +796,7 @@ ol.bigplays .neg{color:var(--seam)}
 .bx-team h3{display:flex;align-items:center;gap:8px}
 .bx-notes{font-size:13px;line-height:1.45;margin:0;color:var(--ink2)}
 table.t tr.sub td.name{padding-left:18px}
-.bx-spot{display:inline-block;min-width:24px;text-indent:0;font:400 10px var(--pixel);color:var(--ink2)}
+.bx-spot{display:inline-block;min-width:24px;padding-right:4px;text-indent:0;font:400 10px var(--pixel);color:var(--ink2)}
 table.bx-bat td.name{padding-left:32px;text-indent:-24px}
 table.bx-bat tr.sub td.name{padding-left:42px}
 @media(max-width:640px){.bx-team .noted{display:none}.bx-team table.t th,.bx-team table.t td{padding-left:4px;padding-right:4px}.bx-team table.t td.name{min-width:9.6em}.bx-team table.bx-bat td.name{padding-left:28px;min-width:10.8em}.bx-team table.bx-bat tr.sub td.name{padding-left:38px}}
@@ -794,7 +817,7 @@ table.t tfoot td{border-top:2px solid var(--ink);font-weight:700}
 /* Pomp (D-143): awards night and the championship */
 .stage-x{position:fixed;inset:0;z-index:60;background:radial-gradient(ellipse at 50% 30%,#2a5240 0,var(--board) 55%,#0c1a14 100%);color:var(--chalk);overflow-y:auto;overscroll-behavior:contain}
 .stage-x::before{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.12) 0 1px,transparent 1px 3px)}
-.stage-in{position:relative;max-width:640px;margin:0 auto;padding:16px 16px 28px;min-height:100%;display:flex;flex-direction:column;gap:14px}
+.stage-in{position:relative;max-width:640px;margin:0 auto;padding:16px 16px calc(28px + var(--sab));min-height:100%;display:flex;flex-direction:column;gap:14px}
 .cer-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .cer-top .px{color:var(--amber);font-size:12px;text-transform:uppercase}
 .cer-card{background:var(--board2);border:3px solid #000;box-shadow:6px 6px 0 #000;padding:20px 18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;animation:cer-in .45s steps(6) both}
@@ -914,7 +937,7 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .clubcard h2 { font-size: clamp(30px, 6vw, 44px); margin: 0; line-height: 1; }
 .clubcard .cc-body { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .clubcard .cc-body dl { flex: 1 1 220px; margin: 0; }
-.press { margin: 12px 0 0; border: 2px solid var(--ink); background: var(--news); padding: 10px 14px; box-shadow: 3px 3px 0 var(--shadow); color: var(--ink); }
+.press { margin: 12px 0 14px; border: 2px solid var(--ink); background: var(--news); padding: 10px 14px; box-shadow: 3px 3px 0 var(--shadow); color: var(--ink); }
 .press .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px double var(--ink); padding-bottom: 4px; font: 700 18px Georgia, "Times New Roman", serif; letter-spacing: .02em; }
 .press .masthead small { font: 400 12px var(--read); text-transform: uppercase; letter-spacing: .08em; }
 .press blockquote { margin: 8px 0 4px; font: 800 clamp(20px, 3.6vw, 28px)/1.1 var(--display); text-transform: uppercase; }
@@ -1018,7 +1041,7 @@ table.fa tr.dropwho td{background:var(--paper2,transparent);border-top:0}
 .cc-colors i { flex: 1; }
 .cc-colors i:first-child { flex: 2; }
 .clubcard .cc-park { flex: 1 1 200px; max-width: 260px; }
-.studio-bar { padding: 8px 10px; gap: 6px; }
+.studio-bar { padding: 8px 10px max(8px, var(--sab)); gap: 6px; }
 .studio-bar .muted { flex: 1 1 auto; text-align: center; }
 .studio-bar .fix { flex: 1 1 auto; min-height: 44px; text-align: center; color: var(--seam); font-weight: 600; }
 @media (max-width: 520px) { .studio-bar .muted { display: none; } .studio-bar .btn { min-height: 44px; padding-inline: 10px; } }
@@ -1116,6 +1139,7 @@ table.fa th.wrap2{white-space:normal}
 .pc-meta div{display:flex;flex-direction:column}
 .pc-meta dt{font:400 11px var(--pixel);text-transform:uppercase;color:var(--ink3)}
 .pc-meta dd{margin:0;font:600 18px var(--mono)}
+.pc-meta dd small{margin-left:8px;font:400 13px var(--read);color:var(--ink3)}
 .pc-face .rates{margin-top:-2px}
 .pc-bio{margin:0;font-size:13px;color:var(--ink3)}
 .pc-body{display:grid;gap:8px;align-content:start}
@@ -1125,7 +1149,7 @@ table.fa th.wrap2{white-space:normal}
 .pc-grid dt{font:400 10px var(--pixel);text-transform:uppercase;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pc-grid dd{margin:0;font:600 16px var(--mono)}
 .pc-grid dd.est,.pc-key b.est{font-style:italic}
-.pc-actions{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:10px 18px 14px;background:var(--paper2);border-top:2px solid var(--ink);display:flex;flex-wrap:wrap;gap:8px;z-index:2}
+.pc-actions{position:sticky;bottom:calc(-18px - var(--sab));margin:0 -18px calc(-18px - var(--sab));padding:10px 18px calc(14px + var(--sab));background:var(--paper2);border-top:2px solid var(--ink);display:flex;flex-wrap:wrap;gap:8px;z-index:2}
 .pc-actions .row{gap:8px}
 
 .opens{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;margin-bottom:6px}
@@ -1145,7 +1169,7 @@ table.fa th.wrap2{white-space:normal}
 .pc-actions .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
 .pc-actions .row .btn{flex:none}
 @media(max-width:640px){
-  .pc-actions{padding:8px 12px 12px;margin:0 -18px -18px}
+  .pc-actions{padding:8px 12px calc(12px + var(--sab))}
   .pc-actions .note{font-size:13px;padding:4px 8px}
   .dr-tools select{flex:1 1 100%;max-width:none}
 }
@@ -1194,17 +1218,24 @@ table.fa th.wrap2{white-space:normal}
 .br-game .px{font-size:9px;color:var(--amber);margin-right:2px}
 .br-game small{font-size:10px;color:#b9b29c}
 @media(max-width:640px){.bracket{flex-direction:column;overflow:visible}.br-round{flex:none}.br-series.tbd{min-height:56px}}
+.live-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 0 12px}
+.live-back b{display:none;font-weight:600}
+@media(min-width:641px){.live-back.done{display:none}}
+/* On a phone the game has the screen to itself: no menu on top, and ✕ goes back (D-204). */
+@media(max-width:640px),(max-height:480px){.top.at-live{display:none}}
+@media(max-width:640px){.live-back{width:44px;padding:0;flex:none}.live-back span{display:none}.live-back b{display:block}.live-head{padding-top:12px}}
+@media(max-width:380px){.skip-more{display:none}}
 .live-tools .seg{display:inline-flex}
 .live-tools .seg button{padding-left:10px;padding-right:10px}
 @media(max-width:640px){.live-tools{gap:6px}.live-tools .btn{min-height:44px;padding:6px 10px}}
-.slot .pos{flex-direction:column;gap:1px;padding:2px 0}
+.slot .pos{flex-direction:column;gap:1px;padding:2px 0;text-align:center;font-size:12px;line-height:1.15}
 .slot .pos .avatar.mug{width:30px;height:auto;border:1px solid var(--ink);background:#c4d2bf}
 .matchup{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:8px 10px;margin:0}
 .mu-side{display:flex;gap:8px;align-items:center;min-width:0}
 .mu-side.right{justify-content:flex-end;text-align:right}
 .mu-side div{display:flex;flex-direction:column;min-width:0}
 .mu-side .px{font-size:9px;color:#b9b29c}
-.mu-side b{color:#f6efdc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mu-side b{color:#f6efdc;line-height:1.15;overflow-wrap:anywhere}
 .mu-side small{color:#b9b29c;font:12px var(--mono)}
 .mu-side .avatar{width:56px;height:auto;border:2px solid #000;flex:none}
 .mu-vs{font-size:28px;color:var(--amber)}
@@ -1236,7 +1267,8 @@ table.fa th.wrap2{white-space:normal}
 .rv-name small{color:var(--ink3)}
 .rv-rec{display:flex;flex-wrap:wrap;gap:4px 16px;font:600 15px var(--mono)}
 .rv-rec small{font:11px var(--pixel);text-transform:uppercase;color:var(--ink3);margin-right:4px}
-.rv-why{margin:4px 0 0;padding-left:18px;color:var(--ink2);font-size:14px}
+.rv-heat{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin:6px 0 4px}
+.rv-why{margin:4px 0 0;color:var(--ink2);font-size:14px}
 .rvtag{display:inline-block;font:10px var(--pixel);text-transform:uppercase;color:#F3EEE2;padding:1px 5px;border:1.5px solid #000;vertical-align:middle;margin-left:4px}
 .rvbanner{margin-top:6px;font-size:15px}
 .rvbanner .rvtag{margin:0 4px 0 0}

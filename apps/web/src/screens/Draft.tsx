@@ -23,7 +23,7 @@ import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { Reserve, RookieDraft } from "../ui/Dynasty.js";
 import { draftView, isCreatedWorld, isDynasty } from "../game/dynasty.js";
 import { Go } from "../ui/Go.js";
-import { homeless, townsForOpeningDay, whereabouts } from "../game/homes.js";
+import { townsForOpeningDay, unplaced, whereabouts } from "../game/homes.js";
 import { loadCities } from "../data/places.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Slider, Stepper, money } from "../ui/kit.js";
 import { SCOUTING } from "@prime/league";
@@ -171,10 +171,10 @@ export function Draft() {
     const now = await g.fresh();
     if (!now) { g.toast("The league server isn't answering, so the season didn't start. Check your connection and try again."); return; }
     if (now.phase !== "build") { g.go("season"); return; }
-    // Friends who aren't done get their rosters finished for them (D-193), the CPU clubs draft last where players can't be shared (D-199), and those without a town get one (D-196); no signal for the city list is no reason to wait.
+    // Friends who aren't done get their rosters finished for them (D-193), the CPU clubs draft last where players can't be shared (D-199), and clubs without a town get one (D-196, D-204); no signal for the city list is no reason to wait.
     let ready = await cpuBuildAsync(readyPeople(now, pool, data.teams, (c) => runs(now, c, g.account?.id)), pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
     g.working(null);
-    if (homeless(ready).length) {
+    if (unplaced(ready).length) {
       const cities = await Promise.race([loadCities().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 6000))]);
       if (cities) ready = townsForOpeningDay(ready, cities);
     }
@@ -183,6 +183,7 @@ export function Draft() {
     commit(startSeason(ready, pool, data));
     g.go("season");
   };
+  const placing = unplaced(save);
   const startCheck = canStart(save, pool);
   const humanProblems = startCheck.problems.filter((p) => { const c = save.clubs.find((x) => x.id === p.id); return !!c && runs(save, c, g.account?.id); });
   // The road to Opening Day (D-148): every club a person runs says it's done; offline, a legal roster is done.
@@ -492,7 +493,7 @@ export function Draft() {
       {ask === "start" && <Confirm title="Start the season?" body={<>
         {others.length > 0 && save.online && <p><b>{list(names(others))} {others.length === 1 ? "isn't" : "aren't"} done yet.</b> They keep the players they picked. The scouts fill any open spots and fix anything the rules refuse.</p>}
         <p>{s.season.games ? `${s.season.games} games, then the playoffs. ` : "Straight to the playoffs. "}{s.moves.trades || s.moves.freeAgency ? `After this, rosters change only by ${s.moves.trades && s.moves.freeAgency ? "trades and signings" : s.moves.trades ? "trades" : "signings"}.` : "Rosters lock until the season is over."}</p>
-        {homeless(save).length > 0 && <p className="muted small">{homeless(save).length === 1 ? "The CPU club without a home town moves into a real city" : `The ${homeless(save).length} CPU clubs without a home town move into real cities`} {whereabouts(save)}, so the league has a map and neighbors. Their names stay.</p>}
+        {placing.length > 0 && <p className="muted small">{placing.length === 1 ? `The ${placing[0]!.name} have` : `${placing.length} clubs have`} no home town yet. The league finds {placing.length === 1 ? "them" : "each"} a real city {whereabouts(save)}, so there's a map and neighbors. Names stay{placing.some((c) => c.human) ? ", and people can still pick their own town" : ""}.</p>}
       </>} yes="Play ball" onYes={() => { setAsk(null); void start(); }} onNo={() => setAsk(null)} />}
     </div>
   );

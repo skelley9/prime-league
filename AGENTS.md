@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-202 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-204 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -305,6 +305,17 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   save by themselves (`apps/web/src/ui/keep.ts`, `game/clubedit.ts`) and send
   only what changed; Undo is one step at a time; the new-league wizard survives
   a reload. A new page with work in it should use `useKeep` too.
+- **iPhones (D-203).** The page draws under the notch and the home bar: anything
+  at the bottom edge adds `var(--sab)`, `.wrap` keeps clear at the sides, and a
+  sheet's height is a share of the screen that shows, never `vh`.
+- **The last rehearsal (D-204).** Three brand-new friends played a league from the
+  invite to its third week. Two people's clubs are rivals from the start and come
+  first (`pull()` in `game/rivals.ts`); every club has a home town from Opening
+  Day, and one the league found can still be swapped that season (`Place.late`);
+  the live game fits a phone screen; the little players' skin comes from
+  `game/looks.ts`, never from chance; records in running text go through
+  `whole()` so they can't break over two lines. On screen the main game has one
+  name, Sim League (preset id `standard`).
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

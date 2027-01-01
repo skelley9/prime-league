@@ -285,8 +285,9 @@ function VsReal({ card, bat, pit }: { card: Card; bat: Ranked<BatRow>; pit: Rank
 
 function verdict(d: number | undefined, stat: string, small: boolean): string {
   if (d === undefined) return `No real ${stat} on record to compare.`;
-  const size = Math.abs(d) < 8 ? "right about his real level" : d > 0 ? (d > 30 ? "far better than his real season" : "better than his real season") : d < -30 ? "far below his real season" : "below his real season";
-  return `${stat} ${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d))} against his real year: ${size}${small ? " (a small sample so far)" : ""}.`;
+  const n = Math.abs(Math.round(d)), points = `${n} point${n === 1 ? "" : "s"}`, early = small ? " (a small sample so far)" : "";
+  if (Math.abs(d) < 8) return `Right about his real level: ${stat} ${n ? `within ${points}` : "dead even"}${early}.`;
+  return `${d > 30 ? "Far better than" : d > 0 ? "Better than" : d < -30 ? "Far below" : "Below"} his real season: ${stat} ${d > 0 ? "up" : "down"} ${points}${early}.`;
 }
 
 function VsTable({ card, cols, real, here, rank, what, verdict }: { card: Card; cols: string[]; real: string[]; here: string[]; rank: { n: number; of: number }; what: string; verdict: string }) {

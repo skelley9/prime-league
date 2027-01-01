@@ -1,12 +1,15 @@
 /**
  * Before Opening Day (D-183): give the CPU clubs real home towns, near the
  * people's clubs or across the country, and see the divisions the towns make.
- * Any still without one on Opening Day get theirs then (D-196).
+ * Any still without one on Opening Day get theirs then (D-196), a person's
+ * club too (D-204).
  */
 import { useState } from "react";
 import { useGame } from "../App.js";
+import { runs } from "../online/merge.js";
+import { Go } from "./Go.js";
 import type { LeagueSave } from "../game/model.js";
-import { homeless, homesFor, whereabouts, type Spread } from "../game/homes.js";
+import { homeless, homesFor, unplaced, whereabouts, type Spread } from "../game/homes.js";
 import { geoDivisions } from "../game/rivals.js";
 import { loadCities, placeLabel } from "../data/places.js";
 import { Seg } from "./kit.js";
@@ -17,6 +20,7 @@ export function HomeTowns({ save, boss }: { save: LeagueSave; boss: boolean }) {
   const [rename, setRename] = useState(true);
   const [busy, setBusy] = useState(false);
   const missing = homeless(save), n = missing.length;
+  const own = save.clubs.find((c) => !c.home && !c.real && runs(save, c, g.account?.id));
   const d = save.settings.basics.divisions;
   const geo = d > 0 && save.settings.basics.divisionsBy === "geography" ? geoDivisions(save.clubs, d) : null;
   const go = async () => {
@@ -29,10 +33,11 @@ export function HomeTowns({ save, boss }: { save: LeagueSave; boss: boolean }) {
     } catch (e) { g.toast(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
   };
-  if (!missing.length && !geo) return null;
+  if (!missing.length && !geo && !own) return null;
   return (
     <div className="card" style={{ margin: "12px 0" }}>
       <h2 style={{ fontSize: 22 }}>Home towns and divisions</h2>
+      {own && <p><b>The {own.name} have no home town yet.</b> <Go to="studio">Pick one</Go>: any U.S. town, or one you make up.{unplaced(save).includes(own) ? " Otherwise the league finds them one on Opening Day." : ""}</p>}
       {missing.length > 0 && (boss ? (
         <>
           <p className="help">On Opening Day {n === 1 ? "the CPU club without a home town moves" : `the ${n} CPU clubs without a home town move`} into {n === 1 ? "a real city" : "real cities"} {whereabouts(save)} and keep{n === 1 ? "s its name" : " their names"}. Or place {n === 1 ? "it" : "them"} now, your way. Neighbors make rivals, divisions follow the map, and towns fill (or empty) the seats. Nothing about how games play changes.</p>

@@ -16,6 +16,7 @@
  * ace's glove.
  */
 import { leagueFamily, type Card } from "@prime/draft";
+import { BROWN } from "./looks.js";
 
 export type Era = "pioneer" | "deadball" | "golden" | "postwar" | "seventies" | "eighties" | "nineties" | "aughts" | "modern";
 export type Item =
@@ -59,6 +60,8 @@ export interface Kit {
 
 export const SKINS = ["#f3d2b8", "#e8b892", "#d49d74", "#b97c52", "#8e5b3a", "#603c27"];
 const SHADES = ["#dcb393", "#cf9b74", "#b98159", "#9c633e", "#72452a", "#4a2c1c"];
+/** Around the middle of the palette, for a player nobody has said anything about (D-204). */
+const MIDDLE = [["#dca77f", "#c18b63"], ["#d49d74", "#b98159"], ["#ca9169", "#ae7750"]] as const;
 const HAIRS = ["#17120e", "#2e1f16", "#4b2f1c", "#7b4a24", "#a8742f", "#cfa85c"];
 const GRAY = "#9a968c";
 
@@ -111,6 +114,20 @@ export function signature(c: Card): { items: Item[]; notes: string[] } {
   return { items, notes };
 }
 
+/**
+ * Where and when each person played, from the whole record (D-204). A league's
+ * own pool can hold a single season of a career (1949 Jackie Robinson in a real
+ * 1949 league), and a face must be the same everywhere.
+ */
+const record = new Map<string, { negro: boolean; from: number }>();
+export function recordCareers(cards: Iterable<Card>): void {
+  for (const c of cards) {
+    const negro = leagueFamily(c.lg) === "negro", r = record.get(c.person);
+    if (!r) record.set(c.person, { negro, from: c.year });
+    else { r.negro ||= negro; if (c.year < r.from) r.from = c.year; }
+  }
+}
+
 /** A player's look: the person's face, the era's clothes, the season's signature. */
 export function lookOf(c: Card, career?: readonly Card[]): Look {
   const me = stream(`look:${c.person}`);
@@ -119,12 +136,14 @@ export function lookOf(c: Card, career?: readonly Card[]): Look {
   const role: Look["role"] = c.pos === "P" ? "pitch" : c.pos === "C" ? "catch" : "bat";
   const lefty = role === "pitch" ? c.throws === "L" : c.bats === "L" || (c.bats === "B" && hash(c.id) % 2 === 1);
   // The person: drawn once, the same in every season.
-  const negro = !c.dyn?.gen && all.some((x) => leagueFamily(x.lg) === "negro");
-  const segregated = !c.dyn?.gen && !negro && Math.min(...all.map((x) => x.year)) < 1947;
-  const tr = me();
-  const ti = negro ? 2 + Math.min(3, Math.floor(tr * 4)) : segregated ? Math.min(2, Math.floor(tr * 3)) : Math.min(SKINS.length - 1, Math.floor(tr * SKINS.length));
-  const hairPick = me();
-  const hi = ti >= 4 ? (hairPick < 0.8 ? 0 : 1) : ti >= 3 ? Math.floor(hairPick * 3) : Math.floor(hairPick * HAIRS.length) % HAIRS.length;
+  const rec = c.dyn?.gen ? undefined : record.get(c.person);
+  const madeUp = !!c.dyn?.gen;
+  const brown = !madeUp && (rec?.negro || BROWN.has(c.person) || all.some((x) => leagueFamily(x.lg) === "negro"));
+  const segregated = !madeUp && !brown && Math.min(rec?.from ?? c.year, ...all.map((x) => x.year)) < 1947;
+  const tr = me(), hairPick = me();
+  const ti = brown ? 3 + Math.floor(tr * 3) : Math.floor(tr * (segregated ? 3 : SKINS.length));
+  const [skin, shade] = brown || segregated || madeUp ? [SKINS[ti]!, SHADES[ti]!] : MIDDLE[Math.floor(tr * MIDDLE.length)]!;
+  const hi = brown || (madeUp && ti >= 4) ? (hairPick < 0.8 ? 0 : 1) : madeUp && ti >= 3 ? Math.floor(hairPick * 3) : Math.floor(hairPick * (segregated || madeUp ? HAIRS.length : 4));
   const fr = me(), hr = me(), ir = me(), jr = me(), kr = me();
   const age = c.age ?? 28;
   let hair = HAIRS[hi]!;
@@ -208,7 +227,7 @@ export function lookOf(c: Card, career?: readonly Card[]): Look {
   }
   if (items.includes("shades") && items.includes("glasses")) items.splice(items.indexOf("glasses"), 1);
   notes.push(...sig.notes);
-  return { era, role, lefty, skin: SKINS[ti]!, shade: SHADES[ti]!, hair, hairStyle, face, build, cap, flap, collar, sleeves, legs, items, notes };
+  return { era, role, lefty, skin, shade, hair, hairStyle, face, build, cap, flap, collar, sleeves, legs, items, notes };
 }
 
 // --- Kits --------------------------------------------------------------------

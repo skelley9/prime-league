@@ -1,8 +1,9 @@
 # Leagues
 
-Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200, D-201.
+Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200, D-201, D-204.
 
-The main game is a **Standard league**: a full 162-game season, drafted from
+The main game is the **Sim League** (the preset `standard`, "Standard" below and
+in the code; on screen it has one name, D-204): a full 162-game season, drafted from
 any real season of any player since 1871 (Negro Leagues included). Everything
 else is a preset that changes some of its settings, and every setting can be
 changed one by one.

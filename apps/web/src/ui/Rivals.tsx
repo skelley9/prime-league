@@ -3,10 +3,11 @@
  * town, the league's hottest rivalries, a club's own rivals (with picks, a
  * "my picks only" mode and names), and the tag on a rivalry game.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
-import { rivalries, rivalryOf, rivalsOf, setRivalry, tierOf, type Rivalry, type Tier } from "../game/rivals.js";
+import { pull, rivalries, rivalryOf, rivalsOf, setRivalry, tierOf, type Rivalry, type Tier } from "../game/rivals.js";
 import { updateClub } from "../game/league.js";
+import { townOpen } from "../game/homes.js";
 import { placeLabel } from "../data/places.js";
 import { MAP_H, MAP_W, project } from "./usmap.js";
 import { DOT, DOTS } from "./usdots.js";
@@ -49,10 +50,11 @@ export function LeagueMap({ save, focus }: { save: LeagueSave; focus?: number })
   }, []);
   const at = save.clubs.map((c) => (c.home ? project(c.home.lat, c.home.lon) : null));
   const lines = rivalries(save).filter((r) => (r.tier || r.picked) && at[r.a] && at[r.b] && (focus === undefined || r.a === focus || r.b === focus)).slice(0, 24);
-  const homeless = save.clubs.filter((c) => !c.home);
-  // Nobody has a town: an empty map says nothing.
-  if (homeless.length === save.clubs.length) return null;
-  const mine = homeless.find((c) => !c.real && runs(save, c, g.account?.id)), rest = homeless.filter((c) => c !== mine);
+  const homeless = save.clubs.filter((c) => !c.home), placed = save.clubs.length - homeless.length;
+  // Nobody has a town, or it's one club among real ones: an empty map says nothing.
+  if (!placed || (placed < 2 && save.clubs.some((c) => c.real))) return null;
+  const own = save.clubs.filter((c) => runs(save, c, g.account?.id) && townOpen(save, c));
+  const mine = own.find((c) => !c.home), lent = own.find((c) => c.home?.late === "dealt"), rest = homeless.filter((c) => c !== mine && !c.real);
   return (
     <figure className="lmap">
       <div className="lmap-box">
@@ -80,10 +82,19 @@ export function LeagueMap({ save, focus }: { save: LeagueSave; focus?: number })
           })}
         </svg>
       </div>
-      {homeless.length > 0 && <figcaption className="help">{mine && <>The {mine.name} have no home town yet. <Go to="studio">Pick one</Go> to get on the map and find your neighbors. </>}{rest.length > 0 && `No home town yet: ${rest.map((c) => c.name).join(", ")}.`}</figcaption>}
+      {(mine || lent || rest.length > 0) && (
+        <figcaption className="help">
+          {mine && <>The {mine.name} have no home town yet. <Go to="studio">Pick one</Go> to get on the map and find your neighbors. </>}
+          {lent && <>The league found the {lent.name} a home in {placeLabel(lent.home)}. Keep it, or <Go to="studio">pick your own town</Go>. </>}
+          {rest.length > 0 && `No home town yet: ${rest.map((c) => c.name).join(", ")}.`}
+        </figcaption>
+      )}
     </figure>
   );
 }
+
+/** Two clubs' record, told for the one that leads it: "BRF 18-16". */
+const led = (x: { w: number; l: number }, a: string, b: string) => (x.w === x.l ? rec(x) : x.w > x.l ? `${a} ${x.w}-${x.l}` : `${b} ${x.l}-${x.w}`);
 
 function RivalRow({ save, r, side }: { save: LeagueSave; r: Rivalry; side?: boolean }) {
   const A = save.clubs[r.a]!, B = save.clubs[r.b]!;
@@ -97,28 +108,33 @@ function RivalRow({ save, r, side }: { save: LeagueSave; r: Rivalry; side?: bool
           <b>{r.name}</b>
           <small>{side ? `the ${B.name}` : `${A.name} and ${B.name}`}{r.dist !== undefined ? ` · ${Math.round(r.dist).toLocaleString("en-US")} mi` : ""}</small>
         </div>
-        <TierChip tier={r.tier} picked={r.picked} />
       </div>
-      <Heat heat={r.heat} tier={r.tier} />
+      <div className="rv-heat"><Heat heat={r.heat} tier={r.tier} /><TierChip tier={r.tier} picked={r.picked} /></div>
       <div className="rv-rec">
-        {r.all.w + r.all.l > 0 ? <span><small>All time</small> {rec(r.all)}{side ? "" : ` ${A.abbr}`}</span> : <span><small>All time</small> yet to meet</span>}
-        {r.now.w + r.now.l > 0 && <span><small>This season</small> {rec(r.now)}</span>}
+        {r.all.w + r.all.l > 0 ? <span><small>All time</small> {side ? rec(r.all) : led(r.all, A.abbr, B.abbr)}</span> : <span><small>All time</small> yet to meet</span>}
+        {r.now.w + r.now.l > 0 && <span><small>This season</small> {side ? rec(r.now) : led(r.now, A.abbr, B.abbr)}</span>}
         {r.all.close > 0 && <span><small>Close games</small> {r.all.close}</span>}
         {r.series.length > 0 && <span><small>October</small> {r.series.map((s) => `S${s.season} ${save.clubs[s.winner]?.abbr ?? "?"} ${s.wins}`).join(", ")}</span>}
       </div>
-      <ul className="rv-why">{r.reasons.slice(0, side ? 4 : 2).map((x) => <li key={x}>{x}</li>)}</ul>
+      <p className="rv-why">{r.reasons.slice(0, side ? 4 : 2).join(" · ")}</p>
     </li>
   );
 }
 
-/** The league's hottest rivalries. */
-export function RivalryBoard({ save, n = 6 }: { save: LeagueSave; n?: number }) {
-  const list = rivalries(save).filter((r) => r.tier || r.picked).slice(0, n);
+/** The league's rivalries as this person sees them (D-204): their own and their friends' come up first, then the hottest of the rest. */
+export function RivalryBoard({ save, n = 4 }: { save: LeagueSave; n?: number }) {
+  const g = useGame(), [all, setAll] = useState(false);
+  const list = useMemo(() => {
+    const mine = save.clubs.map((c) => runs(save, c, g.account?.id));
+    const near = (r: Rivalry) => pull(save, r) + (mine[r.a] || mine[r.b] ? 30 : 0);
+    return rivalries(save).filter((r) => r.tier || r.picked).sort((x, y) => near(y) - near(x));
+  }, [save, g.account?.id]);
   return (
     <section className="rivalries">
       <div className="groupname">Rivalries</div>
-      {list.length ? <ol className="rvlist">{list.map((r) => <RivalRow key={r.key} save={save} r={r} />)}</ol>
+      {list.length ? <ol className="rvlist">{(all ? list : list.slice(0, n)).map((r) => <RivalRow key={r.key} save={save} r={r} />)}</ol>
         : <p className="help">No rivalries yet. They come from neighbors (home towns), divisions, close games and playoff series, or a manager can name one on My club.</p>}
+      {list.length > n && <button className="btn small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `All ${list.length} rivalries`}</button>}
       <LeagueMap save={save} />
     </section>
   );

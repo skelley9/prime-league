@@ -7,8 +7,9 @@
  *  - results: close games, walk-offs and extra innings between them, a race
  *    decided by a few games, one club owning the other, and above all
  *    playoff series (a seventh game, a final);
- *  - people: a manager can name any club a rival, or keep only the rivals
- *    they pick.
+ *  - people: two clubs run by two people are rivals from the start (D-204),
+ *    and a manager can name any club a rival, or keep only the rivals they
+ *    pick.
  *
  * Old seasons count less each year. Heat is rebuilt from the save every time,
  * so every device sees the same rivalries. Color only: heat fills seats and
@@ -16,7 +17,7 @@
  */
 import type { GameSummary, SeasonState } from "@prime/season";
 import { table } from "@prime/season";
-import type { ClubSave, LeagueSave, Place } from "./model.js";
+import { sameManager, type ClubSave, type LeagueSave, type Place } from "./model.js";
 import type { SeasonRecord } from "./history.js";
 import { STATE_NAMES } from "../data/places.js";
 
@@ -160,6 +161,9 @@ export interface Rivalry {
   series: { season: number; winner: number; wins: string; round: number; final: boolean; distance: boolean }[];
 }
 
+/** What people in the league care about first: the hotter the better, and two managers' clubs over two of the CPU's (D-204). */
+export const pull = (save: LeagueSave, r: Rivalry) => r.heat + (save.clubs[r.a]!.human && save.clubs[r.b]!.human ? 30 : 0);
+
 /** A rivalry name inside a sentence: "a win in the Akron-Canton Series". */
 export const inLine = (name: string) => name.replace(/^The /, "the ");
 
@@ -203,6 +207,9 @@ export function rivalries(save: LeagueSave): Rivalry[] {
   };
   const d = save.settings.basics.divisions;
   const dist = new Map<string, number>();
+  // People against people (D-204): friends are rivals before a pitch is thrown. In a league full of them, less so.
+  const bosses = clubs.filter((c, i) => c.human && !clubs.slice(0, i).some((x) => sameManager(save, x, c))).length;
+  const duel = 24 * Math.min(1, 3 / Math.max(1, bosses - 1));
 
   // Geography and divisions: there before a pitch is thrown.
   for (let i = 0; i < clubs.length; i++) for (let j = i + 1; j < clubs.length; j++) {
@@ -214,6 +221,7 @@ export function rivalries(save: LeagueSave): Rivalry[] {
       if (A.home.state && A.home.state === B.home.state && m > 25) add(k, 6, `Both in ${STATE_NAMES[A.home.state] ?? A.home.state}`, true);
     }
     if (d > 0 && divOf(save, i) === divOf(save, j)) add(k, 14, `Same division: ${theDiv(save, divOf(save, i))}`, true);
+    if (A.human && B.human && !sameManager(save, A, B)) add(k, duel, `${A.manager} against ${B.manager}`, true);
     const pick = [A.rivalry?.picks?.includes(B.id) && A.name, B.rivalry?.picks?.includes(A.id) && B.name].filter(Boolean) as string[];
     if (pick.length) add(k, 35, pick.length === 2 ? "Both clubs call it a rivalry" : `The ${pick[0]} call it a rivalry`, true);
   }

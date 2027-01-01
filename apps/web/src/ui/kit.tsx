@@ -71,7 +71,8 @@ export function Meter({ value, max, mark, label, min }: { value: number; max: nu
 export function Pennant({ color, abbr, logo }: { color: number; abbr: string; logo?: ClubLogo }) {
   if (logo) return <LogoMark logo={logo} size={28} />;
   const [bg, fg] = PENNANTS[color % PENNANTS.length]!;
-  return <span className="pennant" style={{ background: bg, color: fg }} aria-hidden="true">{abbr.slice(0, 3)}</span>;
+  // The wrapper carries the light edge a pennant needs on a dark board: the flag's own shape is cut out, and would cut an edge off too (D-204).
+  return <span className="pen" aria-hidden="true"><span className="pennant" style={{ background: bg, color: fg }}>{abbr.slice(0, 3)}</span></span>;
 }
 
 export function Seg<T extends string | number>(p: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {

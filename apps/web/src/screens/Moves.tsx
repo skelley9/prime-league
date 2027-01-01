@@ -11,9 +11,9 @@ import { injuryWords, isInjured, table } from "@prime/season";
 import { useGame } from "../App.js";
 import { commissioner, homeClub, myClubs } from "../online/merge.js";
 import { nextPostDay } from "../game/league.js";
-import type { ClubSave, LeagueSave, Tx } from "../game/model.js";
+import { sameManager, type ClubSave, type LeagueSave, type Tx } from "../game/model.js";
 import {
-  addDrop, answer, claim, cpuView, evenCash, freeAgents, gameDay, isHalf, object, onWaivers, propose, release, review, sameManager, sign,
+  addDrop, answer, claim, cpuView, evenCash, freeAgents, gameDay, isHalf, object, onWaivers, propose, release, review, sign,
   signingWindow, suggestDeal, TAKEN_BACK, tradeProblem, tradeWindow, unclaim, usesWaivers, weekLimit, withdraw, type TradeOffer,
 } from "../game/moves.js";
 import { clubCards, fits, slotsFor, cardLabel, yearLong } from "../game/rules.js";
@@ -97,19 +97,19 @@ export function Moves() {
         <section className="stack" style={{ marginTop: 16 }}>
           <div className="groupname">{toAnswer.length || (boss && s.moves.tradeReview === "commissioner" && trades.some((t) => t.status === "review")) ? "Waiting for you" : mineOut.length || underReview.some((t) => t.to === me.id) ? "Waiting on someone" : s.moves.tradeReview === "vote" ? "Up for a vote" : "Waiting for the commissioner"}</div>
           {toAnswer.map((t) => (
-            <TradeCard key={t.id} save={save} t={t} title={`Offer from the ${club(save, t.from).name}`} onCard={setCard}>
+            <TradeCard key={t.id} save={save} t={t} me={me} weigh title={`Offer from the ${club(save, t.from).name}`} onCard={setCard}>
               <button className="btn go" onClick={() => setYes(t)}>Accept</button>
               <button className="btn" onClick={() => say(t, false)}>No thanks</button>
             </TradeCard>
           ))}
           {mineOut.map((t) => (
-            <TradeCard key={t.id} save={save} t={t} title={t.status === "offered" ? `Your offer to the ${club(save, t.to).name}` : "Your trade, under review"} onCard={setCard}>
+            <TradeCard key={t.id} save={save} t={t} me={me} title={t.status === "offered" ? `Your offer to the ${club(save, t.to).name}` : "Your trade, under review"} onCard={setCard}>
               {t.status === "review" && rule(t)}
               <button className="btn" onClick={() => { void g.commit(withdraw(save, t.id)); g.toast("Withdrawn."); }}>{t.status === "review" ? "Call it off" : "Take it back"}</button>
             </TradeCard>
           ))}
           {underReview.map((t) => (
-            <TradeCard key={t.id} save={save} t={t} title={t.to === me.id ? `Your trade with the ${club(save, t.from).name}, under review` : `Under review: ${club(save, t.from).name} and ${club(save, t.to).name}`} onCard={setCard}>
+            <TradeCard key={t.id} save={save} t={t} me={me} weigh title={t.to === me.id ? `Your trade with the ${club(save, t.from).name}, under review` : `Under review: ${club(save, t.from).name} and ${club(save, t.to).name}`} onCard={setCard}>
               {rule(t)}
               {s.moves.tradeReview === "vote" && t.to !== me.id && !t.objections.includes(me.id) && <button className="btn" onClick={() => { void g.commit(object(save, t.id, me.id)); g.toast("Your objection is in."); }}>Object</button>}
               {s.moves.tradeReview === "vote" && t.objections.includes(me.id) && <span className="muted small">You objected.</span>}
@@ -134,7 +134,7 @@ export function Moves() {
       {(tab === "free" || (tab === "log" && !sw.open)) && <Injured save={save} me={me} />}
       {tab === "log" && <section style={{ marginTop: 12 }}><Log save={save} mine={mine.map((x) => x.c.id)} /></section>}
       {yes && <Confirm title={`Trade with the ${club(save, yes.from).name}?`} yes="Make the trade" onYes={() => { say(yes, true); setYes(null); }} onNo={() => setYes(null)}
-        body={`You send ${yes.get.map((id) => pool.byId.get(id)).filter((c): c is Card => !!c).map(short).join(", ") || "nobody"} and get ${yes.give.map((id) => pool.byId.get(id)).filter((c): c is Card => !!c).map(short).join(", ") || "nobody"}. There's no taking it back.`} />}
+        body={`You send ${yes.get.map((id) => pool.byId.get(id)).filter((c): c is Card => !!c).map(short).join(", ") || "nobody"} and get ${yes.give.map((id) => pool.byId.get(id)).filter((c): c is Card => !!c).map(short).join(", ") || "nobody"}.${Math.abs(yes.cash) < 0.005 ? "" : yes.cash < 0 ? ` You keep paying ${money(-yes.cash)} of the salaries, on your payroll this season.` : ` They keep paying ${money(yes.cash)} of the salaries.`} There's no taking it back.`} />}
       {card && <Sheet bare title={`${card.name} · ${yearLong(card)}`} onClose={() => setCard(null)}><PlayerCard card={card} settings={s} teams={g.data!.teams} pool={pool} /></Sheet>}
     </div>
   );
@@ -142,8 +142,8 @@ export function Moves() {
 
 const club = (save: LeagueSave, id: string) => save.clubs.find((c) => c.id === id)!;
 
-/** An offer or an agreed trade: who goes each way, with the season each really had and the one he's having here (D-200: names alone don't tell a friend what he's being offered). */
-function TradeCard({ save, t, title, onCard, children }: { save: LeagueSave; t: Trade; title: string; onCard: (c: Card) => void; children: React.ReactNode }) {
+/** An offer or an agreed trade: who goes each way, with the season each really had and the one he's having here (D-200: names alone don't tell a friend what he's being offered). `weigh` adds what each side is worth, from the side of whoever is looking (D-204). */
+function TradeCard({ save, t, me, weigh, title, onCard, children }: { save: LeagueSave; t: Trade; me: ClubSave; weigh?: boolean; title: string; onCard: (c: Card) => void; children: React.ReactNode }) {
   const pool = useGame().pool!, A = club(save, t.from), B = club(save, t.to);
   const side = (from: ClubSave, ids: string[], cash: number) => (
     <div>
@@ -158,13 +158,14 @@ function TradeCard({ save, t, title, onCard, children }: { save: LeagueSave; t: 
         );
       })}
       {!ids.length && <div className="muted">Nobody</div>}
-      {cash > 0 && <div className="small">They keep paying {money(cash)} of the salaries.</div>}
+      {cash > 0.005 && <div className="small"><b>{from.id === me.id ? "You keep" : `The ${from.name} keep`} paying {money(cash)}</b> of the salaries, on {from.id === me.id ? "your" : "their"} payroll this season.</div>}
     </div>
   );
   return (
     <div className="card stack">
       <b>{title}</b>
       <div className="trade2">{side(A, t.give, t.cash)}{side(B, t.get, -t.cash)}</div>
+      {weigh && (me.id === B.id ? <ValueMeter save={save} out={t.get} inn={t.give} cash={-t.cash} me={B} them={A} /> : <ValueMeter save={save} out={t.give} inn={t.get} cash={t.cash} me={A} them={B} other={me.id !== A.id} />)}
       {t.note && <div className="muted small">{t.note}</div>}
       <div className="row">{children}</div>
     </div>
@@ -242,7 +243,8 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
           if ("error" in r) { onDone(r, ""); return; }
           const st = r.tx.status;
           onDone({ save: r.save }, st === "accepted" ? "Done! The trade went through." : st === "declined" ? r.tx.note ?? "Declined." : st === "review" ? "Agreed. Now it goes to review." : `Offer sent. ${them?.manager ?? "Their manager"} gets a note.`);
-          if (st !== "declined") { setGive([]); setGet([]); setOwn(null); }
+          // An offer that waits shows at the top of the page: go there, or a phone is left looking at an empty form (D-204).
+          if (st !== "declined") { setGive([]); setGet([]); setOwn(null); window.scrollTo({ top: 0 }); }
         }}>{them && !them.human ? "Offer it" : "Send the offer"}</button>
       </div>
     </section>
@@ -252,9 +254,10 @@ function TradeBuilder({ save, me, onCard, onDone }: { save: LeagueSave; me: Club
 /**
  * The trade at a glance: salary out and in on one scale (salary is the sim's
  * own price of each player), and, once games are played, what each side has
- * done this season by WAR from the league's box scores (D-156).
+ * done this season by WAR from the league's box scores (D-156). `other`: a
+ * trade between two other clubs, up for this person's vote.
  */
-function ValueMeter({ save, out, inn, cash, me, them }: { save: LeagueSave; out: string[]; inn: string[]; cash: number; me: ClubSave; them: ClubSave }) {
+function ValueMeter({ save, out, inn, cash, me, them, other }: { save: LeagueSave; out: string[]; inn: string[]; cash: number; me: ClubSave; them: ClubSave; other?: boolean }) {
   const g = useGame();
   const pool = g.pool!;
   const sal = (ids: string[]) => ids.reduce((t, id) => t + (pool.byId.get(id)?.salary ?? 0), 0);
@@ -274,7 +277,7 @@ function ValueMeter({ save, out, inn, cash, me, them }: { save: LeagueSave; out:
     <div className="valuemeter" aria-label="Trade value">
       {bar(`${me.abbr} send`, a, "out")}
       {bar(`${me.abbr} get`, b, "in")}
-      <div className="small">{Math.abs(d) < 0.5 ? "Even by price." : d > 0 ? `You get ${money(d)} more by price.` : `You send ${money(-d)} more by price.`}{war ? ` This season so far: you send ${fmtW(war(out, me))} WAR, get ${fmtW(war(inn, them))}.` : ""} <span className="muted">Price is the sim's value of a full season; it doesn't know your needs.</span></div>
+      <div className="small">{Math.abs(d) < 0.5 ? "Even by price." : d > 0 ? `${other ? `The ${me.name}` : "You"} get ${money(d)} more by price.` : `${other ? `The ${me.name}` : "You"} send ${money(-d)} more by price.`}{war ? ` This season so far: ${other ? me.abbr : "you"} send ${fmtW(war(out, me))} WAR, get ${fmtW(war(inn, them))}.` : ""} <span className="muted">Price is the sim's value of a full season; it doesn't know your needs.</span></div>
     </div>
   );
 }

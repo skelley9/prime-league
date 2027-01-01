@@ -225,37 +225,40 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     };
   }
 
+  // The plays so far, newest first, under their half innings.
+  const halves: { key: string; label: string; runs: number; plays: [number, PbpEvent][] }[] = [];
+  shown.forEach((e, i) => {
+    const key = `${e.inning}${e.top ? "t" : "b"}`;
+    if (halves[0]?.key !== key) halves.unshift({ key, label: `${e.top ? "Top" : "Bottom"} ${e.inning}`, runs: 0, plays: [] });
+    halves[0]!.plays.unshift([i, e]);
+    halves[0]!.runs += e.runs;
+  });
+
   const rival = rivalryOf(save, A.id, H.id);
+  const backTo = save.phase === "post" || series ? "Back to the playoffs" : "Back to the season";
   return (
     <div className="wrap">
-      <div className="spread" style={{ paddingTop: 16 }}>
+      <div className="live-head">
         <div>
           {series && <div className="px live-series">{series.round} · Game {series.game} · best of {series.bestOf}</div>}
-          <h1 style={{ fontSize: "clamp(26px,5vw,40px)" }}>{A.name} at {H.name}</h1>
+          <h1 style={{ fontSize: "clamp(22px,6.2vw,40px)" }}>{A.name} at {H.name}</h1>
           {series && <div className="muted small">{seriesLine(series, done ? game : null, save.clubs)}</div>}
           {rival && <div className="rvbanner"><RivalTag save={save} away={A.id} home={H.id} /> <b>{rival.name}</b> · {rival.tier ?? "Heated"} · all time {A.abbr} {rival.all.w}-{rival.all.l}{rival.now.w + rival.now.l ? ` (${rival.now.w}-${rival.now.l} this season)` : ""}</div>}
         </div>
-        <div className="row live-tools">
-          <Seg label="Speed" value={speed} onChange={setSpeed} options={[{ value: 1600, label: "Slow" }, { value: 900, label: "Normal" }, { value: 300, label: "Fast" }]} />
-          <button className="btn" onClick={() => setPaused(!paused)} disabled={done}>{paused ? "Resume" : "Pause"}</button>
-          <button className="btn" onClick={() => setAt(pbp.length)} disabled={done}>Skip to the end</button>
-          {done && more && <button className="btn go" onClick={watchNext}>{later || !save.online ? (save.phase === "post" ? "Watch the next playoff game" : "Watch the next game") : "Play the next day and watch"}</button>}
-          {done && !more && save.phase !== "done" && <span className="small muted">You're all caught up.</span>}
-          <button className={`btn${done && more ? "" : " go"}`} onClick={() => g.go("season")}>{save.phase === "post" || series ? "Back to the playoffs" : "Back to the season"}</button>
-        </div>
+        <button className={`btn live-back${done ? " done" : ""}`} aria-label={backTo} title={backTo} onClick={() => g.go("season")}><span>{backTo}</span><b aria-hidden="true">✕</b></button>
       </div>
       <div className="live">
-        <div className="stack">
-          <div className="board scroll" style={{ padding: "8px 10px" }}>
-            <table className="linescore">
-              <thead><tr><th />{Array.from({ length: Math.max(9, inning) }, (_, i) => <th key={i}>{i + 1}</th>)}<th>R</th></tr></thead>
-              <tbody>
-                {(["away", "home"] as const).map((sd) => (
-                  <tr key={sd}><td className="team">{(sd === "away" ? A : H).abbr}</td>{Array.from({ length: Math.max(9, inning) }, (_, i) => <td key={i}>{lines[sd][i] ?? ""}</td>)}<td style={{ borderLeftWidth: 2 }}>{score[sd]}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div className="board scroll live-board">
+          <table className="linescore">
+            <thead><tr><th />{Array.from({ length: Math.max(9, inning) }, (_, i) => <th key={i}>{i + 1}</th>)}<th>R</th></tr></thead>
+            <tbody>
+              {(["away", "home"] as const).map((sd) => (
+                <tr key={sd}><td className="team">{(sd === "away" ? A : H).abbr}</td>{Array.from({ length: Math.max(9, inning) }, (_, i) => <td key={i}>{lines[sd][i] ?? ""}</td>)}<td style={{ borderLeftWidth: 2 }}>{score[sd]}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="live-field">
           <div className="lf-wrap">
             {spec && <LiveField spec={spec} night={night} play={at > 0 ? pbp[at - 1] : undefined} playKey={`${game.key}:${at}`} bases={bases} duration={Math.min(speed * 0.85, 1500)}
               hand={hand} cast={cast} field={PENNANTS[((top ? H : A).color) % PENNANTS.length]![0]} bat={PENNANTS[((top ? A : H).color) % PENNANTS.length]![0]} />}
@@ -266,22 +269,36 @@ function LiveGame({ onNext }: { onNext: () => void }) {
             </div>
             <div className="lf-park-name px">{spec ? `${spec.name}${spec.roof === "dome" ? " · dome" : spec.wind.mph >= 0.5 ? ` · wind ${Math.round(spec.wind.mph)} mph ${windWords(spec.wind.toward)}` : ""}` : ""}</div>
           </div>
-          <WinProb pbp={pbp} upto={at} away={A} home={H} />
-          {cur && !done && <Matchup batter={now.batter ?? cur.batter} pitcher={now.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} kits={kits} top={top} />}
+          {!!pbp.length && (
+            <p className={`lf-call${at > 0 && !done && pbp[at - 1]!.runs ? " run" : ""}`} aria-live="polite">
+              {done ? `Final: ${A.name} ${score.away}, ${H.name} ${score.home}.` : at > 0 ? say(pbp[at - 1]!, name) : "Play ball!"}
+            </p>
+          )}
         </div>
-        <div>
-          <ol className="pbp" aria-live="polite">
-            {shown.map((e, i) => {
-              const newHalf = i === 0 || shown[i - 1]!.inning !== e.inning || shown[i - 1]!.top !== e.top;
-              return (
-                <li key={i} className={e.runs ? "run" : ""}>
-                  {newHalf && <div className="px muted" style={{ fontSize: 11 }}>{e.top ? "Top" : "Bottom"} {e.inning}</div>}
-                  {say(e, name)}
-                </li>
-              );
-            })}
-          </ol>
-          {!pbp.length && <p className="muted">No play-by-play was kept for this game.</p>}
+        <div className="row live-tools">
+          {!done ? <>
+            <Seg label="Speed" value={speed} onChange={setSpeed} options={[{ value: 1600, label: "Slow" }, { value: 900, label: "Normal" }, { value: 300, label: "Fast" }]} />
+            <button className="btn" onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</button>
+            <button className="btn" onClick={() => setAt(pbp.length)} aria-label="Skip to the end"><span>Skip<span className="skip-more"> to the end</span></span></button>
+          </> : <>
+            {more && <button className="btn go" onClick={watchNext}>{later || !save.online ? (save.phase === "post" ? "Watch the next playoff game" : "Watch the next game") : "Play the next day and watch"}</button>}
+            <button className={`btn${more ? "" : " go"}`} onClick={() => g.go("season")}>{backTo}</button>
+            {!more && save.phase !== "done" && <span className="small muted">You're all caught up.</span>}
+          </>}
+        </div>
+        {cur && !done && <Matchup batter={now.batter ?? cur.batter} pitcher={now.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} kits={kits} top={top} />}
+        <div className="stack live-plays">
+          {pbp.length ? (
+            <div className="pbp scroll" role="group" aria-label="Every play so far, newest first" tabIndex={0}>
+              {halves.map((h) => (
+                <section key={h.key}>
+                  <h3>{h.label}{h.runs ? <b>{h.runs} {h.runs === 1 ? "run" : "runs"}</b> : null}</h3>
+                  <ol>{h.plays.map(([i, e]) => <li key={i} className={e.runs ? "run" : ""}>{say(e, name)}</li>)}</ol>
+                </section>
+              ))}
+            </div>
+          ) : <p className="muted">No play-by-play was kept for this game.</p>}
+          <WinProb pbp={pbp} upto={at} away={A} home={H} />
         </div>
       </div>
       {done && <div className="section"><h2 style={{ fontSize: 26 }}>Final</h2><BoxScore game={game} save={g.league!} name={name} /></div>}

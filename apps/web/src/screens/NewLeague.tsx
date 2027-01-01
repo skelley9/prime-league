@@ -10,6 +10,7 @@ import { applyFix, change, changedFrom, consequences, FIELD_BY_PATH, FIELDS, typ
 import { useGame } from "../App.js";
 import { cantBuild, cpuBuildAsync, cpuDraftsLast, newLeague, poolShort } from "../game/league.js";
 import { loadProfile, takeTemplate } from "../game/profile.js";
+import { keepSaves } from "../game/store.js";
 import { scriptIn } from "../game/version.js";
 import { FieldControl } from "../ui/FieldControl.js";
 import type { ParkChoice, Place } from "../game/model.js";
@@ -178,6 +179,7 @@ export function NewLeague() {
       if (!cpuDraftsLast(settings)) save = await cpuBuildAsync(save, pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
       g.working(null);
       remember(null);
+      keepSaves();
       await g.commit(save);
       await g.open(save.id);
       // Friends online (D-181): the invite comes first, on top of the club builder: sign in if need be, the league goes online, then the link and the code.
@@ -226,7 +228,7 @@ export function NewLeague() {
           {mode === "league" && (
             <details className="explain" open={PRESETS.find((p) => p.id === presetId)?.beta && !PRESETS.find((p) => p.id === presetId)?.mode}>
               <summary>Other Sim League formats (beta)</summary>
-              <p className="help">Standard is the game we're polishing first. These work, but they're still being tuned and may change.</p>
+              <p className="help">The Sim League is the game we're polishing first. These work, but they're still being tuned and may change.</p>
               <div className="presets">
                 {PRESETS.filter((p) => p.beta && !p.mode).map((p) => (
                   <button key={p.id} className="preset beta" aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>
@@ -357,7 +359,7 @@ export function NewLeague() {
           </div>
 
           <h2 style={{ marginTop: 18 }}>Every setting</h2>
-          <p className="muted">{changed ? `${changed} changed from ${format.name}.` : `Exactly ${format.name}.`} Tap a section to open it.{real !== "off" ? ` The clubs${real === "manage" ? ", their players and their parks" : ""} are the real ones, so there's nothing to set for them.` : ""}</p>
+          <p className="muted">{changed ? `${changed} changed from the usual ${format.name}.` : `The usual ${format.name}, nothing changed.`} Tap a section to open it.{real !== "off" ? ` The clubs${real === "manage" ? ", their players and their parks" : ""} are the real ones, so there's nothing to set for them.` : ""}</p>
           {SECTIONS.map((sec) => {
             const fs = fieldsOf(sec.key);
             if (!fs.length) return null;

@@ -127,6 +127,8 @@ export function mergeLeague(local: LeagueSave, remote: LeagueSave, me: string, e
       }
       if (src[k] === undefined) delete out[k]; else (out as unknown as Record<string, unknown>)[k] = src[k];
     }
+    // A town found for a club on Opening Day (D-204): a copy from before it has nothing to put in its place.
+    if (base.phase !== "build" && !out.home && (l.home ?? r.home)?.late) out.home = l.home ?? r.home;
     if (base.phase === "build" && base.dyn?.draft) drafted(out, base.dyn.draft, (from("farm") === l ? local : remote).dyn?.draft);
     if (holder) {
       out.uid = holder;

@@ -97,7 +97,6 @@ export function PlacePicker({ value, title = "Pick a home town", onPick, onClose
                   <h3 style={{ color: "var(--chalk)", margin: "4px 0" }}>{chosen.kind === "z" ? `${chosen.near} ${chosen.name}` : chosen.name}, {chosen.state}</h3>
                   <p style={{ margin: 0 }}>{weatherLine(toPlace(chosen))}.</p>
                   <p className="muted small" style={{ margin: "6px 0 0" }}>Day games: {chosen.dayTemp}°F. Average wind {chosen.windAvg} mph; the prevailing push is {chosen.windMph.toFixed(1)} mph. Weather: NOAA 1991-2020 normals, {chosen.station}{chosen.stationKm > 25 ? ` (${chosen.stationKm} km away, adjusted for elevation)` : ""}.</p>
-                  <div className="row" style={{ marginTop: 10 }}><button className="btn go" onClick={() => { onPick(toPlace(chosen)); onClose(); }}>Pick {chosen.kind === "z" ? `${chosen.near} ${chosen.name}` : chosen.name}</button></div>
                 </div>
               ) : <p className="help">Pick a town from the list to see its ballpark weather.</p>}
             </div>
@@ -149,8 +148,20 @@ export function PlacePicker({ value, title = "Pick a home town", onPick, onClose
               <Slider label="Prevailing wind" unit="mph" value={own.windMph} min={0} max={35} step={0.5} onChange={(v) => set({ windMph: v })} help="How hard it blows at game time. Where it blows (out to left, in from center...) you pick in the park builder, by how the park sits." />
               <Slider label="Population" value={popStep(own.pop ?? 50000)} min={0} max={100} step={1} onChange={(v) => set({ pop: popOf(v) })} fmt={(v) => popOf(v).toLocaleString("en-US")} help="How many people live there, from a crossroads to a metropolis. It sets the size of the crowd and the club's following, nothing on the field: games play the same either way." />
               <p className="help" style={{ margin: 0 }}>A league's park limits still decide how far a park may play from history.</p>
-              <div className="row"><button className="btn go" disabled={!ownOk} onClick={() => void useOwn()}>{own.id ? "Save and use" : "Use this place"}</button>{!ownOk && <span className="muted small">Give it a name first.</span>}</div>
             </div>
+          </div>
+        )}
+        {/* The way out stays in sight: on a phone the map and the weather push it a screen below the list (D-204). */}
+        {places && tab === "real" && chosen && (
+          <div className="pick-bar">
+            <div className="pick-what"><b>{chosen.kind === "z" ? `${chosen.near} ${chosen.name}` : chosen.name}, {chosen.state}</b><small>{chosen.elev.toLocaleString("en-US")} ft · {chosen.temp}°F at game time</small></div>
+            <button className="btn go" onClick={() => { onPick(toPlace(chosen)); onClose(); }}>Pick {chosen.kind === "z" ? "this ZIP" : chosen.name}</button>
+          </div>
+        )}
+        {places && tab === "own" && (
+          <div className="pick-bar">
+            <div className="pick-what">{ownOk ? <b>{own.name.trim()}{own.state ? `, ${own.state}` : ""}</b> : <small>Give it a name first.</small>}</div>
+            <button className="btn go" disabled={!ownOk} onClick={() => void useOwn()}>{own.id ? "Save and use" : "Use this place"}</button>
           </div>
         )}
       </div>

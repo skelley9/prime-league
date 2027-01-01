@@ -6,7 +6,7 @@
  * D-177: a card face (league band, the headline number, the key line, price and
  * playing time) over tabs, with the sign and drop buttons pinned at the bottom.
  */
-import { ATTRS, attrWord, defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, overallOf, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
+import { ATTRS, attrWord, defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, overallOf, paceOuts, pacePa, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
 import { leagueName, scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
 import { useState } from "react";
 import type { WebCard } from "../data/compact.js";
@@ -122,6 +122,13 @@ function StatGrid({ card, keys, see }: { card: Card; keys: string[]; see: Scouti
   );
 }
 
+/** A short schedule is scaled up to 162 games: what his season adds to a club's playing time (D-204). */
+function CountsAs({ real, paced, what }: { real: number; paced: number; what: string }) {
+  if (!(paced > real * 1.1)) return null;
+  const n = Math.round(paced).toLocaleString("en-US");
+  return <small title={`His schedule was shorter than 162 games, so his ${what} are scaled up: he adds ${n} to a club's total.`}>counts as {n}</small>;
+}
+
 export function PlayerCard({ card, settings, teams, actions, scouting, pool, onPick, ratings }: {
   card: Card; settings?: LeagueSettings; teams?: TeamIndex; actions?: React.ReactNode;
   /** Defaults to the league's; real stats only outside a league. */
@@ -207,8 +214,8 @@ export function PlayerCard({ card, settings, teams, actions, scouting, pool, onP
           <div><dt>Salary</dt><dd>{money(c.salary)}</dd></div>
           {avail !== null && <div><dt>{relief !== null ? "Can start" : "Can play"}</dt><dd title={relief !== null ? "Share of a rotation spot his playing-time budget covers" : "Share of a full job this card's playing-time budget covers"}>{Math.round(avail * 100)}%</dd></div>}
           {relief !== null && <div><dt>Or relieve</dt><dd title="Share of a full bullpen job his playing-time budget covers">{Math.round(relief * 100)}%</dd></div>}
-          {c.pa !== undefined && !dyn?.gen && hitter && <div><dt>{dyn ? `PA in ${c.year}` : "Real PA"}</dt><dd>{c.pa}</dd></div>}
-          {c.ip !== undefined && !dyn?.gen && pitcher && <div><dt>{dyn ? `IP in ${c.year}` : "Real IP"}</dt><dd>{fmtIp(Math.round(c.ip * 3))}</dd></div>}
+          {c.pa !== undefined && !dyn?.gen && hitter && <div><dt>{dyn ? `PA in ${c.year}` : "Real PA"}</dt><dd>{c.pa}{!dyn && <CountsAs real={c.pa} paced={pacePa(c)} what="plate appearances" />}</dd></div>}
+          {c.ip !== undefined && !dyn?.gen && pitcher && <div><dt>{dyn ? `IP in ${c.year}` : "Real IP"}</dt><dd>{fmtIp(Math.round(c.ip * 3))}{!dyn && <CountsAs real={c.ip} paced={paceOuts(c) / 3} what="innings" />}</dd></div>}
           {full && <div><dt>Sim value</dt><dd title="Wins above replacement in this league's sim, per its playing-time rules">{c.war >= 0 ? "+" : ""}{c.war.toFixed(1)} W</dd></div>}
         </dl>
         {show100 && <RatingChips card={c} role={mainPit ? "pit" : "bat"} force />}

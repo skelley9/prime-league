@@ -5,6 +5,7 @@
  */
 import type { AttrScale } from "@prime/draft";
 import { setAttrScale } from "../game/attrs.js";
+import { recordCareers } from "../game/avatar.js";
 import { TeamIndex, type SpreadTable, type TeamSeason } from "@prime/draft";
 import type { Rates } from "@prime/engine";
 import type { RealPark } from "@prime/parks";
@@ -123,6 +124,7 @@ export function loadGame(progress?: Progress): Promise<GameData> {
     await new Promise((r) => setTimeout(r, 0));
     if (lines.dataset !== packed.dataset || lines.n !== packed.n) throw new Error("The player data files don't match. Reload the page.");
     const season = decodePool({ ...packed, cols: { ...packed.cols, ...lines.cols } });
+    recordCareers(season);
     return { meta, season, teams: new TeamIndex(teams), envs, parks, persons: packed.persons, spread };
   })();
   cache.catch(() => { cache = null; });

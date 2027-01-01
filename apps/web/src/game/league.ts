@@ -614,7 +614,8 @@ function headlines(g: GameSummary, r: GameResult, save: LeagueSave, cardName: (i
   const ids = [A.id, H.id];
   // A walk-off: the home club was tied or behind when it came to bat in its last half-inning, and won in it.
   const lastHalf = r.home.lineScore.length === r.innings ? r.home.lineScore[r.innings - 1] ?? 0 : 0;
-  if (winner === H && r.innings >= 9 && lastHalf > 0 && g.homeRuns - lastHalf <= g.awayRuns) out.push({ day: g.day, kind: "game", clubs: ids, text: `Walk-off! The ${H.name} beat the ${A.name} ${ws}-${ls}${r.innings > 9 ? ` in ${r.innings}` : ""}.` });
+  const walk = winner === H && r.innings >= 9 && lastHalf > 0 && g.homeRuns - lastHalf <= g.awayRuns;
+  if (walk) out.push({ day: g.day, kind: "game", clubs: ids, text: `Walk-off! The ${H.name} beat the ${A.name} ${ws}-${ls}${r.innings > 9 ? ` in ${r.innings} innings` : ""}.` });
   for (const [side, opp, me] of [[r.away, r.home, A], [r.home, r.away, H]] as const) {
     if (side.hits === 0) {
       const p = opp.pitching.length === 1 ? cardName(opp.pitching[0]!.id) : "a combined staff";
@@ -624,7 +625,8 @@ function headlines(g: GameSummary, r: GameResult, save: LeagueSave, cardName: (i
     for (const p of side.pitching) if (p.SO >= 14) out.push({ day: g.day, kind: "milestone", clubs: ids, text: `${cardName(p.id)} strikes out ${p.SO} for the ${me.name}.` });
   }
   if (ws - ls >= 12) out.push({ day: g.day, kind: "game", clubs: ids, text: `Rout: the ${winner.name} pound the ${loser.name} ${ws}-${ls}.` });
-  if (r.innings >= 14) out.push({ day: g.day, kind: "game", clubs: ids, text: `Marathon: ${winner.name} outlast the ${loser.name} in ${r.innings} innings.` });
+  // A long one that ended on a walk-off is already told (D-204).
+  if (r.innings >= 14 && !walk) out.push({ day: g.day, kind: "game", clubs: ids, text: `Marathon: the ${winner.name} outlast the ${loser.name} ${ws}-${ls} in ${r.innings} innings.` });
   return out;
 }
 

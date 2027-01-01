@@ -189,7 +189,7 @@ export const FIELDS: Field[] = [
   {
     path: "economy.capType", label: "At the cap", help: "What happens to a club that wants to spend more.", kind: "choice", more: true, shownIf: on.drafted,
     choices: [
-      { value: "hard", label: "Hard cap", help: "No payroll may pass it. Release a player and his salary is off the books. Simple and even: Standard's rule." },
+      { value: "hard", label: "Hard cap", help: "No payroll may pass it. Release a player and his salary is off the books. Simple and even: the Sim League's rule." },
       { value: "soft", label: "Soft cap", help: "For leagues that last several seasons: a club may go over to keep a star, and pays. A luxury tax comes off next season's cap, and while it's over it signs only minimum-salary players." },
     ],
   },
@@ -247,7 +247,7 @@ export const FIELDS: Field[] = [
     path: "draft.scouting", label: "Scouting report", help: "How much managers see when they pick. Each level adds to the one before.", kind: "choice",
     choices: [
       { value: "box", label: "Box scores", help: "Real season lines only: hits, homers, AVG, ERA, wins. The old-school GM." },
-      { value: "stats", label: "Stat sheet", help: "Adds OPS+, ERA+, FIP, K% and other league-adjusted stats. Standard's setting." },
+      { value: "stats", label: "Stat sheet", help: "Adds OPS+, ERA+, FIP, K% and other league-adjusted stats. The Sim League's setting." },
       { value: "grades", label: "Scout's grades", help: "Adds 20-80 grades for hitting, pitching and fielding." },
       { value: "full", label: "Front office", help: "Adds the sim's own numbers: translated stats and projected wins. Easiest; good for a first league." },
     ],

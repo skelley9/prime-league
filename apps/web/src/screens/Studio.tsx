@@ -20,6 +20,7 @@ import { changes, clubEdit, rebase, type ClubEdit } from "../game/clubedit.js";
 import { KITS, PALETTES, PERSONAS, personaOf, SCENES, sceneOf, UNI_COLORS, uniformOf } from "../game/identity.js";
 import { marketWord } from "../game/gate.js";
 import { DEFAULT_ORIENT, moveTown, parkForPlace, placeLabel, weatherLine } from "../game/place.js";
+import { townOpen } from "../game/homes.js";
 import { buildsPark, choosesPark, parkName, parkSpecOf } from "../game/parks.js";
 import { HomeFields } from "../ui/HomeFields.js";
 import { PlacePicker } from "../ui/PlacePicker.js";
@@ -75,7 +76,7 @@ function ClubLook({ d, uni, homeWord, roadWord, strip }: { d: ClubEdit; uni: Uni
 function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const g = useGame();
   const save = g.league!, data = g.data!;
-  const build = save.phase === "build";
+  const build = save.phase === "build", movable = townOpen(save, club);
   const customParks = buildsPark(save.settings);
   const { now: d, change: setD, undo, reset } = useSteps<ClubEdit>(() => clubEdit(club));
   const [step, setStep] = useState(0);
@@ -139,8 +140,9 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
       void g.store.savePark({ id: what.park.libId, name: what.park.name, spec: what.park.spec, place: d.home, orient, created: made.current, updated: Date.now() });
     }
     void g.amend(save.id, (now) => {
-      const i = now.clubs.findIndex((c) => c.id === club.id), { home: _town, park: _park, ...look } = what;
-      return i >= 0 && runs(now, now.clubs[i]!, g.account?.id) ? updateClub(now, i, now.phase === "build" ? what : look) : null;
+      const i = now.clubs.findIndex((c) => c.id === club.id), { home, park: _park, ...look } = what;
+      if (i < 0 || !runs(now, now.clubs[i]!, g.account?.id)) return null;
+      return updateClub(now, i, now.phase === "build" ? what : { ...look, ...("home" in what && townOpen(now, now.clubs[i]!) ? { home } : {}) });
     });
   }
   useKeep(d, dirty, keep);
@@ -149,7 +151,8 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   useEffect(() => { refused.current = err ? `They're still the ${club.name}. ${err}` : ""; });
   useEffect(() => () => { if (refused.current) g.toast(refused.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const goTo = (i: number) => { keep(); setStep(i); };
-  const moveTo = (h: Place) => setD((x) => ({ ...x, home: h, park: moveTown(x.home, x.park, h) }));
+  // Once the season is on, the park keeps the air its games are being played in (D-204).
+  const moveTo = (h: Place) => setD((x) => (build ? { ...x, home: h, park: moveTown(x.home, x.park, h) } : { ...x, home: { ...h, late: "picked" } }));
   // The park being built, as the park editor holds it.
   const editing: MyPark | null = d.park.kind === "custom" ? { id: d.park.libId ?? "new", name: d.park.name, spec: d.park.spec, place: d.home, orient, created: 0, updated: 0 } : null;
   function startPark() {
@@ -190,11 +193,12 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
               </p>
             </div>
           ) : <p className="note">No town yet. Clubs without one play in neutral air and draw an average crowd.</p>}
-          {build ? (
+          {!build && movable && <p className="note">{d.home?.late === "dealt" ? `Nobody had picked a town by Opening Day, so the league found the ${nick} this one. Keep it, or pick your own.` : d.home ? "You picked this one with the season on, so you can still change your mind." : "You can still pick one this season."} The map, your neighbors and your crowds follow right away; your park and your division stay as they are this season.</p>}
+          {movable ? (
             <div className="row" style={{ marginTop: 10 }}>
               <button className="btn go" onClick={() => setTown("real")}>Find a real town</button>
               <button className="btn" onClick={() => setTown("own")}>{d.home?.kind === "custom" ? "Edit or build a town" : "Build your own town"}</button>
-              {d.home && <button className="btn small" onClick={() => setD((x) => ({ ...x, home: undefined }))}>No town</button>}
+              {build && d.home && <button className="btn small" onClick={() => setD((x) => ({ ...x, home: undefined }))}>No town</button>}
             </div>
           ) : <p className="note">The town is set for this season: its air is in your park's games. Change it before next season's opener.</p>}
           <p className="help">Building your own: drop a pin on the map, pick a climate (desert heat, mountain air, foggy coast...), what the town looks like around the park, its nickname, what it's known for and when it was founded. Your towns are kept for any league.</p>

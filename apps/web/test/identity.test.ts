@@ -30,6 +30,14 @@ describe("club identity (D-150)", () => {
     expect(headline(c, { ...s, champion: true, phase: "done" }, "x").head).toMatch(/CURSE BROKEN/);
   });
 
+  it("the local paper knows the season has begun, in every persona's voice (D-204)", () => {
+    for (const persona of [undefined, ...PERSONAS.map((p) => p.id)]) for (let k = 0; k < 12; k++) {
+      const c = club({ home: town, identity: persona ? { persona } : undefined }), at = (w: number, l: number) => headline(c, { w, l, gb: 1, place: 3, clubs: 6, phase: "season" }, `1|${k}`);
+      expect([at(0, 0).mood, at(1, 2).mood, at(5, 0).mood, at(6, 3).mood]).toEqual(["pre", "early", "early", "hot"]);
+      expect(`${at(1, 2).head} ${at(1, 2).fans}`).not.toMatch(/\{|undefined|camp|opener/);
+    }
+  });
+
   it("the local paper knows when the season is over, in every persona's voice (D-200)", () => {
     const s = { w: 73, l: 89, gb: 13, place: 6, clubs: 6 };
     for (const persona of [undefined, ...PERSONAS.map((p) => p.id)]) for (let k = 0; k < 6; k++) {

@@ -4,7 +4,8 @@ import type { GameSummary } from "@prime/season";
 import type { ClubSave, LeagueSave, Place } from "../src/game/model.js";
 import type { SeasonRecord } from "../src/game/history.js";
 import { divOf, geoDivisions, headToHead, miles, pairKey, rivalries, rivalryOf, rivalsOf, seasonDivisions, setRivalry, walkOff } from "../src/game/rivals.js";
-import { homeless, homesFor, townsForOpeningDay, whereabouts } from "../src/game/homes.js";
+import { homeless, homesFor, townOpen, townsForOpeningDay, unplaced, whereabouts } from "../src/game/homes.js";
+import { mergeLeague } from "../src/online/merge.js";
 import type { Places, RealPlace } from "../src/data/places.js";
 
 const town = (name: string, state: string, lat: number, lon: number, pop = 200000): Place => ({ kind: "town", name, state, lat, lon, elev: 500, temp: 72, humidity: 60, windMph: 5, windFrom: 180, pop });
@@ -133,7 +134,7 @@ describe("rivalries (D-183)", () => {
     const all = [real("Milwaukee", "WI", 43.04, -87.91, 570000), real("Indianapolis", "IN", 39.77, -86.16, 880000), real("Detroit", "MI", 42.33, -83.05, 630000), real("Phoenix", "AZ", 33.45, -112.07, 1600000), real("Boston", "MA", 42.36, -71.06, 650000)];
     const places: Places = { version: "t", all, byKey: new Map(all.map((p) => [p.key, p])) };
     const save = league(4, [TOWNS[3]]);
-    expect([homeless(save).length, whereabouts(save)]).toEqual([3, "near yours"]);
+    expect([homeless(save).length, whereabouts(save)]).toEqual([3, "near the clubs that have one"]);
     const out = townsForOpeningDay(save, places);
     expect(homeless(out)).toEqual([]);
     expect(out.clubs.map((c) => c.name)).toEqual(save.clubs.map((c) => c.name));
@@ -144,5 +145,45 @@ describe("rivalries (D-183)", () => {
     // Nobody has a town to go by: big cities, all over.
     expect(whereabouts(league(4, []))).toBe("across the country");
     expect(homeless(townsForOpeningDay(league(4, []), places))).toEqual([]);
+  });
+
+  it("finds a home for a person's club nobody placed, and lets them pick their own after (D-204)", () => {
+    const real = (name: string, state: string, lat: number, lon: number, pop: number): RealPlace => ({ kind: "p", name, state, lat, lon, elev: 600, pop, temp: 72, humidity: 60, dayTemp: 78, windMph: 5, windFrom: 200, windAvg: 8, station: "x", key: `${name}, ${state}` }) as RealPlace;
+    const all = [real("Toledo", "OH", 41.65, -83.54, 270000), real("Milwaukee", "WI", 43.04, -87.91, 570000), real("Indianapolis", "IN", 39.77, -86.16, 880000), real("Detroit", "MI", 42.33, -83.05, 630000), real("Boston", "MA", 42.36, -71.06, 670000)];
+    const places: Places = { version: "t", all, byKey: new Map(all.map((p) => [p.key, p])) };
+    const before = league(4, []);
+    const save: LeagueSave = { ...before, online: { code: "ABC123", owner: "kit" } as LeagueSave["online"], clubs: before.clubs.map((c, i): ClubSave => (i < 2 ? { ...c, human: true, uid: ["kit", "lou"][i]!, manager: ["Kit", "Lou"][i]!, name: ["Northside Streetcars", "Toledo Tomcats"][i]! } : c)) };
+    expect(unplaced(save)).toHaveLength(4);
+    const out = townsForOpeningDay(save, places);
+    expect(unplaced(out)).toEqual([]);
+    expect(out.clubs.map((c) => c.name)).toEqual(save.clubs.map((c) => c.name));
+    // The Toledo Tomcats belong in Toledo, and nobody else does.
+    expect(out.clubs.map((c) => c.home!.name === "Toledo")).toEqual([false, true, false, false]);
+    expect(out.clubs.every((c) => c.home!.late === "dealt")).toBe(true);
+    // The season is on: a town picked before Opening Day is set, one the league found isn't.
+    const on: LeagueSave = { ...out, phase: "season" };
+    expect(townOpen(on, on.clubs[1]!)).toBe(true);
+    expect(townOpen(on, { ...on.clubs[1]!, home: TOWNS[0]! })).toBe(false);
+    expect(townOpen(save, { ...save.clubs[1]!, home: TOWNS[0]! })).toBe(true);
+    // A friend's copy from before Opening Day doesn't take the town away again, and their own pick stays.
+    const met = mergeLeague(on, { ...save, updated: 5 }, "kit", ["@"]);
+    expect(met.clubs.map((c) => c.home?.name)).toEqual(on.clubs.map((c) => c.home!.name));
+    const own = { ...save, clubs: save.clubs.map((c, i) => (i === 1 ? { ...c, home: TOWNS[4]! } : c)) };
+    expect(mergeLeague(own, on, "lou", ["@", "c1.home"]).clubs[1]!.home!.name).toBe("Boston");
+    // Among real clubs there is no map to be on.
+    const among = { ...save, clubs: save.clubs.map((c, i): ClubSave => (i > 1 ? { ...c, real: { year: 1927, id: "NYA", lg: "AL" } } : c)) };
+    expect(unplaced(among)).toEqual([]);
+  });
+
+  it("makes two people's clubs rivals from the start, less so in a crowd (D-204)", () => {
+    const people = (n: number, k: number) => { const s = league(n, [], 0); return { ...s, clubs: s.clubs.map((c, i): ClubSave => (i < k ? { ...c, human: true, manager: `M${i}` } : c)) }; };
+    const three = people(6, 3), r = rivalryOf(three, "c0", "c2")!;
+    expect([r.tier, r.reasons[0]]).toEqual(["Simmering", "M0 against M2"]);
+    expect(rivalryOf(three, "c0", "c3")).toBeUndefined();
+    // One person running two clubs is no feud.
+    const self = { ...three, clubs: three.clubs.map((c, i) => (i === 2 ? { ...c, manager: "m0 " } : c)) };
+    expect(rivalryOf(self, "c0", "c2")).toBeUndefined();
+    expect(rivalryOf(self, "c1", "c2")!.tier).toBe("Simmering");
+    expect(rivalryOf(people(12, 12), "c0", "c2")).toBeUndefined();
   });
 });
