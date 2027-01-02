@@ -9,7 +9,8 @@ or photos, no real franchise names for user clubs, no paid-entry contests.
 | Idea | Why | Builds on | Size |
 |---|---|---|---|
 | A manager "personality" for CPU clubs (Old school, Analytics, Small ball) shown on their page | Rivals feel like people; the Manager's office philosophies already exist. | D-106 Manager's office | S |
-| Live game: pitch-by-pitch counts and a radio-call mode | The live view (D-107) shows plays; counts need the engine to keep pitches. | engine pbp | M |
+| Pitch-by-pitch counts in the live game | The radio (D-210) calls plays; counts need the engine to keep pitches. | engine pbp | M |
+| Sound for the live game: the crack of the bat, a crowd that swells with the win probability, an organ | The radio has words and no noise. 8-bit, made in the browser, off until asked for. | D-210 | M |
 | A real club's platoons and its real schedule | The game logs already name who started against lefties and righties, every date and opponent, and the crowd. A Manager league could play the 1927 Yankees' own 154 games, with the real gate to beat. | D-208, `etl/prime_etl/lineups.py` | M |
 | Your own club in an exhibition | Draft a club in a league, then see how it does against the 1927 Yankees. | D-208 | S |
 | A Home Run Derby the night before the All-Star Game | The league's eight biggest bats, a pixel swing at a time. | D-206, the live game's hit arcs | S |
@@ -26,7 +27,6 @@ the work.
 | Player personalities and moods (leader, hothead, clubhouse cancer, veteran presence) | Football Manager, OOTP | A few traits per card from the real season's story (a rookie, a holdout, a 40-year-old), shown on the card; mood moves with playing time and winning and nudges the sim only a little, behind a setting. | M |
 | Press conferences and choices | Retro Bowl, Football Manager | After a big win, a slump or a trade, a reporter asks one question with three answers; the answer moves fans, mood or the paper's tone. Never stats. | M |
 | Owner goals and job security | OOTP, Football Manager, Retro Bowl (coach credibility) | Optional in Dynasty: an owner with a budget and a goal (contend, rebuild, draw fans); meet it for more money, miss it for a warning; a career page across clubs. | M |
-| A radio call for the live game | Backyard Baseball, Super Mega Baseball, classic radio | Written play-by-play with a voice per era ("a long drive... gone!"), a crowd that swells with win probability, and quick replays of the big plays. | M |
 | The ballpark and town that grow | Stardew Valley, city builders, Retro Bowl facilities | Spend part of the gate on the park (lights, a bigger upper deck, a scoreboard, a kids' section); the town's paper, crowd and skyline change as the club wins over the years. | L |
 | Difficulty that adapts | Super Mega Baseball (Ego) | One slider for CPU clubs: how well they draft, trade and manage, from sandlot to front office. | S |
 | Quick-play moments | Retro Bowl | In a watched game, step in at a big at-bat: call the pitch or the swing, three choices, the odds shown; the engine still decides. | M |
@@ -69,8 +69,8 @@ the work.
 - Rivalries (D-183), scouts with opinions (D-184), rookie moments (D-185), the
   almanac and "on this date" (D-186), trades you can't fleece (D-187), relocation
   and expansion (D-188), public leagues and days played on a server (D-189),
-  fielding runs in WAR (D-142), the All-Star Game (D-206), and a dream game between
-  any two real clubs (D-208).
+  fielding runs in WAR (D-142), the All-Star Game (D-206), a dream game between
+  any two real clubs (D-208), and a radio voice for every club (D-210).
 - League chat (D-116); trades with friends and CPU clubs, waivers, free agents
   (D-114); injuries, off by default (D-113); a Hall of Fame (D-115); a
   player-season page with game logs (D-117); the seven-game series (D-112);

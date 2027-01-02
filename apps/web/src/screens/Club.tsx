@@ -18,6 +18,7 @@ import { runLine } from "../game/skippers.js";
 import { Hand, Meter, Pennant, Seg, Sheet, money } from "../ui/kit.js";
 import { mergeSides, SplitsTable } from "../ui/Splits.js";
 import { Gate } from "../ui/Gate.js";
+import { RadioCard } from "../ui/Radio.js";
 import { Press } from "../ui/Press.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayerSeason } from "../ui/PlayerSeason.js";
@@ -25,6 +26,7 @@ import { KeepButton } from "../ui/KeepButton.js";
 import { clubSeason } from "../game/room.js";
 import { RatingChips, useRatings } from "../ui/Ratings.js";
 import { MyRivals } from "../ui/Rivals.js";
+import { studioAt } from "./Studio.js";
 
 const GROUP_NAME: Record<string, string> = { lineup: "Lineup", bench: "Bench", rotation: "Rotation", closer: "Closer", bullpen: "Bullpen" };
 
@@ -133,6 +135,7 @@ export function Club() {
       })}
       {reg && <RecordSplits st={reg} club={club.id} pool={pool} names={names} />}
       <Gate save={save} st={reg} club={club} rec={rec} />
+      <RadioCard save={save} club={club} cards={data.season} {...(runs(save, club, g.account?.id) && !club.real ? { onEdit: () => { studioAt("Radio"); g.go("studio"); } } : {})} />
       <MyRivals key={club.id} save={save} ci={idx} edit={runs(save, club, g.account?.id)} onSave={(s) => g.commit(s)} />
       {st?.splits && (
         <section style={{ marginTop: 16 }}>

@@ -129,9 +129,19 @@ ball: a big head, a small body, a hard ink outline, no anti-aliasing
   bases on each play ([apps/web/src/game/runners.ts](../apps/web/src/game/runners.ts)
   rebuilds who is on which base from the play-by-play).
 
-**The live game's page (D-204).** The line score, the park, the last play in
-words and the controls fit one phone screen, in that order, and the site's menu
-steps aside until the game is left (✕). The words sit right under the field, where
-the eyes are. Turned sideways the park takes the left half; on a desktop the
-controls sit beside the line score. Plays are listed newest first by half inning.
+**The live game's page (D-204, D-210).** The line score, the park, the radio and the
+controls fit one phone screen, in that order, and the site's menu steps aside until the
+game is left (✕). The call sits right under the field, where the eyes are. Turned sideways
+the park takes the left half; on a desktop the call is above the field and the at-bat board
+and the plays beside them. The whole field has to show at once, whatever the screen. Plays
+are listed newest first by half inning.
+
+- **Two beats.** The ball leaves the bat and the call starts; the score, the outs, the
+  bases, the lists and the end of the sentence wait until it's down. Nothing on the page may
+  know more than the person watching.
+- **The "On the air" sign** (`.onair`) is seam red when lit, dark when the game is paused or
+  over. The call box keeps its height from the first pitch to the last, so the page never
+  jumps: at most three lines of 18px, or four of 15.5px.
+- **The radio set** (`RadioSet` in `ui/Radio.tsx`) is a 20 by 26 pixel table model from
+  about 1934.
 

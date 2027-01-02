@@ -330,7 +330,7 @@ export function Season() {
             <li><Go to="draft">Look over your roster</Go>. Tap a name for his card.</li>
             <li><Go to="manager">Set the lineup, the rotation and the bullpen</Go>, or leave it all on Recommended.</li>
             <li><Go to="moves">Trade with a friend or sign a free agent</Go>.</li>
-            {!mine.real && <li><Go to="studio">Make it look like you</Go>: name, colors, logo, uniforms, town and ballpark.</li>}
+            {!mine.real && <li><Go to="studio">Make it look like you</Go>: name, colors, logo, uniforms, radio voice, town and ballpark.</li>}
           </ul>
           <button className="btn small" style={{ marginTop: 10 }} onClick={() => { welcomed(); setWelcome(false); }}>Got it</button>
         </div>

@@ -1,6 +1,9 @@
 /**
  * Watch a game play by play, in the home club's park (D-107), with the ball
- * flying, bouncing and rolling, the runners on, and the scoreboard.
+ * flying, bouncing and rolling, the runners on, the scoreboard, and a voice
+ * on the radio (D-210). Each play is told as it happens: the first words as
+ * the ball leaves the bat, the rest once it's down, and only then does the
+ * scoreboard know.
  *
  * Two ways in (D-191). "Play a day and watch" plays the league's next day and
  * shows your game; only the person who runs the league gets it. Everything
@@ -11,19 +14,22 @@
 import { whole } from "../game/format.js";
 import { flagged, goingIn, rivalryOf } from "../game/rivals.js";
 import { RivalTag } from "../ui/Rivals.js";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { PbpEvent } from "@prime/engine";
-import type { RealPark } from "@prime/parks";
 import { useGame } from "../App.js";
+import { batLine, broadcast, dayOf, outsMade, pitLine, sideNames, underLights, whoCalls, type Call } from "../game/booth.js";
+import { gateOf } from "../game/gate.js";
+import type { GameData } from "../data/load.js";
 import { nameOf, roundLabel, simPostDay, simulate, type StoredGame } from "../game/league.js";
 import { isStarKey, seriesWords, sideWords, starGame, starKey, starPark, withStars } from "../game/allstar.js";
 import { parseKey } from "../game/boxes.js";
 import { gameAt } from "../online/games.js";
 import { cardIdOf } from "@prime/season";
+import { nicknameOf } from "@prime/league";
 import { PENNANTS } from "../game/model.js";
 import { parkSpecOf } from "../game/parks.js";
 import { commissioner, mineIds } from "../online/merge.js";
-import { LiveField } from "../ui/LiveField.js";
+import { fieldArt, LiveField } from "../ui/LiveField.js";
 import { windWords } from "@prime/parks";
 import { BoxScore } from "../ui/BoxScore.js";
 import { say } from "../game/pbp.js";
@@ -33,34 +39,9 @@ import { Avatar } from "../ui/Avatar.js";
 import type { Card, Pool } from "@prime/draft";
 import { kitFromUniform, lookOf, type Kit } from "../game/avatar.js";
 import { uniformOf } from "../game/identity.js";
-import { basesBefore, glovesAt, isPA, matchup, movesOn } from "../game/runners.js";
+import { basesBefore, defense, glovesAt, isPA, matchup, movesOn } from "../game/runners.js";
 import type { Cast, Member } from "../ui/LiveField.js";
 import type { ClubSave, LeagueSave } from "../game/model.js";
-
-const FIELD_POS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
-
-/**
- * The eight behind the pitcher as the game began: where the box score says they played (D-200), or, in a game from
- * before it did, by the club's depth chart and then by their own position.
- */
-function defense(club: ClubSave, starters: StoredGame["box"]["away"]["batting"], cardOf: (id: string) => Card | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  const left: string[] = [];
-  for (const b of starters) if (b.pos && b.pos >= 2 && b.pos <= 9) out[FIELD_POS[b.pos - 2]!] = b.id;
-  if (Object.keys(out).length === 8) return out;
-  for (const { id } of starters) {
-    const cid = id.slice(0, id.indexOf("@") >= 0 ? id.indexOf("@") : undefined);
-    const slot = Object.entries(club.slots).find(([k, v]) => v === cid && FIELD_POS.includes(k))?.[0];
-    if (slot && !out[slot]) out[slot] = id; else left.push(id);
-  }
-  const rest: string[] = [];
-  for (const id of left) {
-    const p = cardOf(id)?.pos;
-    if (p && FIELD_POS.includes(p) && !out[p]) out[p] = id; else rest.push(id);
-  }
-  for (const k of FIELD_POS) if (!out[k] && rest.length) out[k] = rest.shift()!;
-  return out;
-}
 
 /** What the live screen was asked for. Kept in memory only, so a reload never plays another day. */
 let asked: { play: true; club?: string; stars?: true } | { key: string } | null = null;
@@ -157,7 +138,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
   const pair = stars ? undefined : rivalryOf(save, A.id, H.id), rival = pair && flagged(save, pair) ? pair : undefined;
   const sideOf = (id: string) => sideWords(stars!, id as "old" | "new");
   return (
-    <GameView game={game} save={save} pool={pool} parks={data.parks} back={{ label: save.phase === "post" || series ? "Back to the playoffs" : "Back to the season", go: () => g.go("season") }}
+    <GameView game={game} save={save} pool={pool} data={data} mine={follow.has(H.id) ? "home" : follow.has(A.id) ? "away" : undefined} back={{ label: save.phase === "post" || series ? "Back to the playoffs" : "Back to the season", go: () => g.go("season") }}
       tag={series ? `${series.round} · Game ${series.game} · best of ${series.bestOf}` : stars ? `The All-Star Game · Season ${stars.season}` : undefined}
       note={(done) => stars ? (done && seriesWords(save, stars.by)) || `${sideOf(A.id).replace(/^./, (x) => x.toUpperCase())}, against ${sideOf(H.id)}. At ${starPark(save, stars)}.` : series ? seriesLine(series, done ? game : null, save.clubs) : ""}
       banner={rival && ((done) => {
@@ -174,7 +155,9 @@ export interface GameViewProps {
   /** Whose clubs these are. An exhibition (D-208) brings two clubs and no league. */
   save: LeagueSave;
   pool: Pool;
-  parks: RealPark[];
+  data: GameData;
+  /** The side the person watching runs: its own voice calls the game. */
+  mine?: "away" | "home";
   back: { label: string; go: () => void };
   /** What kind of game it is, in a few words over the title, and a line under it. */
   tag?: string;
@@ -188,16 +171,31 @@ export interface GameViewProps {
   kind?: string;
 }
 
+/** How fast a game goes by: the ball in the air, then time enough to read what was said. Fast is for the score: the plays go by in a line each, and only the big ones are called. */
+type Pace = "slow" | "normal" | "fast";
+const PACE: Record<Exclude<Pace, "fast">, { fly: number; base: number; letter: number; least: number; big: [number, number, number] }> = {
+  slow: { fly: 1.25, base: 900, letter: 42, least: 1600, big: [0, 700, 2000] }, normal: { fly: 1, base: 420, letter: 24, least: 850, big: [0, 450, 1400] },
+};
+/** How long a call stays up once it's been said (ms). */
+const reading = (pace: Pace, words: string, big: 0 | 1 | 2 = 0) => pace === "fast" ? [360, 650, 1500][big]! : Math.max(PACE[pace].least, PACE[pace].base + PACE[pace].letter * words.length) + PACE[pace].big[big];
+const flying = (pace: Pace, c: Call) => c.flight.ms * (pace === "fast" ? (c.big === 2 ? 0.6 : 0.4) : PACE[pace].fly);
+const KEPT = "pl-pace";
+const keptPace = (): Pace => { try { const p = localStorage.getItem(KEPT); return p === "slow" || p === "fast" ? p : "normal"; } catch { return "normal"; } };
+
 /** A game played out on the field, play by play, with its box score at the end. */
-export function GameView({ game, save, pool, parks, back, tag, note, banner, next: follow, end, name: called, kind }: GameViewProps) {
+export function GameView({ game, save, pool, data, mine, back, tag, note, banner, next: follow, end, name: called, kind }: GameViewProps) {
   const name = useMemo(() => called ?? nameOf(pool), [pool, called]);
   // On a phone the field needs the room the top bar takes, whichever page the game is on.
   useEffect(() => { document.documentElement.dataset.live = "1"; return () => { delete document.documentElement.dataset.live; }; }, []);
   const clubs = useMemo(() => withStars(save).clubs, [save]);
-  const [at, setAt] = useState(0);
-  const [speed, setSpeed] = useState(900);
+  const pbp = game.pbp ?? [], n = pbp.length;
+  /** 0 before the first pitch, then the play on the field, and one past the last once it's over. */
+  const [step, setStep] = useState(0);
+  /** The last play whose end is known: the ball is down. */
+  const [down, setDown] = useState(0);
+  const [pace, setPace] = useState<Pace>(keptPace);
   const [paused, setPaused] = useState(false);
-  const pbp = game.pbp ?? [];
+  const still = useMemo(() => matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   // The little players (D-180).
   const onBase = useMemo(() => basesBefore(pbp), [pbp]);
   const cardOf = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id)), [pool]);
@@ -223,17 +221,43 @@ export function GameView({ game, save, pool, parks, back, tag, note, banner, nex
   }, [game, kits, cardOf]);
   const hand = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id))?.bats, [pool]);
   const homeClub = clubs.find((c) => c.id === game.summary.home);
-  const spec = useMemo(() => (homeClub ? parkSpecOf(homeClub.park, parks) : null), [homeClub?.park, parks]); // eslint-disable-line react-hooks/exhaustive-deps
-  const night = useMemo(() => isStarKey(game.key) || [...game.key].reduce((h, ch) => h + ch.charCodeAt(0), 0) % 3 !== 0, [game.key]);
+  const spec = useMemo(() => (homeClub ? parkSpecOf(homeClub.park, data.parks) : null), [homeClub?.park, data.parks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const night = useMemo(() => underLights(game.key, kits.H, isStarKey(game.key)), [game.key, kits]);
+  const art = useMemo(() => (spec ? fieldArt(spec, night) : null), [spec, night]);
+  // On the radio (D-210).
+  const air = useMemo(() => {
+    if (!spec || !n) return null;
+    const w = whoCalls(save, { away: kits.A, home: kits.H }, data.season, { ...(mine ? { mine } : {}), ...(stars ? { host: stars.host } : {}) });
+    const crowd = gateOf(save, game.key)?.att;
+    return { ...w, show: broadcast({ key: game.key, pbp, voice: w.voice, away: kits.A, home: kits.H, ...(w.own ? { own: w.own } : {}), gloves, spec, night, ...(crowd ? { crowd } : {}), card: cardOf }) };
+  }, [game, kits, gloves, spec]); // eslint-disable-line react-hooks/exhaustive-deps
+  const at = Math.min(step, n), done = step >= (n ? n + 1 : 0);
+  const call = at > 0 ? air?.show.calls[at - 1] : undefined, landed = done || down >= step;
+  // The flight keeps the pace it started at.
+  const ms = useMemo(() => (call && !still ? flying(pace, call) : 0), [step, call, still]); // eslint-disable-line react-hooks/exhaustive-deps
+  const over = () => { setStep(n + 1); setDown(n + 1); };
+  // Put away, the game waits: nobody comes back to a phone in the seventh.
+  const [away, setAway] = useState(false);
+  useEffect(() => { const see = () => setAway(document.hidden); document.addEventListener("visibilitychange", see); return () => document.removeEventListener("visibilitychange", see); }, []);
   useEffect(() => {
-    if (paused || at >= pbp.length) return;
-    const t = setTimeout(() => setAt((x) => x + 1), speed);
+    if (landed) return;
+    const t = setTimeout(() => setDown(step), ms * (call?.flight.tell ?? 0));
     return () => clearTimeout(t);
-  }, [game, at, paused, speed, pbp.length]);
+  }, [step, landed, ms]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (paused || away || done || !landed) return;
+    const t = setTimeout(() => setStep((x) => x + 1), step ? reading(pace, call?.rest ?? "", call?.big) : pace === "fast" ? 900 : reading(pace, air?.show.open ?? ""));
+    return () => clearTimeout(t);
+  }, [game, step, landed, paused, away, pace, done]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = pbp.slice(0, at);
-  const cur = pbp[Math.min(at, pbp.length - 1)];
-  const done = at >= pbp.length;
+  /** How much of the game the page knows: a play counts once its ball is down. */
+  const seen = done ? n : landed ? at : at - 1;
+  const said = (i: number) => { const c = air?.show.calls[i - 1]; return !i ? air?.show.open ?? "Play ball!" : !c || (pace === "fast" && c.big < 2) ? say(pbp[i - 1]!, name) : `${c.lead} ${c.rest}`.trim(); };
+  // A pitch has nothing to say until it gets there, so the last words stay up.
+  const words = done ? air?.show.close ?? "" : landed ? said(at) : pace === "fast" && call!.big < 2 ? said(at - 1) : call?.lead || said(at - 1);
+
+  const shown = pbp.slice(0, seen);
+  const cur = pbp[Math.min(seen, n - 1)];
   const A = clubs.find((c) => c.id === game.summary.away)!, H = clubs.find((c) => c.id === game.summary.home)!;
   const score = { away: 0, home: 0 };
   const lines: { away: number[]; home: number[] } = { away: [], home: [] };
@@ -244,13 +268,14 @@ export function GameView({ game, save, pool, parks, back, tag, note, banner, nex
     while (arr.length < e.inning) arr.push(0);
     arr[e.inning - 1]! += e.runs;
   }
-  // Base state after the last shown event is the next event's "before".
-  const next = pbp[at];
+  // Base state after the last play seen is the next play's "before".
+  const next = pbp[seen];
   const bases = done ? 0 : next?.basesBefore ?? 0;
   const outs = done ? 3 : next?.outsBefore ?? 0;
   const inning = done ? game.box.innings : next ? next.inning : 1;
   const top = done ? false : next?.top ?? true;
-  const now = matchup(pbp, at);
+  const now = matchup(pbp, seen);
+  const outsOn = useMemo(() => outsMade(pbp), [pbp]), day = useMemo(() => dayOf(pbp, seen, outsOn), [pbp, seen, outsOn]);
 
   // Who is on the field for the play on screen.
   let cast: Cast | undefined;
@@ -300,7 +325,7 @@ export function GameView({ game, save, pool, parks, back, tag, note, banner, nex
         </div>
         <button className={`btn live-back${done ? " done" : ""}`} aria-label={back.label} title={back.label} onClick={back.go}><span>{back.label}</span><b aria-hidden="true">✕</b></button>
       </div>
-      <div className="live">
+      <div className="live" style={art ? { "--lf": (art.vb[2] / art.vb[3]).toFixed(3) } as CSSProperties : undefined}>
         <div className="board scroll live-board">
           <table className="linescore">
             <thead><tr><th />{Array.from({ length: Math.max(9, inning) }, (_, i) => <th key={i}>{i + 1}</th>)}<th>R</th></tr></thead>
@@ -313,33 +338,35 @@ export function GameView({ game, save, pool, parks, back, tag, note, banner, nex
         </div>
         <div className="live-field">
           <div className="lf-wrap">
-            {spec && <LiveField spec={spec} night={night} play={at > 0 ? pbp[at - 1] : undefined} playKey={`${game.key}:${at}`} bases={bases} duration={Math.min(speed * 0.85, 1500)}
+            {spec && art && <LiveField spec={spec} art={art} play={at > 0 ? pbp[at - 1] : undefined} playKey={`${game.key}:${at}`} bases={bases} duration={ms} still={still}
               hand={hand} cast={cast} field={PENNANTS[((top ? H : A).color) % PENNANTS.length]![0]} bat={PENNANTS[((top ? A : H).color) % PENNANTS.length]![0]} />}
-            <div className="lf-hud" role="status" aria-label={`${top ? "Top" : "Bottom"} of the ${inning}, ${outs} out`}>
-              <span className="vt">{top ? "▲" : "▼"} {inning}</span>
-              <span className="px">Out</span>{[0, 1, 2].map((i) => <i key={i} className={i < outs ? "on" : ""} />)}
+            <div className="lf-hud" role="img" aria-label={done ? "Final" : `${top ? "Top" : "Bottom"} of the ${inning}, ${outs} out`}>
+              {done ? <span className="px">Final{inning === 9 ? "" : ` · ${inning}`}</span> : <><span className="vt">{top ? "▲" : "▼"} {inning}</span>
+              <span className="px">Out</span>{[0, 1, 2].map((i) => <i key={i} className={i < outs ? "on" : ""} />)}</>}
               <span className="vt">{A.abbr} {score.away} · {H.abbr} {score.home}</span>
             </div>
             <div className="lf-park-name px">{spec ? `${spec.name}${spec.roof === "dome" ? " · dome" : spec.wind.mph >= 0.5 ? ` · wind ${Math.round(spec.wind.mph)} mph ${windWords(spec.wind.toward)}` : ""}` : ""}</div>
           </div>
-          {!!pbp.length && (
-            <p className={`lf-call${at > 0 && !done && pbp[at - 1]!.runs ? " run" : ""}`} aria-live="polite">
-              {done ? `Final: ${A.name} ${score.away}, ${H.name} ${score.home}.` : at > 0 ? say(pbp[at - 1]!, name) : "Play ball!"}
-            </p>
+          {!!n && (
+            <div className={`lf-call${landed && !done && at > 0 && pbp[at - 1]!.runs ? " run" : ""}`}>
+              {air && <div className="lf-air"><span className={`onair${paused || done ? "" : " lit"}`}>On the air</span><b>{air.voice.name}</b><span>{radioName(air.club, kits)}</span></div>}
+              <p className={words.length > 118 ? "long" : ""} aria-hidden="true">{words}</p>
+              <p className="sr-only" aria-live="polite">{done || (landed && (pace !== "fast" || !at || call!.big > 0)) ? words : ""}</p>
+            </div>
           )}
         </div>
         <div className="row live-tools">
           {!done ? <>
-            <Seg label="Speed" value={speed} onChange={setSpeed} options={[{ value: 1600, label: "Slow" }, { value: 900, label: "Normal" }, { value: 300, label: "Fast" }]} />
-            <button className="btn" onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</button>
-            <button className="btn" onClick={() => setAt(pbp.length)} aria-label="Skip to the end"><span>Skip<span className="skip-more"> to the end</span></span></button>
+            <Seg label="Speed" value={pace} onChange={(p) => { setPace(p); try { localStorage.setItem(KEPT, p); } catch { /* this game only */ } }} options={[{ value: "slow", label: "Slow" }, { value: "normal", label: "Normal" }, { value: "fast", label: "Fast" }]} />
+            <button className="btn lv-hold" onClick={() => setPaused(!paused)}>{paused ? "Play" : "Pause"}</button>
+            <button className="btn" onClick={over} aria-label="Skip to the end"><span>Skip<span className="skip-more"> to the end</span></span></button>
           </> : <>
             {follow && <button className="btn go" onClick={follow.go}>{follow.label}</button>}
             <button className={`btn${follow ? "" : " go"}`} onClick={back.go}>{back.label}</button>
             {end}
           </>}
         </div>
-        {cur && !done && <Matchup batter={now.batter ?? cur.batter} pitcher={now.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} wears={wears} top={top} from={stars ? (id) => save.clubs.find((c) => id.endsWith(`@${c.id}`))?.abbr : undefined} />}
+        {cur && !done && <Matchup batter={now.batter ?? cur.batter} pitcher={now.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} wears={wears} top={top} today={[batLine(day.bat.get(now.batter ?? cur.batter)), pitLine(day.pit.get(now.pitcher ?? cur.pitcher))]} from={stars ? (id) => save.clubs.find((c) => id.endsWith(`@${c.id}`))?.abbr : undefined} />}
         <div className="stack live-plays">
           {pbp.length ? (
             <div className="pbp scroll" role="group" aria-label="Every play so far, newest first" tabIndex={0}>
@@ -351,7 +378,7 @@ export function GameView({ game, save, pool, parks, back, tag, note, banner, nex
               ))}
             </div>
           ) : <p className="muted">No play-by-play was kept for this game.</p>}
-          <WinProb pbp={pbp} upto={at} away={A} home={H} />
+          <WinProb pbp={pbp} upto={seen} away={A} home={H} />
         </div>
       </div>
       {done && <div className="section"><h2 style={{ fontSize: 26 }}>Final</h2><BoxScore game={game} save={save} name={name} kind={kind} chart={false} /></div>}
@@ -374,16 +401,19 @@ function seriesLine(x: { a: number; b: number; winsA: number; winsB: number; bes
   return wa > wb ? `The ${A} lead the series ${wa}-${wb}.` : `The ${B} lead the series ${wb}-${wa}.`;
 }
 
-/** The batter and the pitcher, as their little players (D-180). */
-function Matchup({ batter, pitcher, name, cardOf, wears, top, from }: { batter: string; pitcher: string; name: (id: string) => string; cardOf: (id: string) => Card | undefined; wears?: (id: string, side: "away" | "home") => Kit; top: boolean; /** An All-Star's own club. */ from?: (id: string) => string | undefined }) {
+/** "Streetcars Radio". Two clubs with one nickname go by their whole names. */
+const radioName = (club: ClubSave, kits: { A: ClubSave; H: ClubSave }) => { const [a, h] = sideNames(kits.A, kits.H); return `${club.id === kits.A.id ? a : club.id === kits.H.id ? h : nicknameOf(club.name)} Radio`; };
+
+/** The batter and the pitcher, as their little players (D-180), with what each has done so far today. */
+function Matchup({ batter, pitcher, name, cardOf, wears, top, today, from }: { batter: string; pitcher: string; name: (id: string) => string; cardOf: (id: string) => Card | undefined; wears?: (id: string, side: "away" | "home") => Kit; top: boolean; today: [string, string]; /** An All-Star's own club. */ from?: (id: string) => string | undefined }) {
   const b = cardOf(batter), p = cardOf(pitcher);
   const bk = wears?.(batter, top ? "away" : "home"), pk = wears?.(pitcher, top ? "home" : "away");
   const line = (c?: Card) => (!c ? "" : c.pos === "P" && c.pline ? `${c.year} · ${c.pline.era?.toFixed(2) ?? "–"} ERA, ${c.pline.so ?? 0} SO` : c.line ? `${c.year} · ${[c.line.avg, c.line.obp, c.line.slg].map((x) => (x ?? 0).toFixed(3).replace(/^0/, "")).join("/")}, ${c.line.hr ?? 0} HR` : String(c.year));
   return (
     <div className="board matchup" role="group" aria-label={`At bat: ${name(batter)} against ${name(pitcher)}`}>
-      <div className="mu-side">{b && <Avatar card={b} kit={bk} size={56} title="" />}<div><span className="px">At bat{from && ` · ${from(batter)}`}</span><b>{name(batter)}</b><small>{line(b)}</small></div></div>
+      <div className="mu-side">{b && <Avatar card={b} kit={bk} size={56} title="" />}<div><span className="px">At bat{from && <i> {from(batter)}</i>}</span><b>{name(batter)}</b><small>{line(b)}</small></div><span className="mu-day">{today[0]}</span></div>
       <span className="mu-vs vt">vs</span>
-      <div className="mu-side right"><div><span className="px">Pitching{from && ` · ${from(pitcher)}`}</span><b>{name(pitcher)}</b><small>{line(p)}</small></div>{p && <Avatar card={p} kit={pk} size={56} title="" />}</div>
+      <div className="mu-side right"><div><span className="px">Pitching{from && <i> {from(pitcher)}</i>}</span><b>{name(pitcher)}</b><small>{line(p)}</small></div><span className="mu-day">{today[1]}</span>{p && <Avatar card={p} kit={pk} size={56} title="" />}</div>
     </div>
   );
 }

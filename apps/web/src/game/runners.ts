@@ -6,7 +6,9 @@
  * says who is at the plate, on the mound and in the field (D-200). It only
  * drives the drawing.
  */
+import type { Card } from "@prime/draft";
 import type { PbpEvent } from "@prime/engine";
+import type { ClubSave } from "./model.js";
 
 export type Bases = [string | null, string | null, string | null];
 
@@ -49,6 +51,8 @@ export function basesBefore(pbp: PbpEvent[]): Bases[] {
         // The lead runner is out on a failed bunt, a force at home with the bases full, or a line drive with a man on second.
         : was.startsWith("CS") || e.event === "FC:BUNT" || (was === "FC" && occ.every(Boolean)) ? 0
         : was === "LDP" && occ[1] ? cands.indexOf(occ[1])
+        // On a single it's the man from second, thrown out at the plate (D-210): if he had stopped at third, nobody would be out.
+        : was === "1B" && occ[1] && cands.includes(occ[1]) ? cands.indexOf(occ[1])
         // Otherwise the man from first is, on a force or a double play.
         : cands.length - (batter ? 2 : 1);
       cands.splice(Math.max(0, gone), 1);
@@ -87,6 +91,31 @@ export function matchup(pbp: PbpEvent[], i: number): { batter?: string; pitcher?
     else if (isPA(e)) batter = e.batter;
   }
   return { batter, pitcher };
+}
+
+const FIELD_POS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
+
+/**
+ * The eight behind the pitcher as the game began: where the box score says they played (D-200), or, in a game from
+ * before it did, by the club's depth chart and then by their own position.
+ */
+export function defense(club: Pick<ClubSave, "slots">, starters: { id: string; pos?: number }[], cardOf: (id: string) => Card | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  const left: string[] = [];
+  for (const b of starters) if (b.pos && b.pos >= 2 && b.pos <= 9) out[FIELD_POS[b.pos - 2]!] = b.id;
+  if (Object.keys(out).length === 8) return out;
+  for (const { id } of starters) {
+    const cid = id.slice(0, id.indexOf("@") >= 0 ? id.indexOf("@") : undefined);
+    const slot = Object.entries(club.slots).find(([k, v]) => v === cid && FIELD_POS.includes(k))?.[0];
+    if (slot && !out[slot]) out[slot] = id; else left.push(id);
+  }
+  const rest: string[] = [];
+  for (const id of left) {
+    const p = cardOf(id)?.pos;
+    if (p && FIELD_POS.includes(p) && !out[p]) out[p] = id; else rest.push(id);
+  }
+  for (const k of FIELD_POS) if (!out[k] && rest.length) out[k] = rest.shift()!;
+  return out;
 }
 
 /** The fielders by position once the first `upto` events are played (D-200): whoever comes in takes the spot of the man he's in for. */

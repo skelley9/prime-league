@@ -119,6 +119,12 @@ export function clubGates(save: LeagueSave, gates: GameGate[], lastPct?: Record<
   return rows;
 }
 
+/** The crowd at one game, by its key. None is counted at the All-Star Game. */
+export function gateOf(save: LeagueSave, key: string): GameGate | undefined {
+  const m = /:(r|p):(\d+)$/.exec(key), games = m?.[1] === "r" ? save.season?.games : m ? save.post?.state.games : undefined, i = Number(m?.[2]);
+  return games?.[i] ? seasonGate(save, games.slice(0, i + 1), { post: m![1] === "p", lastPct: lastSeasonPct(save) }).at(-1) : undefined;
+}
+
 /** Last season's winning percentage by club, from the save's archive. */
 export function lastSeasonPct(save: LeagueSave): Record<string, number> {
   const last = save.history?.at(-1);

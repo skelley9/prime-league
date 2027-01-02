@@ -110,7 +110,7 @@ export function Exhibition() {
     const close = () => { setOn(null); window.setTimeout(() => card.current?.scrollIntoView(), 0); };
     return (
       <Watching key={shown.key + on} close={close}>
-        <GameView game={shown} save={run} pool={f.pool} parks={data.parks} name={names} kind="Exhibition" back={{ label: "Back to the exhibition", go: close }}
+        <GameView game={shown} save={run} pool={f.pool} data={data} name={names} kind="Exhibition" back={{ label: "Back to the exhibition", go: close }}
           tag={series ? `Game ${on! + 1} · best of seven` : "Exhibition"}
           note={(done) => (series ? standing(f, done ? a : a - Number(won(shown) === 0), done ? h : h - Number(won(shown) === 1)) : where(f))}
           next={!newest ? { label: `Watch game ${on! + 2}`, go: () => watch(on! + 1) } : over ? { label: series ? "Play the series again" : "Play it again", go: replay } : { label: `Watch game ${games.length + 1}`, go: () => next() }}

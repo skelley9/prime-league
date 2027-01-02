@@ -1616,3 +1616,63 @@ locks before it, and the day can be moved, dropped or beaten to it by pressing s
   step when a league is made.
 - The quick picks are evenings (tonight, tomorrow, Friday, Sunday, in a week), one to a
   day, and never one less than two hours away.
+
+---
+
+## D-210: Every club has a voice on the radio
+
+The live game showed a pretty field and said "Babe Ruth 1928 flies out." under it. The
+plays arrived on a timer, the score changed before the ball came down, and nobody
+sounded like they cared who won.
+
+**What it does.** Every club has a made-up voice on the radio: a name, one of six ways
+of talking (the painter, the siren, the old ballplayer, the true believer, the
+storyteller, the scorekeeper), a local shop that pays for the broadcast and a home run
+call. You hear your own club's voice, or the home club's when neither club is yours. In
+the club builder ("Radio") a manager renames it, picks how it talks and writes the home
+run call, and hears a few moments of an evening before closing the page. Friends hear
+it when they watch in that park.
+
+**How a call is made** (`game/booth.ts`; the words are in `game/boothwords.ts`).
+
+- In two beats. The first is what you see as the ball leaves the bat ("That one has a
+  chance, to left-center…"), the second how it ends, and it waits until the ball is
+  down. So do the score, the outs, the bases and the list of plays. The field and the
+  voice read one plan of the play (`game/flight.ts`), so a ball called to short goes to
+  short.
+- Then what it means: who scores, the score, the outs, a third hit, a tenth strikeout,
+  a pitcher nobody has touched, who is up with the winning run on second. What matters
+  most goes first, and what doesn't fit three lines on a phone isn't said, except a run,
+  the score, a man thrown out and your club's home run call, which always are.
+- It knows only what has happened so far, so it can't give a game away.
+- It's the same every time: the lines are dealt from the game's key and the voice, and
+  nothing is stored but what a manager writes. No line of a voice's own comes back
+  before the sixth inning.
+- **No real announcer.** A test holds every line against a list of famous calls, and the
+  name maker can't land on a player's name, nor on any of sixteen real announcers' it could
+  otherwise have put together.
+
+**Measured.** Over 360 simulated games (34,419 calls) every call is a whole sentence, 70
+letters on average; 220 run past 140, all for something that has to be said, the longest
+171. Every run comes with the right score, every out count is right, and every batter's
+and pitcher's line on the at-bat board equals his box score. At Normal a play takes about
+2.8 seconds and a game about four and a half minutes; Fast about 0.8 seconds, Slow about
+5. The speed is remembered on the device.
+
+**The page around it.**
+
+- The whole field shows at once on all eleven screens measured, from a 360-wide phone to a
+  1920-wide desktop, upright or on its side; on a desktop it used to run below the fold.
+  The site's menu steps aside during a game on tablets too. The call has its own box under
+  an "On the air" sign, which goes dark when the game is paused or over, and no call in
+  four whole games made that box grow.
+- The at-bat board has both men's day so far ("2-for-3, HR", "5.2 IP, 4 H, 2 R, 6 K").
+- The game waits when the phone is put away.
+- Screen readers get each call once, when the play is over.
+- Every step of the club builder starts at its top, with its number in view on a phone.
+
+**Found on the way**
+
+- After a man was thrown out at the plate on a single, the log still had him on base.
+- Made-up players and voices called McCall, McCoy and LeBlanc were written Mccall,
+  Mccoy and Leblanc.
