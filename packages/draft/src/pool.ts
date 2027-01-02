@@ -54,28 +54,44 @@ export interface SearchResult {
   understood: string;
 }
 
+const push = (m: Map<string, Card[]>, k: string, c: Card) => { const l = m.get(k); if (l) l.push(c); else m.set(k, [c]); };
+
 export class Pool {
   readonly cards: Card[];
   readonly byId = new Map<string, Card>();
-  readonly byPerson = new Map<string, Card[]>();
-  private readonly byTeam = new Map<string, Card[]>();
-  private readonly folded = new Map<Card, string>();
+  // The other ways in are made the first time somebody asks (D-211): a league opens without waiting for them.
+  private persons?: Map<string, Card[]>;
+  private clubs?: Map<string, Card[]>;
+  private names?: Map<Card, string>;
 
   constructor(cards: Card[], readonly teams?: TeamIndex) {
     this.cards = cards;
-    for (const c of cards) {
-      this.byId.set(c.id, c);
-      const list = this.byPerson.get(c.person) ?? [];
-      list.push(c);
-      this.byPerson.set(c.person, list);
-      for (const [year, team] of clubSeasons(c)) {
-        const k = teamKey(year, team);
-        const l = this.byTeam.get(k) ?? [];
-        l.push(c);
-        this.byTeam.set(k, l);
+    for (const c of cards) this.byId.set(c.id, c);
+  }
+
+  /** Everybody's seasons, in the pool's order. */
+  get byPerson(): Map<string, Card[]> {
+    if (!this.persons) { this.persons = new Map(); for (const c of this.cards) push(this.persons, c.person, c); }
+    return this.persons;
+  }
+
+  private get byTeam(): Map<string, Card[]> {
+    if (!this.clubs) { this.clubs = new Map(); for (const c of this.cards) for (const [year, team] of clubSeasons(c)) push(this.clubs, teamKey(year, team), c); }
+    return this.clubs;
+  }
+
+  /** Names as a search reads them: plain letters. */
+  private get folded(): Map<Card, string> {
+    if (!this.names) {
+      this.names = new Map();
+      const plain = new Map<string, string>();
+      for (const c of this.cards) {
+        let n = plain.get(c.name);
+        if (n === undefined) plain.set(c.name, (n = fold(c.name)));
+        this.names.set(c, n);
       }
-      this.folded.set(c, fold(c.name));
     }
+    return this.names;
   }
 
   /** A new pool of the cards that pass (a league's eligibility rules, such as pool depth). */

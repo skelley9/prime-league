@@ -62,7 +62,7 @@ export function seasonGate(save: LeagueSave, games: GameSummary[], opts: { post?
   // Rivalry games draw more (D-183): heat before the season's first pitch, up to a quarter more people.
   const heat = baseHeat(save);
   games.forEach((g, index) => {
-    const h = club.get(g.home), a = club.get(g.away);
+    const h = club.get(g.home);
     const hr = rec.get(g.home) ?? { w: 0, l: 0 }, ar = rec.get(g.away) ?? { w: 0, l: 0 };
     const seats = h ? seatsOf(h.park, then(save, h)) : 40000;
     const rng = new Rng(`gate|${save.id}|${opts.post ? "p" : "r"}|${index}|${g.seed}`);

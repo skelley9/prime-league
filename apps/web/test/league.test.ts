@@ -1,12 +1,8 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { hitterProfile, isPitcher, paceOuts, Pool, TeamIndex } from "@prime/draft";
-import { buildDir, loadSpread } from "@prime/draft/node";
+import { hitterProfile, isPitcher, paceOuts, Pool } from "@prime/draft";
+import { buildDir } from "@prime/draft/node";
 import { fromPreset } from "@prime/league";
-import { loadParkCatalog } from "@prime/parks/node";
 import { table } from "@prime/season";
-import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { canStart, cantBuild, cpuBuild, cpuDraftsLast, fillClub, fillSplit, newLeague, nextPostGames, poolShort, readyClubs, updateClub, setSlot, simPostAll, simPostDay, simPostRound, simulate, startSeason } from "../src/game/league.js";
 import { basesBefore, movesOn } from "../src/game/runners.js";
@@ -16,15 +12,11 @@ import { nextSeason, recordBook } from "../src/game/history.js";
 import { seasonNews, type LeagueSave } from "../src/game/model.js";
 import { summarize } from "../src/game/store.js";
 import { environment, isLegal, leaguePool, legality, reshape, rosterShape, slotsFor } from "../src/game/rules.js";
+import { peakOf } from "../src/data/players.js";
+import { gameData } from "./gamedata.js";
 
 const dir = buildDir();
 
-function gameData(): GameData {
-  const cards = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "season_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "season" }))));
-  const envs: GameData["envs"] = {};
-  for (const f of readdirSync(join(dir!, "packs"))) { const p = JSON.parse(readFileSync(join(dir!, "packs", f), "utf8")); envs[p.year] = p.leagues; }
-  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(JSON.parse(readFileSync(join(dir!, "teams.json"), "utf8")).teams), envs, parks: loadParkCatalog(dir!), persons: [], spread: loadSpread(dir!)! };
-}
 
 describe.skipIf(!dir)("a Standard league on one device, start to champion", () => {
   const data = dir ? gameData() : (null as unknown as GameData);
@@ -316,8 +308,7 @@ describe.skipIf(!dir)("a Standard league on one device, start to champion", () =
     const settings = fromPreset("peak", "Peaks");
     expect(cpuDraftsLast(settings)).toBe(true);
     expect(cpuDraftsLast(fromPreset("standard", "x"))).toBe(false);
-    const peak = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "prime_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "prime" }))));
-    const pool = leaguePool(peak, settings, environment(settings, data.envs), data.teams, data.spread);
+    const pool = leaguePool(peakOf(data.season, data.stray), settings, environment(settings, data.envs), data.teams, data.spread);
     expect(poolShort(settings, pool)).toBeNull();
     for (const seed of ["pk0", "pk1", "pk2"]) {
       let save = newLeague({ settings, presetId: "peak", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed });

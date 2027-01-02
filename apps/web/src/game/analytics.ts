@@ -363,7 +363,6 @@ export function races(a: Analytics, n = 5): Race[] {
   const fmtW = (w: number) => `${w.toFixed(1)} WAR`;
   const line = (x: { bat?: BatRow; pit?: PitRow }) => (x.pit && (!x.bat || x.pit.war > x.bat.war) ? pitLine(x.pit) : x.bat ? batLine(x.bat) : "");
   const clubOfId = (id: string) => id.slice(id.indexOf("@") + 1);
-  const winPct = new Map(a.teams.map((t) => [t.club, t.pct]));
   const out: Race[] = [];
   const teamLine = (club: string) => {
     const t = a.teams.find((x) => x.club === club);

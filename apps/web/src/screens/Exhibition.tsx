@@ -57,8 +57,8 @@ export function Exhibition() {
   useEffect(() => {
     let here = true;
     const fail = (e: unknown) => { if (here) setErr(e instanceof Error ? e.message : String(e)); };
-    if (!teams) loadTeams().then((t) => { if (here) setTeams((was) => was ?? new TeamIndex(t)); }).catch(fail);
-    if (!data) loadGame((p) => { if (here) setGot(p.total ? Math.min(1, p.loaded / p.total) : 0); }).then((d) => { if (!here) return; setTeams(d.teams); setData(d); void g.ensureData(); }).catch(fail);
+    if (!teams) loadTeams().then((t) => { if (here) setTeams(t); }).catch(fail);
+    if (!data) loadGame((p) => { if (here) setGot(p.total ? Math.min(1, p.loaded / p.total) : 0); }).then((d) => { if (!here) return; setData(d); void g.ensureData(); }).catch(fail);
     return () => { here = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

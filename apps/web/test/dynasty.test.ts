@@ -1,11 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { talentOf, TeamIndex } from "@prime/draft";
-import { buildDir, loadSpread } from "@prime/draft/node";
+import { talentOf } from "@prime/draft";
+import { buildDir } from "@prime/draft/node";
 import { fromPreset, setPath, validate, withDefaults } from "@prime/league";
-import { loadParkCatalog } from "@prime/parks/node";
-import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { bestAvailable, callUp, cpuOffseason, createWorld, draftDone, draftView, dynCards, FREE_AGENTS_PER_CLUB, openDynastySeason, pickRookie, runCpuPicks, scoutPick, WORLD_PER_CLUB } from "../src/game/dynasty.js";
 import { canStart, cpuBuild, fillClub, newLeague, simPostAll, simulate, startSeason } from "../src/game/league.js";
@@ -16,15 +12,10 @@ import { openSeason } from "../src/game/opening.js";
 import { applyReal } from "../src/game/real.js";
 import { migrate } from "../src/game/store.js";
 import { formCard } from "../src/game/form.js";
+import { gameData } from "./gamedata.js";
 
 const dir = buildDir();
 
-function gameData(): GameData {
-  const cards = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "season_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "season" }))));
-  const envs: GameData["envs"] = {};
-  for (const f of readdirSync(join(dir!, "packs"))) { const p = JSON.parse(readFileSync(join(dir!, "packs", f), "utf8")); envs[p.year] = p.leagues; }
-  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(JSON.parse(readFileSync(join(dir!, "teams.json"), "utf8")).teams), envs, parks: loadParkCatalog(dir!), persons: [], spread: loadSpread(dir!)! };
-}
 
 describe("dynasty settings (D-163)", () => {
   it("asks for one club per player and a reserve for the rookie draft", () => {

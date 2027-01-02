@@ -145,3 +145,10 @@ are listed newest first by half inning.
 - **The radio set** (`RadioSet` in `ui/Radio.tsx`) is a 20 by 26 pixel table model from
   about 1934.
 
+**Waiting (D-211).** The one long wait, the players' first arrival, is a scoreboard with a
+team picture that fills in (`ui/Arriving.tsx`): forty places, five rows of eight on a phone
+and four of ten on anything wider, a face dropping into each as its men come in, and his
+name under it. The picture stays up while the cards are priced. Every other wait is a board
+with a few words of what the game is doing, drawn before the work starts (`ui/drawn.ts`), and
+it stays until the next page is there: no page flashes by in between.
+

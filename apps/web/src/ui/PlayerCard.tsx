@@ -9,7 +9,7 @@
 import { ATTRS, attrWord, defRuns, fieldPositions, hitterAvailability, hitterProfile, isPitcher, isStarter, leagueFamily, naturalPositions, overallOf, paceOuts, pacePa, pitcherAvailability, pitcherProfile, type Card, type Pool, type TeamIndex } from "@prime/draft";
 import { leagueName, scoutSees, type LeagueSettings, type Scouting } from "@prime/league";
 import { useState } from "react";
-import type { WebCard } from "../data/compact.js";
+import type { WebCard } from "../data/layout.js";
 import { Avatar } from "./Avatar.js";
 import { lookOf } from "../game/avatar.js";
 import { RatingChips } from "./Ratings.js";

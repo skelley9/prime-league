@@ -32,6 +32,7 @@ import { AllStarCard } from "../ui/AllStars.js";
 import { starDays, starFresh, starGame, starScore } from "../game/allstar.js";
 import { Since } from "../ui/Since.js";
 import { startFrom } from "../game/since.js";
+import { drawn } from "../ui/drawn.js";
 import { ClubName, Confirm, Pennant, Sheet } from "../ui/kit.js";
 import { welcomed, welcomeFor } from "./Join.js";
 import { nextSeason, seasonRecord } from "../game/history.js";
@@ -598,7 +599,7 @@ function NextSeason({ save }: { save: LeagueSave }) {
       if (dynasty) {
         // A dynasty (D-163): everyone ages a year, some retire, the rookie class is scouted, and the CPU clubs draft and fill.
         g.working(`Season ${n}: everyone grows a year older`);
-        await new Promise((r) => setTimeout(r, 30));
+        await drawn();
         let next = openDynastySeason(save, pool, data);
         g.working(`Season ${n}: pricing the grown and drafted players`);
         const fresh = await g.preparePool(next, data);

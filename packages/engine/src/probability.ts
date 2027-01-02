@@ -45,6 +45,9 @@ function ratio(rate: number, base: number, min: number, max: number): number {
   return r < min ? min : r > max ? max : r;
 }
 
+/** x to the power w. Nothing to work out for a 1 on either side, and an average batter or pitcher is all ones. */
+const power = (x: number, w: number) => (x === 1 || w === 1 ? x : Math.pow(x, w));
+
 export interface PaModifiers {
   park?: Rates | null;
   batterHand: Hand;
@@ -96,13 +99,13 @@ export function paProbabilities(
     const br = bat.rates[i]!;
     const bAdj = ratio(br, bat.base[i]!, lo, hi);
     const bRaw = ratio(br, li, lo, hi);
-    const B = w === 1 ? bAdj : w === 0 ? bRaw : Math.pow(bAdj, w) * Math.pow(bRaw, 1 - w);
+    const B = w === 1 ? bAdj : w === 0 ? bRaw : power(bAdj, w) * power(bRaw, 1 - w);
     const pr = pit.rates[i]!;
     const pAdj = ratio(pr, pit.base[i]!, lo, hi);
     const pRaw = ratio(pr, Lp[i]!, lo, hi);
-    const P = w === 1 ? pAdj : w === 0 ? pRaw : Math.pow(pAdj, w) * Math.pow(pRaw, 1 - w);
+    const P = w === 1 ? pAdj : w === 0 ? pRaw : power(pAdj, w) * power(pRaw, 1 - w);
 
-    let wi = li * Math.pow(B, cfg.batterWeights[i]!) * Math.pow(P, cfg.pitcherWeights[i]!);
+    let wi = li * power(B, cfg.batterWeights[i]!) * power(P, cfg.pitcherWeights[i]!);
     if (mods.park) wi *= mods.park[i]!;
     if (ctx.calib) wi *= ctx.calib[i]!;
     let logAdj = platoonSign * cfg.platoon[i]! + half * cfg.home[i]!;

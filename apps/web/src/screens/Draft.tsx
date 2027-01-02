@@ -5,7 +5,7 @@
  */
 import { ScoutLadder } from "../ui/ScoutLadder.js";
 import { useMemo, useState } from "react";
-import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES, type Card, type Filters } from "@prime/draft";
+import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, type Card, type Filters } from "@prime/draft";
 import { useGame } from "../App.js";
 import { runs, commissioner, homeClub } from "../online/merge.js";
 import { inviteLink } from "../online/cloud.js";
@@ -17,7 +17,7 @@ import { runLine } from "../game/skippers.js";
 import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
 import { forSlot, remedy, type Query } from "../game/browse.js";
-import { clubCards, fits, legality, payroll, personOf, realPool, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, yearLong, yearTag } from "../game/rules.js";
+import { clubCards, fits, legality, personOf, realPool, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, yearLong, yearTag } from "../game/rules.js";
 import { skipperOf } from "../game/skippers.js";
 import { welcomed, welcomeFor } from "./Join.js";
 import { PlayerCard } from "../ui/PlayerCard.js";

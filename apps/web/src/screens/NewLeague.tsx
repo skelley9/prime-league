@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { applyFix, change, changedFrom, consequences, FIELD_BY_PATH, FIELDS, type Fix, forNewLeague, fromPreset, GAME_MODES, lengthLine, PRESETS, SECTIONS, setPath, shown, suggestClubNames, validate, validateClubName, type Field, type LeagueSettings } from "@prime/league";
 import { useGame } from "../App.js";
+import { loadTeams } from "../data/load.js";
 import { cantBuild, cpuBuildAsync, cpuDraftsLast, newLeague, poolShort } from "../game/league.js";
 import { loadProfile, takeTemplate } from "../game/profile.js";
 import { keepSaves } from "../game/store.js";
@@ -16,6 +17,7 @@ import { FieldControl } from "../ui/FieldControl.js";
 import type { ParkChoice, Place } from "../game/model.js";
 import { applyReal, findLeague, nextRealClub, realMode, realTargets, seatReal } from "../game/real.js";
 import { createWorld, isCreatedWorld } from "../game/dynasty.js";
+import { drawn } from "../ui/drawn.js";
 import { RealPicker } from "../ui/RealPicker.js";
 import { Seg } from "../ui/kit.js";
 
@@ -43,7 +45,7 @@ const BIG_SWITCHES = ["rules.environment", "rules.environmentYear", "rules.dh", 
  * where they were. It outlives the page too (D-202): a phone reloads a tab that
  * sat in the background. Cleared when a league is created.
  */
-interface Memo { step: number; presetId: string; s: LeagueSettings; people: Person[]; who: Who; chose: boolean }
+interface Memo { step: number; presetId: string; s: LeagueSettings; people: Person[]; who: Who; chose: boolean; /** Why the league couldn't be made, and the settings it was said of. */ short?: { s: LeagueSettings; why: string } | null }
 const KEPT = "pl-wizard", VERSION = scriptIn(import.meta.url);
 let MEMO: Memo | null = null;
 function recall(): Memo | null {
@@ -77,8 +79,10 @@ export function NewLeague() {
   /** Friends first (D-194): signed in, a league you can play with friends starts out online. The person's own tap always wins. */
   const [chose, setChose] = useState(!!memo?.chose);
   const signedIn = g.online && !!g.account;
+  /** The player pool came up short when it was counted (D-199): said here until the settings change. */
+  const [short, setShort] = useState(memo?.short ?? null);
   useEffect(() => { if (!chose) setWho(signedIn && ["league", "dynasty"].includes(mode) ? "online" : "solo"); }, [chose, signedIn, presetId]);
-  useEffect(() => remember({ step, presetId, s, people, who, chose }), [step, presetId, s, people, who, chose]);
+  useEffect(() => remember({ step, presetId, s, people, who, chose, short }), [step, presetId, s, people, who, chose, short]);
   // Every step opens at its top.
   useEffect(() => { window.scrollTo(0, 0); }, [step]);
   const pickWho = (w: Who) => {
@@ -90,8 +94,6 @@ export function NewLeague() {
   const edit = (i: number, patch: Partial<Person>) => setPeople((ps) => ps.map((q, j) => (j === i ? { ...q, ...patch } : q)));
   const [open, setOpen] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
-  /** The player pool came up short when it was counted (D-199): said here until the settings change. */
-  const [short, setShort] = useState<{ s: LeagueSettings; why: string } | null>(null);
   const issues = useMemo(() => validate(s), [s]);
   const errors = issues.filter((i) => i.level === "error");
   const peopleErr = people.map((p, i) => validateClubName(p.club, people.filter((_, j) => j !== i).map((q) => q.club)));
@@ -99,14 +101,14 @@ export function NewLeague() {
   const pick = (id: string) => { setPresetId(id); setS(fromPreset(id, s.basics.name)); };
   const real = realMode(s);
   const kind = isCreatedWorld(s) ? "created" : real;
-  // A real league needs the record book: load it, then size the league to its season (D-161). One that names a club already is.
-  const [teams, setTeams] = useState(g.data?.teams ?? null);
+  // A real league needs the record book, not its players (D-211): load it, then size the league to its season (D-161). One that names a club already is.
+  const [teams, setTeams] = useState(g.data?.teams ?? null), [lost, setLost] = useState(false);
   useEffect(() => {
-    if (real === "off") return;
+    if (real === "off" || lost) return;
     let live = true;
-    g.ensureData().then((d) => { if (live) { setTeams(d.teams); setS((cur) => (cur.real.team ? cur : applyReal(cur, d.teams))); } }).catch(() => {});
+    loadTeams().then((t) => { if (live) { setTeams(t); setS((cur) => (cur.real.team ? cur : applyReal(cur, t))); } }, () => { if (live) setLost(true); });
     return () => { live = false; };
-  }, [real, s.real.team]);
+  }, [real, s.real.team, lost]);
   /** The format as it came, sized to its real season: what a person's own changes are measured from. */
   const base = useMemo(() => {
     let b = fromPreset(presetId, s.basics.name);
@@ -167,17 +169,23 @@ export function NewLeague() {
       // A made-up league (D-166): every player is generated before anyone drafts.
       if (isCreatedWorld(settings)) {
         g.working("Making up a league of players: rookies to veterans");
-        await new Promise((r) => setTimeout(r, 30));
+        await drawn();
         save = createWorld(save, data);
       }
       const pool = await g.preparePool(save, data), why = poolShort(settings, pool) ?? cantBuild(save, pool, data.teams);
       if (why) {
-        g.working(null); setShort({ s, why }); setMaking(false);
-        window.setTimeout(() => document.getElementById("pool-short")?.scrollIntoView({ block: "center" }), 60);
+        // The loading screen took this one's place, as a rule: the next one to open says it.
+        const said = { s, why };
+        remember({ step, presetId, s, people, who, chose, short: said });
+        setShort(said); setMaking(false);
+        g.working(null);
+        await drawn();
+        document.getElementById("pool-short")?.scrollIntoView({ block: "center" });
         return;
       }
       if (!cpuDraftsLast(settings)) save = await cpuBuildAsync(save, pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
-      g.working(null);
+      // The board stays up until the next page is there: this screen would open again from its first step.
+      g.working("Opening your league");
       remember(null);
       keepSaves();
       await g.commit(save);
@@ -185,17 +193,18 @@ export function NewLeague() {
       // Friends online (D-181): the invite comes first, on top of the club builder: sign in if need be, the league goes online, then the link and the code.
       if (who === "online") {
         g.go(save.clubs.some((c) => c.human && !c.real) ? "studio" : "draft");
-        window.setTimeout(() => window.dispatchEvent(new CustomEvent("pl-invite", { detail: { auto: true } })), 60);
+        g.working(null);
+        await drawn();
+        window.dispatchEvent(new CustomEvent("pl-invite", { detail: { auto: true } }));
       } else if (save.clubs.some((c) => c.human && !c.real)) {
         // A club of your own is built first (D-173): town, colors, logo, uniforms, park. Then the draft room.
         g.go("studio");
         g.toast(`${save.name} is ready. Build your club first: its town, colors, logo, uniforms and ballpark. Then pick your players.`);
       } else g.toast(`${save.name} is ready. ${cpuDraftsLast(settings) ? "The CPU clubs draft after everyone else, on Opening Day." : "The CPU clubs have built their rosters; take your time with yours."}`);
     } catch (e) {
-      g.working(null);
       g.toast(`Couldn't create the league: ${e instanceof Error ? e.message : e}`);
       setMaking(false);
-    }
+    } finally { g.working(null); }
   }
 
   return (
@@ -256,7 +265,9 @@ export function NewLeague() {
           </div>
           {real !== "off" && (
             <div className="card stack">
-              {teams ? <RealPicker s={s} teams={teams} onChange={(next) => setS((next.real.year === s.real.year && next.real.lg === s.real.lg ? seatReal : applyReal)(next, teams))} /> : <p className="muted">Opening the record book…</p>}
+              {teams ? <RealPicker s={s} teams={teams} onChange={(next) => setS((next.real.year === s.real.year && next.real.lg === s.real.lg ? seatReal : applyReal)(next, teams))} />
+                : lost ? <div className="row"><span>The real clubs didn't come through. Check your connection.</span><button className="btn" onClick={() => setLost(false)}>Try again</button></div>
+                : <p className="muted">Opening the record book…</p>}
             </div>
           )}
 

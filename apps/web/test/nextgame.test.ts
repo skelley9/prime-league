@@ -1,25 +1,17 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { TeamIndex, type Pool } from "@prime/draft";
-import { buildDir, loadSpread } from "@prime/draft/node";
+import { type Pool } from "@prime/draft";
+import { buildDir } from "@prime/draft/node";
 import { fromPreset, withDefaults } from "@prime/league";
-import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { playsAt } from "../src/game/clock.js";
 import { applyDepth, cpuBuild, fillClub, newLeague, simPostDay, simulate, startSeason, updateClub } from "../src/game/league.js";
 import type { LeagueSave } from "../src/game/model.js";
 import { nextGame } from "../src/game/nextgame.js";
 import { environment, leaguePool } from "../src/game/rules.js";
+import { gameData } from "./gamedata.js";
 
 const dir = buildDir();
 
-function gameData(): GameData {
-  const cards = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "season_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "season" }))));
-  const envs: GameData["envs"] = {};
-  for (const f of readdirSync(join(dir!, "packs"))) { const p = JSON.parse(readFileSync(join(dir!, "packs", f), "utf8")); envs[p.year] = p.leagues; }
-  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(JSON.parse(readFileSync(join(dir!, "teams.json"), "utf8")).teams), envs, parks: [], persons: [], spread: loadSpread()! };
-}
 
 describe.skipIf(!dir)("the next game (D-199)", () => {
   const data = dir ? gameData() : (null as unknown as GameData);

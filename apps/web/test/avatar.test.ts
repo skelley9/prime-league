@@ -61,7 +61,7 @@ describe("the little players (D-180)", () => {
     // Forty people with a Negro Leagues season, then the majors; and forty whose careers began before 1947.
     const both = Array.from({ length: 40 }, (_, i) => [card({ person: `r${i}`, lg: "NN2", year: 1945 }), card({ person: `r${i}`, lg: "NL", year: 1949, id: `r${i}b` })]);
     const old = Array.from({ length: 40 }, (_, i) => [card({ person: `o${i}`, lg: "AL", year: 1940 }), card({ person: `o${i}`, lg: "AL", year: 1950, id: `o${i}b` })]);
-    recordCareers([...both, ...old].flat());
+    recordCareers([...both, ...old].map(([first]) => ({ person: first!.person, from: first!.year, negro: first!.lg === "NN2" })));
     for (const [first, late] of [...both, ...old] as [Card, Card][]) {
       expect(lookOf(late, [late]).skin).toBe(lookOf(first, [first, late]).skin);
       expect(lookOf(late).hair).toBe(lookOf(first, [first, late]).hair);

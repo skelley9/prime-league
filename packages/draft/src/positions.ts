@@ -72,11 +72,11 @@ const DEF_SD: Partial<Record<Pos, number>> = { C: 3.5, "1B": 4.5, "2B": 10.7, "3
  * position he reaches by a move down the spectrum (a shortstop at second)
  * keeps his best grade's standing, less a run. A card without grades fields
  * like an average player. Null: he can't play it (the engine charges an
- * out-of-position cost).
+ * out-of-position cost). `can`: where he can play, when the caller knows.
  */
-export function defRuns(c: Card, pos: Pos): number | null {
+export function defRuns(c: Card, pos: Pos, can: Pos[] = fieldPositions(c)): number | null {
   if (pos === "DH" || pos === "P") return 0;
-  if (!fieldPositions(c).includes(pos)) return null;
+  if (!can.includes(pos)) return null;
   const sd = DEF_SD[pos] ?? 8;
   const g = c.def?.[pos]?.[0];
   if (typeof g === "number") return ((g - 50) / 10) * sd;

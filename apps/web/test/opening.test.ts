@@ -1,12 +1,6 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { TeamIndex } from "@prime/draft";
-import { buildDir, loadSpread, loadTeams } from "@prime/draft/node";
+import { buildDir } from "@prime/draft/node";
 import { fromPreset, setPath } from "@prime/league";
-import { loadParkCatalog } from "@prime/parks/node";
-import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
-import type { GameData } from "../src/data/load.js";
 import { arrivals } from "../src/game/inbox.js";
 import { cpuBuild, newLeague, updateClub } from "../src/game/league.js";
 import type { ClubSave, LeagueSave } from "../src/game/model.js";
@@ -15,6 +9,7 @@ import { environment, leaguePool } from "../src/game/rules.js";
 import { playDue } from "../src/game/server.js";
 import { nextLine, summarize } from "../src/game/store.js";
 import { claimClub, editsOf, mergeLeague, sameLeague } from "../src/online/merge.js";
+import { gameData } from "./gamedata.js";
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
 const club = (id: string, extra: Partial<ClubSave> = {}): ClubSave => ({ id, name: `Club ${id}`, abbr: id.toUpperCase(), human: false, manager: "CPU · Power", style: "power", color: 0, slots: {}, ...extra } as ClubSave);
@@ -128,12 +123,6 @@ describe("Opening Day by the calendar (D-209)", () => {
 });
 
 const dir = buildDir();
-function gameData(): GameData {
-  const cards = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "season_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "season" }))));
-  const envs: GameData["envs"] = {};
-  for (const f of readdirSync(join(dir!, "packs"))) { const p = JSON.parse(readFileSync(join(dir!, "packs", f), "utf8")); envs[p.year] = p.leagues; }
-  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(loadTeams(dir!)), envs, parks: loadParkCatalog(dir!), persons: [], spread: loadSpread(dir!)! };
-}
 
 describe.skipIf(!dir)("a season that starts by itself (D-209)", () => {
   it("finishes the clubs that aren't done, counts the calendar from the hour that was set, and comes out the same on every device", async () => {
