@@ -8,7 +8,8 @@
  * page is opened with nothing asked (a reload, a friend), the last game your
  * club played. So opening this page never moves the league by accident.
  */
-import { flagged, rivalryOf } from "../game/rivals.js";
+import { whole } from "../game/format.js";
+import { flagged, goingIn, rivalryOf } from "../game/rivals.js";
 import { RivalTag } from "../ui/Rivals.js";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PbpEvent } from "@prime/engine";
@@ -62,9 +63,11 @@ function defense(club: ClubSave, starters: StoredGame["box"]["away"]["batting"],
 }
 
 /** What the live screen was asked for. Kept in memory only, so a reload never plays another day. */
-let asked: { play: true; club?: string } | { key: string } | null = null;
+let asked: { play: true; club?: string; stars?: true } | { key: string } | null = null;
 /** Play the league's next day and watch this club's game (or your own). */
 export const playAndWatch = (club?: string) => { asked = { play: true, ...(club ? { club } : {}) }; };
+/** Play the day of the All-Star Game and watch it that night (D-208), before its score is on any page. */
+export const playAndWatchStars = () => { asked = { play: true, stars: true }; };
 /** Watch a game that has been played. */
 export const watchReplay = (key: string) => { asked = { key }; };
 
@@ -125,7 +128,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
         if (cur.phase === "season" || cur.phase === "post") {
           const r = cur.phase === "post" ? simPostDay(cur, pool, data) : simulate(cur, pool, data, 1);
           const has = (x: StoredGame, id: string) => x.summary.away === id || x.summary.home === id;
-          const mine = (want.club ? r.games.find((x) => has(x, want.club!)) : undefined) ?? r.games.find((x) => [...human].some((id) => has(x, id))) ?? r.games[0];
+          const mine = (want.stars ? r.games.find((x) => isStarKey(x.key)) : undefined) ?? (want.club ? r.games.find((x) => has(x, want.club!)) : undefined) ?? r.games.find((x) => [...human].some((id) => has(x, id))) ?? r.games[0];
           void g.commit(r.save, r.games);
           if (mine) { show(mine, r.save); return; }
         }
@@ -157,7 +160,10 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     <GameView game={game} save={save} pool={pool} parks={data.parks} back={{ label: save.phase === "post" || series ? "Back to the playoffs" : "Back to the season", go: () => g.go("season") }}
       tag={series ? `${series.round} · Game ${series.game} · best of ${series.bestOf}` : stars ? `The All-Star Game · Season ${stars.season}` : undefined}
       note={(done) => stars ? (done && seriesWords(save, stars.by)) || `${sideOf(A.id).replace(/^./, (x) => x.toUpperCase())}, against ${sideOf(H.id)}. At ${starPark(save, stars)}.` : series ? seriesLine(series, done ? game : null, save.clubs) : ""}
-      banner={rival && <div className="rvbanner"><RivalTag save={save} away={A.id} home={H.id} /> <b>{rival.name}</b> · {rival.tier ?? "Heated"} · all time {A.abbr} {rival.all.w}-{rival.all.l}{rival.now.w + rival.now.l ? ` (${rival.now.w}-${rival.now.l} this season)` : ""}</div>}
+      banner={rival && ((done) => {
+        const { all, now } = goingIn(save, rival, game.key, done);
+        return <div className="rvbanner"><RivalTag save={save} away={A.id} home={H.id} /> <b>{rival.name}</b> · {rival.tier ?? "Heated"}{whole(all.w + all.l ? ` · all time ${A.abbr} ${all.w}-${all.l}${now.w + now.l ? ` (${now.w}-${now.l} this season)` : ""}` : " · their first meeting")}</div>;
+      })}
       next={later || canPlay ? { label: later || !save.online ? (save.phase === "post" ? "Watch the next playoff game" : "Watch the next game") : "Play the next day and watch", go: () => { if (later) watchReplay(later); else playAndWatch(); onNext(); } } : undefined}
       end={!later && !canPlay && save.phase !== "done" ? <span className="small muted">You're all caught up.</span> : undefined} />
   );
@@ -173,7 +179,7 @@ export interface GameViewProps {
   /** What kind of game it is, in a few words over the title, and a line under it. */
   tag?: string;
   note?: (done: boolean) => string;
-  banner?: ReactNode;
+  banner?: (done: boolean) => ReactNode;
   /** What to do once it's over: the next game, and anything else. */
   next?: { label: string; go: () => void };
   end?: ReactNode;
@@ -290,7 +296,7 @@ export function GameView({ game, save, pool, parks, back, tag, note, banner, nex
           {tag && <div className="px live-series">{tag}</div>}
           <h1 style={{ fontSize: "clamp(22px,6.2vw,40px)" }}>{A.name} {stars ? "vs" : "at"} {H.name}</h1>
           {under && <div className="muted small">{under}</div>}
-          {banner}
+          {banner?.(done)}
         </div>
         <button className={`btn live-back${done ? " done" : ""}`} aria-label={back.label} title={back.label} onClick={back.go}><span>{back.label}</span><b aria-hidden="true">✕</b></button>
       </div>
@@ -348,7 +354,7 @@ export function GameView({ game, save, pool, parks, back, tag, note, banner, nex
           <WinProb pbp={pbp} upto={at} away={A} home={H} />
         </div>
       </div>
-      {done && <div className="section"><h2 style={{ fontSize: 26 }}>Final</h2><BoxScore game={game} save={save} name={name} kind={kind} /></div>}
+      {done && <div className="section"><h2 style={{ fontSize: 26 }}>Final</h2><BoxScore game={game} save={save} name={name} kind={kind} chart={false} /></div>}
     </div>
   );
 }

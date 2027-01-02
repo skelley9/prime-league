@@ -99,6 +99,9 @@ export function parkName(choice: ParkChoice): string {
   return choice.kind === "neutral" ? choice.name ?? "Neutral park" : choice.name;
 }
 
+/** A park's name inside a sentence: "the Polo Grounds", "the Astrodome", "Fenway Park". */
+export const parkWords = (name: string) => (/^the /i.test(name) ? `the ${name.slice(4)}` : /(Grounds|Coliseum|Oval|dome|Dome|Diamond|Pasture|Lot|Fans)( [IVX]+)?( \([^)]*\))?$/.test(name) ? `the ${name}` : name);
+
 /** Real park-decades sorted for a picker: most-used first within each name. */
 export function parkLabel(p: RealPark): string {
   return `${p.name}${p.city ? `, ${p.city}` : ""} (${p.from === p.to ? p.from : `${p.from}-${p.to}`})`;

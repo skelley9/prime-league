@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { TeamSeason } from "@prime/draft";
 import type { RealPark } from "@prime/parks";
-import { homePark, parkName, parkOfClub, parkSpecOf, parkThen } from "../src/game/parks.js";
+import { homePark, parkName, parkOfClub, parkSpecOf, parkThen, parkWords } from "../src/game/parks.js";
 
 const club = (year: number, park: string | undefined, parkId?: string, lg = "AL") => ({ year, lg, id: "AAA", name: "Somewhere Nine", franch: "AAA", won: {}, players: 25, park, parkId }) as unknown as TeamSeason;
 const row = (key: string, name: string, from: number, to: number, league: "mlb" | "nel" = "mlb") => ({ key, name, from, to, league, games: 700, f: { R: 1, HR: 1, "1B": 1, "2B": 1, "3B": 1, K: 1, BB: 1 } }) as RealPark;
@@ -38,6 +38,11 @@ describe("a real club's park (D-208)", () => {
     // Two parks in one season: the one most games were played in.
     expect(at(club(1985, "Fenway Park II / Braves Field", "BOS07"))).toBe("Fenway Park");
     expect(parkThen(club(1872, undefined))).toBe("");
+  });
+
+  it("reads right in a sentence", () => {
+    expect(["Polo Grounds", "Polo Grounds IV", "Astrodome", "Oakland-Alameda County Coliseum", "Palace of the Fans", "Dyckman Oval"].map(parkWords)).toEqual(["the Polo Grounds", "the Polo Grounds IV", "the Astrodome", "the Oakland-Alameda County Coliseum", "the Palace of the Fans", "the Dyckman Oval"]);
+    expect(["Fenway Park", "Yankee Stadium", "Ebbets Field", "Baker Bowl", "The Ballpark at Arlington", "Lot Park"].map(parkWords)).toEqual(["Fenway Park", "Yankee Stadium", "Ebbets Field", "Baker Bowl", "the Ballpark at Arlington", "Lot Park"]);
   });
 
   it("keeps its name where nobody kept its numbers, and plays like any other", () => {

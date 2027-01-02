@@ -16,7 +16,7 @@ import { rate3, surname, whole } from "../game/format.js";
 import { uniformOf } from "../game/identity.js";
 import { nameOf, type StoredGame } from "../game/league.js";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
-import { parkOfClub } from "../game/parks.js";
+import { parkOfClub, parkWords } from "../game/parks.js";
 import { playoffMvp } from "../game/stats.js";
 import { Avatar } from "../ui/Avatar.js";
 import { useBack } from "../ui/back.js";
@@ -209,7 +209,7 @@ function standing(f: Fixture, a: number, h: number): string {
   const [A, H] = f.save.clubs, lead = a > h ? A! : H!, [x, y] = a > h ? [a, h] : [h, a];
   return x === 4 ? `The ${lead.name} win it, ${x} games to ${y}` : !x ? "Best of seven" : x === y ? `Tied at ${x}` : `The ${lead.name} lead, ${x} to ${y}`;
 }
-const where = (f: Fixture) => { const p = f.save.clubs[1]!.park, name = p.kind !== "custom" && p.name; return name ? `At ${name}, as in ${f.home.year}.` : `On a neutral field, as in ${f.home.year}.`; };
+const where = (f: Fixture) => { const p = f.save.clubs[1]!.park, name = p.kind !== "custom" && p.name; return name ? `At ${parkWords(name)}, as in ${f.home.year}.` : `On a neutral field, as in ${f.home.year}.`; };
 
 /** On two clubs of one year each, a name says enough; the year comes back only for a man both of them have. */
 function plainNames(f: Fixture): (id: string) => string {
@@ -222,7 +222,7 @@ function plainNames(f: Fixture): (id: string) => string {
 function world(home: TeamSeason, data: GameData): string {
   const p = parkOfClub(home, data.parks), park = p.kind !== "custom" && p.name, env = data.envs[home.year]?.[home.lg];
   const runs = env ? ` ${home.year} ${leagueName(home.lg)} baseball: ${env.rPerG.toFixed(1)} runs a game for each club, and ` : ` ${home.year} baseball: `;
-  return `${!park ? "On a neutral field." : p.kind === "real" ? `At ${park}.` : `At ${park}, playing neutral: nobody kept its numbers.`}${runs}${hadDh(home.year, home.lg) ? "the DH bats" : "pitchers bat"}.`;
+  return `${!park ? "On a neutral field." : p.kind === "real" ? `At ${parkWords(park)}.` : `At ${parkWords(park)}, playing neutral: nobody kept its numbers.`}${runs}${hadDh(home.year, home.lg) ? "the DH bats" : "pitchers bat"}.`;
 }
 
 /** One club on the poster: its year, its name, what it did, its best man and who's with him, and who pitches. */

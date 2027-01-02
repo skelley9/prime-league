@@ -52,7 +52,7 @@ function notes(t: TeamBox, name: (id: string) => string): [string, string][] {
   return rows.filter(([, v]) => v);
 }
 
-export function BoxScore({ game, save: league, name, onWatch, kind = "Playoffs" }: { game: StoredGame; save: LeagueSave; name: (id: string) => string; onWatch?: () => void; /** What a game outside the season is called. */ kind?: string }) {
+export function BoxScore({ game, save: league, name, onWatch, kind = "Playoffs", chart = true }: { game: StoredGame; save: LeagueSave; name: (id: string) => string; onWatch?: () => void; /** What a game outside the season is called. */ kind?: string; /** Off under a live game, whose page already shows the win probability. */ chart?: boolean }) {
   const { box } = game;
   // The All-Star Game (D-206): its two sides aren't clubs in the standings, and everyone comes with the club he's from.
   const stars = isStarKey(game.key) ? starGame(league) : undefined, save = stars ? withStars(league) : league;
@@ -92,7 +92,7 @@ export function BoxScore({ game, save: league, name, onWatch, kind = "Playoffs" 
       </div>
       {onWatch && !!game.pbp?.length && <button className="btn go" style={{ alignSelf: "flex-start" }} onClick={onWatch}>Watch this game</button>}
       {star && <div className="bx-star"><span className="px">{stars ? "Most valuable player" : "Star of the game"}</span><b>{name(star.id)}</b><span>{from(star.id) ? `of the ${from(star.id)}: ` : ""}{whole(star.line)}</span></div>}
-      {game.pbp && <div className="bx-flow"><WinProb pbp={game.pbp} away={away} home={home} /><BigPlays pbp={game.pbp} name={name} away={away} home={home} /></div>}
+      {game.pbp && <div className="bx-flow">{chart && <WinProb pbp={game.pbp} away={away} home={home} />}<BigPlays pbp={game.pbp} name={name} away={away} home={home} /></div>}
       {!game.pbp && <p className="help" style={{ margin: 0 }}>{save.online ? "Play-by-play and the win-probability chart are kept for the last two weeks or so of managers' games, and for the playoffs." : "Play-by-play and the win-probability chart are kept for your own club's games and the playoffs."}</p>}
       {[box.away, box.home].map((t) => {
         const ns = notes(t, name);

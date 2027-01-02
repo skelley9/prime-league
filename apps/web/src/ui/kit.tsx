@@ -100,7 +100,7 @@ export function Loading({ label, loaded, total }: { label: string; loaded?: numb
           <>
             <div className="vt" style={{ fontSize: 48 }}>{pct}%</div>
             <div className="meter" style={{ marginTop: 6 }}><i style={{ width: `${pct}%` }} /></div>
-            <p className="muted small" style={{ marginTop: 8 }}>{((loaded ?? 0) / 1048576).toFixed(1)} of {((total ?? 0) / 1048576).toFixed(1)} MB. The player file is cached after the first visit.</p>
+            <p className="muted small" style={{ marginTop: 8 }}>{total! > 1e5 && `${((loaded ?? 0) / 1048576).toFixed(1)} of ${(total! / 1048576).toFixed(1)} MB. `}The player file is cached after the first visit.</p>
           </>
         )}
         {pct === null && <div className="vt" style={{ fontSize: 36 }}>…</div>}

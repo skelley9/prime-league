@@ -81,6 +81,19 @@ describe.skipIf(!dir)("the exhibition on the field (D-208)", () => {
     }
   });
 
+  it("says nothing on a dream game's card that isn't so", () => {
+    const t = (k: string) => clubAt(data.teams, k)!, wl = (k: string) => `${t(k).w}-${t(k).l}`;
+    expect(["2001SEA", "1906CHN", "1929KCM", "1929PHA", "2024CHA", "1962NYN", "1954CLE", "1969BAL", "1899CL4"].map(wl)).toEqual(["116-46", "116-36", "62-17", "104-46", "41-121", "40-120", "111-43", "109-53", "20-134"]);
+    expect(["1998NYA", "1927NYA", "1935DET", "1968DET", "2004BOS", "1972OAK", "1973OAK", "1974OAK", "1975CIN", "1976CIN", "1986NYN", "1954NY1", "1969NYN"].filter((k) => !t(k).won.ws)).toEqual([]);
+    expect(["2001SEA", "1906CHN", "1954CLE", "1969BAL", "1986BOS", "1968SLN"].filter((k) => t(k).won.ws)).toEqual([]);
+    expect(t("1935PC").won.pennant).toBe(true);
+    expect(Math.max(...data.teams.teams.map((x) => x.w ?? 0))).toBe(116);
+    const man = (name: string, year: number, k: string) => data.season.find((c) => c.name === name && c.year === year && c.stints.some(([x]) => x === k.slice(4)))!;
+    expect([man("Old Hoss Radbourn", 1884, "1884PRO").pline!.w, man("Shohei Ohtani", 2024, "2024LAN").line!.hr, man("Denny McLain", 1968, "1968DET").pline!.w]).toEqual([60, 54, 31]);
+    expect(man("Bob Gibson", 1968, "1968SLN").pline!.era!.toFixed(2)).toBe("1.12");
+    expect([man("Josh Gibson", 1943, "1943HG"), man("Satchel Paige", 1942, "1942KCM")].every(Boolean)).toBe(true);
+  });
+
   it("plays the same game from the same link, and another with other luck", () => {
     const m = readMatch("1998NYA.1927NYA.k3f9x2")!, one = pair(m.away, m.home), first = play(begin(one, m, data), one, data);
     // Somebody else's device builds the two clubs for itself.

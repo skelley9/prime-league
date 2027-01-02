@@ -368,6 +368,17 @@ export function rivalryOf(save: LeagueSave, idA: string, idB: string): Rivalry |
   return facing(r, ai);
 }
 
+/**
+ * Two clubs' records against each other as a game began, or with `after` as it ended (D-208). A page that plays a game
+ * out mustn't say who won it at the first pitch, nor what happened in the ones after it.
+ */
+export function goingIn(save: LeagueSave, r: Rivalry, key: string, after = false): { all: { w: number; l: number }; now: { w: number; l: number } } {
+  const m = /:(r|p):(\d+)$/.exec(key), reg = save.season?.games ?? [], all = [...reg, ...(save.post?.state.games ?? [])];
+  const at = m ? Number(m[2]) + (m[1] === "p" ? reg.length : 0) : all.length, t = headToHead(all.slice(at + (after ? 1 : 0)))[r.key] ?? [0, 0, 0];
+  const [w, l] = save.clubs[r.a]!.id === r.key.split("|")[0] ? t : [t[1], t[0]];
+  return { all: { w: r.all.w - w, l: r.all.l - l }, now: { w: r.now.w - w, l: r.now.l - l } };
+}
+
 /** Heat before this season's first pitch, by pair key (for the gate). */
 export function baseHeat(save: LeagueSave): Map<string, number> {
   return new Map(rivalries(save).map((r) => [r.key, r.base]));

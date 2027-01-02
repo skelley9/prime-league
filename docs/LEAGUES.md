@@ -236,7 +236,7 @@ club, and yours until you change it, is set up the way its season went
 | The DH | The man who was DH most, or the best bat left where a club never had one | Games by position |
 | The rotation | The men who started most, best first; before 1893 as many starters as the club really used (Providence's Radbourn, 1884) | Starts, ERA+ |
 | The bullpen | The man with the saves closes | Saves, innings |
-| The batting order | The club's own, shared out between its most-used bats ("As they batted" in the Manager's office) | Retrosheet's line-ups: all big-league games since 1898 (and 1871, 1872, 1874), 57% of the Negro Leagues games on file. Elsewhere the men who came up most often bat first |
+| The batting order | The club's own, shared out between its most-used bats ("As they batted" in the Manager's office) | Retrosheet's line-ups: all big-league games since 1898 (and 1871, 1872, 1874), 60% of the Negro Leagues league games on file, hardly any before 1930. Elsewhere the men who came up most often bat first |
 | The manager | The man who ran the club for most of its games, until a season below .400, or the worst in your league, costs him the job (D-205) | Retrosheet: all 3,105 big-league clubs and 231 of 509 in the Negro Leagues |
 | The park | Its own, with that decade's numbers, under the name it had that year. Where nobody kept numbers it keeps its name and plays neutral | Retrosheet's park codes |
 

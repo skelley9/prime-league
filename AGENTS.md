@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-207 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-208 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -87,7 +87,7 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
 ## Where things stand
 
 - **Data.** 117,786 playable player-seasons; dataset
-  `pl1-lahman2025-6503d5771e3b-d73d132e`. Park factors cover 3,181
+  `pl1-lahman2025-6503d5771e3b-594754a5`. Park factors cover 3,181
   major-league and 990 Negro Leagues park-seasons; 75% of Negro Leagues
   plate appearances use a real or borrowed park (D-093). Fielding grades by
   position (D-090) are on the cards; the engine doesn't use them yet.
@@ -166,8 +166,9 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
 - **Game modes (D-161).** The new-league menu: Sim League (Standard), Sim vs
   CPU, Real Season (your drafted club in a real league-season), Manager (run a
   real club with its real roster, measured against its real record), Dynasty
-  (beta). A 1927 AL replay matches the real standings at r = 0.98, compressed
-  (Yankees 97 wins vs 110). `apps/web/src/game/real.ts`, `docs/LEAGUES.md`.
+  (beta). Over 40 replays the 1927 AL's average standings match the real ones at
+  r = 0.98 (0.87 for one season alone), compressed: the Yankees win 96, not 110.
+  `apps/web/src/game/real.ts`, `docs/LEAGUES.md`.
 - **Dynasty engine (D-162).** Players age half by their real arc and half by
   history's aging at their age (within 0.1 WAR a year of history at every age),
   with traits (peak, decline, growth, fade, swing) and league-to-league
@@ -333,6 +334,15 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   `--onamber`, green on the page is `--bar`, your own row is `--tint` (`docs/DESIGN.md`).
   Names carry the whole year (`cardLabel`). The Hall of Fame takes at most three players
   a winter, best first (`game/hall.ts`, plaques in `ui/Hall.tsx`).
+- **Any two real clubs (D-208).** An exhibition from the title screen or the menu, with no
+  account: one game or a best of seven, and a link (`?vs=1998NYA.1927NYA.k3f9x2`) that plays
+  the same game on every device (`game/exhibition.ts`, `screens/Exhibition.tsx`). Real clubs
+  everywhere field the men who really played most (`packages/draft/src/regulars.ts`), in the
+  order they batted and under their manager (Retrosheet's line-ups, `etl/prime_etl/lineups.py`:
+  `Card.spot`, `TeamSeason.mgr`), in their own park, found by `parkId` (by name only
+  where a club has no code). In a league of real clubs a man of the league's own season goes without his year (`Card.native`).
+  The live page is `GameView` (any game) inside `Live` (a league's); what it shows before the
+  last out must be as the game began (`goingIn` in `game/rivals.ts`).
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

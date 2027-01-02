@@ -127,11 +127,11 @@ export function StarTable({ save, star, side, line, onPick }: { save: LeagueSave
 }
 
 /** The card on the Season page, from the day the sides are named until a week of games after it's played. */
-export function AllStarCard({ save, onBox, onWatch }: { save: LeagueSave; onBox: (key: string) => void; onWatch: (key: string) => void }) {
+export function AllStarCard({ save, onBox, onWatch, onTonight }: { save: LeagueSave; onBox: (key: string) => void; onWatch: (key: string) => void; /** Play the day and watch it, for whoever plays the days. */ onTonight?: () => void }) {
   const g = useGame(), star = starGame(save), when = useMemo(() => starDays(save), [save]), fresh = useMemo(() => starFresh(save), [save]);
   if (!star || !when || !fresh) return null;
   const mine = mineIds(save, g.account?.id), own = [...star.old, ...star.new].filter((x) => mine.has(clubAt(save, x.id)?.id ?? ""));
-  const tally = star.g ? seriesWords(save, star.by) : "";
+  const tally = star.g ? seriesWords(save, star.by) : "", tonight = !!onTonight && !star.g && save.season?.schedule[save.season.next]?.day === when.game;
   return (
     <section className="board allstar" aria-label="The All-Star Game">
       <Bunting />
@@ -153,7 +153,8 @@ export function AllStarCard({ save, onBox, onWatch }: { save: LeagueSave; onBox:
       <div className="row">
         {star.g && <button className="btn go" onClick={() => onWatch(starKey(save))}>Watch it</button>}
         {star.g && <button className="btn" onClick={() => onBox(starKey(save))}>Box score</button>}
-        <button className={`btn${star.g ? "" : " go"}`} onClick={() => g.go("stars")}>{star.g ? "The teams" : "See the teams"}</button>
+        {tonight && <button className="btn go" onClick={onTonight}>Play the day and watch it</button>}
+        <button className={`btn${star.g || tonight ? "" : " go"}`} onClick={() => g.go("stars")}>{star.g ? "The teams" : "See the teams"}</button>
       </div>
     </section>
   );
