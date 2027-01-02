@@ -588,7 +588,7 @@ export function fieldSvg(p: ParkSpec, opts: FieldSvgOptions = {}): string {
     text = SECTORS.map((s) => {
       const d = SECTOR_ANGLE[s];
       const [x, y] = at(F(d) - 34, d);
-      return `<text x="${f1(x)}" y="${f1(y)}" text-anchor="middle" font-size="22" font-family="ui-monospace, Menlo, monospace" fill="${PALETTE.chalk}" stroke="${PALETTE.ink}" stroke-width="4" paint-order="stroke">${p.fence[s]}<tspan font-size="13" dx="3" fill="${PALETTE.amber}">${p.wall[s]}'</tspan></text>`;
+      return `<text x="${f1(x)}" y="${f1(y)}" text-anchor="middle" font-size="27" font-family="ui-monospace, Menlo, monospace" fill="${PALETTE.chalk}" stroke="${PALETTE.ink}" stroke-width="4" paint-order="stroke">${p.fence[s]}<tspan font-size="22" dx="4" fill="${PALETTE.amber}">${p.wall[s]}'</tspan></text>`;
     }).join("");
   }
 

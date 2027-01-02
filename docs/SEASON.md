@@ -264,6 +264,16 @@ days in a 162-game season) and plays the game on the night.
 - **Afterwards** `save.star` holds both sides, the score and the MVP until the next
   season, when the archive keeps a line of it (`SeasonRecord.star`).
 
+## The Hall of Fame (D-115, D-207)
+
+Opened when a new season does ([`hall.ts`](../apps/web/src/game/hall.ts)). A career is
+what a player did for one club in this league: every archived season keeps a line for
+each player worth 0.5 WAR or more. He can go in after two seasons with 15 WAR scaled
+to 162 games, or 10 with an MVP or a Cy Young. At most three go in each winter, the
+best first, an award counting 5 WAR; the others wait in line, and a better career can
+pass them. A manager (a person, never a CPU club) goes in with three championships, or
+five seasons at .600. `ballot()` lists who is in line and who is close.
+
 ## The playoffs (D-179)
 
 The playoffs play one game day at a time: every live series plays its next

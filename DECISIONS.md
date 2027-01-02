@@ -1461,3 +1461,38 @@ this game starts: were they better then, or now?
   the player's page.
 - **The setting** is `social.allStar`, on unless a league turns it off. It takes six
   clubs and 40 games (`ALL_STAR` in `packages/league`).
+
+## D-207: Easy to read, years in full, and a Hall of Fame that means something
+
+Half of everybody's friends have their phone in dark mode, and the game had only
+been looked at closely in light.
+
+- **Contrast, measured.** A script opened 45 views of a league under way and about
+  30 along a newcomer's first hour (the invite, sign-up, the wizard, the club
+  builder, the draft, a live game, awards night, the title), in dark and light, on a
+  phone and a desktop, and listed every kind of text below 4.5:1 (3:1 when large). A
+  dark phone had 24 kinds in the league alone: light text on amber, counts like "9/9"
+  in a green that vanished, the losing side's score, a player's own row. None are
+  left apart from buttons that can't be pressed. They were fixed at the source, with
+  three new colors in `styles.css`: `--onamber` (ink on amber, in both modes),
+  `--tint` (your own row) and `--bar` (the green that is used on the page itself,
+  where the board's dark green would vanish at night).
+- **Nothing tiny.** The smallest labels (8 to 10 px: the draft room's payroll strip,
+  the trophy room's counts, the bracket, the card's small print, the charts) are 10 to
+  12 now, and a park's wall heights can be read on a phone.
+- **Years in full.** "Fred Carroll '90" is 1890 and "Noodles Hahn '99" is 1899, and
+  in a game with every season since 1871 two digits say nothing. Every name carries
+  its whole year, and `whole()` keeps the two on one line. What a league has already
+  written in its news and its history keeps the short form.
+- **The Hall of Fame takes three players a winter** (`HALL_BAR.perWinter`), the best
+  careers first, each MVP or Cy Young worth the 5 WAR it takes off the bar. Left
+  alone, two 12-club leagues put 29 and 31 players in over six seasons, a league where
+  every club keeps its roster 61, and one of 24 clubs 47. The rest wait on the ballot,
+  which says who is in line and, once a season is over, who goes in when the next one
+  opens. Nobody who is in comes out. Plaques are bronze, with the player's bust in his
+  club's cap; the class is on the League page and in the paper, and your own players'
+  plaques hang in your trophy room.
+- **Small ones**: three-word club names take two lines in the standings, not three;
+  news from before Opening Day says "Spring" instead of "Day 1"; the race chart no
+  longer calls a line black that dark mode draws white; "Honus Wagner 1908 (2)" in a
+  box score's notes, so the count isn't read as part of the year.

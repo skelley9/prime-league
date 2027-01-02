@@ -195,10 +195,10 @@ export function clubCards(club: ClubSave, pool: Pool): Card[] {
 
 export const payroll = (cards: Card[]) => Math.round(cards.reduce((t, c) => t + c.salary, 0) * 100) / 100;
 
-/** A card's short year tag: "'27" for a real season; "age 30" for a dynasty's own player (D-163), who has no real year. */
-export const yearTag = (c: Pick<Card, "year" | "age" | "dyn">) => (c.dyn ? `age ${c.age ?? "?"}` : `'${String(c.year).slice(2)}`);
-/** "Babe Ruth '27", or "Babe Ruth (30)" in a dynasty. */
-export const cardLabel = (c: Pick<Card, "name" | "year" | "age" | "dyn">) => (c.dyn ? `${c.name} (${c.age ?? "?"})` : `${c.name} '${String(c.year).slice(2)}`);
+/** A card's year: "1927" for a real season (in full: '90 is two different years in this game, D-207); "age 30" for a dynasty's own player (D-163), who has none. */
+export const yearTag = (c: Pick<Card, "year" | "age" | "dyn">) => (c.dyn ? `age ${c.age ?? "?"}` : String(c.year));
+/** "Babe Ruth 1927", or "Babe Ruth (30)" in a dynasty. */
+export const cardLabel = (c: Pick<Card, "name" | "year" | "age" | "dyn">) => (c.dyn ? `${c.name} (${c.age ?? "?"})` : `${c.name} ${c.year}`);
 /** "1927", or "season 3, age 30" in a dynasty. */
 export const yearLong = (c: Pick<Card, "year" | "age" | "dyn">) => (c.dyn ? `season ${c.dyn.season}, age ${c.age ?? "?"}` : String(c.year));
 

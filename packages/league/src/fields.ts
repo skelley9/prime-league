@@ -390,7 +390,7 @@ export const FIELDS: Field[] = [
   bool("social.chat", "League chat", "A message board for the league."),
   bool("social.newspaper", "The newspaper", "A News page written from this league's games: the pennant race, streaks, awards, trades and every club's local paper."),
   bool("social.allStar", "All-Star Game", "Halfway through, the league's best play an exhibition: the Old-Timers against the Moderns, or the Veterans against the Kids where everyone is from one era. Nothing in it counts.", { shownIf: on.allStar }),
-  bool("social.hallOfFame", "Hall of Fame", "Great league careers go in when a season ends: players by WAR and awards with one club, managers by titles."),
+  bool("social.hallOfFame", "Hall of Fame", "Great league careers go in every winter: at most three players, the best by WAR and awards with one club, and managers by titles."),
 ];
 
 export const FIELD_BY_PATH = new Map(FIELDS.map((f) => [f.path, f]));

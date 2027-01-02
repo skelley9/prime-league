@@ -1,9 +1,9 @@
 /**
  * Pixel-art trophies (D-143), drawn on a 16x16 grid with hard edges: the
  * championship cup, the MVP star, a baseball on a stand for pitching awards
- * and a bat for hitting awards. Gold for winners, silver for runners-up.
+ * a bat for hitting awards and a bronze plaque for the Hall of Fame. Gold for winners, silver for runners-up.
  */
-export type TrophyKind = "cup" | "star" | "ball" | "bat";
+export type TrophyKind = "cup" | "star" | "ball" | "bat" | "plaque";
 
 const ART: Record<TrophyKind, string[]> = {
   cup: [
@@ -78,6 +78,24 @@ const ART: Record<TrophyKind, string[]> = {
     "...obbbbbbbbo...",
     "...oooooooooo...",
   ],
+  plaque: [
+    ".....oooooo.....",
+    "..ooonnnnnnooo..",
+    ".onnnnnnnnnnnno.",
+    ".onbbboooobbbno.",
+    ".onbboggggobbno.",
+    ".onbbogyygobbno.",
+    ".onboooooooobno.",
+    ".onbbonnnnobbno.",
+    ".onbbonnnnobbno.",
+    ".onbonnnnnnobno.",
+    ".onbbbbbbbbbbno.",
+    ".onbggggggggbno.",
+    ".onbbbbbbbbbbno.",
+    ".onbbggggggbbno.",
+    ".onnnnnnnnnnnno.",
+    "..oooooooooooo..",
+  ],
 };
 
 const GOLD = { g: "#F2B53A", y: "#FFE08A" }, SILVER = { g: "#AEB4BA", y: "#EEF1F4" };
@@ -101,6 +119,7 @@ export function Trophy({ kind, size = 64, silver, label }: { kind: TrophyKind; s
 
 /** Which trophy an award gets. */
 export function trophyFor(title: string): TrophyKind {
+  if (/hall of fame/i.test(title)) return "plaque";
   if (/champion|title|pennant/i.test(title)) return "cup";
   if (/cy young|reliever|pitch/i.test(title)) return "ball";
   if (/slugger|triple crown|batting/i.test(title)) return "bat";

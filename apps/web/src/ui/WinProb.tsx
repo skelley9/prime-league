@@ -50,7 +50,7 @@ export function WinProb({ pbp, upto, away, home }: { pbp: PbpEvent[]; upto?: num
           <clipPath id={`${clip}a`}><rect x={0} y={y(0.5)} width={W} height={H} /></clipPath>
         </defs>
         {[0, 0.25, 0.75, 1].map((v) => <line key={v} x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="currentColor" strokeOpacity={0.1} />)}
-        {marks.map((m) => <g key={m.k}><line x1={x(m.k)} x2={x(m.k)} y1={T} y2={H - B} stroke="currentColor" strokeOpacity={0.12} /><text x={x(m.k + 1)} y={H - 4} fontSize={10} textAnchor="middle" fill="currentColor" opacity={0.65}>{m.inn}</text></g>)}
+        {marks.map((m) => <g key={m.k}><line x1={x(m.k)} x2={x(m.k)} y1={T} y2={H - B} stroke="currentColor" strokeOpacity={0.12} /><text x={x(m.k + 1)} y={H - 4} fontSize={11} textAnchor="middle" fill="currentColor" opacity={0.65}>{m.inn}</text></g>)}
         <path d={area} fill={tint(home)} opacity={0.35} clipPath={`url(#${clip}h)`} />
         <path d={area} fill={tint(away)} opacity={0.35} clipPath={`url(#${clip}a)`} />
         <line x1={L} x2={W - R} y1={y(0.5)} y2={y(0.5)} stroke="currentColor" strokeOpacity={0.5} />
@@ -58,7 +58,7 @@ export function WinProb({ pbp, upto, away, home }: { pbp: PbpEvent[]; upto?: num
         <circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r={3} fill="var(--amber)" stroke="var(--ink)" />
         <text x={L - 5} y={T + 8} textAnchor="end" fontSize={11} fill="currentColor">{home.abbr}</text>
         <text x={L - 5} y={H - B} textAnchor="end" fontSize={11} fill="currentColor">{away.abbr}</text>
-        <text x={L - 5} y={y(0.5) + 4} textAnchor="end" fontSize={10} fill="currentColor" opacity={0.6}>50%</text>
+        <text x={L - 5} y={y(0.5) + 4} textAnchor="end" fontSize={11} fill="currentColor" opacity={0.6}>50%</text>
         <text x={W - R + 6} y={Math.min(H - B, Math.max(T + 9, pts.at(-1)![1] + 4))} fontSize={12} fill="currentColor" fontWeight={700}>{lead.abbr} {pc(Math.max(now, 1 - now))}</text>
       </svg>
       <figcaption className="help">Win probability after every play: up is {home.abbr}, down is {away.abbr}. From how often the sim's clubs score from each inning, out, base and score.</figcaption>

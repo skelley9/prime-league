@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seasonNews, type LeagueSave } from "../src/game/model.js";
+import { seasonNews, springNews, type LeagueSave } from "../src/game/model.js";
 import { markOf, missed, starOf } from "../src/game/since.js";
 
 type Game = { day: number; away: string; home: string; awayRuns: number; homeRuns: number; innings: number };
@@ -82,5 +82,17 @@ describe("what you missed (D-195)", () => {
     expect(starOf([box([bat("bat@a", { H: 3, HR: 2, RBI: 5 })], [arm({ outs: 16, R: 4 })]), box([bat("bat@a", { H: 2, HR: 1, RBI: 1, BB: 1 })], [])], "a")).toEqual({ id: "bat@a", pit: false, line: "5 for 8, 3\u00a0HR, 6\u00a0RBI, BB" });
     // Nobody did much: no star.
     expect(starOf([box([bat("bat@a", {})], [arm({ outs: 9, R: 6 })])], "a")).toBeNull();
+  });
+});
+
+describe("the wire before Opening Day (D-207)", () => {
+  const at = (day: number, text: string) => ({ day, text, clubs: [], kind: "league" as const });
+  const winter = [at(0, "Season 2 of X is open for building."), at(0, "HALL OF FAME: Amos is inducted.")];
+  it("is spring until the first game, and the days count from it", () => {
+    expect([...springNews({ phase: "build" }, winter)]).toEqual(winter);
+    const all = [at(3, "Amos homers twice."), at(0, "The Owls win the opener."), at(0, "Play ball! Opening Day for X."), ...winter];
+    expect([...springNews({ phase: "season" }, all)]).toEqual(winter);
+    // A list cut short, or from before the line was written: every line keeps its day.
+    expect(springNews({ phase: "season" }, all.slice(0, 2)).size).toBe(0);
   });
 });

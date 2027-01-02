@@ -262,6 +262,9 @@ export interface HallMember {
   /** One plaque line: "41.2 WAR in 5 seasons, 2 MVPs". */
   line: string;
   clubs: string[];
+  /** His best season's card, for the bust, and his first and last season with the club (D-207). */
+  card?: string;
+  span?: [number, number];
 }
 
 export interface SeriesState {
@@ -311,6 +314,12 @@ export function seasonNews(save: Pick<LeagueSave, "news" | "seasonNo">): NewsIte
   if (end < 0) return save.news;
   while (save.news[end]?.day === 0) end++;
   return save.news.slice(0, end);
+}
+
+/** The lines of a list (newest first) written while the clubs were being built, before the first "Play ball!": there is no day 1 yet (D-207). */
+export function springNews(save: Pick<LeagueSave, "phase">, list: NewsItem[]): Set<NewsItem> {
+  const at = save.phase === "build" ? 0 : list.findIndex((x) => x.day === 0 && x.text.startsWith("Play ball!")) + 1;
+  return new Set(save.phase !== "build" && !at ? [] : list.slice(at).filter((x) => x.day === 0));
 }
 
 /** What an All-Star was picked for (D-206): one of the nine, a reserve ("r": catcher, middle and corner infield, outfield, anywhere) or a pitcher. */

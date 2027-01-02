@@ -94,7 +94,7 @@ function Path({ games, lit, label }: { games: { rs: number; ra: number; home: bo
   return (
     <figure className="form" style={{ marginTop: 4 }}>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Games over .500 through ${games.length} games: ${sg(over.at(-1) ?? 0)}. ${lit ? `${label} highlighted.` : ""}`}>
-        {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="currentColor" strokeOpacity={t === 0 ? 0.5 : 0.12} /><text x={L - 4} y={y(t) + 3} textAnchor="end" fontSize={9} fill="currentColor" opacity={0.7}>{sg(t)}</text></g>)}
+        {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="currentColor" strokeOpacity={t === 0 ? 0.5 : 0.12} /><text x={L - 4} y={y(t) + 3} textAnchor="end" fontSize={11} fill="currentColor" opacity={0.7}>{sg(t)}</text></g>)}
         <path d={d} fill="none" stroke="var(--above)" strokeWidth={2} strokeLinejoin="round" />
         <circle cx={x(games.length - 1)} cy={y(over.at(-1) ?? 0)} r={3} fill="var(--above)" />
         <line x1={L} x2={W - R} y1={base} y2={base} stroke="currentColor" strokeOpacity={0.4} />
@@ -103,8 +103,8 @@ function Path({ games, lit, label }: { games: { rs: number; ra: number; home: bo
           const h = Math.max(1, (Math.abs(m) / 10) * half);
           return <rect key={i} x={x(i) - bw / 2} width={bw} y={m >= 0 ? base - h : base} height={h} fill={m >= 0 ? "var(--good)" : "var(--seam)"} opacity={lit ? (lit.has(i) ? 1 : 0.15) : 0.75} />;
         })}
-        <text x={L} y={H - 3} fontSize={9} fill="currentColor" opacity={0.7}>Game 1</text>
-        <text x={W - R} y={H - 3} fontSize={9} fill="currentColor" opacity={0.7} textAnchor="end">Game {games.length}</text>
+        <text x={L} y={H - 3} fontSize={11} fill="currentColor" opacity={0.7}>Game 1</text>
+        <text x={W - R} y={H - 3} fontSize={11} fill="currentColor" opacity={0.7} textAnchor="end">Game {games.length}</text>
       </svg>
       <figcaption className="help">Games over .500 (blue line); each game's margin below it, wins up and losses down.</figcaption>
     </figure>

@@ -12,6 +12,7 @@ import { cardLabel } from "./rules.js";
 import { fmtIp } from "./format.js";
 import { MOMENT_TITLE } from "./rookies.js";
 import { lineScore, starLine } from "./allstar.js";
+import { hallClub } from "./hall.js";
 
 export type KeepKind = "title" | "pennant" | "award" | "club" | "player" | "rookie";
 export interface Keepsake {
@@ -145,6 +146,16 @@ export function collect(save: LeagueSave, pool: Pool, mine: (clubId: string) => 
     if (star!.mvp?.club === c.id && auto({ ...base, id: `starmvp:${save.id}:${n}`, kind: "award", title: "All-Star MVP", who: star!.mvp.who, club, line: star!.mvp.line })) added++;
   }
   return added;
+}
+
+/** Everyone of this person's clubs who went into a league's Hall of Fame (D-207). Idempotent; returns the new ones. */
+export function collectHall(save: LeagueSave, mine: (clubId: string) => boolean): Keepsake[] {
+  return (save.hall ?? []).flatMap((h) => {
+    const c = save.clubs.find((x) => x.id === hallClub(h)), id = `hall:${save.id}:${h.kind}:${h.key}`;
+    if (!c || !mine(c.id) || kept(id)) return [];
+    const k: Keepsake = { id, kind: "award", at: Date.now(), league: save.id, leagueName: save.name, season: h.season, title: "Hall of Fame", who: h.name, club: { name: c.name, abbr: c.abbr, color: c.color }, line: h.line };
+    return auto(k) ? [k] : [];
+  });
 }
 
 /** Rookie moments (D-185) of the clubs this person runs, kept as they happen. Idempotent; returns the new ones. */

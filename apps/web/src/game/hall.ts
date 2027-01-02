@@ -7,7 +7,8 @@
  *
  * The bar, in WAR scaled to 162-game seasons so short leagues aren't shut out:
  *  - players: at least two seasons with the club and 15 WAR, or 10 WAR with an
- *    MVP or a Cy Young;
+ *    MVP or a Cy Young, and at most three of them a winter, the best careers
+ *    first (D-207: left alone, a 12-club league put in about thirty in six seasons);
  *  - managers (people, not CPU clubs): three championships, or five seasons at
  *    a .600 clip.
  */
@@ -32,7 +33,10 @@ export interface PlayerSeasonLine {
   line: string;
 }
 
-export const HALL_BAR = { seasons: 2, war: 15, warWithAward: 10, titles: 3, longSeasons: 5, longPct: 0.6 };
+export const HALL_BAR = { seasons: 2, war: 15, warWithAward: 10, perWinter: 3, titles: 3, longSeasons: 5, longPct: 0.6 };
+
+/** The club on a plaque. */
+export const hallClub = (h: Pick<HallMember, "kind" | "key">) => (h.kind === "manager" ? h.key : h.key.slice(h.key.lastIndexOf("|") + 1));
 
 /** The lines a season keeps: everyone at 0.5 WAR or better, and award winners. */
 export function playerLines(a: Analytics, pool: Pool): PlayerSeasonLine[] {
@@ -66,6 +70,8 @@ export interface Career {
   name: string;
   club: string;
   seasons: number;
+  /** His first and last season with the club. */
+  span: [number, number];
   /** WAR scaled to 162-game seasons. */
   war: number;
   mvps: number;
@@ -83,8 +89,9 @@ export function careers(history: SeasonRecord[]): Career[] {
     const scale = g > 0 ? 162 / g : 1;
     for (const p of rec.players ?? []) {
       const key = `${p.person}|${p.club}`;
-      const c = m.get(key) ?? { key, person: p.person, name: p.name, club: p.club, seasons: 0, war: 0, mvps: 0, cys: 0, stars: 0, best: p };
+      const c = m.get(key) ?? { key, person: p.person, name: p.name, club: p.club, seasons: 0, span: [rec.n, rec.n], war: 0, mvps: 0, cys: 0, stars: 0, best: p };
       c.seasons++;
+      c.span = [c.span[0], rec.n];
       c.war += p.war * scale;
       if (p.mvp) c.mvps++;
       if (p.cy) c.cys++;
@@ -98,6 +105,12 @@ export function careers(history: SeasonRecord[]): Career[] {
 
 const qualifies = (c: Career) => c.seasons >= HALL_BAR.seasons && (c.war >= HALL_BAR.war || (c.war >= HALL_BAR.warWithAward && c.mvps + c.cys > 0));
 
+/** Everyone who clears the bar and isn't in, the best career first: each MVP or Cy Young counts as much as it takes off the bar. */
+function inLine(all: Career[], inHall: (key: string) => boolean): Career[] {
+  const credit = (c: Career) => c.war + (c.mvps + c.cys) * (HALL_BAR.war - HALL_BAR.warWithAward);
+  return all.filter((c) => qualifies(c) && !inHall(c.key)).sort((a, b) => credit(b) - credit(a));
+}
+
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 function plaque(c: Career): string {
@@ -105,16 +118,15 @@ function plaque(c: Career): string {
   return `${c.war.toFixed(1)} WAR in ${plural(c.seasons, "season")}${honors ? `, ${honors}` : ""}. Best: ${c.best.line}.`;
 }
 
-/** Those who now clear the bar and aren't in yet. `history` must include the season just archived. */
+/** This winter's class. `history` must include the season just archived. */
 export function inductions(save: LeagueSave, history: SeasonRecord[]): HallMember[] {
   if (!save.settings.social.hallOfFame || !history.length) return [];
   const n = history[history.length - 1]!.n;
   const inHall = new Set((save.hall ?? []).map((h) => `${h.kind}|${h.key}`));
   const clubName = (id: string) => save.clubs.find((c) => c.id === id)?.name ?? id;
   const out: HallMember[] = [];
-  for (const c of careers(history)) {
-    if (!qualifies(c) || inHall.has(`player|${c.key}`)) continue;
-    out.push({ kind: "player", key: c.key, name: c.name, season: n, line: plaque(c), clubs: [clubName(c.club)] });
+  for (const c of inLine(careers(history), (key) => inHall.has(`player|${key}`)).slice(0, HALL_BAR.perWinter)) {
+    out.push({ kind: "player", key: c.key, name: c.name, season: n, line: plaque(c), clubs: [clubName(c.club)], card: c.best.card, span: c.span });
   }
   for (const club of save.clubs) {
     if (!club.human || inHall.has(`manager|${club.id}`)) continue;
@@ -129,16 +141,20 @@ export function inductions(save: LeagueSave, history: SeasonRecord[]): HallMembe
   return out;
 }
 
-/** The nearest players not yet in, for the ballot board. */
-export function ballot(save: LeagueSave, history: SeasonRecord[], n = 6): (Career & { need: string })[] {
+/**
+ * The ballot: the first in line of those who clear the bar, then the nearest
+ * who don't. `closing`: the newest season is over, so the next class is known.
+ */
+export function ballot(save: LeagueSave, history: SeasonRecord[], closing = false, n = 5): (Career & { need: string })[] {
   const inHall = new Set((save.hall ?? []).filter((h) => h.kind === "player").map((h) => h.key));
-  return careers(history)
-    .filter((c) => !inHall.has(c.key) && !qualifies(c))
-    .slice(0, n)
-    .map((c) => ({
+  const all = careers(history), line = inLine(all, (key) => inHall.has(key));
+  return [
+    ...line.slice(0, n).map((c, k) => ({ ...c, need: closing && k < HALL_BAR.perWinter ? `goes in when season ${history.at(-1)!.n + 1} opens` : `clears the bar, No. ${k + 1} in line` })),
+    ...all.filter((c) => !inHall.has(c.key) && !qualifies(c)).slice(0, n).map((c) => ({
       ...c,
       need: c.seasons < HALL_BAR.seasons
         ? "needs a second season"
         : `${(Math.min(HALL_BAR.war, c.mvps + c.cys ? HALL_BAR.warWithAward : HALL_BAR.war) - c.war).toFixed(1)} WAR to go`,
-    }));
+    })),
+  ];
 }
