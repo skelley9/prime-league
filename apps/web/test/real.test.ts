@@ -65,7 +65,7 @@ describe.skipIf(!dir)("real leagues (D-161)", () => {
     expect([save.settings.season.games, save.settings.rules.dh, save.settings.playoffs.teams, save.clubs.length]).toEqual([40, true, 4, 8]);
     // A drafted club takes over the park of the club whose place it takes, until its owner picks another.
     const yankees = save.clubs.find((c) => c.name === "Harbor City Lamplighters")!;
-    expect(yankees.park).toMatchObject({ kind: "real", name: "Yankee Stadium I" });
+    expect(yankees.park).toMatchObject({ kind: "real", key: "NYC16-1920", name: "Yankee Stadium" });
     // Settings nobody sized to the season are sized when the league is made.
     const raw = newLeague({ settings: { ...fromPreset("realseason", "Raw"), real: { mode: "join", year: 1927, lg: "AL", team: "" } }, presetId: "realseason", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "real-raw" });
     expect([raw.clubs.length, raw.settings.season.games, raw.settings.rules.dh]).toEqual([8, 154, false]);

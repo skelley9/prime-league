@@ -25,6 +25,15 @@ d("search on the real pool (skipped without a data build)", () => {
     expect(ids).toEqual(new Set(["BOS", "CHA"]));
   });
 
+  it("finds a club by what people call it, and a name with an apostrophe (D-208)", () => {
+    const ids = (text: string) => [...new Set(pool.search({ text }).teams.map((m) => `${m.team.year} ${m.team.name}`))];
+    expect(ids("redsox 1986")).toEqual(["1986 Boston Red Sox"]);
+    expect(ids("1972 A's")).toEqual(["1972 Oakland Athletics"]);
+    expect(ids("’98 yanks")).toEqual(["1998 New York Yankees"]);
+    expect(ids("1985 kc")).toEqual(["1985 Kansas City Royals"]);
+    expect(pool.search({ text: "Paul O'Neill" }).cards[0]!.name).toBe("Paul O'Neill");
+  });
+
   it('"red ruffing" is a name, not the Reds', () => {
     const r = pool.search({ text: "red ruffing" });
     expect(r.teams).toHaveLength(0);

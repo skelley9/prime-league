@@ -210,7 +210,7 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
         {!manual?.length && (
           <div style={{ marginTop: 8 }}>
             <span className="label">Recommended style</span>
-            <Seg label="Order style" value={club.orderStyle} onChange={setStyle} options={ORDER_STYLES.map((o) => ({ value: o.id, label: o.name }))} />
+            <Seg label="Order style" value={club.orderStyle} onChange={setStyle} options={ORDER_STYLES.filter((o) => o.id !== "real" || club.real).map((o) => ({ value: o.id, label: o.name }))} />
             <p className="help">{ORDER_STYLES.find((o) => o.id === club.orderStyle)?.help}</p>
           </div>
         )}

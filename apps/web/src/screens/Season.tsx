@@ -16,7 +16,7 @@ import { table } from "@prime/season";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, cpuDraftsLast, nameOf, nextPostGames, roundLabel, simPostAll, simPostDay, simPostRound, simulate, type StoredGame } from "../game/league.js";
 import { clubGame, playAndWatch, watchReplay } from "./Live.js";
-import { seasonNews, springNews, type LeagueSave } from "../game/model.js";
+import { seasonNews, springNews, whose, type LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
 import { whole } from "../game/format.js";
 import { deadlineDay, tradeDays } from "../game/moves.js";
@@ -346,7 +346,7 @@ export function Season() {
             <div style={{ font: "800 24px/1.15 var(--display)", textTransform: "uppercase", marginTop: 6 }}>
               {c.name}: {r.w}-{r.l}{over ? "" : `, on pace for ${pace} wins`}
             </div>
-            <div className="muted">The real {c.real!.year} club went {c.real!.w}-{c.real!.l}. {over ? (r.w > c.real!.w! ? `You beat history by ${r.w - c.real!.w!} wins.` : r.w === c.real!.w! ? "You matched history exactly." : `History wins by ${c.real!.w! - r.w}.`) : d > 0 ? `${d} wins better so far.` : d < 0 ? `${-d} wins behind so far.` : "Dead even so far."}</div>
+            <div className="muted">{c.real!.mgr ? `${whose(c.real!.mgr)} real` : "The real"} {c.real!.year} club went {c.real!.w}-{c.real!.l}. {over ? (r.w > c.real!.w! ? `You beat history by ${r.w - c.real!.w!} wins.` : r.w === c.real!.w! ? "You matched history exactly." : `History wins by ${c.real!.w! - r.w}.`) : d > 0 ? `${d} wins better so far.` : d < 0 ? `${-d} wins behind so far.` : "Dead even so far."}</div>
           </div>
         );
       })}

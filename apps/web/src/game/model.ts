@@ -38,7 +38,7 @@ export interface DynastyState {
 export const SAVE_VERSION = 11;
 
 export type ParkChoice =
-  | { kind: "neutral" }
+  | { kind: "neutral"; /** What a real club's park was called, where its numbers weren't kept and it plays like any other (D-208). */ name?: string }
   | { kind: "real"; key: string; name: string }
   | { kind: "custom"; name: string; spec: ParkSpec; libId?: string };
 
@@ -182,7 +182,7 @@ export interface ClubSave {
   /** How the club splits its roster (D-104): pitchers carried and starters among them. Unset: the league default. */
   shape?: { pitchers: number; rotation: number };
   /** A real club-season (D-161): its real roster, no cap, and the record to measure against. */
-  real?: { year: number; id: string; lg: string; w?: number; l?: number };
+  real?: { year: number; id: string; lg: string; w?: number; l?: number; /** The man who really managed it (D-208). */ mgr?: string };
   /** Roster by slot id (C, 1B ... SP1, CL, RP1, BN1) -> card id. */
   slots: Record<string, string>;
   orderStyle: OrderStyle;

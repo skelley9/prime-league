@@ -42,6 +42,7 @@ import { Leaders } from "./screens/Leaders.js";
 import { Cards } from "./screens/Cards.js";
 import { Parks } from "./screens/Parks.js";
 import { Live } from "./screens/Live.js";
+import { Exhibition, linkedGame } from "./screens/Exhibition.js";
 import { Stars } from "./screens/Stars.js";
 import { Manager } from "./screens/Manager.js";
 import { backupBoxes, backupLeague, freshenLeagues, pushRoom, syncAccount, syncRoom } from "./online/backup.js";
@@ -49,8 +50,8 @@ import { Room } from "./screens/Room.js";
 
 export const APP_NAME = "Pennant Chase";
 
-export type View = "title" | "new" | "saves" | "room" | "draft" | "season" | "scores" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat" | "studio" | "news" | "stars";
-const VIEWS: View[] = ["join", "help", "title", "new", "saves", "room", "draft", "season", "scores", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat", "studio", "news", "stars"];
+export type View = "title" | "new" | "saves" | "room" | "draft" | "season" | "scores" | "club" | "manager" | "leaders" | "cards" | "parks" | "howto" | "about" | "live" | "join" | "help" | "moves" | "chat" | "studio" | "news" | "stars" | "exhibition";
+const VIEWS: View[] = ["join", "help", "title", "new", "saves", "room", "draft", "season", "scores", "club", "manager", "leaders", "cards", "parks", "howto", "about", "live", "moves", "chat", "studio", "news", "stars", "exhibition"];
 const LEAGUE_VIEWS = new Set<View>(["draft", "season", "scores", "club", "manager", "leaders", "live", "moves", "chat", "studio", "news", "stars"]);
 
 export interface Game {
@@ -109,6 +110,8 @@ const readHash = (): View => {
   const h = location.hash.slice(1) as View;
   // An invite link (?join=CODE) lands on the join screen, even after a sign-in round trip.
   if (new URLSearchParams(location.search).has("join") && (h === "title" || !VIEWS.includes(h))) return "join";
+  // So does a game a friend sent (?vs=, D-208).
+  if (linkedGame() && (h === "title" || !VIEWS.includes(h))) return "exhibition";
   return VIEWS.includes(h) ? h : "title";
 };
 
@@ -232,7 +235,7 @@ export function App() {
     const to = v === "title" ? "" : v;
     // From a card or a dialog, the next page takes the place of the step Back would have closed it with (D-196).
     // Leaving an invite takes its code out of the address too, or the main menu would count as following the link again; the menu keeps the invite.
-    if (linkedCode() && v !== "join") history[covered() ? "replaceState" : "pushState"](null, "", location.pathname + (to && `#${to}`));
+    if ((linkedCode() && v !== "join") || (linkedGame() && v !== "exhibition")) history[covered() ? "replaceState" : "pushState"](null, "", location.pathname + (to && `#${to}`));
     else if (location.hash.slice(1) !== v) { if (covered()) location.replace(`#${to}`); else location.hash = to; }
     setView(v);
     window.scrollTo(0, 0);
@@ -585,6 +588,7 @@ export function App() {
       {view === "leaders" && <Leaders />}
       {view === "live" && <Live />}
       {view === "stars" && <Stars />}
+      {view === "exhibition" && <Exhibition />}
       {view === "cards" && <Cards />}
       {view === "parks" && <Parks />}
       {view === "howto" && <Help />}
@@ -666,7 +670,7 @@ function TopBar() {
         // The club builder holds the park editor (D-173); the park library stays on the main menu (D-182).
         ...(builds ? [] : [["parks", "Parks"] as [View, string]]), ["saves", "My leagues"],
       ]
-    : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["room", "Trophy room"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
+    : [["saves", "My leagues"], ["new", "New league"], ["join", "Join"], ["exhibition", "Exhibition"], ["room", "Trophy room"], ["cards", "Players"], ["parks", "Parks"], ["help", "Help"]];
   return (
     <header className={`top${g.view === "live" ? " at-live" : ""}`} ref={headRef}>
       <div className="wrap">

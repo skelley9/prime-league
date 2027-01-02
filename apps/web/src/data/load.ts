@@ -103,31 +103,45 @@ export function loadEnvs(): Promise<Envs> {
   return envsCache;
 }
 
+let teamsCache: Promise<TeamSeason[]> | null = null;
+
+/** Every real club-season alone (D-208): an exhibition shows its two clubs while the players are still on their way. */
+export function loadTeams(): Promise<TeamSeason[]> {
+  teamsCache ??= json<TeamSeason[]>("teams.json?v=2");
+  teamsCache.catch(() => { teamsCache = null; });
+  return teamsCache;
+}
+
 let cache: Promise<GameData> | null = null;
+/** Everybody waiting on the players, told how far along they are: a page can start the download quietly and another show it. */
+const listening = new Set<Progress>();
+let here = false;
 
 export function loadGame(progress?: Progress): Promise<GameData> {
+  if (progress && !here) listening.add(progress);
+  const say: Progress = (p) => { for (const f of listening) f(p); };
   cache ??= (async () => {
     const meta = await json<Meta>("meta.json");
     setAttrScale(meta.attrs);
     // The season pool is most of the download; report its bytes (about 6 MB compressed).
     const SEASON_BYTES = SEASON_RAW;
     const [packed, lines, teams, envs, parks, spread] = await Promise.all([
-      json<PackedPool>("pool-season.json", (n, t) => progress?.({ label: "Player cards", loaded: n, total: t && n <= t ? t : SEASON_BYTES })),
+      json<PackedPool>("pool-season.json", (n, t) => say({ label: "Player cards", loaded: n, total: t && n <= t ? t : SEASON_BYTES })),
       // Stat lines and fielding grades: a second file, merged column by column.
       json<{ dataset: string; n: number; cols: Record<string, unknown[]> }>("pool-season-lines.json"),
-      json<TeamSeason[]>("teams.json"),
+      loadTeams(),
       loadEnvs(),
       loadParks(),
       json<SpreadTable>("spread.json"),
     ]);
-    progress?.({ label: "Unpacking 117,786 player-seasons", loaded: 1, total: 1 });
+    say({ label: "Unpacking 117,786 player-seasons", loaded: 1, total: 1 });
     await new Promise((r) => setTimeout(r, 0));
     if (lines.dataset !== packed.dataset || lines.n !== packed.n) throw new Error("The player data files don't match. Reload the page.");
     const season = decodePool({ ...packed, cols: { ...packed.cols, ...lines.cols } });
     recordCareers(season);
     return { meta, season, teams: new TeamIndex(teams), envs, parks, persons: packed.persons, spread };
   })();
-  cache.catch(() => { cache = null; });
+  cache.then(() => { here = true; listening.clear(); }, () => { cache = null; listening.clear(); });
   return cache;
 }
 

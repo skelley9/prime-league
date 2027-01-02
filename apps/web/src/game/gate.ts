@@ -10,20 +10,27 @@
  * month and the pennant race, and the visitors. The park's seats cap it.
  */
 import { baseHeat, pairKey } from "./rivals.js";
+import { leagueFamily } from "@prime/draft";
 import { Rng } from "@prime/engine";
 import type { GameSummary } from "@prime/season";
 import type { ClubSave, LeagueSave, ParkChoice } from "./model.js";
 import { personaFervor } from "./identity.js";
+import { realMode } from "./real.js";
 
-/** Seats in a park. A built park says; a real one gets its era's typical size (no openly licensed capacity list exists). */
-export function seatsOf(park: ParkChoice): number {
+/**
+ * Seats in a park. A built park says; a real one gets its era's typical size (no openly licensed capacity list exists). So
+ * does any other park in a real league, `then` being its year and league: nobody drew 38,000 in 1876 (D-208).
+ */
+export function seatsOf(park: ParkChoice, then?: { year: number; lg: string }): number {
   if (park.kind === "custom") return park.spec.seats ?? 40000;
-  if (park.kind === "neutral") return 40000;
-  const m = /-(\d{4})(n?)$/.exec(park.key);
-  const decade = m ? Number(m[1]) : 1990;
-  if (m?.[2]) return 9000; // Negro Leagues parks: often a borrowed field with small stands
+  if (park.kind === "neutral" && !then) return 40000;
+  const m = park.kind === "real" ? /-(\d{4})(n?)$/.exec(park.key) : null;
+  const decade = m ? Number(m[1]) : then?.year ?? 1990;
+  if (m ? m[2] : then && leagueFamily(then.lg) === "negro") return 9000; // Negro Leagues parks: often a borrowed field with small stands
   return decade < 1900 ? 10000 : decade < 1910 ? 15000 : decade < 1950 ? 32000 : decade < 1990 ? 45000 : 42000;
 }
+
+const then = (save: LeagueSave, c: ClubSave) => c.real ?? (realMode(save.settings) !== "off" ? save.settings.real : undefined);
 
 /** People drawn by the town alone, per game, before winning and the calendar. */
 export function marketDraw(pop: number | undefined): number {
@@ -57,7 +64,7 @@ export function seasonGate(save: LeagueSave, games: GameSummary[], opts: { post?
   games.forEach((g, index) => {
     const h = club.get(g.home), a = club.get(g.away);
     const hr = rec.get(g.home) ?? { w: 0, l: 0 }, ar = rec.get(g.away) ?? { w: 0, l: 0 };
-    const seats = h ? seatsOf(h.park) : 40000;
+    const seats = h ? seatsOf(h.park, then(save, h)) : 40000;
     const rng = new Rng(`gate|${save.id}|${opts.post ? "p" : "r"}|${index}|${g.seed}`);
     let att: number;
     if (opts.post) att = seats * (0.97 + 0.03 * rng.next());
@@ -100,7 +107,7 @@ export function clubGates(save: LeagueSave, gates: GameGate[], lastPct?: Record<
   const rows = save.clubs.map((c: ClubSave) => {
     const mine = gates.filter((x) => x.home === c.id);
     const total = mine.reduce((s, x) => s + x.att, 0);
-    const seats = seatsOf(c.park);
+    const seats = seatsOf(c.park, then(save, c));
     const r = rec?.get(c.id);
     return {
       club: c.id, games: mine.length, total, avg: mine.length ? total / mine.length : 0, seats,

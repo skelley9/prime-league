@@ -15,7 +15,8 @@ const NICKNAMES: Record<string, string[]> = {
   bucs: ["pirates"], halos: ["angels"], jays: ["blue", "jays"], dbacks: ["diamondbacks"], cubbies: ["cubs"],
   tribe: ["indians"], rox: ["rockies"], stros: ["astros"], mariners: ["mariners"], ms: ["mariners"],
   as: ["athletics"], athletics: ["athletics"], bums: ["dodgers"], redlegs: ["reds"], barons: ["barons"],
-  sox: ["sox"],
+  sox: ["sox"], redsox: ["red", "sox"], bosox: ["red", "sox"], whitesox: ["white", "sox"], chisox: ["white", "sox"], bluejays: ["blue", "jays"],
+  pads: ["padres"], philly: ["philadelphia"], ny: ["new", "york"], kc: ["kansas", "city"], stl: ["st", "louis"], sf: ["san", "francisco"],
 };
 
 export interface TeamMatch {
@@ -68,7 +69,8 @@ export class TeamIndex {
    * be a prefix of 3+ letters ("yank" -> Yankees).
    */
   query(text: string): TeamQuery {
-    const raw = text.replace(/[’']/g, " ").split(/\s+/).filter(Boolean);
+    // An apostrophe inside a word is part of it ("A's", "O'Neil"); one in front of a number isn't ("'86").
+    const raw = text.replace(/(\p{L})[’'](?=\p{L})/gu, "$1").replace(/[’']/g, " ").split(/\s+/).filter(Boolean);
     const years: number[] = [];
     const words: string[] = [];
     for (const r of raw) {

@@ -28,7 +28,15 @@ describe("skippers of the CPU clubs (D-205)", () => {
     expect(now).not.toBe(was);
   });
 
-  it("leaves people and real clubs alone", () => {
+  it("gives a real club the man who really ran it, until a lost season (D-208)", () => {
+    const p = pool([]), red = club(2, { manager: "CPU · the 1927 roster", real: { year: 1927, id: "BOS", lg: "AL", mgr: "Bill Carrigan" } });
+    expect(runLine(league("lamp"), red, p)).toBe("Bill Carrigan · CPU · the 1927 roster");
+    const rec = season(1, [["c0", 110, 44], ["c1", 82, 70], ["c2", 51, 103]]), next = skipperOf(league("lamp", [rec]), red, p);
+    expect(next).toMatch(/^[A-Z]\S+ [A-Z]/);
+    expect([next === "Bill Carrigan", skipperOf(league("lamp", [rec]), red, p, 1)]).toEqual([false, "Bill Carrigan"]);
+  });
+
+  it("leaves people and real clubs with no manager on file alone", () => {
     const p = pool([]), kit = club(1, { human: true, manager: "Kit" }), real = club(2, { manager: "CPU · the 1927 roster", real: { year: 1927 } as ClubSave["real"] });
     expect(skipperOf(league("lamp"), kit, p)).toBeNull();
     expect([runBy(league("lamp"), kit, p), runLine(league("lamp"), kit, p)]).toEqual(["Kit", "Kit"]);

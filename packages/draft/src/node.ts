@@ -20,6 +20,17 @@ export function buildDir(root = REPO_ROOT): string | null {
 
 export type PoolMode = "prime" | "season";
 
+/** Every club-season, with the code of the park it called home (D-208), from the build's team_park_factors.csv. */
+export function loadTeams(dir: string): TeamSeason[] {
+  const teams = JSON.parse(readFileSync(join(dir, "teams.json"), "utf8")).teams as TeamSeason[];
+  const file = join(dir, "team_park_factors.csv");
+  if (!existsSync(file)) return teams;
+  const [head, ...lines] = readFileSync(file, "utf8").trim().split(/\r?\n/);
+  const cols = head!.split(","), at = (k: string) => cols.indexOf(k), y = at("year"), t = at("team_retro"), p = at("park");
+  const parks = new Map(lines.map((l) => l.split(",")).map((f) => [`${f[y]}|${f[t]}`, f[p]!]));
+  return teams.map((x) => { const parkId = parks.get(`${x.year}|${x.retro ?? x.id}`); return parkId ? { ...x, parkId } : x; });
+}
+
 const cache = new Map<string, { pool: Pool; teams: TeamIndex }>();
 
 /** Prime League (one card per person) or Any Season (every season). Null when there is no build. */
@@ -28,7 +39,7 @@ export function loadPool(mode: PoolMode = "prime", dir = buildDir()): { pool: Po
   const key = `${dir}|${mode}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const teams = new TeamIndex(JSON.parse(readFileSync(join(dir, "teams.json"), "utf8")).teams as TeamSeason[]);
+  const teams = new TeamIndex(loadTeams(dir));
   const raw = JSON.parse(readFileSync(join(dir, mode === "prime" ? "prime_pool.json" : "season_pool.json"), "utf8"));
   const pool = new Pool(raw.cards as Card[], teams);
   const out = { pool, teams };

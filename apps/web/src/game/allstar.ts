@@ -305,7 +305,7 @@ const clubOf = (id: string) => id.slice(id.indexOf("@") + 1);
 /** "Petco Park, home of the Streetcars". */
 export function starPark(save: Pick<LeagueSave, "clubs">, s: Pick<StarGame, "host">): string {
   const c = save.clubs.find((x) => x.id === s.host) ?? save.clubs[0]!, home = `the home of the ${nicknameOf(c.name)}`;
-  return c.park.kind === "neutral" ? home : `${parkName(c.park)}, ${home.slice(4)}`;
+  return c.park.kind === "neutral" && !c.park.name ? home : `${parkName(c.park)}, ${home.slice(4)}`;
 }
 
 /** "Old-Timers 5, Moderns 3, in 11 innings": the winner first. */

@@ -204,7 +204,7 @@ export function sameLeague(a: LeagueSave, b: LeagueSave): boolean {
 }
 
 /** Who runs a club nobody holds: the CPU, in the club's style. */
-export const cpuManager = (c: ClubSave) => `CPU · ${STYLES.find((x) => x.id === c.style)?.name ?? c.style}`;
+export const cpuManager = (c: ClubSave) => c.real ? `CPU · the ${c.real.year} roster` : `CPU · ${STYLES.find((x) => x.id === c.style)?.name ?? c.style}`;
 
 /** The day a seat change goes in the news under: the last one played. */
 const today = (s: LeagueSave) => s.post?.state.games.at(-1)?.day ?? s.season?.games?.at(-1)?.day ?? 0;

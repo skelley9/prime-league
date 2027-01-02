@@ -9,7 +9,7 @@ import { gzipSync } from "node:zlib";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildAttrScale } from "@prime/draft";
-import { buildDir, leagueSeasons, loadSpread } from "@prime/draft/node";
+import { buildDir, leagueSeasons, loadSpread, loadTeams } from "@prime/draft/node";
 import { leaguesIn } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { encodePool, type PackedPool, type WebCard } from "../src/data/compact.js";
@@ -47,8 +47,9 @@ const packedPrime = encodePool(prime, { dataset, mode: "prime", persons, personR
 if (packedPrime.persons.length !== personRows.length) throw new Error("a Peak card's person has no season card");
 write("pool-prime.json", { ...packedPrime, persons: [] });
 
-const teams = JSON.parse(readFileSync(join(dir, "teams.json"), "utf8")).teams as Record<string, unknown>[];
-write("teams.json", teams.map(({ br, retro, ...t }) => t));
+const teams = loadTeams(dir);
+// The letters a scoreboard uses (NYY) go along where they aren't the club's id (NYA).
+write("teams.json", teams.map(({ br, retro, ...t }) => (br && br !== t.id ? { ...t, br } : t)));
 
 // The scoring of every league-season a league can play in (D-201). A season with a replay pack keeps the pack's
 // numbers (the same to the sixth decimal): leagues under way were priced and played on them.
