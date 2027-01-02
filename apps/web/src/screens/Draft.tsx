@@ -307,7 +307,7 @@ export function Draft() {
           <p><b>The {myClub.name} are yours.</b> {myOpen ? "Pick your players from any season, or tap Fill them for me and change what you like after. While you're here:" : "They come with a full roster, so you could play today. Or make them your own:"}</p>
           <ul>
             {!myOpen && <li><b>Change players.</b> Tap a name for his card, ⇄ to replace him, ✕ to let him go. Or clear the roster and build from nothing.</li>}
-            {!myClub.real && <li><b>Make it look like you.</b> <Go to="studio">Club builder</Go>: name, colors, logo, uniforms, town and ballpark.</li>}
+            {!myClub.real && <li><b>Make it look like you.</b> <Go to="studio">Club builder</Go>: name, colors, logo, uniforms, radio voice, town and ballpark.</li>}
             {day ? <li><b>Be ready by Opening Day.</b> The season starts by itself on {dateWords(day)} at {timeWords(day)}, finished or not.</li> : <li><b>Say you're done.</b> {bossName} starts the season once everyone has. No clock.</li>}
           </ul>
           <button className="btn small" style={{ marginTop: 10 }} onClick={() => { welcomed(); setWelcome(false); }}>Got it</button>

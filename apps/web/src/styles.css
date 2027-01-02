@@ -272,11 +272,19 @@ body:has(.sheet) .toast{bottom:auto;top:14px}
 .pennant{display:inline-flex;align-items:center;justify-content:center;clip-path:polygon(0 0,100% 50%,0 100%);width:34px;height:22px;font:900 9px var(--display);padding-right:10px;flex:none}
 
 /* --- Live game --- */
-.live{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:"board tools" "field plays" "match plays";padding:0 0 16px}
-.live-board{grid-area:board;padding:8px 10px}.live-field{grid-area:field}.live-tools{grid-area:tools;align-self:end}.live .matchup{grid-area:match;align-self:start}.live-plays{grid-area:plays}
-@media(max-width:900px){.live{gap:12px;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"board" "field" "tools" "match" "plays"}}
-/* A phone on its side: the park on the left, everything else beside it. */
-@media(max-height:480px) and (min-width:600px){.live{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr;grid-template-areas:"field board" "field tools" "field match" "field plays"}}
+/* The field is as wide as lets all of it show at once (--lf: how wide the park is for its height). The radio is right by it: over it on a desktop, next to the score, and under it on a phone (D-210). */
+.live{display:grid;gap:16px;grid-template-columns:clamp(330px,calc((100vh - 410px)*var(--lf,1.05)),50%) minmax(0,1fr);grid-template-rows:auto auto auto 1fr;grid-template-areas:"board match" "call tools" "call plays" "field plays";padding:0 0 16px}
+.live-field{display:contents}.live .lf-wrap{grid-area:field;align-self:start}.live .lf-call{grid-area:call;margin-bottom:-16px;border-bottom:0}
+.live-board{grid-area:board;padding:8px 10px}.live-board .linescore td{line-height:1.1}.live-tools{grid-area:tools;align-self:start}.live .matchup{grid-area:match}.live-plays{grid-area:plays}
+@media(min-width:901px) and (max-height:800px){.live-head{padding:10px 0 8px}.live-head h1{font-size:30px!important}}
+@media(max-width:900px){.live{gap:12px;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"board" "field" "call" "tools" "match" "plays"}.live .lf-call{margin:-12px 0 0;border-bottom:2px solid #000;border-top:0}}
+@media(min-width:601px) and (max-width:900px) and (min-height:481px){.live .lf-wrap,.live .lf-call{justify-self:center;width:min(100%,max(420px,calc((100vh - 430px)*var(--lf,1.05))))}}
+/* A phone on its side: the park on the left, all of it, and everything else beside it. */
+@media(max-height:480px) and (min-width:600px){
+  .live{grid-template-columns:clamp(260px,calc((100vh - 76px)*var(--lf,1.05)),50%) minmax(0,1fr);grid-template-rows:auto auto auto 1fr;grid-template-areas:"field board" "field call" "field tools" "field match" "plays plays"}
+  .live .lf-call{margin:0;border:2px solid #000;min-height:112px}
+  .live-head{padding:6px 0;align-items:center}.live-head>div{display:flex;gap:10px;align-items:baseline;min-width:0}.live-head h1{font-size:20px!important;margin:0}.live-head .muted,.live-head .rvbanner{display:none}
+}
 .diamond{display:block;width:100%;max-width:420px;margin:0 auto}
 .pbp{max-height:max(260px,52vh);overflow:auto}
 .pbp h3{display:flex;gap:10px;align-items:baseline;margin:0;padding:10px 8px 4px;font:400 12px var(--pixel);text-transform:uppercase;color:var(--ink3)}
@@ -606,9 +614,17 @@ fieldset:disabled .btn,fieldset:disabled select,fieldset:disabled input{opacity:
 .lf-hud i{width:10px;height:10px;border:1.5px solid #000;background:#0f1e18}
 .lf-hud i.on{background:var(--amber)}
 .lf-park-name{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);color:var(--chalk);padding:2px 6px;font-size:11px;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* The last play in words, right under the field: two lines kept for it, so the page never moves (D-204). */
-.lf-call{display:flex;align-items:center;min-height:62px;margin:0;padding:8px 12px;background:#163126;color:var(--chalk);border:2px solid #000;border-top:0;box-shadow:5px 5px 0 var(--shadow);font:500 18px/1.3 var(--read)}
-.lf-call.run{color:var(--amber)}
+/* The voice on the radio (D-210), right by the field. Three lines are kept for it on a phone, so the page never moves (D-204). */
+.lf-call{display:flex;flex-direction:column;gap:5px;min-height:118px;box-sizing:border-box;padding:8px 12px;background:#163126;color:var(--chalk);border:2px solid #000;border-top:0;box-shadow:5px 5px 0 var(--shadow)}
+.lf-call p:not(.sr-only){margin:0;font:500 18px/1.3 var(--read);text-wrap:pretty}
+.lf-call p.long{font-size:15.5px;line-height:1.22}
+@media(max-width:379px){.lf-call p:not(.sr-only){font-size:16px}.lf-call p.long{font-size:15px;line-height:1.2}}
+.lf-call.run p{color:var(--amber)}
+.lf-air{display:flex;align-items:center;gap:7px;min-width:0;font:13px/1.2 var(--read);color:#b9b29c;white-space:nowrap}
+.lf-air b{font-weight:600;color:var(--chalk)}
+.lf-air>span:last-child{overflow:hidden;text-overflow:ellipsis}
+.onair{flex:none;font:400 11px/1 var(--pixel);padding:3px 6px;border:2px solid #000;background:#0f1e18;color:#8fa195;text-transform:uppercase}
+.onair.lit{background:#b3321f;color:#fff3d6}
 .lf-pop{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:400 clamp(28px,6vw,54px)/1 var(--vt);color:var(--chalk);text-shadow:3px 3px 0 #000,-1px -1px 0 #000;letter-spacing:.06em;white-space:nowrap;pointer-events:none;animation:lfpop .9s steps(6) both}
 .lf-pop.big{color:var(--amber);font-size:clamp(40px,9vw,84px)}
 .lf-pop.out{color:#f3d5be}
@@ -964,7 +980,7 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .shape-row { display: grid; gap: 4px; margin: 6px 0 4px; padding: 6px 8px; border-left: 3px solid var(--bar); background: var(--paper2); }
 
 /* Club studio (D-150) */
-.studio-steps { list-style: none; padding: 0; margin: 14px 0 12px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.studio-steps { scroll-margin-top: calc(var(--top-h, 0px) + 10px); list-style: none; padding: 0; margin: 14px 0 12px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .studio-steps li { flex: 1 0 auto; }
 .studio-steps button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 2px solid var(--ink); background: var(--paper); font: 600 15px var(--read); white-space: nowrap; width: 100%; box-sizing: border-box; }
 .studio-steps button .n { font: 400 18px var(--pixel, monospace); width: 26px; height: 26px; display: grid; place-items: center; border: 2px solid var(--ink); background: var(--paper2); }
@@ -981,6 +997,22 @@ table.glove td.small { color: var(--ink2, #555); white-space: nowrap; }
 .persona[aria-checked=true] { background: var(--board); color: var(--chalk); box-shadow: 3px 3px 0 #000; }
 .persona[aria-checked=true] small { color: #cfc8b2; }
 .persona:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+/* The voice on the radio (D-210): on the club's page, and in the club builder. */
+.radiocard { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; margin-top: 8px; }
+.radiocard .radioset { flex: none; }
+.radiocard > div { flex: 1 1 200px; display: grid; gap: 2px; }
+.radiocard b { font: 800 24px/1.1 var(--display); text-transform: uppercase; }
+.radiocard span { color: var(--ink2); font-size: 15px; }
+.personas.manners { grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr)); }
+.manners .persona { align-content: start; }
+.rb-board { padding: 14px 16px; display: grid; gap: 12px; justify-items: start; }
+.rb-top { display: flex; gap: 14px; align-items: flex-end; }
+.rb-top .radioset { flex: none; }
+.rb-top h3 { margin: 6px 0 2px; color: var(--chalk); font-size: 26px; }
+.rb-top > div > span { color: #cfc8b2; font-size: 14px; }
+.rb-board dl { margin: 0; display: grid; gap: 10px; }
+.rb-board dt { font-size: 11px; color: var(--amber); }
+.rb-board dd { margin: 2px 0 0; font: 500 17px/1.3 var(--read); color: var(--chalk); text-wrap: pretty; }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .cswatch.sm { width: 32px; height: 32px; box-shadow: 1px 1px 0 var(--shadow); }
 @media (pointer: coarse) { .cswatch.sm { width: 40px; height: 40px; } }
@@ -1276,8 +1308,8 @@ table.fa th.wrap2{white-space:normal}
 .live-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 0 12px}
 .live-back b{display:none;font-weight:600}
 @media(min-width:641px){.live-back.done{display:none}}
-/* On a phone the game has the screen to itself: no menu on top, and ✕ goes back (D-204). */
-@media(max-width:640px),(max-height:480px){.top.at-live,[data-live] .top{display:none}}
+/* On a phone or a tablet the game has the screen to itself: no menu on top; ✕, or the button, goes back (D-204, D-210). */
+@media(max-width:1100px),(max-height:480px){.top.at-live,[data-live] .top{display:none}}
 @media(max-width:640px){.live-back{width:44px;padding:0;flex:none}.live-back span{display:none}.live-back b{display:block}.live-head{padding-top:12px}}
 @media(max-width:380px){.skip-more{display:none}}
 .live-tools .seg{display:inline-flex}
@@ -1286,15 +1318,18 @@ table.fa th.wrap2{white-space:normal}
 .slot .pos{flex-direction:column;gap:1px;padding:2px 0;text-align:center;font-size:12px;line-height:1.15}
 .slot .pos .avatar.mug{width:30px;height:auto;border:1px solid var(--ink);background:#c4d2bf}
 .matchup{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:8px 10px;margin:0}
-.mu-side{display:flex;gap:8px;align-items:center;min-width:0}
-.mu-side.right{justify-content:flex-end;text-align:right}
-.mu-side div{display:flex;flex-direction:column;min-width:0}
-.mu-side .px{font-size:10.5px;color:#b9b29c}
+.mu-side{display:grid;grid-template:"pic who" 1fr "pic day" auto/auto minmax(0,1fr);gap:0 8px;align-items:center;min-width:0}
+.mu-side.right{grid-template:"who pic" 1fr "day pic" auto/minmax(0,1fr) auto;text-align:right}
+.mu-side .avatar{grid-area:pic}
+.mu-side div{grid-area:who;align-self:end;display:flex;flex-direction:column;min-width:0}
+.mu-day{grid-area:day;align-self:start;font:12px/1.35 var(--mono);color:var(--amber)}
+.mu-side .px{font-size:10.5px;color:#b9b29c;white-space:nowrap}.mu-side .px i{font-style:normal;color:#f6efdc}
+.lv-hold{min-width:62px}@media(max-width:420px){.live-tools .btn,.live-tools .seg button{padding-inline:8px;font-size:14px}.lv-hold{min-width:54px}}
 .mu-side b{color:#f6efdc;line-height:1.15;overflow-wrap:anywhere}
 .mu-side small{color:#b9b29c;font:12px var(--mono)}
 .mu-side .avatar{width:56px;height:auto;border:2px solid #000;flex:none}
 .mu-vs{font-size:28px;color:var(--amber)}
-@media(max-width:460px){.mu-side .avatar{width:44px}.mu-side small{display:none}}
+@media(max-width:460px){.mu-side .avatar{width:44px}.mu-side small{display:none}.mu-side div{align-self:center}.mu-side,.mu-side.right{grid-template-areas:"pic who" "day day";row-gap:4px}.mu-side.right{grid-template-areas:"who pic" "day day"}.mu-day{font-size:11.5px;letter-spacing:-.02em}}
 
 /* D-181 who's playing, invites */
 .presets.who{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}

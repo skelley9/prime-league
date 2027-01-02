@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-209 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-210 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -347,6 +347,13 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   the hour (`LeagueSave.opening`, not a setting); everyone counts down to it (`ui/OpeningDay.tsx`)
   and the season starts by itself on whichever device is there, or on the clock server.
   Every season starts through `openSeason` in `game/opening.ts`.
+- **Every club has a voice on the radio (D-210).** The live game is called in two beats: what
+  the field shows (`game/flight.ts`, which draws it too), then how it ends, once the ball is
+  down. `game/booth.ts` makes the call, every word is in `game/boothwords.ts`, and a manager
+  sets the voice in the club builder (`identity.radio`, `ui/Radio.tsx`). A call may know only
+  what has happened so far, and no line may be a real announcer's (`test/booth.test.ts`); nothing
+  on the live page may change before the ball lands (`seen` in `GameView`). `gateOf` is the
+  crowd at one game.
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

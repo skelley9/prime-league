@@ -1,9 +1,9 @@
 /**
  * The club builder (D-150, D-173): one place to make a club, apart from
- * picking players, in the order a club is made. Seven steps: the home town
+ * picking players, in the order a club is made. Eight steps: the home town
  * (real, or one you build), the name and its story, the club colors, the logo,
  * the uniforms (home, road and an alternate), the ballpark (the full park
- * builder, in the town's air), and the finished club card. A live look at the
+ * builder, in the town's air), the voice on the radio, and the finished club card. A live look at the
  * club stays on screen while its colors, logo and uniforms change. Nothing
  * here changes a game except the park and the air of the town it stands in,
  * which lock at Opening Day; the rest can change any time. Everything saves as
@@ -11,6 +11,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { nicknameOf, suggestClubNames, validateClubName } from "@prime/league";
+import type { Card } from "@prime/draft";
 import { fieldSvg, NEUTRAL } from "@prime/parks";
 import { useGame } from "../App.js";
 import { homeClub, runs } from "../online/merge.js";
@@ -28,12 +29,17 @@ import { ColorPick, defaultLogo, LogoMaker, LogoMark } from "../ui/Logo.js";
 import { UniformArt } from "../ui/Uniform.js";
 import { ParkEditor } from "../ui/ParkEditor.js";
 import { Press } from "../ui/Press.js";
+import { RadioBooth } from "../ui/Radio.js";
+import { voiceOf } from "../game/booth.js";
 import { useKeep, useSteps } from "../ui/keep.js";
 import { Pennant, Seg } from "../ui/kit.js";
 
-const STEPS = ["Home town", "Name and story", "Colors", "Logo", "Uniforms", "Ballpark", "Club card"] as const;
+const STEPS = ["Home town", "Name and story", "Colors", "Logo", "Uniforms", "Ballpark", "Radio", "Club card"] as const;
 /** Steps that show the club's look beside the controls. */
 const LOOK_STEPS = new Set([2, 3, 4]);
+/** The step it opens at: the first, unless a link from another page points at one. */
+let startAt = 0;
+export function studioAt(step: (typeof STEPS)[number]) { startAt = STEPS.indexOf(step); }
 
 export function Studio() {
   const g = useGame();
@@ -47,7 +53,7 @@ export function Studio() {
       <div className="spread" style={{ paddingTop: 16 }}>
         <div>
           <h1>Club builder</h1>
-          <p className="muted" style={{ margin: 0 }}>Make the club, start to finish: its town, name, colors, logo, uniforms and ballpark. Everything saves as you go.{save.phase === "build" ? " Players are picked in the draft room." : ""}</p>
+          <p className="muted" style={{ margin: 0 }}>Make the club, start to finish: its town, name, colors, logo, uniforms, ballpark and radio. Everything saves as you go.{save.phase === "build" ? " Players are picked in the draft room." : ""}</p>
         </div>
         {mine.length > 1 && (
           <select aria-label="Club" value={idx} onChange={(e) => setIdx(Number(e.target.value))} style={{ width: "auto", maxWidth: 260 }}>
@@ -79,7 +85,16 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const build = save.phase === "build", movable = townOpen(save, club);
   const customParks = buildsPark(save.settings);
   const { now: d, change: setD, undo, reset } = useSteps<ClubEdit>(() => clubEdit(club));
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(startAt);
+  useEffect(() => { startAt = 0; }, []);
+  // Every step starts at its top, and its number is in view where the row of them is wider than the screen.
+  const strip = useRef<HTMLOListElement>(null), came = useRef(step);
+  useEffect(() => {
+    const ol = strip.current, li = ol?.children[step] as HTMLElement | undefined;
+    if (!ol || !li) return;
+    ol.scrollLeft += li.getBoundingClientRect().left - ol.getBoundingClientRect().left - (ol.clientWidth - li.clientWidth) / 2;
+    if (came.current !== step) { came.current = step; ol.scrollIntoView({ block: "nearest" }); }
+  }, [step]);
   const [town, setTown] = useState<null | "real" | "own">(null);
   const [more, setMore] = useState(0);
   const [orient, setOrient] = useState(DEFAULT_ORIENT);
@@ -100,7 +115,8 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const dirty = Object.keys(what).length > 0;
   const id: ClubIdentity = d.identity ?? {};
   const setId = (patch: Partial<ClubIdentity>) => setD((x) => ({ ...x, identity: { ...x.identity, ...patch } }));
-  const view: ClubSave = { ...club, ...d };
+  const view: ClubSave = useMemo(() => ({ ...club, ...d }), [club, d]);
+  const roster = useMemo(() => [...new Set(Object.values(club.slots))].map((x) => g.pool?.byId.get(x)).filter((c): c is Card => !!c), [club.slots, g.pool]);
   const uni = uniformOf(view);
   const setUni = (patch: Partial<Uniform>) => setId({ uniform: { ...uni, ...patch } });
   const [pbg, pfg] = PENNANTS[d.color % PENNANTS.length]!;
@@ -166,7 +182,7 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
   const look = LOOK_STEPS.has(step);
   return (
     <>
-      <ol className="studio-steps" aria-label="Club builder steps">
+      <ol className="studio-steps" ref={strip} aria-label="Club builder steps">
         {STEPS.map((s, i) => (
           <li key={s}><button aria-current={step === i ? "step" : undefined} onClick={() => goTo(i)}><span className="n">{i + 1}</span>{s}</button></li>
         ))}
@@ -368,7 +384,9 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
         </section>
       )}
 
-      {step === 6 && (
+      {step === 6 && <RadioBooth save={save} club={view} spec={parkSpec} roster={roster} cards={data.season} onChange={(radio) => setId({ radio })} />}
+
+      {step === 7 && (
         <section className="studio-pane">
           <div className="clubcard">
             <div className="cc-top">
@@ -389,6 +407,7 @@ function StudioFor({ idx, club }: { idx: number; club: ClubSave }) {
                 <div><dt>Ballpark</dt><dd>{parkName(d.park)}</dd></div>
                 {d.home && <div><dt>Market</dt><dd>{marketWord(d.home.pop)}</dd></div>}
                 {id.motto && <div><dt>Motto</dt><dd>"{id.motto}"</dd></div>}
+                <div><dt>On the radio</dt><dd>{voiceOf(save, view, data.season).name}</dd></div>
                 <div><dt>Manager</dt><dd>{club.manager}</dd></div>
               </dl>
             </div>

@@ -7,7 +7,7 @@ import { isStarKey, starGame, starPark, withStars } from "../game/allstar.js";
 import { gameStar } from "../game/boxes.js";
 import { whole } from "../game/format.js";
 import { fmtIp } from "../game/stats.js";
-import { lastSeasonPct, seasonGate } from "../game/gate.js";
+import { gateOf } from "../game/gate.js";
 import { parkName } from "../game/parks.js";
 import { placeLabel } from "../game/place.js";
 import { BigPlays, WinProb } from "./WinProb.js";
@@ -62,7 +62,7 @@ export function BoxScore({ game, save: league, name, onWatch, kind = "Playoffs",
   const m = /:(r|p):(\d+)$/.exec(game.key);
   const games = m ? (m[1] === "r" ? save.season?.games : save.post?.state.games) : undefined;
   const idx = m ? Number(m[2]) : -1;
-  const gate = m && games && games[idx] ? seasonGate(save, games.slice(0, idx + 1), { post: m[1] === "p", lastPct: lastSeasonPct(save) }).at(-1) : undefined;
+  const gate = gateOf(save, game.key);
   const recs = m?.[1] === "r" ? recordsAfter(games, idx) : new Map<string, string>();
   const away = club(box.away.id), home = club(box.home.id);
   const homeWon = box.home.runs > box.away.runs;

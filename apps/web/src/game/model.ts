@@ -12,6 +12,7 @@ import type { ParkSpec } from "@prime/parks";
 import type { OrderStyle } from "@prime/draft";
 import type { GameSummary, ManagerPlan, SeasonState } from "@prime/season";
 import type { BullpenRole, ManagerSettings } from "@prime/engine";
+import type { Manner } from "./boothwords.js";
 import type { SeasonRecord } from "./history.js";
 import type { Card, DevTraits } from "@prime/draft";
 
@@ -124,6 +125,8 @@ export interface ClubIdentity {
   uniform?: Uniform;
   /** The club's colors (D-173): main, second and accent. The logo, uniforms and park paint start from them. */
   colors?: [string, string, string];
+  /** Its voice on the radio (D-210), where the manager has a say: the name, how it talks, and the home run call. Anything unset is the league's. */
+  radio?: { name?: string; manner?: Manner; call?: string };
 }
 
 /** A park in the person's own library: kept across leagues, usable by any club they run. */
