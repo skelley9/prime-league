@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-210 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-211 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -354,6 +354,16 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   what has happened so far, and no line may be a real announcer's (`test/booth.test.ts`); nothing
   on the live page may change before the ball lands (`seen` in `GameView`). `gateOf` is the
   crowd at one game.
+- **The players arrive sooner, and once (D-211).** All 117,786 cards are 4.3 MB in 41 parts
+  under `data/players/`, named after what is in them and kept on the device. They are whole
+  numbers in columns, each stored as how far it is from a guess: `src/data/layout.ts`
+  describes the file once for both ends, `pack.ts` writes it (the export and tests only),
+  `players.ts` reads it, `load.ts` brings it in, part by part and by itself (`readAhead`). Raise
+  `FORMAT` when a column is added, moved or guessed another way. Only `shipped()` rounds a
+  card, and a Peak League's cards are `peakOf(season)`. Tests get the real players from
+  `test/gamedata.ts`. A page that needs only the clubs, the scoring or the parks uses
+  `loadTeams`, `loadEnvs` or `loadParks`. Say what the game is doing, then `await drawn()`, then
+  do it.
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

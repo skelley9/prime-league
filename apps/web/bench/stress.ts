@@ -7,16 +7,11 @@
  *
  * Prints one line per run and every broken invariant; exits 1 if any broke.
  */
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { Rng } from "@prime/engine";
-import { TeamIndex, type Pool } from "@prime/draft";
-import { buildDir, loadSpread } from "@prime/draft/node";
+import { type Pool } from "@prime/draft";
+import { buildDir } from "@prime/draft/node";
 import { fromPreset, setPath, validate, withDefaults, type LeagueSettings } from "@prime/league";
-import { loadParkCatalog } from "@prime/parks/node";
 import { table } from "@prime/season";
-import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
-import type { GameData } from "../src/data/load.js";
 import { analyze, races } from "../src/game/analytics.js";
 import { cpuOffseason, createWorld, draftDone, dynCards, openDynastySeason, runCpuPicks } from "../src/game/dynasty.js";
 import { nextSeason, recordBook, seasonRecord } from "../src/game/history.js";
@@ -26,17 +21,14 @@ import { addDrop, freeAgents, propose, release, settle, signingWindow, suggestDe
 import type { LeagueSave } from "../src/game/model.js";
 import { applyReal, realLeagues } from "../src/game/real.js";
 import { environment, fits, leaguePool, personOf, slotsFor } from "../src/game/rules.js";
+import { gameData } from "../test/gamedata.js";
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] ? argv[i + 1]! : d; };
 const RUNS = Number(arg("runs", "3")), FROM = Number(arg("from", "0")), ONLY = arg("mode", "");
 
-const dir = buildDir();
-if (!dir) throw new Error("No data build: run pnpm etl first.");
-const cards = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir, "season_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "season" }))));
-const envs: GameData["envs"] = {};
-for (const f of readdirSync(join(dir, "packs"))) { const p = JSON.parse(readFileSync(join(dir, "packs", f), "utf8")); envs[p.year] = p.leagues; }
-const data: GameData = { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(JSON.parse(readFileSync(join(dir, "teams.json"), "utf8")).teams), envs, parks: loadParkCatalog(dir), persons: [], spread: loadSpread(dir)! };
+if (!buildDir()) throw new Error("No data build: run pnpm etl first.");
+const data = gameData();
 const leagues = realLeagues(data.teams).filter((l) => l.teams.length >= 4);
 
 type Mode = "standard" | "solo" | "series" | "deadball" | "realseason" | "manager" | "dynasty" | "dynasty-real" | "dynasty-made";

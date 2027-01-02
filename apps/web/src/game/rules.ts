@@ -79,14 +79,14 @@ export const curveOf = (s: LeagueSettings): [number, number, number] => [s.econo
  */
 export function leaguePool(cards: Card[], s: LeagueSettings, env: Environment, teams: TeamIndex, spread: SpreadTable): Pool {
   // Every card moves into this league's talent spread first (D-098): a 1920s or Negro Leagues edge in modern units.
-  const moved = translateCards(cards.filter((c) => inPool(c, s)), spread, env.target);
+  const moved = translateCards(cards.filter((c) => inPool(c, s)), spread, env.target, undefined, true);
   // "Babe Ruth 1927" tells you something in a league of every season. In the 1927 American League he is Babe Ruth (D-208).
   const own = s.real && s.real.mode !== "off" ? s.real.year : 0;
-  const keep = own ? moved.map((c) => (c.year === own ? { ...c, native: true as const } : c)) : moved;
-  if (s.economy.scale === "card") return new Pool(keep, teams);
+  if (own) for (const c of moved) if (c.year === own) c.native = true;
+  if (s.economy.scale === "card") return new Pool(moved, teams);
   // A head-to-head series (fewer than 4 clubs) prices like a full league: the pool's depth doesn't shrink because only two clubs draft from it.
   const clubs = s.basics.teams < 4 ? 12 : s.basics.teams;
-  const priced = repriceForSim(keep, env.ctx, { runsPerGame: env.rPerG, teams: clubs, curve: curveOf(s), usage: usageOf(s), priceList: s.economy.scale === "value" ? 2 : 1 });
+  const priced = repriceForSim(moved, env.ctx, { runsPerGame: env.rPerG, teams: clubs, curve: curveOf(s), usage: usageOf(s), priceList: s.economy.scale === "value" ? 2 : 1 }, true);
   // The league's minimum salary is a floor on every price.
   for (const c of priced) if (c.salary < s.economy.minSalary) c.salary = s.economy.minSalary;
   return new Pool(priced, teams);

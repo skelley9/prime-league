@@ -6,7 +6,8 @@ import { loadProfile, saveProfile as saveLocalProfile } from "./game/profile.js"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Pool } from "@prime/draft";
 import { fromPreset } from "@prime/league";
-import { loadGame, loadPeak, type GameData } from "./data/load.js";
+import { loadGame, readAhead, type Arrivals, type GameData } from "./data/load.js";
+import { peakOf } from "./data/players.js";
 import type { LeagueSave } from "./game/model.js";
 import { environment, leaguePool } from "./game/rules.js";
 import { dynCards, isDynasty } from "./game/dynasty.js";
@@ -15,6 +16,8 @@ import type { StoredGame } from "./game/league.js";
 import { askTime, newVersionOut, reloadQuietly, siteNow } from "./game/version.js";
 import { openingDue, openSeason, turnToOpen } from "./game/opening.js";
 import { met } from "./game/since.js";
+import { Arriving } from "./ui/Arriving.js";
+import { drawn } from "./ui/drawn.js";
 import { Loading } from "./ui/kit.js";
 import { Safety } from "./ui/Safety.js";
 import { covered } from "./ui/back.js";
@@ -119,8 +122,10 @@ const readHash = (): View => {
 export function App() {
   const [store, setStore] = useState<SaveStore | null>(null);
   const [data, setData] = useState<GameData | null>(null);
-  const [progress, setProgress] = useState<{ label: string; loaded: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<Arrivals | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** The team picture stays up while the first cards are priced (D-211). */
+  const picture = useRef<Arrivals | null>(null);
   const [league, setLeague] = useState<LeagueSave | null>(null);
   const [pool, setPool] = useState<Pool | null>(null);
   const [summaries, setSummaries] = useState<LeagueSummary[]>([]);
@@ -247,7 +252,7 @@ export function App() {
   const ensureData = useCallback(async () => {
     if (data) return data;
     try {
-      const d = await loadGame((p) => setProgress(p));
+      const d = await loadGame((p) => { picture.current = p; setProgress(p); });
       setData(d);
       setProgress(null);
       return d;
@@ -258,21 +263,26 @@ export function App() {
     }
   }, [data]);
 
-  /** A league's priced pool (about a second when the league or its settings changed). */
+  // Every road leads to the players: bring them in while somebody reads the title page or their invite (D-211).
+  useEffect(() => { const t = window.setTimeout(readAhead, 1500); return () => window.clearTimeout(t); }, []);
+
+  /** Work out what every card costs: about a second, with a word on screen first. */
+  const pricing = useCallback(async (work: () => Pool, label = "Pricing every card for this league's sim"): Promise<Pool> => {
+    setBusy(label);
+    try { await drawn(); return work(); } finally { picture.current = null; setBusy(null); }
+  }, []);
+  /** A league's priced pool (kept until the league or its settings change). */
   const price = useCallback(async (s: LeagueSave, d: GameData): Promise<Pool> => {
     const key = poolKey(s);
     if (poolFor.current === key && poolRef.current) return poolRef.current;
     if (priced.current?.key === key) return priced.current.pool;
-    setBusy("Pricing every card for this league's sim");
-    try {
-      await new Promise((r) => setTimeout(r, 30));
-      const dyn = dynCards(s);
-      const base = s.settings.pool.mode === "prime" ? await loadPeak(d, (p) => setProgress(p)) : d.season;
-      const p = leaguePool(dyn.length ? [...base, ...dyn] : base, s.settings, environment(s.settings, d.envs), d.teams, d.spread);
-      priced.current = { key, pool: p };
-      return p;
-    } finally { setProgress(null); setBusy(null); }
-  }, []);
+    const p = await pricing(() => {
+      const dyn = dynCards(s), base = s.settings.pool.mode === "prime" ? peakOf(d.season, d.stray) : d.season;
+      return leaguePool(dyn.length ? [...base, ...dyn] : base, s.settings, environment(s.settings, d.envs), d.teams, d.spread);
+    });
+    priced.current = { key, pool: p };
+    return p;
+  }, [pricing]);
   const showPool = useCallback((s: LeagueSave, p: Pool) => { poolFor.current = poolKey(s); poolRef.current = p; priced.current = null; setPool(p); }, []);
   const preparePool = useCallback(async (s: LeagueSave, d: GameData) => { const p = await price(s, d); showPool(s, p); return p; }, [price, showPool]);
 
@@ -577,10 +587,10 @@ export function App() {
     browse.current ??= (async () => {
       const d = await ensureData();
       const s = fromPreset("standard", "Browse");
-      return leaguePool(d.season, s, environment(s, d.envs), d.teams, d.spread);
+      return pricing(() => leaguePool(d.season, s, environment(s, d.envs), d.teams, d.spread), "Pricing every card");
     })();
     return browse.current;
-  }, [ensureData]);
+  }, [ensureData, pricing]);
 
   // A league view with no league open: reopen the last one, or go home.
   useEffect(() => {
@@ -606,8 +616,8 @@ export function App() {
   const needsLeague = LEAGUE_VIEWS.has(view);
   let body: React.ReactNode;
   if (error) body = <div className="wrap section"><div className="card"><h2>Couldn't load the game</h2><p>{error}</p><button className="btn go" onClick={() => { setError(null); location.reload(); }}>Try again</button></div></div>;
-  else if (progress) body = <Loading label={progress.label} loaded={progress.loaded} total={progress.total} />;
-  else if (busy) body = <Loading label={busy} />;
+  else if (progress) body = <Arriving {...progress} />;
+  else if (busy) body = picture.current ? <Arriving {...picture.current} note={busy} /> : <Loading label={busy} />;
   else if (needsLeague && (!league || !pool)) body = <Loading label="Opening your league" />;
   else body = (
     <>

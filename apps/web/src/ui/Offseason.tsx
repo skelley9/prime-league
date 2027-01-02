@@ -10,6 +10,7 @@ import { EXPANSION_MAX, maxLoss, movedName, offseason, planExpansion, protectedO
 import { commissioner, runs } from "../online/merge.js";
 import { yearTag } from "../game/rules.js";
 import { PlacePicker } from "./PlacePicker.js";
+import { drawn } from "./drawn.js";
 import { Seg } from "./kit.js";
 
 const money = (x: number) => `$${x.toFixed(1)}M`;
@@ -101,7 +102,7 @@ function Expansion({ save, boss, me, pool }: { save: LeagueSave; boss: boolean; 
   const mine = save.clubs.filter((c) => runs(save, c, me));
   const hold = async () => {
     setBusy(true);
-    await new Promise((r) => setTimeout(r, 0));
+    await drawn();
     try { commit(runExpansion(save, pool, g.data!.teams, g.data!.parks), "The expansion draft is done. See the picks below and the news."); }
     finally { setBusy(false); }
   };

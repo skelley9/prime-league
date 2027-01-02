@@ -7,7 +7,7 @@
  * (the no-logos rule), and a logo is a few bytes in the save that every
  * member's device draws the same way.
  */
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { ClubLogo } from "../game/model.js";
 import { PENNANTS } from "../game/model.js";
 import { Seg } from "./kit.js";

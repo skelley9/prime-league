@@ -1,51 +1,53 @@
 /**
- * Export the latest data build for the browser (D-097): compact card pools,
+ * Export the latest data build for the browser (D-097): the player file (D-211),
  * the club-season index, every league-season's scoring and the real-park catalog.
  *
  *   pnpm --filter @prime/web data        # writes apps/web/public/data/
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { buildAttrScale } from "@prime/draft";
 import { buildDir, leagueSeasons, loadSpread, loadTeams } from "@prime/draft/node";
 import { leaguesIn } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
-import { encodePool, type PackedPool, type WebCard } from "../src/data/compact.js";
-import type { Env } from "../src/data/load.js";
+import { FORMAT, type WebCard } from "../src/data/layout.js";
+import type { Env, PlayerFile } from "../src/data/load.js";
+import { packPlayers, shipped, strayOf } from "../src/data/pack.js";
 import { CITY_POP } from "../src/data/places.js";
+import { readPlayers } from "../src/data/players.js";
 
 const here = resolve(fileURLToPath(import.meta.url), "..");
 const out = resolve(process.argv[2] ?? join(here, "../public/data"));
 const dir = buildDir();
 if (!dir) throw new Error("No data build found. Run: pnpm etl");
 const dataset = readFileSync(join(dir, "..", "LATEST"), "utf8").trim();
-mkdirSync(out, { recursive: true });
+mkdirSync(join(out, "players"), { recursive: true });
 
-// Plain JSON: static hosts (and the artifact host) compress text on the way
-// out. The app still unpacks a gzipped file if a host serves one as-is.
+// Static hosts compress JSON on the way out, at about this level.
+const sentAs = (b: string | Uint8Array) => gzipSync(b, { level: 5 }).length;
+const note = (name: string, size: number, sent: number) => console.log(`${name.padEnd(22)} ${(size / 1e6).toFixed(2).padStart(6)} MB  -> ${(sent / 1e6).toFixed(2)} MB on the way`);
 const write = (name: string, value: unknown) => {
   const text = JSON.stringify(value);
-  const gz = name.endsWith(".gz");
-  writeFileSync(join(out, name), gz ? gzipSync(text, { level: 9 }) : text);
-  console.log(`${name.padEnd(22)} ${(text.length / 1048576).toFixed(2).padStart(6)} MB  -> ${(gzipSync(text, { level: 9 }).length / 1048576).toFixed(2)} MB gzipped`);
+  writeFileSync(join(out, name), text);
+  note(name, text.length, sentAs(text));
 };
 
-const season = JSON.parse(readFileSync(join(dir, "season_pool.json"), "utf8")).cards as WebCard[];
-const prime = JSON.parse(readFileSync(join(dir, "prime_pool.json"), "utf8")).cards as WebCard[];
-const persons = new Map<string, number>();
-const personRows: PackedPool["persons"] = [];
-// The display-only stat lines and fielding grades ship as a second file, so
-// neither file passes a static host's per-file limit (32 MiB on the artifact host).
-const packedSeason = encodePool(season, { dataset, mode: "season", persons, personRows });
-const { line, pline, def, fld, ...core } = packedSeason.cols;
-write("pool-season.json", { ...packedSeason, cols: core });
-write("pool-season-lines.json", { dataset, n: packedSeason.n, cols: { line, pline, def, fld } });
-// Peak cards share the season file's people (every person has a season card).
-const packedPrime = encodePool(prime, { dataset, mode: "prime", persons, personRows: [...personRows] });
-if (packedPrime.persons.length !== personRows.length) throw new Error("a Peak card's person has no season card");
-write("pool-prime.json", { ...packedPrime, persons: [] });
+// The players (D-211): whole numbers in columns, a part at a time, each part named after what is in it, so that a
+// device fetches only the ones that have changed. They aren't JSON, but hosts pick what to compress by the name.
+const pool = (name: string) => JSON.parse(readFileSync(join(dir, name), "utf8")).cards as WebCard[];
+const season = pool("season_pool.json"), peak = pool("prime_pool.json"), attrs = buildAttrScale(season);
+shipped(season);
+const parts = packPlayers(season, strayOf(season, peak)), back = readPlayers(parts);
+const wrong = season.findIndex((c, i) => !isDeepStrictEqual(c, back.cards[i]));
+if (wrong >= 0 || back.cards.length !== season.length) throw new Error(`the player file doesn't read back right, from ${season[wrong]?.id ?? "the end"}`);
+const players: PlayerFile = { format: FORMAT, parts: parts.map((b) => [`${createHash("sha256").update(b).digest("hex").slice(0, 12)}.json`, b.length]), sent: parts.reduce((t, b) => t + sentAs(b), 0) };
+parts.forEach((b, k) => writeFileSync(join(out, "players", players.parts[k]![0]), b));
+for (const f of readdirSync(join(out, "players"))) if (!players.parts.some(([name]) => name === f)) rmSync(join(out, "players", f));
+note(`players, ${parts.length} parts`, parts.reduce((t, b) => t + b.length, 0), players.sent);
 
 const teams = loadTeams(dir);
 // The letters a scoreboard uses (NYY) go along where they aren't the club's id (NYA).
@@ -82,7 +84,7 @@ if (!spread) throw new Error("talent_spread.csv missing from the build");
 const r4 = (xs?: number[]) => xs?.map((x) => Math.round(x * 1e4) / 1e4);
 const shrink = (g: Record<string, { bat?: number[]; pit?: number[] }>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { bat: r4(v.bat), pit: r4(v.pit) }]));
 write("spread.json", { ref: { bat: r4(spread.ref.bat), pit: r4(spread.ref.pit) }, groups: shrink(spread.groups), decades: shrink(spread.decades) });
-write("meta.json", { dataset, cards: season.length, peak: prime.length, people: personRows.length, teams: teams.length, parks: catalog.length, environments: Object.keys(envs).map(Number), attrs: buildAttrScale(season) });
+write("meta.json", { dataset, cards: season.length, peak: peak.length, people: back.careers.length, teams: teams.length, parks: catalog.length, environments: Object.keys(envs).map(Number), attrs, players });
 
 // U.S. places with elevation and game-time weather (D-099), loaded only when
 // someone opens the town picker. One tab-separated line per place inside JSON:

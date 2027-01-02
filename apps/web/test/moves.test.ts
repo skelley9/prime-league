@@ -1,11 +1,6 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { TeamIndex } from "@prime/draft";
-import { buildDir, loadSpread } from "@prime/draft/node";
+import { buildDir } from "@prime/draft/node";
 import { fromPreset, setPath, type LeagueSettings } from "@prime/league";
-import { loadParkCatalog } from "@prime/parks/node";
-import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { applyDepth, cpuBuild, newLeague, simPostAll, simulate, startSeason, swapSlots } from "../src/game/league.js";
 import { addDrop, answer, claim, cpuView, deadlineDay, evenCash, freeAgents, gameDay, weekLimit, onWaivers, propose, release, reslot, settle, sign, suggestDeal, tradeDays, tradeProblem, tradeWindow, unclaim } from "../src/game/moves.js";
@@ -16,15 +11,10 @@ import { clubCards, environment, fits, isLegal, leaguePool, legality, slotsFor }
 import { books } from "../src/game/money.js";
 import { editsOf, mergeLeague, reconcile } from "../src/online/merge.js";
 import type { LeagueSave } from "../src/game/model.js";
+import { gameData } from "./gamedata.js";
 
 const dir = buildDir();
 
-function gameData(): GameData {
-  const cards = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "season_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "season" }))));
-  const envs: GameData["envs"] = {};
-  for (const f of readdirSync(join(dir!, "packs"))) { const p = JSON.parse(readFileSync(join(dir!, "packs", f), "utf8")); envs[p.year] = p.leagues; }
-  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(JSON.parse(readFileSync(join(dir!, "teams.json"), "utf8")).teams), envs, parks: loadParkCatalog(dir!), persons: [], spread: loadSpread(dir!)! };
-}
 
 describe.skipIf(!dir)("in-season moves, injuries and the series (D-112 to D-114)", () => {
   const data = dir ? gameData() : (null as unknown as GameData);

@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import { ALL_STAR, nicknameOf } from "@prime/league";
 import { cardIdOf } from "@prime/season";
 import { useGame } from "../App.js";
-import { lineScore, seriesWords, sideWords, soFar, starClubs, starDays, starGame, starHost, starKey, starPark, STAR_SIDES, theVote, type StarSide } from "../game/allstar.js";
+import { lineScore, seriesWords, sideWords, soFar, starClubs, starDays, starGame, starHost, starKey, starPark, STAR_SIDES, theVote } from "../game/allstar.js";
 import { kitFromUniform } from "../game/avatar.js";
 import { whole } from "../game/format.js";
 import { uniformOf } from "../game/identity.js";

@@ -11,7 +11,7 @@ import { defRuns, hitterProfile, isHitter, isPitcher, isStarter, pitcherProfile,
 import { scoutSees, type Scouting } from "@prime/league";
 import { ATTRS } from "@prime/draft";
 import { attrsOf } from "./attrs.js";
-import type { WebCard } from "../data/compact.js";
+import type { WebCard } from "../data/layout.js";
 import { fmtIp } from "./format.js";
 
 export type ColKind = "int" | "rate3" | "fix1" | "fix2" | "ip" | "pct" | "money" | "text" | "grade" | "plus";

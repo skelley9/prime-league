@@ -1676,3 +1676,75 @@ and pitcher's line on the at-bat board equals his box score. At Normal a play ta
 - After a man was thrown out at the plate on a single, the log still had him on base.
 - Made-up players and voices called McCall, McCoy and LeBlanc were written Mccall,
   Mccoy and Leblanc.
+
+---
+
+## D-211: The players arrive sooner, once, and in a team picture
+
+Before a friend could do anything the game fetched all 117,786 player-seasons: 10.8 MB,
+and 2.6 more for a Peak League. On a phone at 9 Mbps the first list of players took 17
+seconds, on slow 4G 70, and every update of the game sent everybody for all of it again,
+because the host marks every file as new. The bar ran to 87%, jumped back to 27% and
+started over.
+
+**What it does**
+
+- **4.3 MB instead of 10.8,** a Peak League included.
+- **Once.** The file comes in 41 parts, each named after what is in it and kept on the
+  device. An update of the game sends nobody for the same players twice, only for the
+  parts that changed. Where a browser keeps nothing, it works as before.
+- **While you read.** The download starts by itself a second and a half after the page
+  opens, on the title page or an invite, unless the phone is saving data or on 2G.
+- **A team picture to wait for.** The best man of each part (since 1901) takes his place
+  as it comes in: forty ballplayers, from Hank Aaron to Cy Young. The bar counts
+  player-seasons, and says the megabytes only when there are any to fetch.
+- **Over a bad signal.** Each part is asked for three times, and one cut short is fetched
+  again. A page opened before an update, whose list names parts the site no longer has, asks
+  for the new list by itself.
+
+**How it's so small** (`apps/web/src/data/`)
+
+- The file holds whole numbers in columns, and not the numbers but how far each is from
+  a guess made from what was read before it. A man steals about as often as he did last
+  year; his hits follow from his at-bats; his price is what his wins cost. What is left
+  is small, and gzip packs it.
+- **One description for both ends** (`layout.ts`): the export runs it over the cards and the
+  page over the bytes, so the two can't drift apart. Its number (`FORMAT`) goes up when a
+  column changes, and a page never reads a file it wasn't made for.
+- **Exact.** The export reads its own file back and stops if any figure of any card came
+  out different. Prices and rates in eleven kinds of league are the same to the last bit,
+  so leagues under way and old exhibition links play on as they were. What the file rounds
+  is in one place (`shipped` in `pack.ts`).
+- The parts are bytes, but named `.json`: the host compresses by the name, and every
+  browser unpacks that by itself, back to the older iPhones of D-193. All of it is plain
+  arithmetic, the logarithm included, so every browser reads the same numbers.
+- A Peak League has no file of its own any more: its cards are each man's best season.
+  289 of its 11,262 prices moved, 230 of them by $0.01M and the most by $0.36M, because its
+  old file kept the league averages a figure finer.
+
+**Measured** on a phone-sized page signed out, to the whole list of players on screen. Before
+is the live site; after is this version on a local server that compresses as the host does.
+
+| | Before | After |
+|---|---:|---:|
+| 9 Mbps, half this machine's speed, first visit | 17 s | 8 s |
+| the same, after nine seconds on the title page | | 2 s |
+| the same, a later visit | 12 to 13 s | 5 s |
+| Slow 4G (1.6 Mbps), a quarter of the speed, first visit | 70 s | 30 s |
+| the same, a later visit | 43 s | 11 s |
+| A friend's exhibition link at 9 Mbps, on the air | 15 s | 8 s |
+
+Reading the file takes as long as it did (1.3 s here) with half the memory, and in slices:
+on the title page, at half this machine's speed, none held the page up for more than 71 ms.
+Pricing a Sim League's cards went from 1.3 to 0.9 seconds: every card used to work out its
+league's averages again.
+
+**Found on the way**
+
+- "Create league" with too few players for its clubs came back to the same page without
+  a word. The reason was written on a screen the loading one had replaced.
+- After Create, the wizard's first step flashed by before the club builder opened.
+- "Pricing every card" came on screen when the pricing was over, on a slow phone. What the
+  game says it is doing is now drawn before it starts (`ui/drawn.ts`).
+- Choosing a real club for a Real Season or Manager league waited for every player. It needs
+  the clubs alone (80 KB), and says so if they don't come through.

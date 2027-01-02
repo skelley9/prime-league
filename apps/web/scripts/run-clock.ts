@@ -18,7 +18,8 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import type { Pool } from "@prime/draft";
-import { loadGame, loadPeak, setDataBase, type GameData } from "../src/data/load.js";
+import { loadGame, setDataBase, type GameData } from "../src/data/load.js";
+import { peakOf } from "../src/data/players.js";
 import { compactBox } from "../src/game/boxes.js";
 import { replayRows } from "../src/game/replay.js";
 import { due } from "../src/game/clock.js";
@@ -80,7 +81,7 @@ async function main(): Promise<void> {
     const key = `${JSON.stringify(s.settings.pool)}|${JSON.stringify(s.settings.economy)}|${s.settings.season.usageCap}|${s.settings.season.games}|${s.settings.rules.environment}|${s.settings.rules.environmentYear}|${s.settings.rules.dh}|${s.settings.basics.teams}|${dyn.length ? `${s.id}|${s.seasonNo}|${dyn.length}` : ""}`;
     let p = pools.get(key);
     if (!p) {
-      const base = s.settings.pool.mode === "prime" ? await loadPeak(d) : d.season;
+      const base = s.settings.pool.mode === "prime" ? peakOf(d.season, d.stray) : d.season;
       p = leaguePool(dyn.length ? [...base, ...dyn] : base, s.settings, environment(s.settings, d.envs), d.teams, d.spread);
       pools.set(key, p);
     }

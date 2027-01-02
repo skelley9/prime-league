@@ -149,6 +149,15 @@ table.t th[aria-sort=ascending] button::after{content:" ▴"}
 .meter b{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
 .board .meter{background:var(--board2);border-color:#000}
 .board .meter i{background:var(--amber)}
+.arriving .vt{line-height:1}
+.arriving .meter{margin-top:8px}
+/* The team picture: forty places, five rows of eight on a phone and four of ten on anything wider. */
+.picture{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:14px}
+.picture span{display:block;aspect-ratio:14/16;border:1.5px solid #000;background:var(--board2)}
+.picture svg{display:block;width:100%;height:100%;animation:inplace .25s ease-out}
+@keyframes inplace{from{transform:translateY(-6px);opacity:0}}
+@media(min-width:600px){.picture{grid-template-columns:repeat(10,1fr)}}
+.arriving .just{font-family:var(--read);font-weight:700;min-height:1.4em;margin:10px 0 2px}
 
 /* --- Sheets (dialogs and drawers) --- */
 .scrim{position:fixed;inset:0;background:rgba(15,18,16,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}

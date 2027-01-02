@@ -15,7 +15,7 @@ export function Cards() {
   const [scouting, setScouting] = useState<Scouting>("stats");
   const [ratings, setRatings] = useState(false);
   useEffect(() => { g.browsePool().then(setPool); }, []);
-  if (!pool) return <Loading label="Pricing every player-season" />;
+  if (!pool) return <Loading label="Player cards" />;
   return (
     <div className="wrap section">
       <h1>Players</h1>

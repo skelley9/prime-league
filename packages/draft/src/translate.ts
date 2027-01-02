@@ -82,20 +82,25 @@ function side<T extends BatSide | PitSide>(s: T, f: number[]): T {
 
 const unrecorded = (s?: BatSide | PitSide) => !!s && s.base.some((b, i) => i < 7 && !(b >= MIN_BASE) && (s.rates[i] ?? 0) !== b);
 
-/** Translate cards into the target league's talent spread. Cards already in the target's league-decade come back unchanged. */
-export function translateCards(cards: Card[], table: SpreadTable, target: TranslateTarget, lambda = TRANSLATE_LAMBDA): Card[] {
-  if (lambda === 0) return cards;
+/**
+ * Translate cards into the target league's talent spread. Cards already in the target's league-decade come back
+ * unchanged, the very same objects, or copies of them with `copies`, for a caller who goes on to write on them.
+ */
+export function translateCards(cards: Card[], table: SpreadTable, target: TranslateTarget, lambda = TRANSLATE_LAMBDA, copies = false): Card[] {
+  if (lambda === 0) return copies ? cards.map((c) => ({ ...c })) : cards;
   const dst = (sd: Side) => (target === "ref" ? table.ref[sd] : spreadFor(table, target.lg, target.year, sd));
   const dBat = dst("bat"), dPit = dst("pit");
-  const memo = new Map<string, { bat: number[]; pit: number[] }>();
+  const memo = new Map<string, { bat: number[]; pit: number[]; home: boolean }[]>();
   return cards.map((c) => {
-    const key = `${c.lg}|${Math.floor(c.year / 10)}`;
-    let f = memo.get(key);
+    const dec = Math.floor(c.year / 10);
+    let lg = memo.get(c.lg);
+    if (!lg) memo.set(c.lg, (lg = []));
+    let f = lg[dec];
     if (!f) {
-      f = { bat: exponents(spreadFor(table, c.lg, c.year, "bat"), dBat, lambda), pit: exponents(spreadFor(table, c.lg, c.year, "pit"), dPit, lambda) };
-      memo.set(key, f);
+      const bat = exponents(spreadFor(table, c.lg, c.year, "bat"), dBat, lambda), pit = exponents(spreadFor(table, c.lg, c.year, "pit"), dPit, lambda);
+      lg[dec] = f = { bat, pit, home: bat.every((x) => x === 1) && pit.every((x) => x === 1) };
     }
-    if (f.bat.every((x) => x === 1) && f.pit.every((x) => x === 1) && !unrecorded(c.bat) && !unrecorded(c.pit)) return c;
+    if (f.home && !unrecorded(c.bat) && !unrecorded(c.pit)) return copies ? { ...c } : c;
     return { ...c, bat: c.bat ? side(c.bat, f.bat) : c.bat, pit: c.pit ? side(c.pit, f.pit) : c.pit };
   });
 }

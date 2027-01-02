@@ -90,20 +90,12 @@ export function Seg<T extends string | number>(p: { value: T; options: { value: 
   );
 }
 
-export function Loading({ label, loaded, total }: { label: string; loaded?: number; total?: number }) {
-  const pct = total ? Math.min(100, Math.round((100 * (loaded ?? 0)) / total)) : null;
+export function Loading({ label }: { label: string }) {
   return (
     <div className="wrap section" style={{ maxWidth: 560 }}>
       <div className="board">
         <div className="px">{label}</div>
-        {pct !== null && (
-          <>
-            <div className="vt" style={{ fontSize: 48 }}>{pct}%</div>
-            <div className="meter" style={{ marginTop: 6 }}><i style={{ width: `${pct}%` }} /></div>
-            <p className="muted small" style={{ marginTop: 8 }}>{total! > 1e5 && `${((loaded ?? 0) / 1048576).toFixed(1)} of ${(total! / 1048576).toFixed(1)} MB. `}The player file is cached after the first visit.</p>
-          </>
-        )}
-        {pct === null && <div className="vt" style={{ fontSize: 36 }}>…</div>}
+        <div className="vt" style={{ fontSize: 36 }}>…</div>
       </div>
     </div>
   );

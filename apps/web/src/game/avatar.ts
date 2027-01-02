@@ -120,12 +120,8 @@ export function signature(c: Card): { items: Item[]; notes: string[] } {
  * 1949 league), and a face must be the same everywhere.
  */
 const record = new Map<string, { negro: boolean; from: number }>();
-export function recordCareers(cards: Iterable<Card>): void {
-  for (const c of cards) {
-    const negro = leagueFamily(c.lg) === "negro", r = record.get(c.person);
-    if (!r) record.set(c.person, { negro, from: c.year });
-    else { r.negro ||= negro; if (c.year < r.from) r.from = c.year; }
-  }
+export function recordCareers(careers: Iterable<{ person: string; negro: boolean; from: number }>): void {
+  for (const { person, negro, from } of careers) record.set(person, { negro, from });
 }
 
 /** A player's look: the person's face, the era's clothes, the season's signature. */
