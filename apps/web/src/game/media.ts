@@ -14,6 +14,7 @@ import { analyze, races } from "./analytics.js";
 import { headline, paperName, situation, townOf } from "./identity.js";
 import { hallClub } from "./hall.js";
 import { nextPostGames, roundLabel } from "./league.js";
+import { dayWords } from "./opening.js";
 import { seasonNews, springNews, type LeagueSave, type NewsItem, type SeriesState } from "./model.js";
 import { isHalf } from "./moves.js";
 import { fates, gamesLeft, magic, racesOf } from "./race.js";
@@ -129,7 +130,7 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
       .filter((x) => x.size > 0).sort((a, b) => b.pay - a.pay);
     // The champions are the story of a second spring (D-205).
     const won = clubs.get(save.history?.at(-1)?.champion ?? "")?.name;
-    out.push({ id: "spring", section: "front", clubs: [], head: n > 1 ? (won ? say(`Season ${n}: who can catch the ${won}?`, `${won} open camp as champions`, `Season ${n}: the ${won} defend their title`) : `Season ${n}: spring training opens`) : say("Spring training opens", "Pitchers and catchers report"), deck: pay[0] ? `The ${pay[0].c.name} have spent the most so far, $${pay[0].pay.toFixed(1)}M on ${plural(pay[0].size, "player")}.` : "Every club is still building." });
+    out.push({ id: "spring", section: "front", clubs: [], head: n > 1 ? (won ? say(`Season ${n}: who can catch the ${won}?`, `${won} open camp as champions`, `Season ${n}: the ${won} defend their title`) : `Season ${n}: spring training opens`) : say("Spring training opens", "Pitchers and catchers report"), deck: `${pay[0] ? `The ${pay[0].c.name} have spent the most so far, $${pay[0].pay.toFixed(1)}M on ${plural(pay[0].size, "player")}.` : "Every club is still building."}${save.phase === "build" && save.opening ? ` Opening Day is ${dayWords(save.opening.at)}.` : ""}` });
   } else if (rows.length > 1) {
     // The biggest news of the last few days, else the race the best club leads (D-205). Every other race has its own story.
     const big = seasonNews(save).find((x) => x.big && x.day >= day - 2), star = starStory(save, pool, day);

@@ -85,7 +85,7 @@ p{margin:0 0 .6em}
 /* Phones: a segmented control takes the whole width, and when it wraps the last line's cells grow to fill it. */
 @media(max-width:640px){.seg{display:flex;max-width:100%}.seg button{flex:1 1 auto}
 .row>.seg,.spread>.seg{display:inline-flex}}
-input:not([type]),input[type=text],input[type=search],input[type=number],input[type=email],input[type=password],input[type=url],input[type=tel],select,textarea{background:var(--input);border:2px solid var(--ink);min-height:44px;padding:8px 10px;font-size:16px;border-radius:0;width:100%}
+input:not([type]),input[type=text],input[type=search],input[type=number],input[type=email],input[type=password],input[type=url],input[type=tel],input[type=datetime-local],select,textarea{background:var(--input);border:2px solid var(--ink);min-height:44px;padding:8px 10px;font-size:16px;border-radius:0;width:100%}
 input[type=range]{width:100%;accent-color:var(--bar);min-height:32px}
 label.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
 label.check input{flex:none;width:22px;height:22px;accent-color:var(--bar)}
@@ -1663,3 +1663,25 @@ tr.me .as-who small{color:inherit}
   .ex-go .btn.big{flex:1 1 320px}
 }
 @media(max-width:640px),(max-height:480px){.ex-card{scroll-margin-top:8px}}
+
+/* --- Opening Day by the calendar (D-209): the scoreboard that counts down to it. --- */
+.opday{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:10px 14px}
+.od-when{flex:1 1 0;min-width:108px}
+.od-when .px{display:block;font-size:12px}
+.od-when b{display:block;font:900 clamp(21px,5.4vw,30px)/1.05 var(--display);text-transform:uppercase}
+.od-when .vt{display:block;font-size:26px}
+.od-count{display:flex;gap:5px}
+.od-count span{display:grid;justify-items:center;min-width:50px;padding:3px 5px 5px;background:var(--board2);border:2px solid #000;box-shadow:inset 0 -14px 0 rgba(0,0,0,.18)}
+.od-count b{font:400 40px/.95 var(--vt);color:var(--amber);font-variant-numeric:tabular-nums}
+.od-count small{font:400 10px/1 var(--pixel);text-transform:uppercase;color:#cfc8b2}
+.od-play{font-size:44px}
+.od-more{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;border-top:2px dashed rgba(237,230,211,.3);padding-top:8px;font-size:14px;line-height:1.35}
+.od-none{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:12px 0;border:2px dashed var(--ink);padding:8px 12px}
+.od-none p{margin:0;flex:1 1 240px;font-size:14px;line-height:1.35}
+.od-line{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;border:2px solid var(--ink);background:var(--input);padding:8px 12px}
+.od-line>span{font-size:14px;line-height:1.35}
+.od-line b{display:block;font:900 18px/1.1 var(--display);text-transform:uppercase}
+.od-line .btn{flex:none}
+.campers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px}
+.od-picks{display:flex;flex-wrap:wrap;gap:6px}
+.od-picks .chip{min-height:44px}

@@ -197,8 +197,8 @@ project counts as in use and doesn't pause again (no secret needed).
   starts scheduled jobs when it has room: on this repository about every 4 to
   12 hours. A league also catches up the moment any member opens it. The job
   plays the due game days of every scheduled league in
-  season or the playoffs with the game's own code and the deployed site's
-  data, saves with the same version check devices use, and stores the box
+  season or the playoffs, and starts the season of a league whose Opening Day
+  has come (D-209), with the game's own code and the deployed site's data, saves with the same version check devices use, and stores the box
   scores and replays. To switch it on, add the project's service-role key (Supabase
   dashboard > Project Settings > API keys > service_role or a secret key) as
   the repository secret **`SUPABASE_SERVICE_ROLE_KEY`** (GitHub > Settings >

@@ -12,7 +12,8 @@ import { environment, leaguePool } from "./game/rules.js";
 import { dynCards, isDynasty } from "./game/dynasty.js";
 import { makeStore, NewerSave, persistent, rememberMe, type LeagueSummary, type SaveStore } from "./game/store.js";
 import type { StoredGame } from "./game/league.js";
-import { newVersionOut, reloadQuietly } from "./game/version.js";
+import { askTime, newVersionOut, reloadQuietly, siteNow } from "./game/version.js";
+import { openingDue, openSeason, turnToOpen } from "./game/opening.js";
 import { met } from "./game/since.js";
 import { Loading } from "./ui/kit.js";
 import { Safety } from "./ui/Safety.js";
@@ -128,6 +129,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   /** The site has a newer version of the game than this page runs (D-193). */
   const [newer, setNewer] = useState(false);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const poolFor = useRef<string>("");
   const poolRef = useRef<Pool | null>(null);
   // Priced for a copy of the league that is about to show.
@@ -471,9 +474,43 @@ export function App() {
     return () => { on = false; off(); document.removeEventListener("visibilitychange", seen); window.removeEventListener("online", check); window.clearInterval(t); };
   }, [league?.online?.id, account?.id, pull, pushNow, checkServer]);
 
+  /**
+   * Opening Day by the calendar (D-209): when the hour a league set has come,
+   * the season starts by itself, on the commissioner's device or, if that one
+   * isn't there, the next manager's. Everyone else gets it like any change.
+   */
+  const opener = useRef({ on: false, stuck: "" });
+  const openUp = useCallback(async () => {
+    const o = opener.current, s = leagueRef.current, me = accountRef.current?.id, d = dataRef.current;
+    const at = (x: LeagueSave) => `${x.id}|${x.online?.version}|${x.opening?.at}`;
+    if (o.on || !s || !me || !d || !poolRef.current || o.stuck === at(s) || !openingDue(s, siteNow() - turnToOpen(s, me))) return;
+    o.on = true;
+    try {
+      await askTime();
+      const now = await fresh();
+      if (!now || leagueRef.current !== now || !openingDue(now, siteNow())) return;
+      const show = LEAGUE_VIEWS.has(viewRef.current);
+      if (show) setBusy("It's Opening Day. Filling the last rosters");
+      const r = await openSeason(now, await price(now, d), d, { time: siteNow(), ...(show ? { onClub: (k, n) => setBusy(`It's Opening Day. The CPU clubs are building their rosters: ${k + 1} of ${n}`) } : {}) });
+      if (r.why) {
+        o.stuck = at(now);
+        if (now.online?.owner === me) toast(`It's Opening Day, but the season can't start yet. ${r.why}`);
+        return;
+      }
+      // Somebody changed the league while the rosters were being filled: the next look starts from theirs.
+      if (leagueRef.current !== now) return;
+      await commit(r.save);
+      announce(now, r.save);
+    } finally { setBusy(null); o.on = false; }
+  }, [fresh, price, commit, announce, toast]);
+  useEffect(() => {
+    if (!league?.online || !league.opening || league.phase !== "build" || !account || !pool) return;
+    void askTime().then(openUp);
+    const t = window.setInterval(() => void openUp(), 3000);
+    return () => window.clearInterval(t);
+  }, [league?.id, league?.phase, league?.opening?.at, account?.id, pool, openUp]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // A page left open for days runs old code (D-193): coming back to it after a while loads the new version, and otherwise a note offers it.
-  const viewRef = useRef(view);
-  viewRef.current = view;
   useEffect(() => {
     let hidden = 0, asked = Date.now(), on = true;
     const look = async (awayMs: number) => {

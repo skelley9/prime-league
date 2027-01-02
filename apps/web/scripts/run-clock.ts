@@ -1,7 +1,8 @@
 /**
  * The league clock server (D-189): plays the game days that are due in every
- * online league on a scheduled calendar, when nobody has the league open. A
- * GitHub Actions schedule runs it (.github/workflows/clock.yml).
+ * online league on a scheduled calendar, when nobody has the league open, and
+ * starts the season of a league whose Opening Day has come (D-209). A GitHub
+ * Actions schedule runs it (.github/workflows/clock.yml).
  *
  * It reads the deployed game's data files (the same ones every member's
  * device loads), plays each league's due sim times with the game's own code
@@ -23,6 +24,7 @@ import { replayRows } from "../src/game/replay.js";
 import { due } from "../src/game/clock.js";
 import { dynCards } from "../src/game/dynasty.js";
 import type { LeagueSave } from "../src/game/model.js";
+import { openingDue, openSeason } from "../src/game/opening.js";
 import { environment, leaguePool } from "../src/game/rules.js";
 import { playDue } from "../src/game/server.js";
 import { migrate } from "../src/game/store.js";
@@ -56,12 +58,18 @@ async function main(): Promise<void> {
   const db = createClient(URL_, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const t0 = Date.now();
   // Only what a scheduled league in season or the playoffs needs: id and version first, the save when it owes days.
-  const { data: list, error } = await db.from("leagues").select("id,version,updated_at")
+  const { data: running, error } = await db.from("leagues").select("id,version,updated_at")
     .eq("save->settings->season->>advance", "scheduled").in("save->>phase", ["season", "post"])
     .order("updated_at", { ascending: true }).limit(MAX_LEAGUES);
   if (error) throw new Error(`Couldn't list leagues: ${error.message}`);
-  console.log(`${list?.length ?? 0} scheduled league(s) in season or the playoffs.`);
-  if (!list?.length) return;
+  // And the ones still building whose commissioner named a day for the season to start, once it has come.
+  const { data: opening, error: e0 } = await db.from("leagues").select("id,version,updated_at")
+    .eq("save->>phase", "build").not("save->opening", "is", null).lte("save->opening->at", Date.now())
+    .order("updated_at", { ascending: true }).limit(MAX_LEAGUES);
+  if (e0) throw new Error(`Couldn't list the leagues to open: ${e0.message}`);
+  const list = [...(opening ?? []), ...(running ?? [])];
+  console.log(`${running?.length ?? 0} scheduled league(s) in season or the playoffs, ${opening?.length ?? 0} with Opening Day due.`);
+  if (!list.length) return;
 
   setDataBase(DATA);
   let data: GameData | null = null;
@@ -79,19 +87,25 @@ async function main(): Promise<void> {
     return p;
   };
 
-  let played = 0, leagues = 0;
+  let played = 0, leagues = 0, opened = 0;
   for (const { id } of list) {
     if ((Date.now() - t0) / 1000 > BUDGET_S) { console.log("Out of time for this run: the rest play next run."); break; }
     for (let attempt = 0; attempt < 3; attempt++) {
       const { data: row, error: e1 } = await db.from("leagues").select("id,save,version,code,owner").eq("id", id).single<Row>();
       if (e1 || !row) { console.log(`${id}: couldn't read (${e1?.message ?? "gone"})`); break; }
       const save: LeagueSave = { ...migrate(row.save), online: { id, code: row.code, owner: row.owner, version: row.version } };
-      const owed = due(save);
-      if (!owed) break;
+      const opens = openingDue(save);
+      if (!opens && !due(save)) break;
       data ??= await loadData();
       const pool = await poolOf(save, data);
-      const r = playDue(save, pool, data);
-      console.log(`${id}: ${owed} game day(s) due, ${r.games.length} game(s) played, now ${r.save.phase}.`);
+      let start = save;
+      if (opens) {
+        const o = await openSeason(save, pool, data);
+        if (o.why) { console.log(`${id}: Opening Day is here, but it can't start. ${o.why}`); break; }
+        start = o.save;
+      }
+      const owed = due(start), r = playDue(start, pool, data);
+      console.log(`${id}: ${opens ? "the season starts, " : ""}${owed} game day(s) due, ${r.games.length} game(s) played, now ${r.save.phase}.`);
       if (DRY) break;
       const v = row.version;
       const next = { ...r.save, online: { ...r.save.online!, version: v + 1 } };
@@ -110,11 +124,12 @@ async function main(): Promise<void> {
         if (e4) { console.log(`${id}: replays not stored (${e4.message})`); break; }
       }
       played += owed;
+      if (opens) opened++;
       leagues++;
       break;
     }
   }
-  console.log(`Played ${played} game day(s) in ${leagues} league(s) in ${Math.round((Date.now() - t0) / 1000)} s.`);
+  console.log(`Started ${opened} season(s) and played ${played} game day(s) in ${leagues} league(s) in ${Math.round((Date.now() - t0) / 1000)} s.`);
 }
 
 // A failed run is retried by the next one: say so in the log, without failing the job (and mailing the owner).

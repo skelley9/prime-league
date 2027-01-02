@@ -1568,3 +1568,51 @@ very real, so that was fixed for every league that has them.
   0.0 MB"; a score in the "On this date" line that broke in two; an invitation to
   "draft" in a league where nobody does.
 - Searches understand nicknames and apostrophes ("redsox", "bosox", "a's", "’98").
+
+---
+
+## D-209: A day for Opening Day, and the season starts by itself
+
+The brief said the draft locks at "the season start, or a commissioner's date if the
+league sets one". There was no such date: a league of friends started when the
+commissioner pressed a button, so somebody had to chase everybody and then be there.
+
+**What it does.** In an online league the commissioner names the day and the hour, in
+the draft room, on the League page or on the invite sheet (the invite's text then says
+when, with the time zone). Everyone sees a scoreboard counting down to it in their own
+time and can put it in their phone's calendar, with an alarm an hour before: the game
+can't ring a phone, the calendar can. At that hour the season starts by itself. Nothing
+locks before it, and the day can be moved, dropped or beaten to it by pressing start.
+
+**How it starts with no server running the league.**
+
+- Whichever device has the league open does it, three seconds after the hour: the
+  commissioner's first, then the other managers' in turn from fifteen seconds, in case it
+  isn't there. Each reads the newest copy first, so the second one finds it done. In
+  a rehearsal with three people on a local server the season was on a friend's phone
+  5.7 seconds after the hour, and 17.6 seconds after it when the commissioner was away.
+- If nobody is there, it starts when the first one comes by, or when the league clock
+  runs (`scripts/run-clock.ts`, if the owner has switched it on). A scheduled league's
+  calendar counts from the hour that was set, not from when somebody looked, so it
+  catches up on the games since.
+- **A phone with a wrong clock can't start it early.** The device asks the game's own
+  address what time it is (`askTime()`, the `Date` header) before it does anything, and
+  its countdown runs on that clock too. So do a scheduled league's game days now: a
+  friend's phone that ran fast used to play them ahead of their time, for everybody.
+- **It can't get stuck.** Unfinished clubs keep the players they have and the scouts
+  fill the rest (D-193), the commissioner's own included, since nobody is there to mend
+  it; picks left in a rookie draft are made first. 53 random leagues with empty, overspent,
+  clashing and bargain-bin rosters all opened. If one ever can't, the commissioner is told
+  why, once.
+
+**Choices**
+
+- The date is the league's (`LeagueSave.opening`), not one of its settings: "New league
+  like this one" shouldn't copy last month's Friday. It travels like the league's name
+  does (D-191): a friend's save at the same moment loses neither.
+- One way to start a season (`openSeason` in `game/opening.ts`) for the button, the hour
+  and the clock server. It was written out in the draft room before.
+- It's offered, not asked: one line on the invite sheet and one in the draft room, no new
+  step when a league is made.
+- The quick picks are evenings (tonight, tomorrow, Friday, Sunday, in a week), one to a
+  day, and never one less than two hours away.

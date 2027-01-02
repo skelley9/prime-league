@@ -38,6 +38,8 @@ let BASE = "./data/";
 
 /** Where the data files live: the page's own folder, or (the clock server, D-189) the deployed site. */
 export function setDataBase(url: string): void { BASE = url.endsWith("/") ? url : `${url}/`; }
+/** Where one of the game's data files is. */
+export const dataUrl = (name: string): string => BASE + name;
 
 async function fetchBytes(name: string, onBytes?: (n: number, total: number) => void): Promise<Uint8Array> {
   const res = await fetch(BASE + name);

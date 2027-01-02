@@ -9,7 +9,9 @@ import { isHitter, isPitcher, pacePa, paceOuts, STYLES, styleById, ORDER_STYLES,
 import { useGame } from "../App.js";
 import { runs, commissioner, homeClub } from "../online/merge.js";
 import { inviteLink } from "../online/cloud.js";
-import { canStart, cpuBuildAsync, cpuDraftsLast, fillClub, fillSplit, readyPeople, setSlot, startSeason, updateClub } from "../game/league.js";
+import { canStart, cpuDraftsLast, fillClub, fillSplit, setSlot, updateClub } from "../game/league.js";
+import { dateWords, dayWords, openSeason, timeWords } from "../game/opening.js";
+import { siteNow } from "../game/version.js";
 import { whose, type ClubSave } from "../game/model.js";
 import { runLine } from "../game/skippers.js";
 import { parkName } from "../game/parks.js";
@@ -25,8 +27,8 @@ import { PlayerBrowser } from "../ui/PlayerBrowser.js";
 import { Reserve, RookieDraft } from "../ui/Dynasty.js";
 import { draftView, isCreatedWorld, isDynasty } from "../game/dynasty.js";
 import { Go } from "../ui/Go.js";
-import { townsForOpeningDay, unplaced, whereabouts } from "../game/homes.js";
-import { loadCities } from "../data/places.js";
+import { unplaced, whereabouts } from "../game/homes.js";
+import { OpeningDay } from "../ui/OpeningDay.js";
 import { Confirm, Hand, Meter, Pennant, Seg, Sheet, Slider, Stepper, money } from "../ui/kit.js";
 import { SCOUTING } from "@prime/league";
 import { RatingChips } from "../ui/Ratings.js";
@@ -174,16 +176,10 @@ export function Draft() {
     const now = await g.fresh();
     if (!now) { g.toast("The league server isn't answering, so the season didn't start. Check your connection and try again."); return; }
     if (now.phase !== "build") { g.go("season"); return; }
-    // Friends who aren't done get their rosters finished for them (D-193), the CPU clubs draft last where players can't be shared (D-199), and clubs without a town get one (D-196, D-204); no signal for the city list is no reason to wait.
-    let ready = await cpuBuildAsync(readyPeople(now, pool, data.teams, (c) => runs(now, c, g.account?.id)), pool, data.teams, (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`));
+    const r = await openSeason(now, pool, data, { time: siteNow(), mine: (c) => runs(now, c, g.account?.id), onClub: (k, n) => g.working(`The CPU clubs are building their rosters: ${k + 1} of ${n}`) });
     g.working(null);
-    if (unplaced(ready).length) {
-      const cities = await Promise.race([loadCities().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 6000))]);
-      if (cities) ready = townsForOpeningDay(ready, cities);
-    }
-    const cs = canStart(ready, pool);
-    if (!cs.ok) { g.toast(`Can't start yet: ${cs.problems[0]!.club} - ${cs.problems[0]!.issues[0]}`); return; }
-    commit(startSeason(ready, pool, data));
+    if (r.why) { g.toast(`Can't start yet. ${r.why}`); return; }
+    commit(r.save);
     g.go("season");
   };
   const placing = unplaced(save);
@@ -224,6 +220,8 @@ export function Draft() {
   const others = waiting.filter((w) => w.idx !== myIdx);
   const list = (a: string[]) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
   const bossName = save.clubs.find((c) => c.uid && c.uid === save.online?.owner)?.manager ?? "The commissioner";
+  // With a day set for it, the season starts by itself (D-209).
+  const day = save.online ? save.opening?.at : undefined;
   const myOpen = myClub ? slotsFor(s, myClub).filter((x) => !myClub.slots[x.id] || !pool.byId.has(myClub.slots[x.id]!)).length : 0;
   const myIssue = myClub ? startCheck.problems.find((p) => p.id === myClub.id)?.issues[0] : undefined;
   // The swap that mends it, one tap away (D-198).
@@ -238,7 +236,7 @@ export function Draft() {
   };
   // A nudge for the friends the league is waiting on, to send however they talk to each other.
   const remind = async (who: string) => {
-    const text = `${save.name} on Pennant Chase is waiting on ${who} to finish drafting. Your club is right where you left it:`, url = inviteLink(save.online!.code);
+    const text = `${save.name} on Pennant Chase is waiting on ${who} to finish drafting.${day ? ` Opening Day is ${dayWords(day, true)}.` : ""} Your club is right where you left it:`, url = inviteLink(save.online!.code);
     try {
       if (typeof navigator.share === "function") await navigator.share({ title: save.name, text, url });
       else { await navigator.clipboard.writeText(`${text} ${url}`); g.toast("Reminder copied. Paste it to your friends."); }
@@ -258,28 +256,28 @@ export function Draft() {
     : rookies ? draftCard(rookies.issues[0]!)
     : !myClub ? { say: "You're following this league", more: `Waiting on ${list(names(waiting)) || bossName}.` }
     : myOpen ? {
-      say: `${myOpen} roster spot${myOpen === 1 ? "" : "s"} to fill`, more: "Tap a spot to find a player, or have the rest filled in and change what you like after. Take all the time you want.",
+      say: `${myOpen} roster spot${myOpen === 1 ? "" : "s"} to fill`, more: "Tap a spot to find a player, or have the rest filled in and change what you like after." + (day ? " The scouts fill what's still open on Opening Day." : " Take all the time you want."),
       act: <button className="btn" onClick={fillMine}>Fill {myOpen === 1 ? "it" : "them"} for me</button>,
     }
     : myIssue ? { say: "Your roster needs a fix", more: myIssue, act: fix ? <button className="btn go" onClick={() => { setIdx(myIdx); setAsked({ ...fix.ask }); pickSlot(fix.slot); }}>{fix.go}</button> : undefined }
     : save.online && !myClub.ready ? {
-      say: "Your club is ready to play", more: `${back}${back ? "Change what you like" : "Keep tinkering"}, or tell the league you're done. You can still change it until ${boss ? "you start" : `${bossName} starts`} the season.`,
+      say: "Your club is ready to play", more: `${back}${back ? "Change what you like" : "Keep tinkering"}, or tell the league you're done. You can still change it until ${day ? "Opening Day" : `${boss ? "you start" : `${bossName} starts`} the season`}.`,
       act: <button className="btn go" onClick={() => commit(updateClub(save, myIdx, { ready: true }))}>I'm done drafting</button>,
     }
     : others.length ? {
       say: save.online ? "You're done drafting" : `Waiting on ${list(others.map((w) => w.name))}`,
-      more: save.online ? `Waiting on ${list(names(others))}.${boss ? " Send them a reminder, or start without them: the scouts finish their rosters and keep the players they picked." : ""}` : "Every club on this device needs a full roster. Pick one from the list above.",
+      more: !save.online ? "Every club on this device needs a full roster. Pick one from the list above." : `Still drafting: ${list(names(others))}.${day ? " The season starts on the day, finished or not: the scouts fill the spots they leave open." : boss ? " Send them a reminder, or start without them: the scouts finish their rosters and keep the players they picked." : ""}`,
       act: save.online ? <div className="row">
         <button className="btn small" onClick={() => void remind(list(names(others)))}>Remind them</button>
-        {boss && <button className="btn small" onClick={() => setAsk("start")}>Start without them</button>}
+        {boss && <button className="btn small" onClick={() => setAsk("start")}>{day ? "Start now" : "Start without them"}</button>}
         <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button>
       </div> : undefined,
     }
     : boss ? {
-      say: "Ready for Opening Day", more: openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} play${openSeats === 1 ? "s" : ""} as CPU clubs; a friend can still take one over later.` : cpuDraftsLast(s) && seatList.some((x) => x.kind === "cpu" && x.picked < x.total) ? "The CPU clubs draft from who's left when you start, and rosters lock." : `${save.online ? "" : back}Every club is set. Rosters lock when you start.`,
+      say: "Ready for Opening Day", more: day ? "Everyone's done. The season starts by itself on the day, or start it now." : openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} play${openSeats === 1 ? "s" : ""} as CPU clubs; a friend can still take one over later.` : cpuDraftsLast(s) && seatList.some((x) => x.kind === "cpu" && x.picked < x.total) ? "The CPU clubs draft from who's left when you start, and rosters lock." : `${save.online ? "" : back}Every club is set. Rosters lock when you start.`,
       act: <button className="btn go" onClick={() => setAsk("start")}>Start the season</button>,
     }
-    : { say: "Everyone's done", more: `${bossName} starts the season. It opens here by itself.`, act: <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button> };
+    : { say: "Everyone's done", more: day ? "The season starts by itself on Opening Day." : `${bossName} starts the season. It opens here by itself.`, act: <button className="btn small" onClick={() => commit(updateClub(save, myIdx, { ready: false }))}>Reopen my draft</button> };
   const greet = build && !!myClub && welcome;
 
   return (
@@ -310,7 +308,7 @@ export function Draft() {
           <ul>
             {!myOpen && <li><b>Change players.</b> Tap a name for his card, ⇄ to replace him, ✕ to let him go. Or clear the roster and build from nothing.</li>}
             {!myClub.real && <li><b>Make it look like you.</b> <Go to="studio">Club builder</Go>: name, colors, logo, uniforms, town and ballpark.</li>}
-            <li><b>Say you're done.</b> {bossName} starts the season once everyone has. No clock.</li>
+            {day ? <li><b>Be ready by Opening Day.</b> The season starts by itself on {dateWords(day)} at {timeWords(day)}, finished or not.</li> : <li><b>Say you're done.</b> {bossName} starts the season once everyone has. No clock.</li>}
           </ul>
           <button className="btn small" style={{ marginTop: 10 }} onClick={() => { welcomed(); setWelcome(false); }}>Got it</button>
         </div>
@@ -326,6 +324,7 @@ export function Draft() {
           <button className="btn" onClick={() => window.dispatchEvent(new Event("pl-invite"))}>{save.online ? "Share the invite" : "Invite friends"}</button>
         </div>
       )}
+      {build && <OpeningDay save={save} boss={boss} />}
       {build && (
         <div className="nextup" role="status">
           <div><span className="px">Next</span><b>{next.say}</b><p>{next.more}</p></div>
@@ -343,7 +342,7 @@ export function Draft() {
             <li className="done"><span className="n">1</span><div><b>League created</b><small>{save.clubs.length} clubs · {s.season.games ? `${s.season.games} games` : "series"}. Build your club: town, name, colors, logo, uniforms, park.</small></div></li>
             <li className={openSeats > 0 ? "now" : "done"}><span className="n">2</span><div><b>Invite friends</b><small>{save.online ? (openSeats ? `${people} in · ${openSeats} open seat${openSeats === 1 ? "" : "s"}. Keep drafting while they join.` : `${people} people, every seat taken.`) : "Solo so far: CPU clubs run the rest. Invite any time before Opening Day."}</small></div></li>
             <li className={allDone ? "done" : "now"}><span className="n">3</span><div><b>Draft</b><small>{waiting.length ? `Still drafting: ${list(names(waiting))}` : "Every club run by a person is done."}</small></div></li>
-            <li className={allDone ? "now" : ""}><span className="n">4</span><div><b>Opening Day</b><small>{allDone ? (boss ? (openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} become CPU clubs.` : "Everyone's done.") : "Everyone's done: the commissioner starts the season.") : "Unlocks when every club run by a person is done."}</small></div></li>
+            <li className={allDone ? "now" : ""}><span className="n">4</span><div><b>Opening Day</b><small>{day ? `${dayWords(day)}, by itself${boss ? " unless you start it sooner" : ""}.` : allDone ? (boss ? (openSeats ? `Everyone's done. ${openSeats} open seat${openSeats === 1 ? "" : "s"} become CPU clubs.` : "Everyone's done.") : "Everyone's done: the commissioner starts the season.") : "Unlocks when every club run by a person is done."}</small></div></li>
           </ol>
           <span className="label">League clubs: {people} run by people, {seatList.filter((x) => x.stage === "done").length} done</span>
           <ClubSeats save={save} uid={g.account?.id} manage />
@@ -460,7 +459,7 @@ export function Draft() {
                 ? allDone
                   ? <button className="btn big" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season</button>
                   : <details className="explain" style={{ marginTop: 0 }}><summary>Start without waiting</summary><p className="help">The commissioner can start now. The scouts finish friends' rosters in their club's style, keeping the players they picked, and open seats play as CPU clubs.</p><button className="btn" onClick={() => setAsk("start")} disabled={humanProblems.length > 0}>Start the season now</button></details>
-                : <p className="small" style={{ margin: 0 }}>The commissioner starts the season once everyone is done. Your club saves as you go.</p>}
+                : <p className="small" style={{ margin: 0 }}>{day ? `The season starts by itself on ${dayWords(day)}.` : "The commissioner starts the season once everyone is done."} Your club saves as you go.</p>}
             </>}
           </div>
         </section>
@@ -468,7 +467,7 @@ export function Draft() {
 
       <section className="dr-help" aria-label="How the draft works">
         <h2>How it works</h2>
-        {mine && <p className="muted" style={{ margin: "0 0 8px" }}>No clock, no deadline. Build at your own pace: sign, drop and swap as often as you like until the season starts. {s.pool.duplicates === "perClub" ? "Rivals can have the same players; you just can't carry one twice." : s.pool.duplicates === "perLeague" ? "Each player can be on one club only." : "Anything goes: even two seasons of one player."}</p>}
+        {mine && <p className="muted" style={{ margin: "0 0 8px" }}>{day ? "No clock." : "No clock, no deadline."} Build at your own pace: sign, drop and swap as often as you like until the season starts. {s.pool.duplicates === "perClub" ? "Rivals can have the same players; you just can't carry one twice." : s.pool.duplicates === "perLeague" ? "Each player can be on one club only." : "Anything goes: even two seasons of one player."}</p>}
         {(s.roster.minRealPa > 0 || s.roster.minRealIp > 0 || s.season.usageCap > 0) && (
           <details className="explain">
             <summary>Playing time: real PA, real IP, the cap and stamina</summary>
@@ -496,6 +495,7 @@ export function Draft() {
       )}
       {ask === "clear" && <Confirm title="Clear the roster?" body="Every player leaves the club. You can rebuild or auto-fill right after." yes="Clear it" danger onYes={() => { commit(updateClub(save, idx, { slots: {} })); setAsk(null); }} onNo={() => setAsk(null)} />}
       {ask === "start" && <Confirm title="Start the season?" body={<>
+        {day && <p>Opening Day is set for <b className="nw">{dayWords(day)}</b>. Starting now is for everyone, right away.</p>}
         {others.length > 0 && save.online && <p><b>{list(names(others))} {others.length === 1 ? "isn't" : "aren't"} done yet.</b> They keep the players they picked. The scouts fill any open spots and fix anything the rules refuse.</p>}
         <p>{s.season.games ? `${s.season.games} games, then the playoffs. ` : "Straight to the playoffs. "}{s.moves.trades || s.moves.freeAgency ? `After this, rosters change only by ${s.moves.trades && s.moves.freeAgency ? "trades and signings" : s.moves.trades ? "trades" : "signings"}.` : "Rosters lock until the season is over."}</p>
         {placing.length > 0 && <p className="muted small">{placing.length === 1 ? `The ${placing[0]!.name} have` : `${placing.length} clubs have`} no home town yet. The league finds {placing.length === 1 ? "them" : "each"} a real city {whereabouts(save)}, so there's a map and neighbors. Names stay{placing.some((c) => c.human) ? ", and people can still pick their own town" : ""}.</p>}

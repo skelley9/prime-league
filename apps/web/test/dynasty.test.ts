@@ -12,6 +12,7 @@ import { canStart, cpuBuild, fillClub, newLeague, simPostAll, simulate, startSea
 import type { LeagueSave } from "../src/game/model.js";
 import { environment, inRookieDraft, leaguePool, personOf } from "../src/game/rules.js";
 import { isRookie } from "../src/game/analytics.js";
+import { openSeason } from "../src/game/opening.js";
 import { applyReal } from "../src/game/real.js";
 import { migrate } from "../src/game/store.js";
 import { formCard } from "../src/game/form.js";
@@ -60,7 +61,7 @@ describe("dynasty settings (D-163)", () => {
 describe.skipIf(!dir)("a dynasty league across two seasons (D-163)", () => {
   const data = dir ? gameData() : (null as unknown as GameData);
 
-  it("carries rosters a year older, retires some, drafts rookies into reserves, and opens season 2", () => {
+  it("carries rosters a year older, retires some, drafts rookies into reserves, and opens season 2", async () => {
     const base = fromPreset("dynasty", "Forever League");
     const settings = withDefaults({ basics: { teams: 6 }, season: { games: 30 }, playoffs: { teams: 2, rounds: [3], byes: 0 } }, base);
     let save = newLeague({ settings, presetId: "dynasty", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "dyn-1" });
@@ -136,6 +137,9 @@ describe.skipIf(!dir)("a dynasty league across two seasons (D-163)", () => {
     expect(all.clubs[me]!.farm!.length).toBeGreaterThan(0);
     // The scout can make one pick for a friend who is away.
     const once = scoutPick(waits, pool);
+    // The day the league set comes with the draft still waiting on that friend (D-209): the scouts make the picks left and finish every club, and the season starts.
+    const opened = await openSeason({ ...waits, online: { id: "x", code: "ABC234", owner: "me", version: 1 }, opening: { at: Date.now() - 1000, tz: 0 } }, pool, data, { cities: async () => null });
+    expect([opened.why, opened.save.phase, draftDone(opened.save)]).toEqual([undefined, "season", true]);
     expect(once.dyn!.draft!.picks.length).toBe(waits.dyn!.draft!.picks.length + 1);
     next = runCpuPicks(next, pool);
     const v = draftView(next)!;

@@ -365,6 +365,8 @@ export interface LeagueSave {
   news: NewsItem[];
   /** A scheduled league's calendar (D-100): see clock.ts. */
   clock?: { start: number; done: number; tz?: number };
+  /** The moment the season starts by itself, and the clock it was set on (D-209): named by the commissioner, gone once it has. See opening.ts. */
+  opening?: { at: number; tz: number };
   /** Which season this is, from 1 (D-101). */
   seasonNo: number;
   /** Finished seasons, oldest first (D-101): the record book reads these. */

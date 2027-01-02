@@ -6,6 +6,7 @@
  */
 import { fold } from "@prime/draft";
 import type { Place } from "../game/model.js";
+import { dataUrl } from "./load.js";
 
 export interface RealPlace {
   /** p = Census place, t = town or township, z = ZIP code. */
@@ -45,7 +46,7 @@ function load(file: string, what: string): Promise<Places> {
   let p = cache.get(file);
   if (!p) {
     p = (async () => {
-      const res = await fetch(`./data/${file}`);
+      const res = await fetch(dataUrl(file));
       if (!res.ok) throw new Error(`Couldn't load the ${what} (${res.status}).`);
       return parsePlaces((await res.json()) as Doc);
     })();
