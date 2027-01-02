@@ -82,6 +82,19 @@ def check(build: Path | None = None) -> int:
     es = _read(d / "era_scale.csv")
     expect(es.scale.between(0.5, 1.1).all(), "era scale outside 0.5..1.1")
 
+    # Where men batted and who ran the club (D-208): the order everybody knows, hardly a regular without a spot, no big-league club without a manager.
+    spots = _read(d / "batting_spots.csv").set_index(["playerID", "yearID"]).spot
+    expect(spots.between(1, 9).all(), "a batting spot outside 1..9")
+    for year, men in ((1927, ["combsea01", "koenima01", "ruthba01", "gehrilo01", "meusebo01", "lazzeto01", "duganjo01", "collipa01"]), (1975, ["rosepe01", "griffke01", "morgajo02", "benchjo01", "perezto01", "fostege01"])):
+        for i, pid in enumerate(men, 1):
+            expect(spots.get((pid, year)) == i, f"{year}: {pid} should bat {i}, has {spots.get((pid, year))}")
+    reg = bat[bat.lgID.isin(["AL", "NL", "FL"]) & (bat.yearID >= 1900) & (bat.PA >= 250)]
+    known = pd.MultiIndex.from_frame(reg[["playerID", "yearID"]]).isin(spots.index).mean()
+    expect(known > 0.995, f"only {known:.1%} of big-league regulars since 1900 have a batting spot")
+    clubs = pd.DataFrame(json.loads((d / "teams.json").read_text())["teams"])
+    nobody = clubs[clubs.lg.isin(["NA", "NL", "AA", "UA", "PL", "AL", "FL"]) & clubs.mgr.isna()]
+    expect(nobody.empty, f"{len(nobody)} big-league clubs without a manager, e.g. {nobody.name.head(3).tolist()}")
+
     for f in sorted((d / "packs").glob("*.json")):
         pk = json.loads(f.read_text())
         expect(not pk["notes"]["unmappedRetroIds"], f"{f.name}: unmapped Retrosheet IDs {pk['notes']['unmappedRetroIds'][:5]}")

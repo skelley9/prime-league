@@ -8,10 +8,12 @@
  * page is opened with nothing asked (a reload, a friend), the last game your
  * club played. So opening this page never moves the league by accident.
  */
-import { flagged, rivalryOf } from "../game/rivals.js";
+import { whole } from "../game/format.js";
+import { flagged, goingIn, rivalryOf } from "../game/rivals.js";
 import { RivalTag } from "../ui/Rivals.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PbpEvent } from "@prime/engine";
+import type { RealPark } from "@prime/parks";
 import { useGame } from "../App.js";
 import { nameOf, roundLabel, simPostDay, simulate, type StoredGame } from "../game/league.js";
 import { isStarKey, seriesWords, sideWords, starGame, starKey, starPark, withStars } from "../game/allstar.js";
@@ -28,7 +30,7 @@ import { say } from "../game/pbp.js";
 import { WinProb } from "../ui/WinProb.js";
 import { Seg } from "../ui/kit.js";
 import { Avatar } from "../ui/Avatar.js";
-import type { Card } from "@prime/draft";
+import type { Card, Pool } from "@prime/draft";
 import { kitFromUniform, lookOf, type Kit } from "../game/avatar.js";
 import { uniformOf } from "../game/identity.js";
 import { basesBefore, glovesAt, isPA, matchup, movesOn } from "../game/runners.js";
@@ -61,9 +63,11 @@ function defense(club: ClubSave, starters: StoredGame["box"]["away"]["batting"],
 }
 
 /** What the live screen was asked for. Kept in memory only, so a reload never plays another day. */
-let asked: { play: true; club?: string } | { key: string } | null = null;
+let asked: { play: true; club?: string; stars?: true } | { key: string } | null = null;
 /** Play the league's next day and watch this club's game (or your own). */
 export const playAndWatch = (club?: string) => { asked = { play: true, ...(club ? { club } : {}) }; };
+/** Play the day of the All-Star Game and watch it that night (D-208), before its score is on any page. */
+export const playAndWatchStars = () => { asked = { play: true, stars: true }; };
 /** Watch a game that has been played. */
 export const watchReplay = (key: string) => { asked = { key }; };
 
@@ -103,13 +107,7 @@ export function Live() {
 function LiveGame({ onNext }: { onNext: () => void }) {
   const g = useGame();
   const save = g.league!, pool = g.pool!, data = g.data!;
-  const name = useMemo(() => nameOf(pool), [pool]);
-  // With the All-Star Game's two sides among the clubs (D-206).
-  const clubs = useMemo(() => withStars(save).clubs, [save]);
   const [game, setGame] = useState<StoredGame | null>(null);
-  const [at, setAt] = useState(0);
-  const [speed, setSpeed] = useState(900);
-  const [paused, setPaused] = useState(false);
   const [series, setSeries] = useState<SeriesNote | null>(null);
   const [none, setNone] = useState<string | null>(null);
   const started = useRef(false);
@@ -130,7 +128,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
         if (cur.phase === "season" || cur.phase === "post") {
           const r = cur.phase === "post" ? simPostDay(cur, pool, data) : simulate(cur, pool, data, 1);
           const has = (x: StoredGame, id: string) => x.summary.away === id || x.summary.home === id;
-          const mine = (want.club ? r.games.find((x) => has(x, want.club!)) : undefined) ?? r.games.find((x) => [...human].some((id) => has(x, id))) ?? r.games[0];
+          const mine = (want.stars ? r.games.find((x) => isStarKey(x.key)) : undefined) ?? (want.club ? r.games.find((x) => has(x, want.club!)) : undefined) ?? r.games.find((x) => [...human].some((id) => has(x, id))) ?? r.games[0];
           void g.commit(r.save, r.games);
           if (mine) { show(mine, r.save); return; }
         }
@@ -142,42 +140,6 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     })().catch((e) => setNone(e instanceof Error ? e.message : String(e)));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pbp = game?.pbp ?? [];
-  // The little players (D-180).
-  const onBase = useMemo(() => basesBefore(pbp), [pbp]);
-  const cardOf = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id)), [pool]);
-  const looks = useMemo(() => new Map<string, Member["look"]>(), [game]); // eslint-disable-line react-hooks/exhaustive-deps
-  const stars = game && isStarKey(game.key) ? starGame(save) : undefined;
-  const kits = useMemo(() => {
-    if (!game) return null;
-    const A = clubs.find((c) => c.id === game.summary.away)!, H = clubs.find((c) => c.id === game.summary.home)!;
-    return { away: kitFromUniform(uniformOf(A), true), home: kitFromUniform(uniformOf(H)), A, H };
-  }, [game]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** What a player wears: his side's uniform, or an All-Star his own club's. */
-  const wears = useMemo(() => {
-    const own = new Map<string, Kit>();
-    return (id: string, side: "away" | "home"): Kit => {
-      if (!stars) return kits![side];
-      const c = save.clubs.find((x) => id.endsWith(`@${x.id}`));
-      if (c && !own.has(id)) own.set(id, kitFromUniform(uniformOf(c), side === "away"));
-      return own.get(id) ?? kits![side];
-    };
-  }, [kits]); // eslint-disable-line react-hooks/exhaustive-deps
-  const gloves = useMemo(() => {
-    if (!game || !kits) return null;
-    const starters = (side: "away" | "home") => game.box[side].batting.filter((b) => b.slot !== undefined && !b.sub);
-    return { away: defense(kits.A, starters("away"), cardOf), home: defense(kits.H, starters("home"), cardOf) };
-  }, [game, kits, cardOf]);
-  const hand = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id))?.bats, [pool]);
-  const homeClub = game ? clubs.find((c) => c.id === game.summary.home) : undefined;
-  const spec = useMemo(() => (homeClub ? parkSpecOf(homeClub.park, data.parks) : null), [homeClub?.park, data.parks]); // eslint-disable-line react-hooks/exhaustive-deps
-  const night = useMemo(() => !!game && (isStarKey(game.key) || [...game.key].reduce((h, ch) => h + ch.charCodeAt(0), 0) % 3 !== 0), [game?.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!game || paused || at >= pbp.length) return;
-    const t = setTimeout(() => setAt((x) => x + 1), speed);
-    return () => clearTimeout(t);
-  }, [game, at, paused, speed, pbp.length]);
-
   if (!game) return (
     <div className="wrap section stack">
       <h1>Live</h1>
@@ -186,11 +148,89 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     </div>
   );
 
+  // With the All-Star Game's two sides among the clubs (D-206).
+  const clubs = withStars(save).clubs, stars = isStarKey(game.key) ? starGame(save) : undefined;
+  const A = clubs.find((c) => c.id === game.summary.away)!, H = clubs.find((c) => c.id === game.summary.home)!;
   // The next game to watch: one already played (a friend catching up), else a new day, for the person who runs the league.
   const follow = new Set([game.summary.away, game.summary.home].filter((id) => human.has(id)));
   const later = clubGame(save, follow.size ? follow : human.size ? human : new Set(stars ? [] : [game.summary.home]), game.key);
-  const more = !!later || canPlay;
-  const watchNext = () => { if (later) watchReplay(later); else playAndWatch(); onNext(); };
+  const pair = stars ? undefined : rivalryOf(save, A.id, H.id), rival = pair && flagged(save, pair) ? pair : undefined;
+  const sideOf = (id: string) => sideWords(stars!, id as "old" | "new");
+  return (
+    <GameView game={game} save={save} pool={pool} parks={data.parks} back={{ label: save.phase === "post" || series ? "Back to the playoffs" : "Back to the season", go: () => g.go("season") }}
+      tag={series ? `${series.round} · Game ${series.game} · best of ${series.bestOf}` : stars ? `The All-Star Game · Season ${stars.season}` : undefined}
+      note={(done) => stars ? (done && seriesWords(save, stars.by)) || `${sideOf(A.id).replace(/^./, (x) => x.toUpperCase())}, against ${sideOf(H.id)}. At ${starPark(save, stars)}.` : series ? seriesLine(series, done ? game : null, save.clubs) : ""}
+      banner={rival && ((done) => {
+        const { all, now } = goingIn(save, rival, game.key, done);
+        return <div className="rvbanner"><RivalTag save={save} away={A.id} home={H.id} /> <b>{rival.name}</b> · {rival.tier ?? "Heated"}{whole(all.w + all.l ? ` · all time ${A.abbr} ${all.w}-${all.l}${now.w + now.l ? ` (${now.w}-${now.l} this season)` : ""}` : " · their first meeting")}</div>;
+      })}
+      next={later || canPlay ? { label: later || !save.online ? (save.phase === "post" ? "Watch the next playoff game" : "Watch the next game") : "Play the next day and watch", go: () => { if (later) watchReplay(later); else playAndWatch(); onNext(); } } : undefined}
+      end={!later && !canPlay && save.phase !== "done" ? <span className="small muted">You're all caught up.</span> : undefined} />
+  );
+}
+
+export interface GameViewProps {
+  game: StoredGame;
+  /** Whose clubs these are. An exhibition (D-208) brings two clubs and no league. */
+  save: LeagueSave;
+  pool: Pool;
+  parks: RealPark[];
+  back: { label: string; go: () => void };
+  /** What kind of game it is, in a few words over the title, and a line under it. */
+  tag?: string;
+  note?: (done: boolean) => string;
+  banner?: (done: boolean) => ReactNode;
+  /** What to do once it's over: the next game, and anything else. */
+  next?: { label: string; go: () => void };
+  end?: ReactNode;
+  /** What to call a player, where it isn't his name and year, and what the box score calls the game. */
+  name?: (id: string) => string;
+  kind?: string;
+}
+
+/** A game played out on the field, play by play, with its box score at the end. */
+export function GameView({ game, save, pool, parks, back, tag, note, banner, next: follow, end, name: called, kind }: GameViewProps) {
+  const name = useMemo(() => called ?? nameOf(pool), [pool, called]);
+  // On a phone the field needs the room the top bar takes, whichever page the game is on.
+  useEffect(() => { document.documentElement.dataset.live = "1"; return () => { delete document.documentElement.dataset.live; }; }, []);
+  const clubs = useMemo(() => withStars(save).clubs, [save]);
+  const [at, setAt] = useState(0);
+  const [speed, setSpeed] = useState(900);
+  const [paused, setPaused] = useState(false);
+  const pbp = game.pbp ?? [];
+  // The little players (D-180).
+  const onBase = useMemo(() => basesBefore(pbp), [pbp]);
+  const cardOf = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id)), [pool]);
+  const looks = useMemo(() => new Map<string, Member["look"]>(), [game]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stars = isStarKey(game.key) ? starGame(save) : undefined;
+  const kits = useMemo(() => {
+    const A = clubs.find((c) => c.id === game.summary.away)!, H = clubs.find((c) => c.id === game.summary.home)!;
+    return { away: kitFromUniform(uniformOf(A), true), home: kitFromUniform(uniformOf(H)), A, H };
+  }, [game]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** What a player wears: his side's uniform, or an All-Star his own club's. */
+  const wears = useMemo(() => {
+    const own = new Map<string, Kit>();
+    return (id: string, side: "away" | "home"): Kit => {
+      if (!stars) return kits[side];
+      const c = save.clubs.find((x) => id.endsWith(`@${x.id}`));
+      if (c && !own.has(id)) own.set(id, kitFromUniform(uniformOf(c), side === "away"));
+      return own.get(id) ?? kits[side];
+    };
+  }, [kits]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gloves = useMemo(() => {
+    const starters = (side: "away" | "home") => game.box[side].batting.filter((b) => b.slot !== undefined && !b.sub);
+    return { away: defense(kits.A, starters("away"), cardOf), home: defense(kits.H, starters("home"), cardOf) };
+  }, [game, kits, cardOf]);
+  const hand = useMemo(() => (id: string) => pool.byId.get(cardIdOf(id))?.bats, [pool]);
+  const homeClub = clubs.find((c) => c.id === game.summary.home);
+  const spec = useMemo(() => (homeClub ? parkSpecOf(homeClub.park, parks) : null), [homeClub?.park, parks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const night = useMemo(() => isStarKey(game.key) || [...game.key].reduce((h, ch) => h + ch.charCodeAt(0), 0) % 3 !== 0, [game.key]);
+  useEffect(() => {
+    if (paused || at >= pbp.length) return;
+    const t = setTimeout(() => setAt((x) => x + 1), speed);
+    return () => clearTimeout(t);
+  }, [game, at, paused, speed, pbp.length]);
+
   const shown = pbp.slice(0, at);
   const cur = pbp[Math.min(at, pbp.length - 1)];
   const done = at >= pbp.length;
@@ -214,7 +254,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
 
   // Who is on the field for the play on screen.
   let cast: Cast | undefined;
-  if (kits && gloves && pbp.length) {
+  if (pbp.length) {
     const member = (id: string | undefined, side: "away" | "home", bat = false): Member | undefined => {
       if (!id) return undefined;
       const c = cardOf(id);
@@ -248,21 +288,17 @@ function LiveGame({ onNext }: { onNext: () => void }) {
     halves[0]!.runs += e.runs;
   });
 
-  const pair = stars ? undefined : rivalryOf(save, A.id, H.id), rival = pair && flagged(save, pair) ? pair : undefined;
-  const sideOf = (id: string) => sideWords(stars!, id as "old" | "new"), tally = stars && done ? seriesWords(save, stars.by) : "";
-  const backTo = save.phase === "post" || series ? "Back to the playoffs" : "Back to the season";
+  const under = note?.(done);
   return (
     <div className="wrap">
       <div className="live-head">
         <div>
-          {series && <div className="px live-series">{series.round} · Game {series.game} · best of {series.bestOf}</div>}
-          {stars && <div className="px live-series">The All-Star Game · Season {stars.season}</div>}
+          {tag && <div className="px live-series">{tag}</div>}
           <h1 style={{ fontSize: "clamp(22px,6.2vw,40px)" }}>{A.name} {stars ? "vs" : "at"} {H.name}</h1>
-          {stars && <div className="muted small">{tally || `${sideOf(A.id).replace(/^./, (x) => x.toUpperCase())}, against ${sideOf(H.id)}. At ${starPark(save, stars)}.`}</div>}
-          {series && <div className="muted small">{seriesLine(series, done ? game : null, save.clubs)}</div>}
-          {rival && <div className="rvbanner"><RivalTag save={save} away={A.id} home={H.id} /> <b>{rival.name}</b> · {rival.tier ?? "Heated"} · all time {A.abbr} {rival.all.w}-{rival.all.l}{rival.now.w + rival.now.l ? ` (${rival.now.w}-${rival.now.l} this season)` : ""}</div>}
+          {under && <div className="muted small">{under}</div>}
+          {banner?.(done)}
         </div>
-        <button className={`btn live-back${done ? " done" : ""}`} aria-label={backTo} title={backTo} onClick={() => g.go("season")}><span>{backTo}</span><b aria-hidden="true">✕</b></button>
+        <button className={`btn live-back${done ? " done" : ""}`} aria-label={back.label} title={back.label} onClick={back.go}><span>{back.label}</span><b aria-hidden="true">✕</b></button>
       </div>
       <div className="live">
         <div className="board scroll live-board">
@@ -298,12 +334,12 @@ function LiveGame({ onNext }: { onNext: () => void }) {
             <button className="btn" onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</button>
             <button className="btn" onClick={() => setAt(pbp.length)} aria-label="Skip to the end"><span>Skip<span className="skip-more"> to the end</span></span></button>
           </> : <>
-            {more && <button className="btn go" onClick={watchNext}>{later || !save.online ? (save.phase === "post" ? "Watch the next playoff game" : "Watch the next game") : "Play the next day and watch"}</button>}
-            <button className={`btn${more ? "" : " go"}`} onClick={() => g.go("season")}>{backTo}</button>
-            {!more && save.phase !== "done" && <span className="small muted">You're all caught up.</span>}
+            {follow && <button className="btn go" onClick={follow.go}>{follow.label}</button>}
+            <button className={`btn${follow ? "" : " go"}`} onClick={back.go}>{back.label}</button>
+            {end}
           </>}
         </div>
-        {cur && !done && <Matchup batter={now.batter ?? cur.batter} pitcher={now.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} wears={kits ? wears : undefined} top={top} from={stars ? (id) => save.clubs.find((c) => id.endsWith(`@${c.id}`))?.abbr : undefined} />}
+        {cur && !done && <Matchup batter={now.batter ?? cur.batter} pitcher={now.pitcher ?? cur.pitcher} name={name} cardOf={cardOf} wears={wears} top={top} from={stars ? (id) => save.clubs.find((c) => id.endsWith(`@${c.id}`))?.abbr : undefined} />}
         <div className="stack live-plays">
           {pbp.length ? (
             <div className="pbp scroll" role="group" aria-label="Every play so far, newest first" tabIndex={0}>
@@ -318,7 +354,7 @@ function LiveGame({ onNext }: { onNext: () => void }) {
           <WinProb pbp={pbp} upto={at} away={A} home={H} />
         </div>
       </div>
-      {done && <div className="section"><h2 style={{ fontSize: 26 }}>Final</h2><BoxScore game={game} save={g.league!} name={name} /></div>}
+      {done && <div className="section"><h2 style={{ fontSize: 26 }}>Final</h2><BoxScore game={game} save={save} name={name} kind={kind} chart={false} /></div>}
     </div>
   );
 }

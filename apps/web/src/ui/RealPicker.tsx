@@ -59,8 +59,8 @@ export function RealPicker({ s, teams, onChange }: { s: LeagueSettings; teams: T
             <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
               <li>{l.teams.length} clubs, {l.games} games each, scoring as that league did{hadDh(l.year, l.lg) ? ", with the DH" : "; pitchers bat"}.</li>
               <li>{l.year < 1969 ? "No playoffs, as then: the best record wins the pennant." : "A playoff in that era's shape, within one league."}</li>
-              {target && <li>{mode === "join" ? `Your club takes the place of the ${target.name}, who went ${target.w ?? "?"}-${target.l ?? "?"}.` : `The ${target.name} went ${target.w ?? "?"}-${target.l ?? "?"} for real. Your record is measured against it.`}</li>}
-              <li>Real clubs carry their best 26 players of that season; a club with fewer carded players fills the last spots with replacement-level players.</li>
+              {target && <li>{mode === "join" ? `Your club takes the place of the ${target.name}, who went ${target.w ?? "?"}-${target.l ?? "?"}.` : `The ${target.name} went ${target.w ?? "?"}-${target.l ?? "?"} for real${target.mgr ? `, and ${target.mgr} had your job` : ""}. Your record is measured against theirs.`}</li>}
+              <li>Real clubs field the men who really played most, each batting where he usually did; a club with too few carded players fills the last spots with replacement-level players.</li>
             </ul>
           </div>
           <SeasonFacts envs={envs} year={l.year} lg={l.lg} />

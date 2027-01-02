@@ -79,7 +79,10 @@ export const curveOf = (s: LeagueSettings): [number, number, number] => [s.econo
  */
 export function leaguePool(cards: Card[], s: LeagueSettings, env: Environment, teams: TeamIndex, spread: SpreadTable): Pool {
   // Every card moves into this league's talent spread first (D-098): a 1920s or Negro Leagues edge in modern units.
-  const keep = translateCards(cards.filter((c) => inPool(c, s)), spread, env.target);
+  const moved = translateCards(cards.filter((c) => inPool(c, s)), spread, env.target);
+  // "Babe Ruth 1927" tells you something in a league of every season. In the 1927 American League he is Babe Ruth (D-208).
+  const own = s.real && s.real.mode !== "off" ? s.real.year : 0;
+  const keep = own ? moved.map((c) => (c.year === own ? { ...c, native: true as const } : c)) : moved;
   if (s.economy.scale === "card") return new Pool(keep, teams);
   // A head-to-head series (fewer than 4 clubs) prices like a full league: the pool's depth doesn't shrink because only two clubs draft from it.
   const clubs = s.basics.teams < 4 ? 12 : s.basics.teams;
@@ -195,10 +198,10 @@ export function clubCards(club: ClubSave, pool: Pool): Card[] {
 
 export const payroll = (cards: Card[]) => Math.round(cards.reduce((t, c) => t + c.salary, 0) * 100) / 100;
 
-/** A card's year: "1927" for a real season (in full: '90 is two different years in this game, D-207); "age 30" for a dynasty's own player (D-163), who has none. */
-export const yearTag = (c: Pick<Card, "year" | "age" | "dyn">) => (c.dyn ? `age ${c.age ?? "?"}` : String(c.year));
-/** "Babe Ruth 1927", or "Babe Ruth (30)" in a dynasty. */
-export const cardLabel = (c: Pick<Card, "name" | "year" | "age" | "dyn">) => (c.dyn ? `${c.name} (${c.age ?? "?"})` : `${c.name} ${c.year}`);
+/** A card's year: "1927" for a real season (in full: '90 is two different years in this game, D-207); "age 30" for a dynasty's own player (D-163), who has none; nothing where everybody is from the league's own season (D-208). */
+export const yearTag = (c: Pick<Card, "year" | "age" | "dyn" | "native">) => (c.dyn ? `age ${c.age ?? "?"}` : c.native ? "" : String(c.year));
+/** "Babe Ruth 1927", "Babe Ruth (30)" in a dynasty, "Babe Ruth" in the 1927 American League. */
+export const cardLabel = (c: Pick<Card, "name" | "year" | "age" | "dyn" | "native">) => (c.dyn ? `${c.name} (${c.age ?? "?"})` : c.native ? c.name : `${c.name} ${c.year}`);
 /** "1927", or "season 3, age 30" in a dynasty. */
 export const yearLong = (c: Pick<Card, "year" | "age" | "dyn">) => (c.dyn ? `season ${c.dyn.season}, age ${c.age ?? "?"}` : String(c.year));
 

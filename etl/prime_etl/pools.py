@@ -168,6 +168,9 @@ def card(r, b: dict, p: dict, extra: dict, sig: int, raw=None) -> dict:
         "ovr": None if pd.isna(r.rt_overall) else int(r.rt_overall), "twoWay": bool(r.two_way),
         "g162": _r(ex.get("g162"), 4), "stints": ex.get("stints", []), "posG": ex.get("posG", {}),
     }
+    if ex.get("spot"):
+        # Where he batted when he started (D-208, `lineups.py`): 3 for a regular who hit third, 4.4 for a fill-in between fourth and fifth.
+        c["spot"] = ex["spot"]
     bio = _bio(r)
     if bio:
         c["bio"] = bio
@@ -249,8 +252,8 @@ def _finite(c: dict) -> bool:
     return c["war"] is not None and c["salary"] is not None and ("bat" in c or "pit" in c)
 
 
-def build_pools(ps, bval, pval, ppl, apps, sched, defense=None, bat_raw=None, pit_raw=None) -> tuple[dict, dict]:
-    """(prime_pool, season_pool) as JSON-ready dicts. `defense`: fielding.season_summary rows.
+def build_pools(ps, bval, pval, ppl, apps, sched, defense=None, bat_raw=None, pit_raw=None, spots=None) -> tuple[dict, dict]:
+    """(prime_pool, season_pool) as JSON-ready dicts. `defense`: fielding.season_summary rows. `spots`: lineups.usual_spots.
     `bat_raw`/`pit_raw`: Lahman Batting/Pitching for the full display lines and OPS+/ERA+/FIP."""
     extra = season_context(apps, sched)
     raw = raw_extras(bat_raw, pit_raw) if bat_raw is not None or pit_raw is not None else None
@@ -263,6 +266,9 @@ def build_pools(ps, bval, pval, ppl, apps, sched, defense=None, bat_raw=None, pi
                 ex["fldRuns"] = float(r.fld_runs)
             if isinstance(getattr(r, "fld_lines", None), dict) and r.fld_lines:
                 ex["fld"] = r.fld_lines
+    if spots is not None:
+        for r in spots.itertuples(index=False):
+            extra.setdefault((r.playerID, r.yearID), {})["spot"] = float(r.spot)
     bio_cols = [c for c in ("birthCity", "birthState", "birthCountry", "height", "weight", "debut", "hand_est") if c in ppl.columns]
     ps = ps.merge(ppl[["playerID", "nameFirst", "nameLast", "bats", "throws", "birthYear"] + bio_cols], on="playerID", how="left")
     ps["birthYear"] = pd.to_numeric(ps["birthYear"], errors="coerce")
@@ -270,6 +276,8 @@ def build_pools(ps, bval, pval, ppl, apps, sched, defense=None, bat_raw=None, pi
     p = pval.drop_duplicates(["playerID", "yearID"]).set_index(["playerID", "yearID"]).to_dict("index")
     career, clubs, first = {}, {}, {}
     for k, v in extra.items():
+        if "stints" not in v:
+            continue
         career[k[0]] = career.get(k[0], 0.0) + v["g162"]
         first[k[0]] = min(first.get(k[0], 9999), int(k[1]))
         for team, _lg, _g in v["stints"]:
@@ -300,9 +308,10 @@ def build_pools(ps, bval, pval, ppl, apps, sched, defense=None, bat_raw=None, pi
     return {"outcomes": OUTCOMES, "cards": prime}, {"outcomes": OUTCOMES, "cards": season}
 
 
-def teams_index(teams: pd.DataFrame, franchises: pd.DataFrame, ctx: pd.DataFrame, season_cards: list[dict]) -> dict:
-    """Every club-season with its record and finish, plus how many carded
-    players appeared for it."""
+def teams_index(teams: pd.DataFrame, franchises: pd.DataFrame, ctx: pd.DataFrame, season_cards: list[dict], bosses: pd.DataFrame | None = None) -> dict:
+    """Every club-season with its record and finish, how many carded players
+    appeared for it, and who managed it for most of the season (D-208)."""
+    boss = {} if bosses is None else {(int(y), t): m for y, t, m in zip(bosses["year"], bosses["team_retro"], bosses["manager"])}
     fr = franchises.set_index("franchID")["franchName"].to_dict()
     roster = {}
     for c in season_cards:
@@ -321,6 +330,7 @@ def teams_index(teams: pd.DataFrame, franchises: pd.DataFrame, ctx: pd.DataFrame
             "park": r.park if isinstance(r.park, str) else None,
             "br": r.teamIDBR if isinstance(r.teamIDBR, str) else None,
             "retro": r.teamIDretro if isinstance(r.teamIDretro, str) else None,
+            "mgr": boss.get((int(r.yearID), r.teamIDretro)),
             "players": roster.get((int(r.yearID), r.teamID), 0),
         }))
     return {"teams": rows}

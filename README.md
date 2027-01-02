@@ -64,7 +64,7 @@ pnpm balance:styles                                        # one club per style,
 
 ## Where things stand
 
-**Dataset** (`pl1-lahman2025-6503d5771e3b-d73d132e`): every one of the 117,786 playable
+**Dataset** (`pl1-lahman2025-6503d5771e3b-594754a5`): every one of the 117,786 playable
 person-seasons from 1871 to 2025 (National Association and Negro Leagues
 included) is carded, for 23,882 people; 396 league-season contexts, 3,181
 major-league and 990 Negro Leagues park-season factor sets (every park that
@@ -80,6 +80,11 @@ Kills, Lefty Heavy, Ace Rotation, Stars & Scrubs, Time Machine, Hometown,
 Barnstormers, Wild Card and more), blendable, seeded, with a wildness dial;
 position assignment and four batting-order philosophies. See
 [docs/DRAFT.md](docs/DRAFT.md).
+
+**Exhibition** (in `apps/web`): any two of 3,613 real clubs since 1871, one game
+or a best of seven, with no account: the men who really played most, in the order
+they really batted, under their real managers, at the home club's park. A link
+plays the same game for a friend.
 
 **Leagues** (`packages/league`): every league setting in one typed model with
 plain-language help, limits, what each value comes to in this league,

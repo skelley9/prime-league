@@ -6,8 +6,9 @@
  * A name comes from the league's seed and the club, so it is the same on every
  * device and takes no room in the save, and it is never that of a real player in the
  * league's pool. A CPU club that had the league's worst season, or lost more than
- * three games in five, hires somebody new for the next one. Real clubs in a real
- * league-season have no made-up skipper.
+ * three games in five, hires somebody new for the next one. A real club has the man
+ * who really ran it (D-208), until a season like that costs him the job too; one whose
+ * manager nobody wrote down has none.
  */
 import { makeName, type Pool } from "@prime/draft";
 import { Rng } from "@prime/engine";
@@ -33,10 +34,11 @@ export function letGo(rec: SeasonRecord, club: string): boolean {
   return pct(me) < 0.4 || rec.standings.every((x) => x === me || pct(x) > pct(me));
 }
 
-/** The skipper of a CPU club in a season of the league (this one by default), or null for a person's club and a real one. */
+/** The skipper of a CPU club in a season of the league (this one by default), or null for a person's club and a real one without a known manager. */
 export function skipperOf(save: League, club: Club, pool: Pool, season = save.seasonNo ?? 1): string | null {
-  if (club.human || club.real) return null;
+  if (club.human || (club.real && !club.real.mgr)) return null;
   const before = (save.history ?? []).filter((r) => r.n < season && letGo(r, club.id)).length;
+  if (club.real && !before) return club.real.mgr!;
   return makeName(new Rng(`${save.seed.split("#")[0]}:skipper:${club.id}:${before}`), realNames(pool), new Set());
 }
 

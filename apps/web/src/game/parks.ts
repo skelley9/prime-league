@@ -4,6 +4,7 @@
  * the league's limit. The league's park-strength dial scales all of them.
  */
 import type { ParkFactors } from "@prime/engine";
+import { leagueFamily, type TeamSeason } from "@prime/draft";
 import { leagueFactors, NEUTRAL, parkFactors, runFactor, scaled, SECTORS, type ParkSpec, type RealPark } from "@prime/parks";
 import type { LeagueSettings } from "@prime/league";
 import type { ParkChoice } from "./model.js";
@@ -14,6 +15,30 @@ import type { ParkChoice } from "./model.js";
  */
 export function findRealPark(catalog: RealPark[], key: string): RealPark | undefined {
   return catalog.find((x) => x.key === key) ?? catalog.find((x) => x.key.startsWith(`${key}-`));
+}
+
+/**
+ * The park a real club called home (D-208): that decade's row in the catalog, or the same park's nearest decade. Found by
+ * its code, because the two sources name one park in several ways ("Fenway Park II"): by name a third of all clubs had none.
+ * Undefined when the park's numbers aren't known.
+ */
+export function homePark(t: TeamSeason, catalog: RealPark[]): RealPark | undefined {
+  const fam = leagueFamily(t.lg) === "mlb" ? "mlb" : "nel";
+  const off = (p: RealPark) => Math.max(0, p.from - t.year, t.year - p.to) + (p.league === fam ? 0 : 0.5);
+  const near = (xs: RealPark[]) => xs.sort((a, b) => off(a) - off(b) || a.key.localeCompare(b.key))[0];
+  return (t.parkId ? near(catalog.filter((p) => p.key.startsWith(`${t.parkId}-`))) : undefined) ?? (t.park ? near(catalog.filter((p) => p.name === t.park && off(p) < 1)) : undefined);
+}
+
+/** What that park was called that year: Riverfront Stadium in 1975, where the catalog has its last name, Cinergy Field. */
+export function parkThen(t: TeamSeason, p?: RealPark): string {
+  const n = t.park?.replace(/ [IVX]+( in Cincinnati| West Diamond)?$/, "").replace(/ \([^)]*\)$/, "");
+  return n && !n.includes("/") ? n : p?.name ?? n?.split("/")[0]!.trim() ?? "";
+}
+
+/** The park a real club plays in: its own, with that decade's numbers, or under its own name and neutral where nobody kept them. */
+export function parkOfClub(t: TeamSeason, catalog: RealPark[]): ParkChoice {
+  const p = homePark(t, catalog), name = parkThen(t, p);
+  return p ? { kind: "real", key: p.key, name } : name ? { kind: "neutral", name } : { kind: "neutral" };
 }
 
 /** May people pick their club's park in this league? Otherwise every club keeps the one it was dealt, or they're all neutral. */
@@ -71,8 +96,11 @@ export function customParkLine(spec: ParkSpec, limit: LeagueSettings["parks"]["c
 }
 
 export function parkName(choice: ParkChoice): string {
-  return choice.kind === "neutral" ? "Neutral park" : choice.name;
+  return choice.kind === "neutral" ? choice.name ?? "Neutral park" : choice.name;
 }
+
+/** A park's name inside a sentence: "the Polo Grounds", "the Astrodome", "Fenway Park". */
+export const parkWords = (name: string) => (/^the /i.test(name) ? `the ${name.slice(4)}` : /(Grounds|Coliseum|Oval|dome|Dome|Diamond|Pasture|Lot|Fans)( [IVX]+)?( \([^)]*\))?$/.test(name) ? `the ${name}` : name);
 
 /** Real park-decades sorted for a picker: most-used first within each name. */
 export function parkLabel(p: RealPark): string {
@@ -88,7 +116,7 @@ export function parkLabel(p: RealPark): string {
  */
 export function parkSpecOf(choice: ParkChoice, catalog: RealPark[]): ParkSpec {
   if (choice.kind === "custom") return choice.spec;
-  if (choice.kind === "neutral") return NEUTRAL;
+  if (choice.kind === "neutral") return choice.name ? { ...NEUTRAL, name: choice.name } : NEUTRAL;
   const p = findRealPark(catalog, choice.key);
   if (!p) return { ...NEUTRAL, name: choice.name };
   const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -99,5 +127,5 @@ export function parkSpecOf(choice: ParkChoice, catalog: RealPark[]): ParkSpec {
   })) as ParkSpec["fence"];
   const wallFt = Math.round(clamp(8 * d2 ** 4, 4, 40));
   const wall = Object.fromEntries(SECTORS.map((s) => [s, wallFt])) as ParkSpec["wall"];
-  return { ...NEUTRAL, name: p.name, fence, wall, foul: clamp(0.5 + (1 - r) * 1.6, 0.15, 0.95), quirk: clamp(Math.abs(t3 - 1) * 0.5, 0, 1), altitude: p.f.HR > 1.25 && p.f["3B"] > 1.2 ? 5200 : 400 };
+  return { ...NEUTRAL, name: choice.name || p.name, fence, wall, foul: clamp(0.5 + (1 - r) * 1.6, 0.15, 0.95), quirk: clamp(Math.abs(t3 - 1) * 0.5, 0, 1), altitude: p.f.HR > 1.25 && p.f["3B"] > 1.2 ? 5200 : 400 };
 }

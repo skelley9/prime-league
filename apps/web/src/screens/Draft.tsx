@@ -16,6 +16,7 @@ import { parkName } from "../game/parks.js";
 import { books } from "../game/money.js";
 import { forSlot, remedy, type Query } from "../game/browse.js";
 import { clubCards, fits, legality, payroll, personOf, realPool, reshape, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, yearLong, yearTag } from "../game/rules.js";
+import { skipperOf } from "../game/skippers.js";
 import { welcomed, welcomeFor } from "./Join.js";
 import { PlayerCard } from "../ui/PlayerCard.js";
 import { PlayingTime } from "../ui/PlayingTime.js";
@@ -112,6 +113,7 @@ export function Draft() {
 
   // Manager mode (D-161): a real club picks only from its own players that season.
   const real = club.real;
+  const dugout = real ? skipperOf(save, club, pool) : null;
   const only = useMemo(() => {
     const mine = real ? realPool(save, real) : null;
     if (!selSlot && !mine) return undefined;
@@ -299,7 +301,7 @@ export function Draft() {
       </div>
       {!build && <div className="note">The season has started: rosters are locked. Lineup and rotation changes are on My club.</div>}
       {build && club.human && !mine && <div className="note">{club.manager} runs this club. You can look; only they can change it.</div>}
-      {build && !club.human && <div className="note">A CPU club ({styleById(club.style).name}). {open.length && cpuDraftsLast(s) ? "Here a player can be on one club only, so people pick first and the CPU clubs draft on Opening Day." : "You're looking; you can't change it."}</div>}
+      {build && !club.human && <div className="note">{club.real ? `The CPU runs this club, with the players it really had${dugout ? ` and ${dugout} in the dugout` : ""}.` : `A CPU club (${styleById(club.style).name}).`} {open.length && cpuDraftsLast(s) ? "Here a player can be on one club only, so people pick first and the CPU clubs draft on Opening Day." : "You're looking; you can't change it."}</div>}
 
       {greet && myClub && !myClub.ready && (
         <div className="board welcome" role="region" aria-label="Welcome">
@@ -317,7 +319,9 @@ export function Draft() {
         <div className="invite-cta" role="region" aria-label="Invite friends">
           <div>
             <b>{save.online ? `${openSeats} club${openSeats === 1 ? "" : "s"} open for friends` : "Playing with friends?"}</b>
-            <p>{save.online ? `Code ${save.online.code}. Anyone with it takes a club and drafts on their own phone while you draft on yours.` : `Send a link. Each friend takes one of the ${friendSeats} CPU clubs and drafts on their own phone, at their own pace. No clock.`}</p>
+            <p>{real
+              ? save.online ? `Code ${save.online.code}. Anyone with it takes one of the other clubs, with its real roster, and runs it from their own phone.` : `Send a link. Each friend takes one of the ${friendSeats} other clubs, with its real roster, and runs it from their own phone.`
+              : save.online ? `Code ${save.online.code}. Anyone with it takes a club and drafts on their own phone while you draft on yours.` : `Send a link. Each friend takes one of the ${friendSeats} CPU clubs and drafts on their own phone, at their own pace. No clock.`}</p>
           </div>
           <button className="btn" onClick={() => window.dispatchEvent(new Event("pl-invite"))}>{save.online ? "Share the invite" : "Invite friends"}</button>
         </div>

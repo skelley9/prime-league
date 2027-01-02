@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import DATASET_SCHEMA_VERSION, cards, contexts, fielding, hands, load, packs, parks, pools, regularize, sources, value
+from . import DATASET_SCHEMA_VERSION, cards, contexts, fielding, hands, lineups, load, packs, parks, pools, regularize, sources, value
 from .contexts import OUTCOMES
 
 REPO = sources.REPO_ROOT
@@ -75,6 +75,10 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     nel = load.nel_games()
     rparks = load.retro_ballparks()
     _log(f"loaded {len(gl)} game logs, {len(nel)} Negro Leagues games", t0)
+    nine = load.nel_lineups()
+    spots = lineups.usual_spots(lineups.starters(gl, nine), people)
+    bosses = lineups.managers(gl, nine)
+    _log(f"lineups: where {len(spots)} player-seasons batted, {len(bosses)} managers", t0)
 
     ctx = contexts.league_contexts(bat, pit, teams, fld)
     ctx = contexts.add_dh_usage(ctx, apps)
@@ -208,10 +212,12 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
     w(pval[pit_cols], "pitching_seasons.csv")
     w(ps, "player_seasons.csv")
     w(dtab.drop(columns=[]), "fielding_seasons.csv")
-    prime, season = pools.build_pools(ps, bval, pval, ppl, apps, sched, dsum, bat_raw=bat, pit_raw=pit)
+    w(spots, "batting_spots.csv")
+    w(bosses, "managers.csv")
+    prime, season = pools.build_pools(ps, bval, pval, ppl, apps, sched, dsum, bat_raw=bat, pit_raw=pit, spots=spots)
     (out_dir / "prime_pool.json").write_text(json.dumps(prime, separators=(",", ":"), allow_nan=False))
     (out_dir / "season_pool.json").write_text(json.dumps(season, separators=(",", ":"), allow_nan=False))
-    tix = pools.teams_index(teams, load.franchises(), ctx, season["cards"])
+    tix = pools.teams_index(teams, load.franchises(), ctx, season["cards"], bosses)
     (out_dir / "teams.json").write_text(json.dumps(tix, separators=(",", ":"), allow_nan=False))
     _log("tables written", t0)
 
@@ -231,6 +237,7 @@ def build(out: str | None = None, pack_years: list[int] | None = None) -> Path:
         "rows": {
             "people": len(ppl), "talent_spread": len(spread), "era_scale": len(era), "league_contexts": len(ctx), "park_factors": len(pf_all), "team_park_factors": len(tpf_all), "batting_seasons": len(bval),
             "pitching_seasons": len(pval), "player_seasons": len(ps),
+            "batting_spots": len(spots), "managers": len(bosses),
             "prime_pool": len(prime["cards"]), "season_pool": len(season["cards"]), "teams": len(tix["teams"]),
         },
         "packs": years,

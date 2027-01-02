@@ -9,13 +9,13 @@ import { starDay } from "./allstar.js";
 import { firstsOfDay } from "./rookies.js";
 import { dayNews, postNews } from "./wire.js";
 import { divOf, seasonDivisions, theDiv } from "./rivals.js";
-import { autoFill, eligible, FIELD_POSITIONS, isHitter, isPitcher, isStarter, leagueFamily, pacePa, paceOuts, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
+import { autoFill, clubShare, eligible, FIELD_POSITIONS, isHitter, isPitcher, isStarter, leagueFamily, pacePa, paceOuts, regulars, STYLES, styleById, type Card, type Filters, type Pool, type RosterRules, type StylePick, type TeamIndex, type TeamSeason } from "@prime/draft";
 import { Rng, type GameResult } from "@prime/engine";
 import { leagueName, suggestClubNames, type LeagueSettings } from "@prime/league";
 import type { RealPark } from "@prime/parks";
 import { between, calibrate, cardIdOf, clubCards as scope, cpuDepth, createSeason, injuryWords, isComplete, simDays, table, type DepthChart, type GameSummary, type ManagerPlan, type SeasonClub, type SeasonState, type TableRow } from "@prime/season";
 import { PENNANTS, SAVE_VERSION, whose, type ClubSave, type LeagueSave, type NewsItem, type ParkChoice, type Place, type Postseason, type SeriesState } from "./model.js";
-import { enginePark } from "./parks.js";
+import { enginePark, parkOfClub } from "./parks.js";
 import { clubCards, defaultShape, environment, legality, personOf, rosterRules, rosterShape, shapeRange, slotsFor, takenElsewhere, cardLabel, inRookieDraft, isLegal, REAL_CAP } from "./rules.js";
 import { books } from "./money.js";
 import type { GameData } from "../data/load.js";
@@ -105,24 +105,19 @@ function newRealLeague(a: NewLeagueArgs): LeagueSave {
   // One club per person (D-171): the first person's, then each next person's; the rest are CPU clubs (or none).
   const targets = realTargets(l, mode, s.real!);
   const target = targets[0]!;
-  const parkOf = (t: TeamSeason): ParkChoice => {
-    if (s.parks.home === "neutral" || !t.park) return { kind: "neutral" };
-    const fam = leagueFamily(t.lg) === "mlb" ? "mlb" : "nel";
-    const p = a.data.parks.find((x) => x.name === t.park && x.from <= t.year && x.to >= t.year && x.league === fam) ?? a.data.parks.find((x) => x.name === t.park && x.from <= t.year && x.to >= t.year);
-    return p ? { kind: "real", key: p.key, name: p.name } : { kind: "neutral" };
-  };
+  const parkOf = (t: TeamSeason): ParkChoice => (s.parks.home === "neutral" ? { kind: "neutral" } : parkOfClub(t, a.data.parks));
   const clubs: ClubSave[] = l.teams.map((t, i) => {
     const who = targets.findIndex((x) => x.id === t.id);
     const mine = who >= 0;
     const h = mine ? a.people[who] : undefined;
-    const real = { year: t.year, id: t.id, lg: t.lg, w: t.w, l: t.l };
+    const real = { year: t.year, id: t.id, lg: t.lg, w: t.w, l: t.l, ...(t.mgr ? { mgr: t.mgr } : {}) };
     const base = { id: `c${i}`, color: (h?.color !== undefined && mine) ? h.color : i % PENNANTS.length, slots: {}, orderStyle: "modern" as const, tactics: { hook: 1, steal: 1, bunt: 0.02 } };
     const manager = h?.manager || `Manager ${who + 1}`;
     if (mine && mode === "join") {
       const name = h?.club || (who ? `Club ${who + 1}` : "My Club");
       return { ...base, name, abbr: abbr(name), human: true, manager, style: "balanced", park: h?.park ?? parkOf(t), ...(h?.home ? { home: h.home } : {}) };
     }
-    return { ...base, name: t.name, abbr: (t.br ?? t.id).slice(0, 4), human: mine, manager: mine ? manager : `CPU · the ${t.year} roster`, style: "balanced", park: parkOf(t), real };
+    return { ...base, name: t.name, abbr: (t.br ?? t.id).slice(0, 4), human: mine, manager: mine ? manager : `CPU · the ${t.year} roster`, style: "balanced", park: parkOf(t), real, orderStyle: "real" as const };
   });
   const now = Date.now();
   const what = targets.length > 1
@@ -137,7 +132,7 @@ function newRealLeague(a: NewLeagueArgs): LeagueSave {
 }
 
 /** Auto-fill options for a real club: its own players only, best first, each player on the club he played most for. */
-function realFill(save: LeagueSave, idx: number, pool: Pool): { filters: Filters; exclude: Set<string>; wildness: number; styles: StylePick[]; replacement: true; replacementFilters: Filters } | null {
+function realFill(save: LeagueSave, idx: number, pool: Pool): { filters: Filters; exclude: Set<string>; wildness: number; styles: StylePick[]; replacement: true; replacementFilters: Filters; /** The players are the club's own. */ own?: true } | null {
   const r = save.clubs[idx]?.real;
   if (!r) return null;
   // A spot its own players can't fill goes to a minimum-salary replacement from its own era (D-168).
@@ -148,16 +143,19 @@ function realFill(save: LeagueSave, idx: number, pool: Pool): { filters: Filters
   const main = mainClubs(pool.cards, r.year, ids);
   const exclude = new Set<string>();
   for (const [person, team] of main) if (team !== r.id) exclude.add(person);
-  return { filters: realFilter(r.year, r.id), exclude, wildness: 0, styles: [{ id: "balanced" }], replacement: true, replacementFilters };
+  return { filters: realFilter(r.year, r.id), exclude, wildness: 0, styles: [{ id: "balanced" }], replacement: true, replacementFilters, own: true };
 }
+
+/** A real club's own players: one card each, and nobody who played more for another of the league's clubs. */
+const ownCards = (club: ClubSave, pool: Pool, exclude: Set<string>): Card[] =>
+  pool.cards.filter((c) => c.year === club.real!.year && c.stints.some(([t]) => t === club.real!.id) && !exclude.has(c.person));
 
 /**
  * A real club's roster split (D-161): as many pitchers as it really carried,
  * within the league's limits, so the fewest spots go to replacements.
  */
 function realShape(s: LeagueSettings, club: ClubSave, pool: Pool, exclude: Set<string>): { pitchers: number; rotation: number } {
-  const r = club.real!;
-  const own = pool.cards.filter((c) => c.year === r.year && c.stints.some(([t]) => t === r.id) && !exclude.has(c.person));
+  const r = club.real!, own = ownCards(club, pool, exclude);
   const P = own.filter((c) => isPitcher(c) && (c.pos === "P" || c.twoWay)).length, H = own.filter(isHitter).length;
   const range = shapeRange(s), d = defaultShape(s), total = s.roster.active;
   let best = d.pitchers, miss = Infinity;
@@ -165,7 +163,11 @@ function realShape(s: LeagueSettings, club: ClubSave, pool: Pool, exclude: Set<s
     const m = Math.max(0, p - P) + Math.max(0, total - p - H);
     if (m < miss || (m === miss && Math.abs(p - d.pitchers) < Math.abs(best - d.pitchers))) { best = p; miss = m; }
   }
-  return { pitchers: best, rotation: Math.min(d.rotation, best - 1, range.rotation[1]) };
+  // Before the mound moved back in 1893 two or three men did all the pitching (D-208). Later clubs' starts come out nearest to the
+  // real ones with the league's usual rotation, whatever their own was: measured on thirteen leagues.
+  const starts = own.map((c) => (c.pline?.gs ?? 0) * clubShare(c, r.id)), all = starts.reduce((a, b) => a + b, 0);
+  const turns = r.year < 1893 ? Math.max(range.rotation[0], starts.filter((x) => x > all / 9).length) : d.rotation;
+  return { pitchers: best, rotation: Math.min(turns, d.rotation, best - 1, range.rotation[1]) };
 }
 
 /** Every person on another club's roster or reserve. */
@@ -189,8 +191,16 @@ export function fillClub(save: LeagueSave, idx: number, pool: Pool, teams: TeamI
     opts = { ...opts, ...rf, exclude: new Set([...rf.exclude, ...(opts.exclude ?? [])]) };
     if (!club.shape) {
       club = { ...club, shape: realShape(save.settings, club, pool, rf.exclude) };
+      // So few pitch on short rest, as they did.
+      if (rf.own && club.shape!.rotation < 5 && club.real!.year < 1893 && !club.plan?.starterRest) club = { ...club, plan: { ...club.plan, starterRest: 3 } };
       save = { ...save, clubs: save.clubs.map((c, i) => (i === idx ? club : c)) };
       opts = { ...opts, fill: undefined }; // the spots asked for were the old shape's
+    }
+    // An empty one takes the field as it did that year (D-208); auto-fill finds somebody for what is left.
+    if (rf.own && !Object.keys(club.slots).length) {
+      const men = regulars(ownCards(club, pool, opts.exclude!), club.real!.id, { dh: save.settings.rules.dh, ...rosterShape(save.settings, club) });
+      club = { ...club, slots: Object.fromEntries(Object.entries(men).map(([slot, c]) => [slot, c.id])) };
+      save = { ...save, clubs: save.clubs.map((c, i) => (i === idx ? club : c)) };
     }
   }
   const locked: Record<string, Card> = {};
@@ -481,7 +491,8 @@ function depthOf(club: ClubSave, s: LeagueSettings): Partial<DepthChart> {
   // Roles a person set (D-105) win; otherwise the closer spot closes, the next two set up, the last pitches long.
   const roles = club.plan?.roles ?? {};
   const bullpen = pen.map((p, i) => ({ id: p, role: roles[cardIdOf(p)] ?? (i === 0 ? "CL" : i <= 2 ? "SU" : i === pen.length - 1 ? "LR" : "MR") })) as DepthChart["bullpen"];
-  const full = lineup.length === (s.rules.dh ? 9 : 8) && rotation.length === rosterShape(s, club).rotation;
+  // A real club that had one or two starters plays with those (D-208); any other rotation with a hole in it is the manager's to make.
+  const full = lineup.length === (s.rules.dh ? 9 : 8) && (club.real ? rotation.length > 0 : rotation.length === rosterShape(s, club).rotation);
   return full ? { lineup, bench, rotation, bullpen } : {};
 }
 

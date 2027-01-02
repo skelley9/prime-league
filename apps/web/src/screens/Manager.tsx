@@ -210,7 +210,7 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
         {!manual?.length && (
           <div style={{ marginTop: 8 }}>
             <span className="label">Recommended style</span>
-            <Seg label="Order style" value={club.orderStyle} onChange={setStyle} options={ORDER_STYLES.map((o) => ({ value: o.id, label: o.name }))} />
+            <Seg label="Order style" value={club.orderStyle} onChange={setStyle} options={ORDER_STYLES.filter((o) => o.id !== "real" || club.real).map((o) => ({ value: o.id, label: o.name }))} />
             <p className="help">{ORDER_STYLES.find((o) => o.id === club.orderStyle)?.help}</p>
           </div>
         )}
@@ -223,8 +223,8 @@ function Lineups({ club, lineup, bench, plan, setPlan, setStyle }: {
           {order.map((c, i) => (
             <li key={c.id}>
               <span className="n">{i + 1}</span>
-              <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name} <span className="muted">{posOf.get(c.id)}</span> <RatingChips card={c} role="bat" keys={false} /></span>
-              <span className="mono small" title="Real OBP/SLG, then OPS in this league this season"><span className="realpart">{r3(c.line?.obp)}/{r3(c.line?.slg)}{sim(c) ? " · " : ""}</span>{sim(c) ? <><b>{r3(sim(c)!.ops)}</b> <span className="muted">here</span></> : null}</span>
+              <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name} <span className="muted">{posOf.get(c.id)}</span></span>
+              <span className="mono small" title="Real OBP/SLG, then OPS in this league this season"><span className="realpart">{r3(c.line?.obp)}/{r3(c.line?.slg)}{sim(c) ? " · " : ""}</span>{sim(c) ? <><b>{r3(sim(c)!.ops)}</b> <span className="muted">here</span></> : null}<RatingChips card={c} role="bat" keys={false} /></span>
               <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                 <button className="btn small icon" aria-label={`Move ${c.name} up`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
                 <button className="btn small icon" aria-label={`Move ${c.name} down`} onClick={() => move(i, 1)} disabled={i === order.length - 1}>↓</button>
@@ -278,8 +278,8 @@ function Order(p: { label: string; ids: string[]; cards: Map<string, Card>; extr
         return (
           <li key={id}>
             <span className="n">{i + 1}</span>
-            <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name} <RatingChips card={c} role="bat" keys={false} /></span>
-            <span className="mono small">{p.extra?.(c)}</span>
+            <span className="who"><Hand est={c.handEst} bats={c.bats} />{c.name}</span>
+            <span className="mono small">{p.extra?.(c)}<RatingChips card={c} role="bat" keys={false} /></span>
             <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
               <button className="btn small icon" aria-label={`Move ${c.name} up`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
               <button className="btn small icon" aria-label={`Move ${c.name} down`} onClick={() => move(i, 1)} disabled={i === p.ids.length - 1}>↓</button>
@@ -387,8 +387,8 @@ function Pitching({ rotation, pen, plan, setPlan, swap }: {
           {rotation.map((r, i) => (
             <li key={r.slot}>
               <span className="n">{i + 1}</span>
-              <span className="who">{r.c ? <><Hand est={r.c.handEst} throws={r.c.throws} role="pit" />{r.c.name} <RatingChips card={r.c} role="pit" keys={false} /></> : <span className="muted">Open</span>}</span>
-              <span className="mono small">{r.c?.pline ? `${r.c.pline.era?.toFixed(2) ?? "–"} ERA · ${Math.round(r.c.ip ?? 0)} IP` : ""}</span>
+              <span className="who">{r.c ? <><Hand est={r.c.handEst} throws={r.c.throws} role="pit" />{r.c.name}</> : <span className="muted">Open</span>}</span>
+              <span className="mono small">{r.c?.pline ? `${r.c.pline.era?.toFixed(2) ?? "–"} ERA · ${Math.round(r.c.ip ?? 0)} IP` : ""}{r.c && <RatingChips card={r.c} role="pit" keys={false} />}</span>
               <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                 <button className="btn small icon" aria-label="Move up" onClick={() => swap(r.slot, rotation[i - 1]!.slot)} disabled={i === 0}>↑</button>
                 <button className="btn small icon" aria-label="Move down" onClick={() => swap(r.slot, rotation[i + 1]!.slot)} disabled={i === rotation.length - 1}>↓</button>

@@ -21,7 +21,7 @@ describe("lineup", () => {
   });
 
   it("every order style uses each hitter once; locked spots stay put", () => {
-    for (const style of ["modern", "classic", "speed", "zipper"] as const) {
+    for (const style of ["modern", "classic", "speed", "zipper", "real"] as const) {
       const o = battingOrder({ hitters: lineup, style, locked: { [lineup[4]!.id]: 9 }, seed: 1 });
       expect(new Set(o.map((x) => x.card.id)).size).toBe(9);
       expect(o[8]!.card).toBe(lineup[4]);

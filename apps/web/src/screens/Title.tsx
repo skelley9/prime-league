@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME, useGame } from "../App.js";
+import { tonight } from "../game/exhibition.js";
 import { loadProfile } from "../game/profile.js";
 import { drawPark, NIGHT } from "../ui/nightpark.js";
 import { SignIn, waitingInvite } from "./Join.js";
@@ -15,7 +16,7 @@ const FACTS = [
   "1941: Ted Williams bats .406.",
   "1894: Hugh Duffy bats .440.",
   "1930: Hack Wilson drives in 191 runs.",
-  "1884: Old Hoss Radbourn wins 59 games.",
+  "1884: Old Hoss Radbourn wins 60 games.",
   "1982: Rickey Henderson steals 130 bases.",
   "2004: Ichiro Suzuki collects 262 hits.",
   "1973: Nolan Ryan strikes out 383.",
@@ -33,11 +34,13 @@ export function Title() {
   try { last = localStorage.getItem("pl-last-league"); } catch { /* storage off */ }
   const lastSummary = g.summaries.find((s) => s.id === last) ?? g.summaries[0];
   const [invite] = useState(waitingInvite);
+  const [game] = useState(() => { const { dream } = tonight(); return dream.names.join(dream.bestOf ? " vs " : " at "); });
   const items: { label: string; sub?: string; act: () => void }[] = [
     ...(g.online && invite ? [{ label: `Join ${invite}`, sub: "your invite is waiting", act: () => g.go("join") }] : []),
     ...(g.online && !g.account && later ? [{ label: "Sign in", sub: "or create a free account", act: () => { setLater(false); try { sessionStorage.removeItem("pl-auth-later"); } catch { /* ignore */ } } }] : []),
     ...(lastSummary ? [{ label: "Continue", sub: `${lastSummary.name}${lastSummary.next ? ` · ${lastSummary.next}` : lastSummary.day ? ` · day ${lastSummary.day}` : ""}`, act: () => g.open(lastSummary.id) }] : []),
     { label: "New league", sub: "with friends, or against the CPU", act: () => g.go("new") },
+    { label: "Exhibition", sub: game, act: () => g.go("exhibition") },
     { label: g.summaries.length ? `My leagues (${g.summaries.length})` : "My leagues", sub: g.summaries.length ? "find, open, rename, copy" : "or bring one in with a save code", act: () => g.go("saves") },
     { label: "Trophy room", sub: "titles, awards, kept seasons", act: () => g.go("room") },
     { label: "Park builder", sub: "draw a ballpark", act: () => g.go("parks") },
@@ -71,7 +74,7 @@ export function Title() {
   }, [items.length]);
 
   return (
-    <div className="title">
+    <div className={`title${needAuth && !later ? " meet" : ""}`}>
       <div className="stage">
         <canvas ref={cv} role="img" aria-label="A pixel-art ballpark at night: the crowd in the stands, light towers, a scoreboard and a pitch on its way" />
         <div className="marquee">
@@ -79,6 +82,8 @@ export function Title() {
           <div className="px">{me ? `Welcome back, ${me.name} · ` : ""}Draft any season since 1871 · Negro Leagues included · Play the whole year</div>
         </div>
       </div>
+      {/* Somebody new can watch a game before anything is asked of them (D-208). */}
+      {needAuth && !later && <button type="button" className="title-game" onClick={() => g.go("exhibition")}><span><span className="px">New here? Watch one now</span><b>{game}</b></span><i aria-hidden="true">Play ball</i></button>}
       {needAuth && !later && (
         <section className="title-auth" aria-label="Sign in">
           <div className="title-auth-head">

@@ -24,7 +24,7 @@ import { gameStar } from "./boxes.js";
 import { whole } from "./format.js";
 import type { StoredGame } from "./league.js";
 import type { ClubSave, LeagueSave, NewsItem, StarGame, StarSlot, StarSpot } from "./model.js";
-import { parkName } from "./parks.js";
+import { parkName, parkWords } from "./parks.js";
 import { cardLabel } from "./rules.js";
 
 export type StarSide = "old" | "new";
@@ -302,10 +302,10 @@ function sideTeam(side: StarSide, spots: (StarSpot & { m: Man })[], seed: string
 const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "");
 const whoIs = (pool: Pool) => (id: string) => { const c = pool.byId.get(cardIdOf(id)); return c ? cardLabel(c) : "a player"; };
 const clubOf = (id: string) => id.slice(id.indexOf("@") + 1);
-/** "Petco Park, home of the Streetcars". */
+/** Where it's played, after "at": "Petco Park, home of the Streetcars", "the Astrodome, home of the Astros". */
 export function starPark(save: Pick<LeagueSave, "clubs">, s: Pick<StarGame, "host">): string {
   const c = save.clubs.find((x) => x.id === s.host) ?? save.clubs[0]!, home = `the home of the ${nicknameOf(c.name)}`;
-  return c.park.kind === "neutral" ? home : `${parkName(c.park)}, ${home.slice(4)}`;
+  return c.park.kind === "neutral" && !c.park.name ? home : `${parkWords(parkName(c.park))}, ${home.slice(4)}`;
 }
 
 /** "Old-Timers 5, Moderns 3, in 11 innings": the winner first. */

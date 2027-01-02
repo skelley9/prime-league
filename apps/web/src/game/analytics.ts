@@ -343,7 +343,7 @@ export function mvpParts(a: Analytics, id: string, war: number, wpa: number | un
   return parts.filter((p, i) => i === 0 || Math.abs(p.value) >= 0.05);
 }
 
-export const batLine = (b: BatRow) => `${rate3(b.avg)}/${rate3(b.obp)}/${rate3(b.slg)}, ${b.t.HR} HR, ${b.t.RBI} RBI, ${b.t.SB} SB · ${Math.round(b.wrcPlus)} wRC+`;
+export const batLine = (b: BatRow) => `${[`${rate3(b.avg)}/${rate3(b.obp)}/${rate3(b.slg)}`, ...(["HR", "RBI", "SB"] as const).filter((k) => b.t[k]).map((k) => `${b.t[k]} ${k}`)].join(", ")} · ${Math.round(b.wrcPlus)} wRC+`;
 export const pitLine = (p: PitRow) => `${p.t.W}-${p.t.L}${p.t.SV ? `, ${p.t.SV} SV` : ""}, ${p.era.toFixed(2)} ERA, ${p.fip.toFixed(2)} FIP, ${p.t.SO} K in ${fmtIp(p.t.outs)} IP`;
 
 /** The award races, live during the season and final at its end. */

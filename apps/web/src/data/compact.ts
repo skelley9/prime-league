@@ -54,7 +54,7 @@ export type WebCard = Card & { def?: DefGrades; fldRuns?: number };
 const COLS = [
   "person", "year", "pos", "lg", "age", "war", "batWar", "pitWar", "salary", "ovr", "twoWay", "g162", "stints", "posG", "pa", "outs",
   "line", "obp", "pline", "era", "fip", "batQ", "batBase", "speed", "sbAtt", "sbSucc", "batR", "pitQ", "pitBase", "startOuts", "reliefOuts", "bfPerOut", "pitR",
-  "def", "fldRuns", "team", "clubs", "fld",
+  "def", "fldRuns", "team", "clubs", "fld", "spot",
 ] as const;
 type Col = (typeof COLS)[number];
 
@@ -105,6 +105,7 @@ export function encodePool(cards: WebCard[], opts: { dataset: string; mode: "sea
     put("team", c.team && c.team !== c.stints[0]?.[0] ? c.team : null);
     put("clubs", c.clubs ?? null);
     put("fld", c.fld ? Object.entries(c.fld).map(([p, l]) => [p, ...l]) : null);
+    put("spot", q(c.spot, 10) ?? 0);
   }
   // A column that is all null is left out.
   for (const k of COLS) if (cols[k].every((v) => v === null)) delete (cols as Partial<Record<Col, unknown[]>>)[k];
@@ -184,6 +185,7 @@ export function decodePool(p: PackedPool, personsFrom?: PackedPool["persons"]): 
     const def = v("def") as Num[][] | null;
     if (def) c.def = Object.fromEntries(def.map(([pp, ...g]) => [POS[pp!]!, g]));
     set("fldRuns", uq(v("fldRuns"), 10));
+    if (v("spot")) c.spot = (v("spot") as number) / 10;
     const fld = v("fld") as (string | number | null)[][] | null;
     if (fld) c.fld = Object.fromEntries(fld.map(([pp, ...l]) => [pp as string, l as (number | null)[]]));
     c.team = (v("team") as string | null) ?? stints[0]?.[0];

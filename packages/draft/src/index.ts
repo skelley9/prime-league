@@ -8,6 +8,7 @@ export * from "./styles.js";
 export * from "./autofill.js";
 export * from "./summary.js";
 export * from "./lineup.js";
+export * from "./regulars.js";
 export * from "./simvalue.js";
 export * from "./usage.js";
 export * from "./translate.js";

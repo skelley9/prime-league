@@ -1496,3 +1496,75 @@ been looked at closely in light.
   news from before Opening Day says "Spring" instead of "Day 1"; the race chart no
   longer calls a line black that dark mode draws white; "Honus Wagner 1908 (2)" in a
   box score's notes, so the count isn't read as part of the year.
+
+## D-208: Any two real clubs, and real clubs as they really were
+
+The title screen had nothing to play without an account and a league. Now it has
+tonight's game: the 1998 Yankees at the 1927 Yankees, or any two clubs that ever
+were, playing in a few seconds. Building it showed that our real clubs weren't
+very real, so that was fixed for every league that has them.
+
+**The exhibition**
+
+- **Any two clubs, one game or a best of seven** (`apps/web/src/game/exhibition.ts`,
+  `screens/Exhibition.tsx`), at the home club's park, in its season's scoring and by
+  its DH rule, with only each club's own men. 3,613 club-seasons can play: all but
+  one (the 1932 Columbus Turf Club, which didn't leave enough men on file). Every one
+  of them was played once and none failed; seven can need a borrowed man at a spot
+  nobody on file played.
+- **A link is the game.** `?vs=1998NYA.1927NYA.k3f9x2` holds the clubs and the luck,
+  so a friend who opens it watches the same game, play by play, with no account.
+- **Fourteen dream games** (`DREAMS`) take turns as tonight's game, the same for
+  everybody on a given day. Every number on their cards is checked against the data
+  by a test.
+- **Who's better?** plays it 500 times with other luck and counts.
+- The live page is split in two (`Live` for a league, `GameView` for any game), so a
+  new kind of game gets the whole show for free.
+
+**Real clubs, in every league that has them**
+
+- **The men who really played** (`packages/draft/src/regulars.ts`). Real clubs were
+  filled by auto-fill, which picks the best bats, so a man with a hot month played
+  ahead of the regular. Now the eight, the DH, the rotation, the closer and the bench
+  go by who played there most. Against the real starters at 22,960 positions of 2,870
+  clubs it names the same man 93% of the time, and a man within 15% of his starts
+  95%.
+- **In the order they really batted** (`etl/prime_etl/lineups.py`, `Card.spot`, order
+  style "As they batted"). Retrosheet's line-ups were already in the files we
+  download; nobody had read them. A club's most-used bats share out its order the way
+  that fits the most of their starts, because going man by man put both Griffey and
+  Concepcion second for the 1975 Reds. A man's starts are in the exact spot 57% of the
+  time and within one 83%, against 28% and 63% when the order went by trips to the
+  plate; no fixed order could do better than 62% and 84%. Before 1898, and in the 40%
+  of Negro Leagues league games without a full line-up, the men who came up most often
+  bat first.
+- **Under the man who managed them.** All 3,105 big-league clubs have theirs, and 231
+  of 509 in the Negro Leagues. A CPU-run club keeps him until he'd be fired (D-205).
+- **In their own parks.** Parks were matched by name, and the two sources don't agree
+  on names ("Fenway Park II"), so a third of all real clubs, the Red Sox included,
+  played in a neutral park. They're found by code now: 88% have their own, under the
+  name it had that year. The rest keep the name and play neutral, because nobody kept
+  the numbers.
+- **What it did to the standings: not much, and that's the honest answer.** 26 real
+  leagues, 4 or 6 seasons each, before and after: who bats is off by 20% of plate
+  appearances (was 22%), who starts by 38% (was 45%), who pitches by 31% of innings
+  (was 37%). Clubs' records against the real ones went from r .80 and 9.0 wins off to
+  r .81 and 8.6. Over 40 replays of the 1927 American League the average standings
+  match at r .98, one season alone at .87, and the Yankees win 96 (they won 110). The
+  test that guards it took one season's luck for the truth and failed on a bad one; it
+  plays three now and asks for more.
+- **No year where it says nothing.** In the 1927 American League he's Babe Ruth, not
+  Babe Ruth 1927. A man from any other year keeps his (`Card.native`, set when the
+  league's pool is made).
+
+**Found on the way**
+
+- A watched rivalry game told who won it: the banner at the first pitch already
+  counted it. Records are as the game began until it's over (`goingIn`).
+- On All-Star night the card offers to play the day and watch it, before the score is
+  on any page.
+- The live page drew the win probability twice once a game was over; rating chips in
+  the batting order were cut off on phones; "4 double"; "At Astrodome"; "100%, 0.0 of
+  0.0 MB"; a score in the "On this date" line that broke in two; an invitation to
+  "draft" in a league where nobody does.
+- Searches understand nicknames and apostrophes ("redsox", "bosox", "a's", "’98").

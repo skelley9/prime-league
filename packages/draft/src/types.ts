@@ -80,6 +80,10 @@ export interface Card {
   clubs?: [number, string][];
   /** Games by position this season. */
   posG: Partial<Record<Pos, number>>;
+  /** Where he usually batted when he started (D-208), from the real lineups: 3 is the three hole, 4.4 a man between fourth and fifth. Not known for 1873 and 1875 to 1897, and for some of the Negro Leagues. */
+  spot?: number;
+  /** In a league of real clubs, a man of the league's own season (D-208): his year goes without saying. Set when the league's pool is made. */
+  native?: true;
   team?: string;
   pa?: number;
   ip?: number;
@@ -113,9 +117,13 @@ export interface TeamSeason {
   l?: number;
   rank?: number;
   won: { div: boolean; wc: boolean; pennant: boolean; ws: boolean };
+  /** Its home park's name as Lahman has it, and the park's code in Retrosheet's list (D-208): the two sources name one park in several ways. */
   park?: string;
+  parkId?: string;
   br?: string;
   retro?: string;
+  /** The man who managed it for most of the season (D-208): every big-league club, and about half of the Negro Leagues'. */
+  mgr?: string;
   /** Carded players who appeared for the club. */
   players: number;
 }

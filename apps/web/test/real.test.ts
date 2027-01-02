@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TeamIndex } from "@prime/draft";
-import { buildDir, loadSpread } from "@prime/draft/node";
+import { buildDir, loadSpread, loadTeams } from "@prime/draft/node";
 import { change, fromPreset, validate } from "@prime/league";
 import { loadParkCatalog } from "@prime/parks/node";
 import { table } from "@prime/season";
@@ -10,7 +10,7 @@ import { decodePool, encodePool, type WebCard } from "../src/data/compact.js";
 import type { GameData } from "../src/data/load.js";
 import { canStart, cpuBuild, fillClub, newLeague, simulate, startSeason } from "../src/game/league.js";
 import { applyReal, findLeague, realLeagues, seatReal } from "../src/game/real.js";
-import { environment, leaguePool, slotsFor } from "../src/game/rules.js";
+import { cardLabel, environment, leaguePool, slotsFor, yearTag } from "../src/game/rules.js";
 
 const dir = buildDir();
 
@@ -18,7 +18,7 @@ function gameData(): GameData {
   const cards = decodePool(JSON.parse(JSON.stringify(encodePool(JSON.parse(readFileSync(join(dir!, "season_pool.json"), "utf8")).cards as WebCard[], { dataset: "t", mode: "season" }))));
   const envs: GameData["envs"] = {};
   for (const f of readdirSync(join(dir!, "packs"))) { const p = JSON.parse(readFileSync(join(dir!, "packs", f), "utf8")); envs[p.year] = p.leagues; }
-  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(JSON.parse(readFileSync(join(dir!, "teams.json"), "utf8")).teams), envs, parks: loadParkCatalog(dir!), persons: [], spread: loadSpread(dir!)! };
+  return { meta: { dataset: "t", cards: cards.length, peak: 0, people: 0, teams: 0, parks: 0, environments: [] }, season: cards, teams: new TeamIndex(loadTeams(dir!)), envs, parks: loadParkCatalog(dir!), persons: [], spread: loadSpread(dir!)! };
 }
 
 describe.skipIf(!dir)("real leagues (D-161)", () => {
@@ -65,7 +65,7 @@ describe.skipIf(!dir)("real leagues (D-161)", () => {
     expect([save.settings.season.games, save.settings.rules.dh, save.settings.playoffs.teams, save.clubs.length]).toEqual([40, true, 4, 8]);
     // A drafted club takes over the park of the club whose place it takes, until its owner picks another.
     const yankees = save.clubs.find((c) => c.name === "Harbor City Lamplighters")!;
-    expect(yankees.park).toMatchObject({ kind: "real", name: "Yankee Stadium I" });
+    expect(yankees.park).toMatchObject({ kind: "real", key: "NYC16-1920", name: "Yankee Stadium" });
     // Settings nobody sized to the season are sized when the league is made.
     const raw = newLeague({ settings: { ...fromPreset("realseason", "Raw"), real: { mode: "join", year: 1927, lg: "AL", team: "" } }, presetId: "realseason", people: [{ manager: "Me", club: "Harbor City Lamplighters" }], data, seed: "real-raw" });
     expect([raw.clubs.length, raw.settings.season.games, raw.settings.rules.dh]).toEqual([8, 154, false]);
@@ -100,18 +100,23 @@ describe.skipIf(!dir)("real leagues (D-161)", () => {
     expect(outsiders.length).toBeLessThanOrEqual(2);
     for (const id of outsiders) expect(pool.byId.get(id)!.salary).toBeLessThanOrEqual(settings.economy.minSalary + 1e-9);
     expect(canStart(save, pool).ok).toBe(true);
-    save = startSeason(save, pool, data);
-    save = simulate(save, pool, data, Infinity).save;
-    const t = table(save.season!);
-    expect(t.every((r) => r.w + r.l === 154)).toBe(true);
-    // History mostly holds: the real standings and the replay agree on who is good.
+    // In their own league nobody needs a year after his name (D-208), and the cards everybody shares aren't touched.
+    const ruth = yanks.find((c) => c.name === "Babe Ruth")!;
+    expect([cardLabel(ruth), yearTag(ruth)]).toEqual(["Babe Ruth", ""]);
+    expect(data.season.some((c) => c.native)).toBe(false);
+    // History mostly holds: the real standings and the replay agree on who is good. One season is a roll of the dice (r averages .87 here and has come out at .58), so it takes three together.
     const real = save.clubs.map((c) => c.real!.w! / (c.real!.w! + c.real!.l!));
-    const sim = save.clubs.map((c) => { const r = t.find((x) => x.club === c.id)!; return r.w / (r.w + r.l); });
+    const sim = save.clubs.map(() => 0);
+    for (const seed of [save.seed, "real-1b", "real-1c"]) {
+      const t = table(simulate(startSeason({ ...save, seed }, pool, data), pool, data, Infinity).save.season!);
+      expect(t.every((r) => r.w + r.l === 154)).toBe(true);
+      save.clubs.forEach((c, i) => { const r = t.find((x) => x.club === c.id)!; sim[i]! += r.w / (r.w + r.l) / 3; });
+    }
     const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
     const ma = mean(real), mb = mean(sim);
     const r = real.reduce((s, x, i) => s + (x - ma) * (sim[i]! - mb), 0) / Math.sqrt(real.reduce((s, x) => s + (x - ma) ** 2, 0) * sim.reduce((s, y) => s + (y - mb) ** 2, 0));
     if (process.env.REAL_PROBE) writeFileSync(process.env.REAL_PROBE, save.clubs.map((c, i) => `${c.name} real ${c.real!.w}-${c.real!.l} sim ${Math.round(sim[i]! * 154)}`).join("\n") + `\nr ${r.toFixed(2)}`);
-    expect(r).toBeGreaterThan(0.6);
+    expect(r).toBeGreaterThan(0.75);
   }, 120000);
 
   it("Real Season: a drafted club takes last place's spot under the cap", () => {
@@ -125,6 +130,11 @@ describe.skipIf(!dir)("real leagues (D-161)", () => {
     save = cpuBuild(save, pool, data.teams);
     expect(Object.keys(save.clubs[me]!.slots)).toHaveLength(0); // yours to build
     save = { ...save, clubs: save.clubs.map((c, i) => (i === me ? fillClub(save, me, pool, data.teams, { seed: "f" }).club : c)) };
+    // Here the drafted club's men come from any season, and keep their year; the others' own men go without (D-208).
+    const mine = Object.values(save.clubs[me]!.slots).map((id) => pool.byId.get(id)!).filter((c) => c.year !== 1986), theirs = Object.values(save.clubs.find((c) => c.real)!.slots).map((id) => pool.byId.get(id)!);
+    expect(mine.length).toBeGreaterThan(10);
+    expect(mine.every((c) => cardLabel(c) === `${c.name} ${c.year}`)).toBe(true);
+    expect(theirs.filter((c) => c.year === 1986).every((c) => cardLabel(c) === c.name)).toBe(true);
     const pay = Object.values(save.clubs[me]!.slots).reduce((t, id) => t + pool.byId.get(id)!.salary, 0);
     expect(pay).toBeLessThanOrEqual(settings.economy.cap + 1e-6);
     expect(canStart(save, pool).ok).toBe(true);

@@ -76,14 +76,25 @@ function popcount(x: number): number {
   return c;
 }
 
-export type OrderStyle = "classic" | "modern" | "speed" | "zipper";
+/** "real": a real club's own order, from the lineups its manager really handed in (D-208). */
+export type OrderStyle = "classic" | "modern" | "speed" | "zipper" | "real";
 
 export const ORDER_STYLES: { id: OrderStyle; name: string; help: string }[] = [
   { id: "modern", name: "The Book", help: "Best three hitters bat 1st, 2nd and 4th; the next two 3rd and 5th. Gets the most plate appearances to the best bats." },
   { id: "classic", name: "Old School", help: "A table-setter leads off, a bat-control hitter 2nd, the best hitter 3rd and the slugger cleanup." },
   { id: "speed", name: "Speed at the Top", help: "The two fastest on-base threats lead off, then the power." },
   { id: "zipper", name: "Zipper", help: "The Book, then alternates left and right bats wherever it costs little, so a reliever can't face three lefties in a row." },
+  { id: "real", name: "As they batted", help: "Every man where he usually batted that season, from the real lineups. Where nobody kept those (most of the 1800s), by trips to the plate a game: a leadoff man gets the most." },
 ];
+
+/**
+ * Trips to the plate a game: the top of an order gets about one more than the bottom. A part-time man's are held
+ * down by the games he only came into, so his bat may move him up, as far as sixth or so.
+ */
+function trips(c: Card, woba: number): number {
+  const g = c.line?.g ?? c.stints.reduce((s, x) => s + x[2], 0), t = (c.pa ?? 0) / Math.max(1, g);
+  return t >= 3.7 ? t : Math.max(t, Math.min(3.95, 3.6 + 2 * (woba - 0.33)));
+}
 
 export interface OrderRequest {
   hitters: Card[];
@@ -156,6 +167,10 @@ export function battingOrder(req: OrderRequest): OrderSpot[] {
     take(2, (x) => x.contact + 10 * x.obp, "Bat control");
     take(5, (x) => x.power + 20 * x.woba, "Protection");
     fillRest();
+  } else if (style === "real") {
+    // A man nobody has a spot for goes where his trips to the plate would put him among these nine.
+    const often = [...info].sort((a, b) => trips(b.c, b.woba) - trips(a.c, a.woba)), at = (x: Info) => x.c.spot ?? often.indexOf(x) + 1;
+    for (let s = 1; s <= n; s++) take(s, (x) => -at(x) - often.indexOf(x) / 1000, "Where he usually batted that season");
   } else if (style === "speed") {
     take(1, (x) => x.speed + 15 * x.obp, "Fastest on-base threat");
     take(2, (x) => x.speed + 15 * x.obp, "Speed behind the leadoff man");

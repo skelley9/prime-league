@@ -154,7 +154,7 @@ export function OnThisDate({ save, day }: { save: LeagueSave; day?: number }) {
   return (
     <p className="otd">
       <span className="px">{x.day === 0 ? "On Opening Day" : "On this date"}, season {x.season}</span>
-      {x.text}
+      {whole(x.text)}
     </p>
   );
 }

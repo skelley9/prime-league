@@ -3,7 +3,7 @@ import { fromPreset } from "@prime/league";
 import type { GameSummary } from "@prime/season";
 import type { ClubSave, LeagueSave, Place } from "../src/game/model.js";
 import type { SeasonRecord } from "../src/game/history.js";
-import { divOf, flagged, geoDivisions, headToHead, miles, pairKey, rivalries, rivalryOf, rivalsOf, seasonDivisions, setRivalry, walkOff } from "../src/game/rivals.js";
+import { divOf, flagged, geoDivisions, goingIn, headToHead, miles, pairKey, rivalries, rivalryOf, rivalsOf, seasonDivisions, setRivalry, walkOff } from "../src/game/rivals.js";
 import { homeless, homesFor, townOpen, townsForOpeningDay, unplaced, whereabouts } from "../src/game/homes.js";
 import { mergeLeague } from "../src/online/merge.js";
 import type { Places, RealPlace } from "../src/data/places.js";
@@ -33,6 +33,24 @@ describe("rivalries (D-183)", () => {
   it("measures distance on the globe", () => {
     expect(miles(TOWNS[4]!, town("New York", "NY", 40.71, -74.0))).toBeGreaterThan(180);
     expect(miles(TOWNS[4]!, town("New York", "NY", 40.71, -74.0))).toBeLessThan(200);
+  });
+
+  it("doesn't tell who won a game before it has been watched (D-208)", () => {
+    const g = (a: string, h: string, ar: number, hr: number) => game(a, h, ar, hr);
+    const s = { ...league(2, [TOWNS[0], TOWNS[1]]), phase: "season" } as LeagueSave;
+    s.history = [{ n: 1, standings: [], h2h: { "c0|c1": [5, 3, 1] } } as unknown as SeasonRecord];
+    s.seasonNo = 2;
+    // c0 wins, c1 wins, c1 wins, and a playoff game that c0 wins.
+    s.season = { games: [g("c0", "c1", 3, 1), g("c1", "c0", 4, 2), g("c0", "c1", 0, 2)], schedule: [], next: 0, standings: [] } as unknown as LeagueSave["season"];
+    s.post = { series: [], round: 0, state: { games: [g("c1", "c0", 1, 6)] } } as unknown as LeagueSave["post"];
+    s.settings.season.games = 0;
+    const r = rivalryOf(s, "c0", "c1")!, at = (key: string, after = false) => { const x = goingIn(s, r, key, after); return [x.now.w, x.now.l, x.all.w, x.all.l]; };
+    expect([r.now.w, r.now.l, r.all.w, r.all.l]).toEqual([2, 2, 7, 5]);
+    expect([at("L:r:0"), at("L:r:0", true), at("L:r:2"), at("L:r:2", true)]).toEqual([[0, 0, 5, 3], [1, 0, 6, 3], [1, 1, 6, 4], [1, 2, 6, 5]]);
+    expect([at("L:p:0"), at("L:p:0", true)]).toEqual([[1, 2, 6, 5], [2, 2, 7, 5]]);
+    // Seen from the other dugout.
+    const back = goingIn(s, rivalryOf(s, "c1", "c0")!, "L:r:2");
+    expect([back.now.w, back.now.l, back.all.w, back.all.l]).toEqual([1, 1, 4, 6]);
   });
 
   it("splits divisions by the map: west and east, or four quadrants", () => {

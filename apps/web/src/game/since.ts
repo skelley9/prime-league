@@ -136,10 +136,10 @@ export function starOf(games: Pick<StoredGame, "summary" | "box">[], club: strin
   }
   let best: (Star & { v: number }) | null = null;
   // A number and its unit stay on one line.
-  const some = (n: number, what: string) => (n ? [n === 1 ? what : `${n}\u00a0${what}`] : []);
+  const some = (n: number, what: string, many = what) => (n ? [n === 1 ? what : `${n}\u00a0${many}`] : []);
   for (const [id, b] of bat) {
     const v = 0.47 * (b.H - b.D - b.T - b.HR) + 0.77 * b.D + 1.05 * b.T + 1.4 * b.HR + 0.32 * b.BB - 0.27 * (b.AB - b.H);
-    if (!best || v > best.v) best = { id, pit: false, v, line: [`${b.H} for ${b.AB}`, ...some(b.HR, "HR"), ...(b.HR ? [] : [...some(b.T, "triple"), ...some(b.D, "double")]), ...some(b.RBI, "RBI"), ...some(b.BB, "BB")].slice(0, 4).join(", ") };
+    if (!best || v > best.v) best = { id, pit: false, v, line: [`${b.H} for ${b.AB}`, ...some(b.HR, "HR"), ...(b.HR ? [] : [...some(b.T, "a triple", "triples"), ...some(b.D, "a double", "doubles")]), ...some(b.RBI, "RBI"), ...some(b.BB, "BB")].slice(0, 4).join(", ") };
   }
   for (const [id, p] of pit) {
     const v = (p.outs / 27) * 4.6 - p.R;

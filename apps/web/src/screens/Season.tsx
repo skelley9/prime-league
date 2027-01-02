@@ -15,8 +15,8 @@ import { due, finishAt, localHours, nextSlot, PACES } from "../game/clock.js";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, cpuDraftsLast, nameOf, nextPostGames, roundLabel, simPostAll, simPostDay, simPostRound, simulate, type StoredGame } from "../game/league.js";
-import { clubGame, playAndWatch, watchReplay } from "./Live.js";
-import { seasonNews, springNews, type LeagueSave } from "../game/model.js";
+import { clubGame, playAndWatch, playAndWatchStars, watchReplay } from "./Live.js";
+import { seasonNews, springNews, whose, type LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
 import { whole } from "../game/format.js";
 import { deadlineDay, tradeDays } from "../game/moves.js";
@@ -333,7 +333,7 @@ export function Season() {
       <Waiting save={save} />
       {!busy && <Since save={save} name={name} onBox={openBox} />}
       {!busy && <NextGame save={save} boss={boss} first={!welcome} />}
-      <AllStarCard save={save} onBox={openBox} onWatch={(key) => { watchReplay(key); g.go("live"); }} />
+      <AllStarCard save={save} onBox={openBox} onWatch={(key) => { watchReplay(key); g.go("live"); }} onTonight={boss && !busy ? () => { playAndWatchStars(); g.go("live"); } : undefined} />
       {(save.phase === "season" || save.phase === "post") && <Calendar save={save} boss={boss} busy={!!busy} lastDay={lastDay} day={day} />}
       {save.clubs.filter((c) => runs(save, c, g.account?.id) && c.real?.w !== undefined).map((c) => {
         const r = t.find((x) => x.club === c.id);
@@ -346,7 +346,7 @@ export function Season() {
             <div style={{ font: "800 24px/1.15 var(--display)", textTransform: "uppercase", marginTop: 6 }}>
               {c.name}: {r.w}-{r.l}{over ? "" : `, on pace for ${pace} wins`}
             </div>
-            <div className="muted">The real {c.real!.year} club went {c.real!.w}-{c.real!.l}. {over ? (r.w > c.real!.w! ? `You beat history by ${r.w - c.real!.w!} wins.` : r.w === c.real!.w! ? "You matched history exactly." : `History wins by ${c.real!.w! - r.w}.`) : d > 0 ? `${d} wins better so far.` : d < 0 ? `${-d} wins behind so far.` : "Dead even so far."}</div>
+            <div className="muted">{c.real!.mgr ? `${whose(c.real!.mgr)} real` : "The real"} {c.real!.year} club went {c.real!.w}-{c.real!.l}. {over ? (r.w > c.real!.w! ? `You beat history by ${r.w - c.real!.w!} wins.` : r.w === c.real!.w! ? "You matched history exactly." : `History wins by ${c.real!.w! - r.w}.`) : d > 0 ? `${d} wins better so far.` : d < 0 ? `${-d} wins behind so far.` : "Dead even so far."}</div>
           </div>
         );
       })}
@@ -619,7 +619,7 @@ function NextSeason({ save }: { save: LeagueSave }) {
         <p className="help">This season goes into the record book. Then the offseason: every player is a year older and grows or slips by his own arc, some veterans retire, and a class of made-up rookies is scouted for the rookie draft (worst record picks first). Your roster carries over{save.settings.dynasty.carry === "keepers" ? ` (you keep ${save.settings.dynasty.keepers})` : ""}, and you can fill the holes in the draft room before Opening Day.</p>
       ) : <>
         <p className="help">This season goes into the league's record book (champion, standings, awards, leaders). The same clubs, settings and parks start season {n}; your roster stays as it is and you can change all of it in the draft room before Opening Day.</p>
-        <label className="check"><input type="checkbox" checked={rebuild} onChange={(e) => setRebuild(e.target.checked)} />CPU clubs build new rosters (off: they keep this season's)</label>
+        <label className="check"><input type="checkbox" checked={rebuild} onChange={(e) => setRebuild(e.target.checked)} />{save.clubs.some((c) => c.real && !c.human) ? "The CPU clubs start over with their real rosters (off: they keep this season's, trades and all)" : "CPU clubs build new rosters (off: they keep this season's)"}</label>
       </>}
       <div className="row" style={{ marginTop: 8 }}>
         <button className="btn go" disabled={busy} onClick={go}>{busy ? "Opening season " + n + "…" : `Start season ${n}`}</button>

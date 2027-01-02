@@ -176,6 +176,19 @@ def nel_games(gametypes: tuple[str, ...] = ("regular",)) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def nel_lineups() -> pd.DataFrame:
+    """The Negro Leagues' league games as their managers filled out the card: year, team, manager, l1 to l9 and the pitcher (player codes)."""
+    spots = [f"start_l{i}" for i in range(1, 10)]
+    with zipfile.ZipFile(raw_path("retrosheet", "negroleagues.zip")) as z:
+        ts = pd.read_csv(z.open("teamstats.csv"), low_memory=False, dtype=str, usecols=["gid", "team", "stattype", "vishome", "date", "gametype", "mgr", "start_f1", *spots])
+        who = pd.read_csv(z.open("allplayers.csv"), dtype=str, usecols=["id", "first", "last"]).drop_duplicates("id").set_index("id")
+    ts = ts[(ts["stattype"] == "value") & (ts["gametype"] == "regular")].drop_duplicates(["gid", "vishome"])
+    out = ts[["team", "start_f1", *spots]].rename(columns={"start_f1": "pitcher", **{f"start_l{i}": f"l{i}" for i in range(1, 10)}})
+    out["year"] = ts["date"].str[:4].astype(int)
+    out["manager"] = ts["mgr"].map((who["first"].fillna("") + " " + who["last"].fillna("")).str.strip())
+    return out.reset_index(drop=True)
+
+
 def retro_ballparks() -> pd.DataFrame:
     """Retrosheet's ballpark list: site code, name, city, state, first and last game."""
     with zipfile.ZipFile(raw_path("retrosheet", "biodata.zip")) as z:
