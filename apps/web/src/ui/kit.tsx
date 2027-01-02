@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { nicknameOf } from "@prime/league";
 import { PENNANTS, type ClubLogo } from "../game/model.js";
 import { LogoMark } from "./Logo.js";
 import { useBack } from "./back.js";
@@ -66,6 +67,12 @@ export function Meter({ value, max, mark, label, min }: { value: number; max: nu
       {mark !== undefined && max > 0 && <b style={{ left: `${Math.min(100, (100 * mark) / max)}%` }} />}
     </div>
   );
+}
+
+/** A club's name that breaks between the town and the nickname and nowhere else, so a narrow column holds it in two lines (D-207). */
+export function ClubName({ name }: { name: string }) {
+  const nick = nicknameOf(name), town = name.slice(0, name.length - nick.length).trim();
+  return town && town.length <= 18 && name.endsWith(nick) ? <><span className="nw">{town}</span> <span className="nw">{nick}</span></> : <>{name}</>;
 }
 
 export function Pennant({ color, abbr, logo }: { color: number; abbr: string; logo?: ClubLogo }) {

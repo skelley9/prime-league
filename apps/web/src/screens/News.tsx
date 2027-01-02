@@ -48,7 +48,7 @@ export function News() {
             <section key={sec} className={`paper-sec in-${sec}`}>
               <h3>{SECTION_NAME[sec]}</h3>
               {sec === "wire" ? (
-                <ul className="news">{list.map((s) => <li key={s.id} className={s.kind}><small>Day {(s.day ?? 0) + 1}</small>{whole(s.head)}</li>)}</ul>
+                <ul className="news">{list.map((s) => <li key={s.id} className={s.kind}><small>{s.day === undefined ? "Spring" : `Day ${s.day + 1}`}</small>{whole(s.head)}</li>)}</ul>
               ) : (
                 <div className="paper-cols">
                   {list.map((s) => (

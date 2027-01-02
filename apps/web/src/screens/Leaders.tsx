@@ -16,7 +16,7 @@ import { Almanac } from "../ui/Almanac.js";
 import { seasonRecord } from "../game/history.js";
 import { fmtIp, managerRace } from "../game/stats.js";
 import { splitRows, type SplitRow } from "../ui/Splits.js";
-import { yearLong } from "../game/rules.js";
+import { yearLong, yearTag } from "../game/rules.js";
 import { mineIds } from "../online/merge.js";
 
 type Tab = "leaders" | "bat" | "pit" | "splits" | "teams" | "awards" | "book" | "almanac";
@@ -53,7 +53,7 @@ export function Leaders() {
   const human = mineIds(save, g.account?.id);
   const who = (id: string, c?: Card) => {
     const cl = clubName(id.slice(id.indexOf("@") + 1));
-    return <>{c?.name ?? id} <span className="muted" style={{ fontWeight: 400 }}>'{String(c?.year ?? "").slice(2)} {cl?.abbr}</span></>;
+    return <>{c?.name ?? id} <span className="muted" style={{ fontWeight: 400 }}>{c ? yearTag(c) : ""} {cl?.abbr}</span></>;
   };
   const open = (c?: Card) => c && setCard(c);
   const lgOps = a.lg.obp + a.lg.slg;

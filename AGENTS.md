@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-206 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-207 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -329,6 +329,10 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   `<league>:s:0`, and its two sides are clubs only through `withStars(save)`. It
   counts for nothing. The engine takes planned substitutions
   (`TeamInput.swaps`). The star of any box score is `gameStar` in `game/boxes.ts`.
+- **Easy to read (D-207).** Dark mode was measured on every page: text on amber is
+  `--onamber`, green on the page is `--bar`, your own row is `--tint` (`docs/DESIGN.md`).
+  Names carry the whole year (`cardLabel`). The Hall of Fame takes at most three players
+  a winter, best first (`game/hall.ts`, plaques in `ui/Hall.tsx`).
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 

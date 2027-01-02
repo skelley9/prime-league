@@ -12,8 +12,9 @@ import { cardIdOf, table, type SeasonState } from "@prime/season";
 import { starStory } from "./allstar.js";
 import { analyze, races } from "./analytics.js";
 import { headline, paperName, situation, townOf } from "./identity.js";
+import { hallClub } from "./hall.js";
 import { nextPostGames, roundLabel } from "./league.js";
-import { seasonNews, type LeagueSave, type NewsItem, type SeriesState } from "./model.js";
+import { seasonNews, springNews, type LeagueSave, type NewsItem, type SeriesState } from "./model.js";
 import { isHalf } from "./moves.js";
 import { fates, gamesLeft, magic, racesOf } from "./race.js";
 import { cardLabel } from "./rules.js";
@@ -220,6 +221,12 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
       if (c) out.push({ id: "pick1", section: "offseason", clubs: [dr.order[first]!], head: `${nm(dr.order[first]!)} take ${c.name} first`, deck: `${c.pit ? (c.pit.startOuts ? "A starter" : "A reliever") : `A ${c.pos}`}, ${c.age}${pot ? `, scouted at a ${pot} ceiling` : ""}. ${plural(dr.picks.filter(Boolean).length, "prospect")} drafted so far.` });
     } else out.push({ id: "class", section: "offseason", clubs: [dr.order[0]!], head: `Rookie draft: the ${nm(dr.order[0]!)} are on the clock`, deck: `${plural(dr.class.length, "prospect")}, ${plural(Math.round(dr.order.length / Math.max(1, save.clubs.length)), "round")}.` });
   }
+  // The winter's class in the Hall of Fame (D-207).
+  const into = (save.hall ?? []).filter((h) => h.season === n - 1);
+  if (into.length && (save.phase === "build" || played < 10)) {
+    const names = list(into.map((h) => h.name));
+    out.push({ id: "hall", section: "offseason", clubs: into.map(hallClub), head: say(`${names} ${into.length > 1 ? "go" : "goes"} into the Hall of Fame`, `Bronze for ${names}`), deck: into.map((h) => `${h.name}, ${nm(hallClub(h))}: ${h.line}`).join(" ") });
+  }
   const gone = save.dyn?.retired ?? [];
   if (gone.length && (save.phase === "build" || played < 10)) out.push({ id: "retired", section: "offseason", clubs: [], head: `${plural(gone.length, "player")} retire`, deck: `${gone.slice(0, 6).join("; ")}${gone.length > 6 ? `; and ${gone.length - 6} more` : ""}.` });
 
@@ -264,10 +271,11 @@ export function edition(save: LeagueSave, pool: Pool): { title: string; dateline
 
   // --- The wire ----------------------------------------------------------------
   const otd = onThisDate(save, save.phase === "season" ? day : 0);
-  if (otd && (save.phase === "season" || save.phase === "build")) out.push({ id: `otd-${otd.season}-${otd.day}`, section: "wire", clubs: [], head: `${otd.day === 0 ? "On Opening Day" : "On this date"} in season ${otd.season}: ${otd.text}`, day: otd.day });
+  if (otd && (save.phase === "season" || save.phase === "build")) out.push({ id: `otd-${otd.season}-${otd.day}`, section: "wire", clubs: [], head: `${otd.day === 0 ? "On Opening Day" : "On this date"} in season ${otd.season}: ${otd.text}`, ...(save.phase === "build" ? {} : { day: otd.day }) });
   const led = out.find((x) => x.id === "big"), stars = out.some((x) => x.id === "star");
   // What's on the front page isn't on the wire under it as well.
-  seasonNews(save).filter((x) => (!led || x.day !== led.day || x.text.replace(/\.$/, "") !== led.head) && !(stars && /^The All-Star (Game:|teams)/.test(x.text))).slice(0, 30).forEach((x, i) => out.push({ id: `wire-${i}`, section: "wire", clubs: x.clubs, head: x.text, kind: x.kind, day: x.day }));
+  const wire = seasonNews(save), spring = springNews(save, wire);
+  wire.filter((x) => (!led || x.day !== led.day || x.text.replace(/\.$/, "") !== led.head) && !(stars && /^The All-Star (Game:|teams)/.test(x.text))).slice(0, 30).forEach((x, i) => out.push({ id: `wire-${i}`, section: "wire", clubs: x.clubs, head: x.text, kind: x.kind, ...(spring.has(x) ? {} : { day: x.day }) }));
 
   const phase = save.phase === "build" ? "Spring" : save.phase === "post" ? roundLabel(save.settings.playoffs.rounds.length, post?.round ?? 0) : save.phase === "done" ? "Final" : `Day ${day + 1}`;
   return { title: `The ${save.name} Daily`, dateline: `Season ${n} · ${phase}`, stories: out };

@@ -18,6 +18,8 @@ import { useGame } from "../App.js";
 import { runs } from "../online/merge.js";
 
 const TIER_COLOR: Record<Tier, string> = { Simmering: "#B08A2E", Heated: "#D0743A", "Bad blood": "#B3362B", "Blood feud": "#7A1E26" };
+/** A tag in the tier's color, with text that can be read on it. */
+const tierTag = (tier: Tier) => ({ background: TIER_COLOR[tier], color: tier === "Simmering" || tier === "Heated" ? "#1B1D1A" : "#F3EEE2" });
 
 /** Ten pixel blocks of heat. */
 export function Heat({ heat, tier }: { heat: number; tier: Tier | null }) {
@@ -32,7 +34,7 @@ export function Heat({ heat, tier }: { heat: number; tier: Tier | null }) {
 
 export function TierChip({ tier, picked }: { tier: Tier | null; picked?: boolean }) {
   if (!tier) return null;
-  return <span className="tier" style={{ background: TIER_COLOR[tier] }}>{tier}{picked ? " · picked" : ""}</span>;
+  return <span className="tier" style={tierTag(tier)}>{tier}{picked ? " · picked" : ""}</span>;
 }
 
 const rec = (x: { w: number; l: number }) => `${x.w}-${x.l}`;
@@ -194,5 +196,5 @@ export function RivalTag({ save, away, home }: { save: LeagueSave; away: string;
   const r = rivalryOf(save, away, home);
   if (!r || !flagged(save, r)) return null;
   const tier = r.tier ?? "Heated";
-  return <span className="rvtag" style={{ background: TIER_COLOR[tier] }} title={`${r.name}: ${tier}, heat ${r.heat}`}>Rivalry</span>;
+  return <span className="rvtag" style={tierTag(tier)} title={`${r.name}: ${tier}, heat ${r.heat}`}>Rivalry</span>;
 }

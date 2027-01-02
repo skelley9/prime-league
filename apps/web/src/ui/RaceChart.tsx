@@ -5,7 +5,7 @@ interface Club { id: string; abbr: string; name: string }
 
 /**
  * The pennant race: each club's games over .500 after every day it played.
- * Your clubs are drawn bold in red, your friends' in black, the rest thin; each line ends in its abbreviation.
+ * Your clubs are drawn bold in red, your friends' in the ink of the page, the rest thin; each line ends in its abbreviation.
  * Tap a club (its chip or its line's label) to light its line and read its high and low.
  */
 export function RaceChart({ games, clubs, mine, friends }: { games: GameSummary[]; clubs: Club[]; mine: Set<string>; friends?: Set<string> }) {
@@ -48,7 +48,7 @@ export function RaceChart({ games, clubs, mine, friends }: { games: GameSummary[
 
   const kind = (id: string) => (mine.has(id) ? "mine" : friends?.has(id) ? "pal" : "other"), rank = (id: string) => ["other", "pal", "mine"].indexOf(kind(id));
   // Only what this chart shows: a division may hold none of yours (D-205).
-  const ours = [clubs.some((c) => kind(c.id) === "mine") && "yours in red", clubs.some((c) => kind(c.id) === "pal") && "friends' in black"].filter(Boolean).join(", ");
+  const ours = [clubs.some((c) => kind(c.id) === "mine") && "yours in red", clubs.some((c) => kind(c.id) === "pal") && "friends' in bold"].filter(Boolean).join(", ");
   const order = [...clubs].sort((a, b) => rank(a.id) - rank(b.id) || Number(a.id === pick) - Number(b.id === pick));
   const toggle = (id: string) => setPick((p) => (p === id ? null : id));
   const picked = pick ? clubs.find((c) => c.id === pick) : undefined;

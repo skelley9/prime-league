@@ -45,9 +45,9 @@ function recordsAfter(games: GameSummary[] | undefined, upto: number): Map<strin
   return new Map([...wl].map(([k, [w, l]]) => [k, `${w}-${l}`]));
 }
 
-/** The classic notes under a box score: "2B: Smith, Jones 2. HR: Ruth (1st inning not kept)". */
+/** The classic notes under a box score: "2B: Honus Wagner 1908, Tris Speaker 1912 (2)." */
 function notes(t: TeamBox, name: (id: string) => string): [string, string][] {
-  const list = (pick: (b: BatLine) => number) => t.batting.filter((b) => pick(b) > 0).map((b) => `${name(b.id)}${pick(b) > 1 ? ` ${pick(b)}` : ""}`).join(", ");
+  const list = (pick: (b: BatLine) => number) => t.batting.filter((b) => pick(b) > 0).map((b) => `${name(b.id)}${pick(b) > 1 ? ` (${pick(b)})` : ""}`).join(", ");
   const rows: [string, string][] = [["2B", list((b) => b["2B"])], ["3B", list((b) => b["3B"])], ["HR", list((b) => b.HR)], ["RBI", list((b) => b.RBI)], ["SB", list((b) => b.SB)], ["CS", list((b) => b.CS)], ["SF", list((b) => b.SF)], ["SH", list((b) => b.SH)], ["GIDP", list((b) => b.GIDP)], ["HBP", list((b) => b.HBP)], ["Reached on error", list((b) => b.ROE)]];
   return rows.filter(([, v]) => v);
 }

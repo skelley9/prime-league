@@ -16,7 +16,7 @@ import { table } from "@prime/season";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, cpuDraftsLast, nameOf, nextPostGames, roundLabel, simPostAll, simPostDay, simPostRound, simulate, type StoredGame } from "../game/league.js";
 import { clubGame, playAndWatch, watchReplay } from "./Live.js";
-import { seasonNews, type LeagueSave } from "../game/model.js";
+import { seasonNews, springNews, type LeagueSave } from "../game/model.js";
 import { awards } from "../game/stats.js";
 import { whole } from "../game/format.js";
 import { deadlineDay, tradeDays } from "../game/moves.js";
@@ -30,7 +30,7 @@ import { AllStarCard } from "../ui/AllStars.js";
 import { starDays, starFresh, starGame, starScore } from "../game/allstar.js";
 import { Since } from "../ui/Since.js";
 import { startFrom } from "../game/since.js";
-import { Confirm, Pennant, Sheet } from "../ui/kit.js";
+import { ClubName, Confirm, Pennant, Sheet } from "../ui/kit.js";
 import { welcomed, welcomeFor } from "./Join.js";
 import { nextSeason, seasonRecord } from "../game/history.js";
 import { cpuOffseason, isDynasty, openDynastySeason, runCpuPicks } from "../game/dynasty.js";
@@ -39,7 +39,7 @@ import { claimClub, commissioner, mineIds, myClubs, openClubs, runs } from "../o
 import { gameAt } from "../online/games.js";
 import { loadProfile } from "../game/profile.js";
 import { AwardList, AwardsNight, Champions, seen } from "../ui/Ceremony.js";
-import { collectRookies, collect } from "../game/room.js";
+import { collect, collectHall, collectRookies } from "../game/room.js";
 import { Trophy, trophyFor } from "../ui/Trophy.js";
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
@@ -81,6 +81,11 @@ export function Season() {
     const k = collectRookies(save, pool, (id) => { const c = save.clubs.find((x) => x.id === id); return !!c && runs(save, c, g.account?.id); });
     if (k.length) g.toast(k.length === 1 ? `${k[0]!.title}: ${k[0]!.who}. Kept in your trophy room.` : `${k.length} rookie moments kept in your trophy room.`);
   }, [save.moments?.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A plaque in the league's Hall of Fame (D-207) hangs in the trophy room too.
+  useEffect(() => {
+    const k = collectHall(save, (id) => { const c = save.clubs.find((x) => x.id === id); return !!c && runs(save, c, g.account?.id); });
+    if (k.length) g.toast(k.length === 1 ? `${k[0]!.who} is in the Hall of Fame. A copy of the plaque hangs in your trophy room.` : `${k.length} of yours are in the Hall of Fame. Their plaques hang in your trophy room too.`);
+  }, [save.hall?.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Online, the commissioner's device plays the days (D-106); everyone else follows along live.
   const boss = commissioner(save, g.account?.id);
   const name = useMemo(() => nameOf(pool), [pool]);
@@ -98,7 +103,7 @@ export function Season() {
   }, [save.id, save.clock?.done, save.phase]);
 
   if (save.phase === "build") {
-    const prev = save.history?.[save.history.length - 1];
+    const prev = save.history?.[save.history.length - 1], into = (save.hall ?? []).filter((h) => h.season === prev?.n);
     const dr = save.dyn?.draft, up = dr && save.clubs.find((c) => c.id === dr.order[dr.picks.length]), turn = onClock(save, g.account?.id);
     const rookies = !dr || !up ? "" : turn ? `you're on the clock with pick ${turn.pick} of ${turn.of}` : `${up.human ? up.manager : `the ${up.name}`} ${up.human ? "is" : "are"} on the clock with pick ${dr.picks.length + 1} of ${dr.order.length}`;
     return (
@@ -111,6 +116,7 @@ export function Season() {
           <div className="board" style={{ margin: "12px 0" }}>
             <div className="px">Last season</div>
             <div style={{ font: "800 28px/1.1 var(--display)", textTransform: "uppercase", color: "var(--amber)", margin: "6px 0" }}>{prev.standings.find((x) => x.club === prev.champion)?.name ?? "No champion"} won season {prev.n}</div>
+            {into.length > 0 && <p style={{ margin: "0 0 10px" }}>Into the Hall of Fame: {into.map((h, k) => <span key={h.key}>{k ? (k === into.length - 1 ? " and " : ", ") : ""}<b>{h.name}</b> ({h.clubs[0]})</span>)}.</p>}
             <button className="btn small" onClick={() => g.go("leaders")}>Open the record book</button>
           </div>
         )}
@@ -262,6 +268,7 @@ export function Season() {
   const idxOf = (id: string) => save.clubs.findIndex((c) => c.id === id);
   const anyReal = save.clubs.some((c) => c.real);
   const groups = d > 0 ? Array.from({ length: d }, (_, k) => ({ name: divName(save, k), rows: table(st, (id) => divOf(save, idxOf(id)) === k) })) : [{ name: "Standings", rows: t }];
+  const wire = seasonNews(save), spring = springNews(save, wire);
   // What is settled, the way a paper marks its standings (D-205); once the season is over, who got in.
   const fate = settled(save), chase = save.phase === "season" ? magic(save, st).filter((m) => m.n <= 30) : [];
   const mark: Record<Fate, [string, string]> = { won: ["y", d > 0 && save.settings.playoffs.teams > 1 ? "won the division" : save.settings.playoffs.teams > 1 ? "finished first" : "won the pennant"], in: ["x", "in the playoffs"], out: ["e", "out of the race"] };
@@ -362,7 +369,7 @@ export function Season() {
                       const gb = ((top.w - r.w) + (r.l - top.l)) / 2;
                       return (
                         <tr key={r.club} className={human.has(r.club) ? "me" : ""}>
-                          <td className="name"><span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={c.color} abbr={c.abbr} logo={c.logo} /><span>{fate.has(c.id) && <b className={`fate ${fate.get(c.id)}`} title={mark[fate.get(c.id)!][1]}>{mark[fate.get(c.id)!][0]}-{"\u2060"}</b>}{c.name}{save.online && c.uid && <small className="who-runs">{human.has(c.id) ? "You" : c.manager}</small>}</span></span></td>
+                          <td className="name"><span className="row" style={{ flexWrap: "nowrap" }}><Pennant color={c.color} abbr={c.abbr} logo={c.logo} /><span>{fate.has(c.id) && <b className={`fate ${fate.get(c.id)}`} title={mark[fate.get(c.id)!][1]}>{mark[fate.get(c.id)!][0]}-{"\u2060"}</b>}<ClubName name={c.name} />{save.online && c.uid && <small className="who-runs">{human.has(c.id) ? "You" : c.manager}</small>}</span></span></td>
                           <td>{r.w}</td><td>{r.l}</td><td>{r.pct.toFixed(3).replace(/^0/, "")}</td><td>{gb === 0 ? "–" : gb.toFixed(1)}</td>
                           <td>{r.rs}</td><td>{r.ra}</td><td style={{ color: r.rs - r.ra > 0 ? "var(--good)" : r.rs - r.ra < 0 ? "var(--seam)" : undefined }}>{r.rs - r.ra > 0 ? "+" : ""}{r.rs - r.ra}</td>
                           <td>{r.homeW}-{r.homeL}</td>
@@ -402,7 +409,7 @@ export function Season() {
           <section>
             <h2 style={{ fontSize: 24 }}>The wire</h2>
             <ul className="news">
-              {seasonNews(save).slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>Day {n.day + 1}</small>{whole(n.text)}</li>)}
+              {wire.slice(0, 40).map((n, i) => <li key={i} className={n.kind}><small>{spring.has(n) ? "Spring" : `Day ${n.day + 1}`}</small>{whole(n.text)}</li>)}
             </ul>
             {save.settings.social.newspaper !== false && <button className="btn small" style={{ marginTop: 10 }} onClick={() => g.go("news")}>Read the paper</button>}
           </section>

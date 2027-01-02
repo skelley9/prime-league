@@ -8,6 +8,7 @@ import type { Card } from "@prime/draft";
 import type { LeagueSave, Place } from "../game/model.js";
 import { EXPANSION_MAX, maxLoss, movedName, offseason, planExpansion, protectedOf, relocate, runExpansion, setProtected } from "../game/expand.js";
 import { commissioner, runs } from "../online/merge.js";
+import { yearTag } from "../game/rules.js";
 import { PlacePicker } from "./PlacePicker.js";
 import { Seg } from "./kit.js";
 
@@ -136,7 +137,7 @@ function ProtectList({ save, clubId, pool, onSave }: { save: LeagueSave; clubId:
         {cards.map((c) => (
           <li key={c.id}>
             <label className="check"><input type="checkbox" checked={prot.has(c.id)} disabled={!prot.has(c.id) && prot.size >= plan.protect} onChange={() => toggle(c.id)} />
-              <span>{c.name} <span className="muted">'{String(c.year).slice(2)} {c.pos}</span></span><b>{money(c.salary)}</b></label>
+              <span>{c.name} <span className="muted">{yearTag(c)} {c.pos}</span></span><b>{money(c.salary)}</b></label>
           </li>
         ))}
       </ul>

@@ -127,7 +127,9 @@ describe.skipIf(!dir)("an edition from a real league", () => {
     const next = nextSeason(save, pool, { rebuildCpu: false }), wire = edition(next, pool).stories.filter((s) => s.section === "wire");
     expect(wire[0]!.head).toMatch(/^On Opening Day in season 1: .{15,}/);
     expect(wire[1]!.head).toMatch(/^Season 2 of Paper League is open for building/);
-    expect(wire.every((s) => s.day === 0)).toBe(true);
+    // No day before Opening Day: the page prints "Spring" (D-207).
+    expect(wire.every((s) => s.day === undefined)).toBe(true);
+    expect(paper.stories.some((s) => s.section === "wire" && (s.day ?? 0) > 0)).toBe(true);
     if (process.env.PAPER_PROBE) writeFileSync(`${process.env.PAPER_PROBE}.oct`, [oct, last].map((e) => e.stories.filter((s) => s.section !== "wire").map((s) => `[${s.section}] ${s.byline ? `${s.byline}: ` : ""}${s.head}${s.deck ? ` | ${s.deck}` : ""}`).join("\n")).join("\n\n"));
     if (process.env.PAPER_PROBE) writeFileSync(process.env.PAPER_PROBE, paper.stories.filter((s) => s.section !== "wire").map((s) => `[${s.section}] ${s.head}${s.deck ? ` | ${s.deck}` : ""}`).join("\n"));
   });

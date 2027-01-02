@@ -6,9 +6,10 @@ export const fmtIp = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
  * For running text on screen: a record or a score stays on one line, since
  * browsers break "3-4" after the hyphen (D-204), and a number that ends a
  * clause stays with its word ("Anglers 4, Streetcars 3", D-205), as does a
- * day at the plate ("2-for-4"). What it adds can't be seen.
+ * day at the plate ("2-for-4") and a card's year ("Babe Ruth 1927", D-207).
+ * What it adds can't be seen.
  */
-export const whole = (s: string) => s.replace(/(\d)-(?=\d)/g, "$1-\u2060").replace(/(\d)-for-(?=\d)/g, "$1-\u2060for-\u2060").replace(/([\p{L}'’]) (?=\d+(?:[,.:;]|$))/gu, "$1\u00a0");
+export const whole = (s: string) => s.replace(/(\d)-(?=\d)/g, "$1-\u2060").replace(/(\d)-for-(?=\d)/g, "$1-\u2060for-\u2060").replace(/([\p{L}'’.]) (?=(?:1[89]|20)\d\d\b|\d+(?:[,.:;]|$))/gu, "$1\u00a0");
 /** 1st, 22nd, 13th. */
 export const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 const SMALL = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];

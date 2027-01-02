@@ -27,10 +27,20 @@ pixels only for labels.
 | ink-3 | `#6B675A` | labels (4.8:1 on paper) |
 | board | `#1E3B2F` | scoreboard panels, primary buttons |
 | chalk | `#EDE6D3` | text on board |
-| amber | `#F2B53A` | numerals on board only (6.6:1) |
+| amber | `#F2B53A` | numerals on board; buttons and tiles in `onamber` ink |
 | seam | `#B3362B` | errors and cap violations only, always labelled |
 | above | `#1F4E8C` | above-average marks |
 | below | `#C8692F` | below-average marks |
+
+In the app every color is a pair, light and dark (`light-dark()` in
+`apps/web/src/styles.css`), and dark mode follows the phone. Three are easy to get
+wrong (D-207):
+
+- **On amber, always `--onamber`**, never `--ink`: amber is the same in both modes and
+  `--ink` turns light at night.
+- **Green on the page itself is `--bar`** (meters, rules, counts). `--board` is for
+  panels with chalk or amber on them; on a dark page it can't be seen.
+- **Your own row is `--tint`**, and a losing score is dimmed no further than 78%.
 
 20-80 grade tints (dark ink text on all): 20 `#E39A6B`, 30 `#EDB894`,
 40 `#F3D5BE`, 50 `#E2DDCF`, 60 `#C4D6EC`, 70 `#95B5DC`, 80 `#6E97CB`.
@@ -52,7 +62,8 @@ All are on Google Fonts under the SIL Open Font License.
 3. Pixels are for labels and live moments; long reading stays in the condensed sans.
 4. Show consequences before saving: e.g. a draft button states the cap result for the full roster and names a fix.
 5. Charts: one axis, thin marks, baseline-anchored rounded data ends, a legend for two or more series, hover tooltips, and a table view.
-6. Touch targets are at least 44px; text contrast is at least 4.5:1.
+6. Touch targets are at least 44px; text contrast is at least 4.5:1, in both modes, measured in a browser.
+7. Running text is at least 13px and a label at least 10px. A year has four digits (`cardLabel`, `yearTag`).
 
 ## Signature pieces (v2)
 

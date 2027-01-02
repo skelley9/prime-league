@@ -208,12 +208,12 @@ function Form({ bat, pit }: { bat?: BatLog[]; pit?: PitLog[] }) {
   return (
     <figure className="form">
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={bat ? `OPS over the last ${win} games, game by game; season ${fmt(season)}` : `ERA over the last ${win} appearances; season ${fmt(season)}`}>
-        {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={yv(t)} y2={yv(t)} stroke="currentColor" strokeOpacity={0.12} /><text x={L - 4} y={yv(t) + 3} textAnchor="end" fontSize={9} fill="currentColor" opacity={0.7}>{tickFmt(t)}</text></g>)}
+        {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={yv(t)} y2={yv(t)} stroke="currentColor" strokeOpacity={0.12} /><text x={L - 4} y={yv(t) + 3} textAnchor="end" fontSize={11} fill="currentColor" opacity={0.7}>{tickFmt(t)}</text></g>)}
         <line x1={L} x2={W - R} y1={yv(season)} y2={yv(season)} stroke="var(--amber)" strokeWidth={1.5} strokeDasharray="4 3" />
         <path d={pathP} fill="none" stroke="var(--above)" strokeWidth={2} strokeLinejoin="round" />
         {last != null && <circle cx={x(rows.length - 1)} cy={yv(last)} r={3} fill="var(--above)" />}
-        <text x={L} y={H - 4} fontSize={9} fill="currentColor" opacity={0.7}>Game 1</text>
-        <text x={W - R} y={H - 4} fontSize={9} fill="currentColor" opacity={0.7} textAnchor="end">Game {rows.length}</text>
+        <text x={L} y={H - 4} fontSize={11} fill="currentColor" opacity={0.7}>Game 1</text>
+        <text x={W - R} y={H - 4} fontSize={11} fill="currentColor" opacity={0.7} textAnchor="end">Game {rows.length}</text>
       </svg>
       <figcaption className="help">
         {bat ? <>OPS over his last {win} games (blue), against his season {fmt(season)} (amber). Now {last != null ? fmt(last) : "–"}. Hitting streak: {hitS!.now} now, {hitS!.best} best. On base: {obS!.now} straight, {obS!.best} best.</>
