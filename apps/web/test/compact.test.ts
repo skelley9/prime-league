@@ -23,6 +23,7 @@ describe.skipIf(!dir)("browser pool format (D-097)", () => {
       expect([b.id, b.person, b.name, b.year, b.pos, b.lg, b.bats, b.throws, b.team, b.twoWay, b.age, b.ovr, b.pa]).toEqual([a.id, a.person, a.name, a.year, a.pos, a.lg, a.bats, a.throws, a.team, a.twoWay, a.age, a.ovr, a.pa]);
       expect(b.stints).toEqual(a.stints);
       expect(b.posG).toEqual(a.posG);
+      expect(b.spot).toBe(a.spot);
       expect(b.salary).toBeCloseTo(a.salary, 2);
       expect(b.war).toBeCloseTo(a.war, 3);
       if (a.ip !== undefined) expect(Math.abs(b.ip! - a.ip)).toBeLessThan(0.035); // stored as outs; the build rounds some IP to 0.1

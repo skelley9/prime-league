@@ -127,8 +127,8 @@ describe.skipIf(!dir)("the exhibition on the field (D-208)", () => {
     for (const [a, h] of games) {
       const f = pair(a, h), g = play(begin(f, { away: a, home: h, seed: "q", bestOf: 1 }, data), f, data).game!;
       for (const side of [g.box.away, g.box.home]) {
-        const nine = new Set(side.batting.map((b) => b.slot));
-        expect(nine.size, `${a} at ${h}`).toBe(9);
+        // With a DH, the pitchers have no place in the order.
+        expect(new Set(side.batting.map((b) => b.slot).filter((x) => x !== undefined)).size, `${a} at ${h}`).toBe(9);
         expect(new Set(side.batting.map((b) => b.id)).size, `${a} at ${h}: a man twice`).toBe(side.batting.length);
       }
     }

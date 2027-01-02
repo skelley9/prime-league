@@ -1,6 +1,6 @@
 # Leagues
 
-Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200, D-201, D-204, D-206.
+Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200, D-201, D-204, D-206, D-208.
 
 The main game is the **Sim League** (the preset `standard`, "Standard" below and
 in the code; on screen it has one name, D-204): a full 162-game season, drafted from
@@ -225,6 +225,36 @@ another season starts over with its own. A drafted club plays in the park of
 the club whose place it takes until its owner picks another.
 Trades, waivers and free agency start off in both modes. The standings show
 each real club's real record and this season's pace against it.
+
+**Who plays for a real club, where and under whom (D-208).** A CPU-run real
+club, and yours until you change it, is set up the way its season went
+(`regulars` in `packages/draft`, `fillClub` in `game/league.ts`):
+
+| | What it gets | From |
+|---|---|---|
+| The eight in the field | The men who played most at each spot for this club that year, counted all together, so a man who moved around gets one job and nobody is left out for him | Games by position |
+| The DH | The man who was DH most, or the best bat left where a club never had one | Games by position |
+| The rotation | The men who started most, best first; before 1893 as many starters as the club really used (Providence's Radbourn, 1884) | Starts, ERA+ |
+| The bullpen | The man with the saves closes | Saves, innings |
+| The batting order | The club's own, shared out between its most-used bats ("As they batted" in the Manager's office) | Retrosheet's line-ups: all big-league games since 1898 (and 1871, 1872, 1874), 57% of the Negro Leagues games on file. Elsewhere the men who came up most often bat first |
+| The manager | The man who ran the club for most of its games, until a season below .400, or the worst in your league, costs him the job (D-205) | Retrosheet: all 3,105 big-league clubs and 231 of 509 in the Negro Leagues |
+| The park | Its own, with that decade's numbers, under the name it had that year. Where nobody kept numbers it keeps its name and plays neutral | Retrosheet's park codes |
+
+## The exhibition (D-208)
+
+Any two real clubs, one game or a best of seven, from the title screen or the
+menu, without an account or a league (`game/exhibition.ts`,
+`screens/Exhibition.tsx`). Inside it is a two-club series nobody keeps: the
+home club's season sets the scoring and the DH rule, each club hosts in its own
+park, and both are set up as in the table above, with only their own men.
+
+- A match is its two clubs, its luck and its length:
+  `?vs=1998NYA.1927NYA.k3f9x2` plays the same game on every device, play by
+  play. A `.7` at the end makes it a best of seven, `.0-1` picks the starters
+  (0 is the ace). Changing anything deals new luck.
+- "Tonight's game" is one of fourteen matchups (`DREAMS`), the same for
+  everybody on the same day.
+- "Who's better?" plays the same game 500 times with other luck.
 
 ## Inviting and joining
 

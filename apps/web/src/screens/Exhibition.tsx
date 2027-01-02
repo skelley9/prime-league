@@ -126,7 +126,7 @@ export function Exhibition() {
       <div className="ex-top">
         <span className="px">{sent ? "A game somebody sent you" : "Exhibition"}</span>
         <h1>{sent ? title : "Any two clubs that ever were"}</h1>
-        <p>{sent ? "You'll see the very game they saw, play by play. Or pick two clubs of your own." : "Their real rosters, in the home club's park, by that year's rules."}</p>
+        <p>{sent ? "You'll see the very game they saw, play by play. Or pick two clubs of your own." : "The men who really played, in the order they really batted, at the home club's park and by its rules."}</p>
       </div>
 
       {err ? <div className="note err" role="alert">The players didn't load: {err} <button className="btn small" onClick={() => location.reload()}>Try again</button></div> : null}

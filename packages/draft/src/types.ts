@@ -82,6 +82,8 @@ export interface Card {
   posG: Partial<Record<Pos, number>>;
   /** Where he usually batted when he started (D-208), from the real lineups: 3 is the three hole, 4.4 a man between fourth and fifth. Not known for 1873 and 1875 to 1897, and for some of the Negro Leagues. */
   spot?: number;
+  /** In a league of real clubs, a man of the league's own season (D-208): his year goes without saying. Set when the league's pool is made. */
+  native?: true;
   team?: string;
   pa?: number;
   ip?: number;
