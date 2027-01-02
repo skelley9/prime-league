@@ -8,7 +8,7 @@ import { useMemo, useRef, useState } from "react";
 import { useGame } from "../App.js";
 import { PENNANTS, type LeagueSave } from "../game/model.js";
 import { ago, loadProfile, saveProfile, setTemplate, type Profile } from "../game/profile.js";
-import { asCopy, exportCode, importCode, persistent, type LeagueSummary } from "../game/store.js";
+import { asCopy, exportCode, importCode, nextLine, persistent, type LeagueSummary } from "../game/store.js";
 import { Confirm, Seg, Sheet } from "../ui/kit.js";
 import { AccountBox } from "./Join.js";
 import { dropBackup } from "../online/backup.js";
@@ -145,7 +145,7 @@ export function Saves() {
                     {m.titles > 0 && <span className="lc-title">{m.titles} title{m.titles === 1 ? "" : "s"}</span>}
                   </div>
                 ) : <div className="lc-me muted">Watching: every club is CPU</div>}
-                <div className="lc-next">{s.next ?? (s.champion ? `Champions: ${s.champion}` : PHASE[s.phase])}</div>
+                <div className="lc-next">{nextLine(s) || (s.champion ? `Champions: ${s.champion}` : PHASE[s.phase])}</div>
               </div>
               <div className="lc-act">
                 <button className="btn go" disabled={opening !== null} onClick={() => go(s.id)}>{opening === s.id ? "Opening…" : OPEN_LABEL[s.phase]}</button>
@@ -181,7 +181,7 @@ export function Saves() {
       {more && (
         <Sheet title={more.name} onClose={() => setMore(null)}>
           <div className="acts">
-            <button className="act go" onClick={() => { const id = more.id; setMore(null); go(id); }}><b>{OPEN_LABEL[more.phase]}</b><small>{more.next}</small></button>
+            <button className="act go" onClick={() => { const id = more.id; setMore(null); go(id); }}><b>{OPEN_LABEL[more.phase]}</b><small>{nextLine(more)}</small></button>
             {(!more.online || more.online.boss) && <button className="act" onClick={() => { setRename({ id: more.id, name: more.name }); setMore(null); }}><b>Rename</b><small>{more.online ? "Everyone in the league sees the new name." : "The clubs and the season stay as they are."}</small></button>}
             <button className="act" onClick={() => { const id = more.id; setMore(null); like(id); }}><b>New league like this one</b><small>Same settings, new clubs: a rematch with friends, or another strategy.</small></button>
             <button className="act" onClick={() => { const id = more.id; setMore(null); share(id); }}><b>Save code</b><small>The whole league as text, to move it to another device or keep a backup.</small></button>

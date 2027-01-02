@@ -12,6 +12,7 @@ import { RaceChart } from "../ui/RaceChart.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { howLong, nicknameOf, spreadHours } from "@prime/league";
 import { due, finishAt, localHours, nextSlot, PACES } from "../game/clock.js";
+import { askTime, siteNow } from "../game/version.js";
 import { table } from "@prime/season";
 import { useGame } from "../App.js";
 import { cpuBuildAsync, cpuDraftsLast, nameOf, nextPostGames, roundLabel, simPostAll, simPostDay, simPostRound, simulate, type StoredGame } from "../game/league.js";
@@ -25,6 +26,7 @@ import { cardLabel } from "../game/rules.js";
 import { runBy, runLine } from "../game/skippers.js";
 import { BoxScore } from "../ui/BoxScore.js";
 import { Go } from "../ui/Go.js";
+import { OpeningDay } from "../ui/OpeningDay.js";
 import { NextGame } from "../ui/NextGame.js";
 import { AllStarCard } from "../ui/AllStars.js";
 import { starDays, starFresh, starGame, starScore } from "../game/allstar.js";
@@ -96,10 +98,12 @@ export function Season() {
   live.current = { save, g };
   useEffect(() => {
     // Any member's device may play what's due (D-118): days are played from their seeds, so every device plays them the same way.
-    const tick = () => { if (canCatchUp(live.current.save, live.current.g.account?.id) && !caught.current && live.current.save.phase !== "done" && due(live.current.save) > 0) { caught.current = true; catchUp().finally(() => { caught.current = false; }); } };
-    tick();
+    const tick = () => { if (canCatchUp(live.current.save, live.current.g.account?.id) && !caught.current && live.current.save.phase !== "done" && due(live.current.save, siteNow()) > 0) { caught.current = true; catchUp().finally(() => { caught.current = false; }); } };
+    // By the site's clock (D-209): a phone that runs fast doesn't play a friends' league ahead of its time.
+    let on = true;
+    void (save.online && save.clock ? askTime() : Promise.resolve()).then(() => { if (on) tick(); });
     const t = setInterval(tick, 30_000);
-    return () => clearInterval(t);
+    return () => { on = false; clearInterval(t); };
   }, [save.id, save.clock?.done, save.phase]);
 
   if (save.phase === "build") {
@@ -111,6 +115,7 @@ export function Season() {
         <h1>{save.name}</h1>
         <p className="muted">Season {save.seasonNo ?? 1} hasn't started. {rookies ? `The rookie draft is on: ${rookies}.` : prev ? "Last season's rosters came back, and every manager can change theirs in the draft room." : "Every club is building its roster in the draft room."}</p>
         <button className="btn go big" onClick={() => g.go("draft")}>{turn ? "Make your pick" : "Go to the draft room"}</button>
+        <OpeningDay save={save} boss={boss} />
         <OnThisDate save={save} day={0} />
         {prev && (
           <div className="board" style={{ margin: "12px 0" }}>
@@ -120,7 +125,7 @@ export function Season() {
             <button className="btn small" onClick={() => g.go("leaders")}>Open the record book</button>
           </div>
         )}
-        <div className="grid2">
+        <div className="campers">
           {save.clubs.map((c) => {
             const last = prev?.standings.find((x) => x.club === c.id);
             return (
@@ -229,7 +234,7 @@ export function Season() {
     const now = await live.current.g.fresh();
     if (!now) return;
     let cur: LeagueSave = now;
-    let left = due(cur);
+    let left = due(cur, siteNow());
     if (!left) return;
     const n = left;
     setBusy(`While you were away: ${n} game day${n === 1 ? "" : "s"} to play`);
@@ -447,7 +452,7 @@ function Calendar({ save, boss, busy, lastDay, day }: { save: LeagueSave; boss: 
   const g = useGame();
   const s = save.settings.season;
   const scheduled = s.advance === "scheduled" && !!save.clock;
-  const next = scheduled ? nextSlot(Date.now(), s.simHours, save.clock?.tz) : null;
+  const next = scheduled ? nextSlot(siteNow(), s.simHours, save.clock?.tz) : null;
   const left = save.phase === "season" ? Math.max(0, lastDay - day) : 0;
   const when = (d: Date) => d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
   const setPace = (perDay: number | null) => {
@@ -461,7 +466,7 @@ function Calendar({ save, boss, busy, lastDay, day }: { save: LeagueSave; boss: 
     settings.season.advance = "scheduled";
     settings.season.simsPerDay = perDay;
     settings.season.simHours = spreadHours(perDay);
-    g.commit({ ...save, settings, clock: { start: Date.now(), done: 0, tz: new Date().getTimezoneOffset() } });
+    g.commit({ ...save, settings, clock: { start: siteNow(), done: 0, tz: new Date().getTimezoneOffset() } });
     g.toast(`The league now plays ${perDay === 1 ? "one game day a day" : `${perDay} game days a day`}.`);
   };
   const current = scheduled ? PACES.find((p) => p.perDay === s.simsPerDay && s.simHours.join() === spreadHours(p.perDay).join()) : undefined;

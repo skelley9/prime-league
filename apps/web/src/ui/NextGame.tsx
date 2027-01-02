@@ -3,6 +3,7 @@ import { useGame } from "../App.js";
 import { placeLabel } from "../data/places.js";
 import { kitFromUniform } from "../game/avatar.js";
 import { playsAt } from "../game/clock.js";
+import { siteNow } from "../game/version.js";
 import { uniformOf } from "../game/identity.js";
 import { whole } from "../game/format.js";
 import { roundLabel } from "../game/league.js";
@@ -26,7 +27,7 @@ export function NextGame({ save, boss, first }: { save: LeagueSave; boss: boolea
 
   const { us, them, home, met, series } = x, host = home ? us : them, [bg, fg] = PENNANTS[host.color % PENNANTS.length]!;
   const opening = save.phase === "season" && !save.season!.games.length;
-  const at = playsAt(save, x.wait), friend = save.online && them.uid && them.uid !== uid ? them.manager : "";
+  const at = playsAt(save, x.wait, siteNow()), friend = save.online && them.uid && them.uid !== uid ? them.manager : "";
   const row = save.season?.standings.find((r) => r.club === them.id);
   const facts = [
     !opening && row ? `${row.w}-${row.l}${friend ? `, ${friend}'s club` : ""}` : friend ? `${friend}'s club` : "",

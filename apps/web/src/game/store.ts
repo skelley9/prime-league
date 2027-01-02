@@ -10,6 +10,7 @@ import { SAVE_VERSION, type LeagueSave, type MyPark, type Place } from "./model.
 import type { StoredGame } from "./league.js";
 import { table } from "@prime/season";
 import { PRESETS } from "@prime/league";
+import { dayShort } from "./opening.js";
 import { slotsFor } from "./rules.js";
 import { cpuManager } from "../online/merge.js";
 
@@ -38,9 +39,15 @@ export interface LeagueSummary {
   online?: { boss: boolean; people: number; version: number };
   /** What this row holds (`ROW`): a row written before the list learned something new is made again. */
   v?: number;
+  /** When its season starts by itself (D-209), before it has. */
+  opens?: number;
 }
 /** Raise it whenever `summarize` adds a field the list needs. */
-const ROW = 3;
+const ROW = 4;
+
+/** What a league's row says is next, with the day its season starts (D-209). */
+export const nextLine = (s: LeagueSummary, now = Date.now()): string =>
+  !s.opens ? s.next ?? "" : now >= s.opens ? "It's Opening Day: open it and play ball" : `${s.next ? `${s.next} · ` : ""}Opening Day ${dayShort(s.opens)}`;
 
 export interface SaveStore {
   list(): Promise<LeagueSummary[]>;
@@ -112,7 +119,7 @@ export function summarize(s: LeagueSave, uid: string | null = whoAmI()): LeagueS
       : !s.online ? "Rosters full: ready for Opening Day"
       : me && !me.ready ? "Roster full: say you're done drafting"
       : wait.length ? `Waiting on ${wait.length > 2 ? `${wait.length} managers` : wait.join(" and ")}`
-      : s.online.owner === uid ? "Everyone's done: start the season" : "Everyone's done: the commissioner starts the season";
+      : s.opening ? "Everyone's done" : s.online.owner === uid ? "Everyone's done: start the season" : "Everyone's done: the commissioner starts the season";
   } else if (s.phase === "season") next = `Day ${day + 1} of ${lastDay ? lastDay + 1 : "?"}${s.settings.season.advance === "scheduled" ? " · plays on its own" : ""}`;
   else if (s.phase === "post") next = "Playoffs under way";
   else next = champion ? `${champion} won it all.${!s.online || s.online.owner === uid ? " Start the next season" : ""}` : "Season over";
@@ -121,6 +128,7 @@ export function summarize(s: LeagueSave, uid: string | null = whoAmI()): LeagueS
     day, games: s.settings.season.games, champion,
     preset: PRESETS.find((p) => p.id === s.presetId)?.name ?? "Custom", season: s.seasonNo ?? 1, seasons: (s.history ?? []).length,
     ...(s.online ? { online: { boss: !!uid && s.online.owner === uid, people: new Set(s.clubs.map((c) => c.uid).filter(Boolean)).size, version: s.online.version } } : {}),
+    ...(s.online && s.phase === "build" && s.opening ? { opens: s.opening.at } : {}),
     v: ROW, mine, next, teams: s.settings.basics.teams, cap: s.settings.economy.cap, pool: s.settings.pool.mode,
   };
 }

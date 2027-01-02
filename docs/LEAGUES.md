@@ -1,6 +1,6 @@
 # Leagues
 
-Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200, D-201, D-204, D-206, D-208.
+Code: [packages/league](../packages/league). Decisions: D-091, D-092, D-096, D-100, D-200, D-201, D-204, D-206, D-208, D-209.
 
 The main game is the **Sim League** (the preset `standard`, "Standard" below and
 in the code; on screen it has one name, D-204): a full 162-game season, drafted from
@@ -267,6 +267,12 @@ park, and both are set up as in the table above, with only their own men.
   quiet friend's seat.
 - **Opening Day waits for nobody (D-193):** the commissioner can remind friends
   who aren't done, or start without them; the coach finishes their rosters.
+- **A day for it (D-209):** the commissioner can name the day and the hour, from the
+  invite sheet, the draft room or the League page. The invite then says when, everyone
+  sees a countdown in their own time and can add it to their calendar, and the season
+  starts by itself: on the commissioner's device, else the next manager's, else when
+  the first one comes by (or the clock server runs). Until then nothing is locked; the
+  day can be moved, dropped or beaten to it.
 - **Clubs nobody takes** are CPU clubs, and a friend can still take one over
   mid-season.
 - **The public lobby** lists leagues whose "Who can join" is Public, set on the
@@ -320,7 +326,7 @@ and once the season is on, moves only have to keep 90% of the real PA and IP
 minimums, so two clubs built right at the line can still deal.
 
 There is one kind of draft: open, with no clock, until the season starts
-(D-096). Snake and auction drafts, pick clocks, lock dates, approvals,
+(D-096), by hand or on the day the league sets (D-209). Snake and auction drafts, pick clocks, lock dates, approvals,
 co-managers and autopilot were listed as settings until D-200 and never did
 anything, so they're gone; `forNewLeague` leaves them behind when an old
 league's settings are copied.

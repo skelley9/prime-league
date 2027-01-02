@@ -5,6 +5,7 @@
  */
 import { seasonNews, type LeagueSave, type Tx } from "./model.js";
 import { commissioner, mineIds } from "../online/merge.js";
+import { dayWords } from "./opening.js";
 
 export type Trade = Extract<Tx, { kind: "trade" }>;
 
@@ -46,6 +47,10 @@ function seatNews(was: LeagueSave, now: LeagueSave, uid: string): string[] {
   if (was.online!.owner !== uid && now.online!.owner === uid) out.push("You're the commissioner now: you start the season, play the days and open seats.");
   const had = mineIds(was, uid), have = mineIds(now, uid);
   for (const c of now.clubs) if (had.has(c.id) && !have.has(c.id)) out.push(`You don't run the ${c.name} any more: the commissioner opened the seat.`);
+  // The day the season starts was named, moved or dropped (D-209): everybody hears but the commissioner, whose doing it was.
+  const day = now.opening?.at, before0 = was.opening?.at;
+  if (was.phase === "build" && now.phase === "build" && now.online!.owner !== uid && day !== before0)
+    out.push(day === undefined ? "Opening Day has no date any more: the commissioner starts the season when everyone's ready." : `Opening Day ${before0 === undefined ? "is set for" : "has moved to"} ${dayWords(day)}.`);
   const before = new Map(was.clubs.map((c) => [c.id, c.uid]));
   const came = now.clubs.filter((c) => c.uid && c.uid !== uid && !before.get(c.id));
   if (came.length > 2) out.push(`${came.length} managers just joined.`);

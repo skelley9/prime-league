@@ -14,6 +14,8 @@ import { dropBackup, isBackup } from "../online/backup.js";
 import { compactBox } from "../game/boxes.js";
 import { claimClub, openClubs } from "../online/merge.js";
 import { ClubSeats, markInvited } from "../ui/ClubSeats.js";
+import { OpeningLine } from "../ui/OpeningDay.js";
+import { dayWords } from "../game/opening.js";
 import { Seg, Sheet } from "../ui/kit.js";
 
 const PENDING = "pl-pending-join", PENDING_NAME = "pl-pending-name";
@@ -356,7 +358,7 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
   const code = s.online.code, link = inviteLink(code);
   const open = openClubs(s).length;
   const copy = async (t: string, what: string) => { try { await navigator.clipboard.writeText(t); markInvited(s.id); g.toast(`${what} copied. Send it to a friend.`); } catch { g.toast("Couldn't copy: press and hold to select it."); } };
-  const text = `Join my baseball league "${s.name}" on Pennant Chase. Pick a club, draft real players from any season since 1871, and play the season out against me. Free, in your browser.`;
+  const text = `Join my baseball league "${s.name}" on Pennant Chase. Pick a club, draft real players from any season since 1871, and play the season out against me. ${s.phase === "build" && s.opening ? `Opening Day is ${dayWords(s.opening.at, true)}. ` : ""}Free, in your browser.`;
   return (
     <Sheet title="Invite friends" onClose={onClose}>
       <div className="stack">
@@ -372,6 +374,7 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
           <button className="btn" onClick={() => copy(code, "Code")}>Copy the code</button>
         </div>
         <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" style={{ fontFamily: "var(--mono)", fontSize: 13 }} />
+        {s.online.owner === g.account?.id && <OpeningLine save={s} />}
         {mayList && (lobby || s.settings.basics.visibility === "public") && (
           <label className="check">
             <input type="checkbox" checked={s.settings.basics.visibility === "public"} onChange={(e) => void g.commit({ ...s, settings: { ...s.settings, basics: { ...s.settings.basics, visibility: e.target.checked ? "public" : "link" } } })} />
@@ -379,7 +382,7 @@ export function InviteSheet({ onClose, auto }: { onClose: () => void; /** Just m
           </label>
         )}
         <ClubSeats save={s} uid={g.account?.id} manage />
-        <p className="help">Friends open the link (or tap Join and type the code), pick a club and make an account, all on one page. {s.phase === "build" ? "Start the season when everyone's ready; anyone still building gets their open spots auto-filled." : "Mid-season they take over a CPU club as it stands."}</p>
+        <p className="help">Friends open the link (or tap Join and type the code), pick a club and make an account, all on one page. {s.phase === "build" ? s.opening ? "On Opening Day anyone still building gets their open spots filled." : "Start the season when everyone's ready; anyone still building gets their open spots filled." : "Mid-season they take over a CPU club as it stands."}</p>
       </div>
     </Sheet>
   );

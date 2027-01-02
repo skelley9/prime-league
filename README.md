@@ -16,8 +16,9 @@ town, build parks, draft with no clock, run the club from the Manager's
 office, and play the season and playoffs, watching games live in your park.
 Online leagues (accounts, invite links, live sync, chat) run on Supabase
 (D-106, D-111), with copies merged so nobody's changes are lost, recent
-games to rewatch, a season that never waits on a missing friend, and a card
-that says what you missed (D-191 to D-196); trades, signings, waivers, injuries, game logs, a Hall of
+games to rewatch, a season that never waits on a missing friend and can start
+by itself on a day the league sets (D-209), and a card that says what you missed
+(D-191 to D-196); trades, signings, waivers, injuries, game logs, a Hall of
 Fame, a seven-game series mode and a shareable season recap round out a
 league's life (D-112 to D-119); park splits by field and hand, a sortable park picker and club seats for invites (D-120 to D-125). The site deploys to GitHub Pages from `main`. See [docs/PLAN.md](docs/PLAN.md).
 

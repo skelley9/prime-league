@@ -22,7 +22,7 @@ import type { Moment } from "../game/rookies.js";
 const MINE: (keyof ClubSave)[] = ["name", "abbr", "color", "logo", "identity", "park", "home", "slots", "shape", "farm", "orderStyle", "tactics", "plan", "style", "ready", "autoPick", "rivalry", "formerly"];
 /** The ones that belong to one stretch of the league, an offseason or a season: a change made before Opening Day doesn't reach past it. */
 const ROSTER = new Set<keyof ClubSave>(["slots", "shape", "farm", "ready", "autoPick"]);
-const LEAGUE = ["name", "settings", "expansion"] as const;
+const LEAGUE = ["name", "settings", "expansion", "opening"] as const;
 
 const progress = (s: LeagueSave) => {
   const phase = ["build", "season", "post", "done"].indexOf(s.phase);
@@ -151,7 +151,7 @@ export function mergeLeague(local: LeagueSave, remote: LeagueSave, me: string, e
   const moments = written<Moment>(mine, "moment:").filter((m) => !base.moments?.some((x) => x.id === m.id));
   // Moves (D-114): every move from either copy; `done` stays the base copy's, and settle() carries out the rest.
   const tx = together ? mergeTx(base, base === local ? remote : local) : base.tx;
-  const expansion = league("expansion"), season = played(base.season);
+  const expansion = league("expansion"), opening = league("opening"), season = played(base.season);
   const out: LeagueSave = {
     ...base, name: league("name"), settings: league("settings"), clubs, online: remote.online, updated: Math.max(local.updated, remote.updated),
     ...(news.length ? { news: [...news, ...base.news].slice(0, 300) } : {}),
@@ -161,6 +161,7 @@ export function mergeLeague(local: LeagueSave, remote: LeagueSave, me: string, e
     ...(tx ? { tx } : {}), ...(Object.keys(seats).length ? { seats } : {}),
   };
   if (expansion) out.expansion = expansion; else delete out.expansion;
+  if (opening) out.opening = opening; else delete out.opening;
   if (clock) out.clock = clock; else delete out.clock;
   return out;
 }

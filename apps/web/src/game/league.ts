@@ -591,15 +591,17 @@ export function canStart(save: LeagueSave, pool: Pool): { ok: boolean; problems:
   return { ok: !problems.length, problems };
 }
 
-export function startSeason(save: LeagueSave, pool: Pool, data: GameData): LeagueSave {
+/** `day`: the hour the league set for it (D-209), which a scheduled calendar counts from. Without one, it's now. */
+export function startSeason(save: LeagueSave, pool: Pool, data: GameData, day?: LeagueSave["opening"]): LeagueSave {
   const clubs = seasonClubs(save, pool, data);
   const season = createSeason({ clubs, settings: seasonSettings(save.settings), seed: save.seed });
   // Score like the environment (D-158): measured on a preseason of these rosters, kept in the season so every device plays the same.
   if (save.settings.rules.calibrate !== false && save.settings.season.games > 0) season.calib = calibrate(season, { clubs, context: environment(save.settings, data.envs).ctx });
-  const clock = save.settings.season.advance === "scheduled" ? { start: Date.now(), done: 0, tz: new Date().getTimezoneOffset() } : undefined;
+  const clock = save.settings.season.advance === "scheduled" ? { start: day?.at ?? Date.now(), done: 0, tz: day?.tz ?? new Date().getTimezoneOffset() } : undefined;
   // Divisions are set for the season at Opening Day (D-183): by home towns when the league says so.
   const divs = seasonDivisions(save);
-  const started: LeagueSave = { ...save, phase: "season", season, clock, tx: [], done: [], divs, clubs: save.clubs.map((c) => ({ ...c, capAdj: undefined, dead: undefined })) };
+  const { opening: _set, ...rest } = save;
+  const started: LeagueSave = { ...rest, phase: "season", season, clock, tx: [], done: [], divs, clubs: save.clubs.map((c) => ({ ...c, capAdj: undefined, dead: undefined })) };
   // No regular season (a series, D-112): straight to the playoffs.
   if (save.settings.season.games === 0) {
     const two = save.clubs.length === 2;

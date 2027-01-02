@@ -41,7 +41,7 @@ in every way.
   owner says otherwise.
 - **Downloaded data is untrusted:** keep it under `data/raw/`; the ETL is
   reproducible and pinned in `etl/sources.lock.json`.
-- **Every decision goes in `DECISIONS.md`** (D-001 to D-208 so far; continue
+- **Every decision goes in `DECISIONS.md`** (D-001 to D-209 so far; continue
   the numbering). Keep `README.md` and the `docs/` files current.
 - **Salaries come from our own sim value** (D-085/D-088/D-094); reprice when the
   engine changes.
@@ -343,6 +343,10 @@ npx tsx --conditions @prime/source packages/season/bench/style-check.ts --seeds 
   where a club has no code). In a league of real clubs a man of the league's own season goes without his year (`Card.native`).
   The live page is `GameView` (any game) inside `Live` (a league's); what it shows before the
   last out must be as the game began (`goingIn` in `game/rivals.ts`).
+- **A day for Opening Day (D-209).** The commissioner of an online league can name the day and
+  the hour (`LeagueSave.opening`, not a setting); everyone counts down to it (`ui/OpeningDay.tsx`)
+  and the season starts by itself on whichever device is there, or on the clock server.
+  Every season starts through `openSeason` in `game/opening.ts`.
 - **Not built yet:** the league's rules running on the server (members'
   browsers still run them, D-189). Standard keeps a plain hard cap; soft-cap rules (luxury tax, apron, dead money, rollover) exist for multi-season leagues like Dynasty (D-138, D-139).
 
@@ -370,8 +374,8 @@ Standard means **unlimited time to build your team**: no clock, no timed
 online snake. Pick players, drop them, swap them and change things as much as
 you like until the season starts, within the cap and roster rules, the way
 WhatIfSports works.
-- Set Standard's draft to the open draft with no deadline. The "lock" is the
-  season start, or a commissioner's date if the league sets one.
+- Done: Standard's draft is the open draft with no deadline. The "lock" is the
+  season start, or a commissioner's date if the league sets one (D-209).
 - Done: the open draft is the only draft (D-096, D-200). Snake, auction and
   timed drafts were listed as options until D-200 but never built. A real
   snake draft night is still a good idea; build it before listing it.
